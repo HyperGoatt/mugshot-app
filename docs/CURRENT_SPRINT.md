@@ -4,41 +4,50 @@ status: current
 last_verified: 2026-11-30
 ---
 
-# Current sprint — close final candidate 0.5.3 (28) gates
+# Current sprint — finish candidate 0.5.3 (28) acceptance
 
-Draft [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) and the
-audit branch are published. Latest implemented app source is `68a81eb`,
-after Journal wrap `0c1c71` and earlier `4b30b64`; fixture `85ec040`,
-acceptance `ff2efaa` and provenance/static `6898eef` are separate checkpoints.
-Keep **HOLD** until
-essential final consumer, Release and physical evidence is complete.
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+[Draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) remains
+**HOLD**. The [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+separates exact app, validation, package and installed-phone sources.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
 
 | Workstream | Closed / verified | Remaining gate |
 | --- | --- | --- |
-| Primary journeys | All 35 mapped cases now have PASS; seven initial failures closed with named reruns | Preserve the failed 28/7 batch and all checkpoint boundaries |
-| Additional/native | Map Recent, full Elsewhere private-save/relaunch, GuidedCore framework and six Build 8 methods/12 examples PASS | Physical keyboard/owner-data acceptance is separate from fixtures |
-| Current accessibility | Map/Feed/Saved portions pass at `ff2efaa`; its failed method has two Journal TextClipped findings; wrap fix `0c1c71` implemented | Compact-final at `0c1c71` is six PASS/two FAIL; compact Feed and Saved tap-driver repairs `68a81eb` await consumer evidence; anonymous Map/Journal findings remain under diagnosis |
-| iPad | Four initial mapped passes plus preferences 24.615 s close all five | Mixed follow-up bundle remains failed due earlier native workspace fixture; latest corrected fixture is GREEN |
-| Static/Release | Fast 11/0/0 at `6898eef`; initial `e2414bc` signed package/resources/privacy pass | Final changed-source Release inspection |
-| Phone | Candidate build 28 installed from `727a3ec`; 54-file durable initial backup complete | Post-install copy/launch/walkthrough blocked by Mac lock/CoreDevice loss; unlock request pending |
-| Backend | PR #125 SQL deployed/verified; source 189/deployed 191, preservation checks pass; QA deleted | No further server or release authorization is inferred |
-| Handoff | Existing private groups unchanged; latest ASC upload still build 8 | Parent owns exact final manifest, GO/HOLD verdict and What to Test |
+| Primary/native | All 35 primary mappings have named cumulative PASS; baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples retain scope | Preserve failed runs and distinguish examples from methods |
+| Current compact | Saved XXXL 23.260 s and Map/Feed/Saved stages PASS at `68a81eb`; previous anonymous Map issue did not recur | Compact-two remains one PASS/one FAIL/two, zero skips; one anonymous Journal TextClipped diagnostic has no associated element |
+| Journal triage — Codex | P2 hypothesis/acceptance gate; product cause is not attributed | Identify the affected text at largest text/VoiceOver after unlock; retain failure and named source boundaries |
+| Local validation/packages | Full-static 16/0/1 optional pglast skip at `a43efc5`; current-source Release BUILD/PACKAGE PASS; latest signed Debug phone BUILD/PACKAGE PASS | Neither package is physical acceptance; no archive/export/upload |
+| Phone | Actual installed build 28 remains `727a3ec`; initial durable backup has 54 files | Latest `a43efc5` Debug candidate is not installed; no post-install copy/normal launch/walkthrough credited; Mac locked, user unlock pending |
+| Repository | PR #126 remains DRAFT/HOLD | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Backend | User-approved SQL PR #125 deployed/verified; source 189/deployed 191 and preservation checks pass; QA deleted | No additional server or distribution authorization is inferred |
+| Handoff | Existing groups unchanged; latest ASC upload remains build 8 | Close essential acceptance before separately authorized manual TestFlight action; retain merge requirements |
 
-The actual P2 accessibility findings cover Map static grouping, Home hit area/
-toolbar progress, Feed decoration/icon/dismiss targets of 44 points and Journal
-summary wrapping, plus the later compact Feed explanation clipping. Repairs
-are local; affected consumer and physical evidence remain distinct.
-Independent boundary review is clear through `0c1c71`.
+The final Release inspection verifies all four valid signatures/App Store
+profiles, version/build, production APS, expected groups/links/privacy/source,
+catalog/18 artwork and exclusion of known DEBUG entry flags. The Debug build
+at `a43efc5` uses the same current app tree; it is built and packaged, not
+installed. Package evidence and physical owner-data acceptance stay distinct.
 
-Existing deprecated Postgrest-initializer and future Swift 6 actor-default
-warnings remain separate nonblocking maintenance. Swift 5.0 currently compiles;
+Map static-group, Home hit/toolbar, Feed 44-point controls/compact explanation
+and Journal summary wrapping have local repairs. Independent review is clear
+through `68a81eb`; the remaining anonymous Journal finding is not assigned to
+those earlier defects. Existing Postgrest deprecation and future Swift 6
+actor-default warnings remain nonblocking maintenance; Swift 5.0 compiles,
 feature work is frozen and no actor refactor is in this sprint.
 
 [The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-preserves 58 baseline reports, 33 overlapping supplemental observations and
-all 12 held drafts. Local passing evidence does not close exact TestFlight
-feedback. SHADOW/empty pilot remains; original review is earliest December 2
-at 2:38 PM Eastern and smart-copy v2 December 7 at 2:53 PM Eastern.
+preserves all 58 baseline reports, 33 overlapping observations, 38 roadmap
+rows and 12 held drafts. SHADOW/empty pilot remains; original review is
+earliest December 2 at 2:38 PM Eastern and smart-copy v2 December 7 at
+2:53 PM Eastern. Local passes do not resolve exact TestFlight reports.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
 
 ## Retained prior sprint and acceptance evidence
 

@@ -8,15 +8,25 @@ date: 2026-11-30
 
 This review targets the current-main candidate starting at `ad321bb5694da39660e6a88b5e324552637bc45d` in `codex/testflight-readiness-audit`. It applies ECC security review, click-path tracing and verification principles. Held Home V4, Pocket Sip, optional-assistant and premium-polish branches are excluded. Source review, local checks, hosted configuration, physical acceptance and TestFlight acceptance remain separate evidence.
 
+**Final local checkpoint:** signed Release source `68a81eb` and its four packaged
+products pass inspection; full-static at `a43efc5` passes 16/0/1. The separately
+approved PR #125 production repair is applied and verified. Physical acceptance
+and one unattributed Journal accessibility diagnostic keep the release **HOLD**.
+[The candidate manifest](CANDIDATE_MANIFEST.json) and
+[signed package receipt](RELEASE_PACKAGE.json) supersede earlier pending-package
+statements. The predeployment sections below retain their original sequence and
+are not a claim that production remains unrepaired.
+
 ## Findings and disposition
 
 | ID | Severity | Finding | Disposition |
 | --- | --- | --- | --- |
 | SEC-001 | P1 privacy | Opening an owned Nearby reminder passed the remote cafe UUID into the discovery analytics event, contrary to the living analytics identifier exclusion. | **LOCALLY FIXED:** valid native RED followed by **12/12 analytics GREEN**, with identifier serialization removed at the shared event boundary. |
-| SEC-002 | P2 maintenance | The lockfile pins swift-crypto 4.5.0, which matches three advisories affecting its separate CryptoExtras product. Source graph review finds no CryptoExtras dependency or affected API call in this iOS candidate. | **No identified reachable iOS path.** Preserve the reachability record and review a compatible dependency update separately; binary/product-graph confirmation remains pending with Release inspection. |
-| REL-001 | Release gate | Initial source still used 0.5.3 (8), while the last recorded development installation was 0.5.3 (27). Current candidate source prepares 0.5.3 (28) consistently for the app and all three extensions. | **SOURCE PREPARED:** all eight target/configuration pairs agree. Packaged versions and build-28 runtime acceptance remain pending. |
-| REL-002 | Release gate | The initially missing notification-service App Store profile was registered/generated through the signed-in Developer portal using the existing distribution certificate and installed locally. | **PROVISIONED:** exact extension identity and certificate match are verified; signed Release packaging remains pending. No archive, export or upload is authorized by this review. |
-| REL-003 | P2 packaging | The app privacy manifest omitted existing container-file metadata and DEBUG elapsed-time API reasons. | **SOURCE CORRECTED:** C617.1 and 35F9.1 declared; plist and unchanged tracking/collection checks pass. Signed bundle inspection remains pending. |
+| SEC-002 | P2 maintenance | The lockfile pins swift-crypto 4.5.0, which matches three advisories affecting its separate CryptoExtras product. Source graph review finds no CryptoExtras dependency or affected API call in this iOS candidate. | **No identified reachable iOS path:** exact source products inspected and final Release has no CryptoExtras dynamic linkage. A dynamic-link scan alone cannot prove static reachability. Compatible dependency maintenance remains tracked. |
+| SEC-003 | P1 account isolation | A suspended place-import response inserted account A's cafe into account B's local state. | **LOCALLY FIXED:** actual-source RED; owner-activation, frozen bearer and durable first-owner fences; 13 native cases GREEN. Live adapter/hardware acceptance remains separate. |
+| REL-001 | Release gate | Initial source used 0.5.3 (8), and the previous development installation was 0.5.3 (27). Candidate source and packages use 0.5.3 (28). | **PACKAGE VERIFIED:** all eight target/configuration pairs and all four signed Release products agree. Actual phone/upgrade acceptance remains open. |
+| REL-002 | Release gate | The notification-service App Store profile was missing and has been provisioned with the existing distribution certificate. | **SIGNED PACKAGE VERIFIED:** all four exact App Store profiles/signatures pass, including the notification extension. No archive/export/upload performed. |
+| REL-003 | P2 packaging | The app privacy manifest omitted existing container-file metadata and DEBUG elapsed-time API reasons. | **SIGNED BUNDLE VERIFIED:** C617.1 and 35F9.1 declared; packaged app manifest equals source, tracking/collection unchanged. |
 | COMPAT-001 | P2 production contract | The inspected deployed cafe-summary resolver ran as an invoker while calling a sealed private helper; canonical source includes definer authority with explicit viewer filters. | **PRODUCTION VERIFIED:** separately approved [PR #125](https://github.com/HyperGoatt/mugshot-app/pull/125) applied as 20261130220038; 37 focused checks, canonical live definition, authenticated probe and all 26 protected-data fingerprints pass. Complete owner/ACL metadata, sealed helpers, storage visibility and SHADOW are unchanged. |
 
 ### SEC-001 trace and regression
@@ -58,7 +68,10 @@ Client tracing does not find the same deterministic-ID insertion path: `CafeStat
 | Extension content | `MugshotNotificationService/NotificationService.swift`, attachment policy and creative tests | The extension reads reviewed local artwork, does not load private media or use a network client, falls back to original text, and completes once on success/failure/expiry. Creative tests cover malformed/mixed envelopes, exact legacy mappings and framing. Exact shipped artwork/catalog agreement remains a packaging check. |
 | Battery and task ownership | `LocationManager`, Nearby coordinator, `MainTabView`, recovery coordinator, `BatteryDiagnostics` | Continuous location belongs only to the visible active Map; other location requests are one-shot. Nearby requires prior explicit permission/eligible regions. Recovery is single-flight, cancellation/lease-aware, and not recursively restarted after success. The Mugsy heartbeat is bounded to active-owner foreground state. Diagnostics compile to no-ops in Release. Hardware energy/thermal acceptance remains separate. |
 
-The existing `PendingPlaceImportCoordinator` late-owner-response hypothesis belongs to the coordinated account/recovery audit. This report does not claim that source review alone reproduces it.
+The original `PendingPlaceImportCoordinator` late-owner hypothesis was reproduced
+with an actual-source suspended-response harness and corrected; see
+[the RED/GREEN and coverage record](PLACE_IMPORT_TDD.md). Source review alone
+was not treated as reproduction.
 
 ## Packaging, privacy and compatibility
 
@@ -127,7 +140,7 @@ The app directly selects only Supabase and PostHog products. A cached Supabase c
 
 No published advisories were listed on the inspected maintainer pages for [Supabase Swift](https://github.com/supabase/supabase-swift/security/advisories), [PostHog iOS](https://github.com/PostHog/posthog-ios/security), [swift-http-types](https://github.com/apple/swift-http-types/security/advisories), [swift-clocks](https://github.com/pointfreeco/swift-clocks/security/advisories), [swift-concurrency-extras](https://github.com/pointfreeco/swift-concurrency-extras/security/advisories) or [xctest-dynamic-overlay](https://github.com/pointfreeco/xctest-dynamic-overlay/security/advisories). QA-only Node/Deno package pins are separate tooling and are not embedded in the iOS app. No dependency update or third-party source upload occurred.
 
-## Local evidence and pending gates
+## Initial lane handoff — retained before final parent acceptance
 
 - A local inline Python scan inspected 1,066 tracked UTF-8 files up to 4 MiB for private-key markers, OpenAI/Supabase-secret/GitHub/AWS credential patterns and decoded service-role JWTs. It emitted counts, paths and categories only. It found no matching credential values. Three PEM markers were parser/synthetic-invalid-test text, with no valid encoded private-key body. This scan did not inspect all Git history or ignored credential files.
 - Executed `plutil -lint` against the main Info.plist, app privacy and both entitlements, widget Info.plist/privacy, share Info.plist/privacy/entitlements, and notification-service Info.plist: **10/10 syntax checks pass**.
@@ -142,4 +155,37 @@ No published advisories were listed on the inspected maintainer pages for [Supab
 - **CLOSED:** the disposable QA branch was removed after native hosted acceptance, as recorded above. COMPAT-001 has its own production caller-context failure proof and independent repair proposal; production authorization, application and post-apply acceptance remain open.
 - **NOT PERFORMED:** archive, export, upload, tester-group assignment, App Store submission, production backend mutations or real-user destructive fixtures.
 
-**Recommendation: HOLD** while required exact-candidate gates remain unresolved. Prepared build 28 is not runtime-accepted or distributed. An advisory version match with a documented unused product must remain visible maintenance work; it must not be summarized as either an exploitable app defect or an unconditional clean dependency scan.
+## Final release checkpoint
+
+- **PASS:** final full-static at `a43efc5`, 16 passed/zero failed/one optional
+  parser skip, after repairing the isolated lifecycle fixture-era mismatch.
+  The new current-history group contract remains mandatory in its own runner;
+  no migration, policy or production behavior was changed for this tooling fix.
+- **PASS:** baseline native maintenance 623/624 with one opt-in hosted skip;
+  that hosted case separately passed. Recovery 11 methods/23 examples, build-8
+  compatibility six methods/12 examples, all 13 import and 12 analytics cases
+  pass within their named checkpoints. All 35 primary selectors have cumulative
+  passing evidence, not one new all-green batch.
+- **PASS:** final Release build/package at `68a81eb`: four valid distribution
+  signatures and exact App Store profiles, version/build, expected entitlements,
+  privacy manifest, catalog and 18 reviewed artwork assets. Four known diagnostic
+  entry flags are absent. Production APNs receipt is not established by this.
+- **PRODUCTION VERIFIED:** only the explicitly approved PR #125 SQL repair was
+  applied, as `20261130220038`. Canonical definition and authenticated probe pass;
+  owner/complete ACL, sealed helpers, all 26 protected relation fingerprints,
+  bucket visibility and delivery controls/counts are preserved. Current inventory
+  is 189 source/191 deployed. [Deployment receipt](RESOLVER_DEPLOYMENT_RECEIPT.json).
+- **OPEN:** one anonymous Journal TextClipped diagnostic at `68a81eb`; Map,
+  Feed and Saved stages and Saved XXXL pass. The framework supplies no element;
+  no second source defect or global GREEN is inferred. Physical preservation,
+  normal launch, system flows, performance and spoken accessibility remain
+  blocked by Mac lock/CoreDevice loss. Earlier `727a3ec` build 28 is installed;
+  the final verified Debug package is not installed.
+- **NOT PERFORMED:** archive, export, upload, tester assignment, App Store
+  submission or destructive real-user fixtures. No further production mutation
+  is authorized. Actual TestFlight upgrade/APNs/feedback acceptance is later.
+
+**Recommendation: HOLD.** The final local package passes, but essential physical
+acceptance is missing. An advisory version match with a documented unused product
+remains visible maintenance; this is neither an established exploitable app path
+nor an unconditional clean dependency scan.

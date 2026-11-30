@@ -14,8 +14,12 @@ The framework audits reproduced two accessibility-structure failures: a tiny
 decorative Map legend node and Home's Save as recipe label retaining its small
 hit area despite an outer 44-point frame. The correction groups each legend
 entry as static text and moves minimum hit areas inside the three related Home
-button labels. Visible copy, thresholds and actions are preserved. Focused GREEN
-is pending; [the exact RED evidence](ACCESSIBILITY_TDD.md) is retained.
+button labels. Visible copy, thresholds and actions are preserved. The affected
+Map stage and Home setup/reflection/saved audits subsequently passed. Feed's
+compact explanation now passes after retaining its wording at full width.
+Journal's summary visibly wraps in full, but one anonymous framework clipping
+diagnostic remains open. [The exact RED/GREEN chronology](ACCESSIBILITY_TDD.md)
+preserves that distinction.
 
 ## Source and state review
 
@@ -25,7 +29,7 @@ is pending; [the exact RED evidence](ACCESSIBILITY_TDD.md) is retained.
 | Recovery lifetime | Visit publication has a finite background lease with cancellation on expiration. Account changes cancel recovery; foreground/network changes control eligibility. Home work cancels when inactive. | No promise of completion after OS termination or exhausted background time. |
 | Protected images | Account/generation checks fence async results. In-flight requests coalesce; pixels are memory-only with 64 MiB / 80-image limits, and authorization bookkeeping is bounded. | Limits are implementation policy, not measured peak process memory. Photo-heavy hardware navigation still needs profiling. |
 | Place imports | The audit's new owner-activation fence rejects stale callbacks and preserves durable retries; 13 native cases pass. | Queue/transport tests do not measure actual share-extension UI or hardware latency. |
-| Developer entry points | Root fixture/Studio entry points and reminder Studio are guarded by `#if DEBUG`; ordinary Release packaging must independently confirm these strings/routes are absent. | A Debug fixture launch does not establish normal Release behavior. |
+| Developer entry points | Root fixture/Studio entry points and reminder Studio are guarded by `#if DEBUG`; final signed Release inspection finds the four checked diagnostic entry strings absent. | A string scan is bounded; a Debug fixture launch does not establish normal Release behavior. |
 | Keyboard and interaction | The consolidated runtime manifest includes plain-text search, drink-name typing, repeated Return input, navigation and reachable composer controls. | A stale selector failure must be repaired and rerun; screenshots alone do not prove typing responsiveness. |
 
 The audit does not broaden this into an architecture refactor. A source pattern
@@ -41,19 +45,36 @@ contrast and reachable controls, but cannot substitute for listening to VoiceOve
 
 ## Required physical evidence
 
-The connected iPhone reports development build 27. Initial backup attempts failed
-because its CoreDevice connection dropped. The connection subsequently recovered.
+The connected iPhone initially reported development build 27. Initial backup
+attempts failed because its CoreDevice connection dropped, then recovered.
 A broad Library copy stopped at Apple's protected SplashBoard snapshot; narrower
 durable copies succeeded: all 52 app-support files, the app preferences file and
 the app-group preferences file are backed up with SHA-256 hashes. Documents is
 absent. Root app-group access is restricted by CoreDevice; its permitted Library
 copy succeeded. The place-import queue uses that backed-up app-group UserDefaults
-suite. No replacement installation has occurred yet.
+suite. Build 28 from `727a3ec` was subsequently installed in place successfully.
+The connection then failed and the Mac locked before post-install comparison or
+normal launch. Neither preservation after installation nor a walkthrough is
+credited. The latest Debug package at `a43efc5` builds and verifies with the same
+app input tree as Release `68a81eb`; it is **not installed**. The pending user
+unlock is the smallest required physical action before automation can resume.
 
-All five compact-phone cases passed on iPhone SE 3 / iOS 27, including Saved
+The earlier five compact-phone cases passed on iPhone SE 3 / iOS 27, including Saved
 accessibility XXXL, reachable reminder toggles, Weekly Pour largest text/Reduce
 Motion, reduced-motion refresh and composer cafe selection. This establishes
 those fixture interactions, not spoken VoiceOver or hardware battery behavior.
+The later eight-case compact batch is six PASS/two FAIL; the current-source
+two-case follow-up passes Saved XXXL and Map/Feed/Saved framework stages but
+retains one anonymous Journal TextClipped issue. Its screenshot does not identify
+another clipped source element. An inert-backend, analytics-disabled largest-text
+inspection launch succeeded; remote-accessibility session creation timed out, so
+no further Journal interaction or GREEN is credited.
+
+Final full-static at `a43efc5` passes 16/0/1, including app/test compilation. The
+signed Release build and package inspection at `68a81eb` pass for all four
+products, including production APNs entitlements and reviewed artwork. These
+checks establish no hardware energy, thermal, keyboard or spoken accessibility
+measurement. [The candidate manifest](CANDIDATE_MANIFEST.json) owns provenance.
 
 After the safety backup and in-place candidate installation:
 

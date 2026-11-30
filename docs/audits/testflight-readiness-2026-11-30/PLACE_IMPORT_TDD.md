@@ -82,8 +82,13 @@ xcrun xcresulttool get test-results tests --path .codex/testflight-readiness-202
 
 ## Coverage and limits
 
-No numerical line-coverage result has been collected for this focused fix. The
-standalone regression does not establish the live SDK adapter, production RLS,
-physical hardware, or TestFlight acceptance. Native compilation/runtime and the
+The retained native coverage report records **197/283 executable lines (69.6%)**
+for the coordinator file. The exercised coordination paths include `performDrain`
+at **49/53 (92.5%)** and `process` at **41/42 (97.6%)**, with initialization and
+several activation/callback fences at 100%. The live SDK transport factory is not
+executed by the injected native suite. This is focused coverage, not an app-wide
+percentage or proof of every transport branch. The standalone regression does
+not establish the live SDK adapter, production RLS, physical hardware, or
+TestFlight acceptance. Native compilation/runtime and the
 13 focused cases are locally verified; the parent audit's broader repository,
 Simulator-journey, physical-device and distribution checks remain separate gates.

@@ -4,76 +4,79 @@ status: current
 last_verified: 2026-11-30
 ---
 
-# Product roadmap — final gates for candidate 0.5.3 (28)
+# Product roadmap — final acceptance for candidate 0.5.3 (28)
 
-All 35 mapped primary UI cases now have named passing evidence, including all
-seven initial failures closed by reruns. Draft
-[PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) is published.
-Latest implemented app source is `68a81eb`; retain **HOLD** until essential
-latest consumer, Release and physical gates close.
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+All 35 primary UI mappings have named cumulative passing evidence; this is
+not a fresh all-35 GREEN batch. [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126)
+remains **DRAFT/HOLD** for anonymous Journal identification and final physical
+acceptance. Exact sources are in the
+[candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json).
 
-[The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-covers 29 current commitments, five feedback-led next items, four deferred
-directions, 58 baseline reports and 33 supplemental observations. The live
-60-card view overlaps this inventory. All 12 held feature drafts remain
-excluded; no exact TestFlight feedback closure or global unique-report count
-is inferred.
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
 
-## Now: finish current-source evidence
+The [disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves 29 current commitments, five feedback-led next items, four deferred
+directions, 58 baseline reports, 33 overlapping observations and all 12 held
+feature drafts. The reviewed live 60-card view overlaps those selections;
+no global unique-report total or exact TestFlight closure is inferred.
 
-- Complete affected compact consumer evidence after the failed `0c1c71`
-  run: six PASS/two FAIL/eight, zero skips. Compact Feed explanation repair
-  and Saved tap-driver correction are committed at `68a81eb`; additional
-  anonymous Map/Journal findings remain under diagnosis. The prior `ff2efaa`
-  focused-final bundle remains FAILED with nine methods PASS/one FAIL and two
-  Journal TextClipped findings; do not rewrite its result.
-- Retain the actual P2 Map static-group, Home hit/toolbar, Feed decorative/
-  44-point target and Journal wrap repairs. GuidedCore framework 58.339 s
-  and Map/Feed/Saved audits pass; current consumer and physical evidence
-  remain separate.
-- Reuse Map Recent 30.480 s, full Elsewhere private-default/optional-setting/
-  authored-caption/save/relaunch 110.962 s, six Build 8 methods/12 examples
-  and earlier recovery 11 methods/23 examples. Preserve baseline/native and
-  named-rerun scopes without inventing aggregate counts.
-- Record all five mapped iPad UI passes across their actual checkpoints.
-  Preferences passed 24.615 s in a bundle that also failed an earlier native
-  workspace fixture; that fixture is corrected/GREEN, but the bundle is not
-  globally green. Keep iOS 18.6 smoke 4/4 and earlier compact 5/5 bounded.
-- Finish changed-source signed Release inspection. Initial `e2414bc`
-  passes four signatures/profiles, production APS, catalog/18 artwork,
-  privacy and diagnostic checks; latest app changes require final inspection.
-- Unblock and verify the physical candidate. Build 28 from `727a3ec` is
-  installed and the initial durable backup has 54 files. Post-install copy,
-  normal launch and walkthrough are blocked by Mac lock/CoreDevice loss;
-  the unlock request is pending. Installation alone does not accept latest
-  source or prove preserved owner data.
-- Retain fast 11/0/0 at `6898eef` and independent boundary review through
-  `0c1c71`; refresh final current-head provenance/checks before the parent
-  finalizes the release verdict and What to Test.
+## Now: close the remaining acceptance gates
 
-The authorized PR #125 SQL repair is complete at `20261130220038`,
+- Codex identifies one anonymous Journal TextClipped diagnostic at largest
+  text/VoiceOver after unlock. It is a P2 hypothesis/acceptance gate with no
+  associated element, not an attributed product defect. At current source,
+  compact-two is one PASS/one FAIL/two, zero skips: Saved XXXL passes
+  23.260 s and Map/Feed/Saved audit stages pass. The earlier anonymous Map
+  issue did not recur; current compact remains not GREEN.
+- After the pending Mac unlock, verify connection and install the latest
+  signed Debug candidate from `a43efc5`. Actual installed build 28 remains
+  `727a3ec`; initial durable backup has 54 files. No post-install copy,
+  normal launch, preservation comparison or walkthrough is credited yet.
+- Record the audit coordinator's final manifest/verdict after acceptance.
+  Current-base CI and resolved review conversations remain merge requirements;
+  exact head status lives on PR #126. Preserve manual TestFlight authorization
+  as a separate subsequent gate.
+
+Final local full-static at `a43efc5` passes 16 checks with zero failures and
+one optional pglast skip. Final Release BUILD/PACKAGE at app source passes
+all four signatures/App Store profiles, 0.5.3 (28), production APS, expected
+groups/links/privacy/source/catalog/18 artwork and known DEBUG flag exclusion.
+The latest Debug phone BUILD/PACKAGE also passes, with the same app tree
+`e2ef636968ec8cab1a0c504a61f9101c7abedb8c`; it is not installed. No archive,
+export, upload or production-APNs acceptance follows from these package checks.
+
+Reuse baseline native 623/624 plus the separately passed hosted case,
+recovery 11 methods/23 examples, Build 8 six methods/12 examples, Map Recent,
+Elsewhere Private save/relaunch, all five mapped iPad UI passes and iOS 18.6
+4/4. Keep methods/examples, conditional keyboard assertions and named source
+boundaries distinct. The failed initial primary, focused-final, compact-final
+and mixed iPad bundles remain historical evidence.
+
+The approved PR #125 SQL repair remains verified at `20261130220038`,
 source 189/deployed 191, intentional extras unchanged, with 26 protected
 fingerprints/access/Storage/delivery preserved. Hosted 66/66, safe probes,
 hosted Home, PostgreSQL 140 and QA cleanup remain separately recorded.
-
-Existing deprecated Postgrest initialization and future Swift 6 actor-default
-warnings are nonblocking maintenance; Swift 5.0 currently compiles. Feature
-work is frozen and this audit includes no actor refactor or universal
-bug-free claim.
+Independent boundary review is clear through `68a81eb`. Existing Postgrest
+and future Swift 6 actor-default warnings remain nonblocking maintenance under
+Swift 5.0; feature work is frozen, with no actor refactor or universal bug-free
+claim.
 
 ## Preserve independent rollout and later acceptance
 
 Settings remains exactly **Reminders** and **Friend activity**. Keep SHADOW,
-empty pilot, consent/attention limits and private routing. Original policy
-review is earliest **December 2, 2:38 PM Eastern**; smart-copy v2 earliest
-**December 7, 2:53 PM Eastern**. Dates, SQL approval and installation do not
-promote sending or authorize distribution.
+empty pilot, consent/attention limits and private routing. Original review
+is earliest **December 2, 2:38 PM Eastern**; smart-copy v2 earliest
+**December 7, 2:53 PM Eastern**. Dates, SQL approval and package passes do
+not promote sending or authorize distribution.
 
-Latest November 30 ASC evidence is **0.5.3 (8), Testing** for the existing
-groups, with 14 installs/16 days remaining. After essential local/device/
-package gates, manual distribution precedes exact processed-TestFlight,
-production-APNs and report acceptance. Keep baseline reports Open and
-supplemental identity/context explicit.
+Latest November 30 ASC evidence is **0.5.3 (8), Testing** in the existing
+Mugshot Team/Alpha Friends groups, with 14 installs/16 days remaining. After
+essential local/device gates and repository merge requirements and separate release authorization,
+manual distribution precedes exact processed-TestFlight, production-APNs and
+report acceptance. Keep baseline reports Open and supplemental identity/context
+explicit; those later gates do not create a circular pre-upload requirement.
 
 Retain the alpha friend-activity experiment and opt-outs. Reconsider volume
 if roughly 20% disable all notifications or repeated feedback calls it noisy,
@@ -92,6 +95,11 @@ Per-friend controls without noise evidence; commerce/rewards/loyalty;
 popularity/follower pressure/consumption streaks; and AI that invents taste
 facts or changes/publishes private content without confirmation remain
 deferred. All held drafts retain their dependencies and acceptance holds.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
 
 ## Retained November 24 roadmap snapshot
 

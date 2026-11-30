@@ -5,18 +5,21 @@ status: in-progress
 
 # Runtime acceptance matrix — candidate 0.5.3 (28)
 
-**Release state: HOLD.** The retained primary baseline was **28 PASS / 7 FAIL /
-35, zero skips**. All 35 distinct primary selectors now have cumulative passing
-evidence: 28 retained baseline passes plus seven named successful reruns. This is
-not a fresh 35-case GREEN batch. The final package and physical gates remain open;
-no TestFlight acceptance is claimed. The latest compact run at `0c1c71`
-completed **six PASS / two FAIL / eight, zero skips**. Saved XXXL reachability
-and polished Map/Feed/Journal clipping remain open; earlier larger-phone audit
-passes are retained at their own checkpoints. The follow-up at `68a81eb`
-passed Saved XXXL in 23.260 seconds and passed the compact Map, Feed and Saved
-framework stages. Journal still reports one anonymous `.textClipped` issue with
-no associated element. The two-method follow-up is one PASS / one FAIL, zero
-skips; it does not establish current-source overall compact GREEN.
+**Release state: HOLD.** All 35 distinct primary selectors have cumulative
+passing evidence: 28 retained baseline passes plus seven named reruns. This is
+not a fresh 35-case GREEN batch. The final signed Release package now passes at
+`68a81eb`; [the candidate manifest](CANDIDATE_MANIFEST.json) and
+[package receipt](RELEASE_PACKAGE.json) record its source and hashes.
+
+The compact run at `0c1c71` remains six PASS / two FAIL / eight, zero skips.
+The follow-up at `68a81eb` passes Saved XXXL in 23.260 seconds and Map, Feed and
+Saved framework stages. Journal still reports one anonymous `.textClipped` issue
+with no associated element. That two-method bundle is one PASS / one FAIL, zero
+skips; current-source overall compact GREEN is not established. The device
+Debug package at `a43efc5` builds and verifies but is not installed. Earlier
+phone source `727a3ec` is installed; post-install comparison, normal launch and
+walkthrough remain blocked by Mac lock/CoreDevice loss. No physical or
+TestFlight acceptance is claimed.
 
 This map covers current main plus readiness hardening and excludes the held draft
 stack. The parent owns runtime, hosted probes and hardware work. Each result
@@ -237,7 +240,7 @@ APNs or production proof.
 
 | ID | Required observation | Environment / boundary | Initial state |
 | --- | --- | --- | --- |
-| H01 | Back up app/shared data, install build 28 in place, verify launch/version and preserved owner content; retain exact source/signing receipt | Earlier source `727a3ec` build 28 copied/installed/launched; CoreDevice and locked Mac block interaction. User unlock pending; final-source package and physical acceptance remain HOLD | HOLD |
+| H01 | Back up app/shared data, install build 28 in place, verify launch/version and preserved owner content; retain exact source/signing receipt | Earlier `727a3ec` build 28 installed after a 54-file durable backup; no post-install preservation comparison or normal launch credited. Latest verified Debug package is not installed. Mac lock/CoreDevice loss blocks the remaining steps; unlock request pending | HOLD |
 | H02 | Normal launch and real sign-in/restore/profile setup/sign-out; switch two disposable QA identities; verify no content, cached images, draft or notification-owner bleed; exercise People/list/report/block UI | Isolated QA backend and signed client; use disposable records for mutations | PENDING |
 | H03 | Complete Cafe, setup-first Home and Elsewhere; photo-free/unrated private Home; real picker/camera denial, limited/revoked access; interrupt a multi-photo save, relaunch, retry once and verify audience/media/draft preservation | Simulator where authoritative, then connected hardware for camera/permission/signing behavior | PENDING |
 | H04 | Map location allowed/denied, leave Map, background/lock, then reopen; observe balanced location ownership, recovery traffic, CPU/thermal state and absence of crashes or repeated empty sync | Signed hardware; Simulator is not battery/thermal acceptance | PENDING |
@@ -314,14 +317,17 @@ batch remains failed. Its separate explicit QA native Home pass is recorded abov
 
 ## Final release evidence boundary
 
-The earlier Release build at `e2414bc` passed, as did four initial profile/resource
-checks. Those results do not accept the later source or a final distribution
-package. The latest compact result retains two failed methods, as detailed above. Draft PR #126 had parent-observed Static checks GREEN at the earlier
-`6898eef` checkpoint, with no reviews/conversations; CI does not replace runtime or
-physical gates. Current physical installation is build 28 from `727a3ec`, with
+The final Release build at `68a81eb` and all four signed package/profile/resource
+checks pass. Final full-static at `a43efc5` passes 16/0/1. The latest compact
+follow-up at `68a81eb` retains one failed method for one anonymous Journal
+TextClipped diagnostic; Saved XXXL and Map/Feed/Saved stages pass. Draft PR #126
+had Static checks GREEN at the earlier `6898eef` checkpoint, with no reviews or
+conversations; final-push CI remains separate from runtime and physical gates.
+Current physical installation is build 28 from `727a3ec`, with
 54-file pre-install backup and successful installation only. Post-install copying
 failed after CoreDevice lost its connection; no candidate launch or preserved-data
 comparison has been credited. Normal motion, real permissions, extension and
-system handoffs require their named physical observations. **Keep HOLD until the
-final package and connected-device acceptance are complete. No archive, export,
+system handoffs require their named physical observations. **Keep HOLD until
+essential connected-device acceptance is complete and the Journal diagnostic is
+dispositioned with evidence. No archive, export,
 upload, group assignment or TestFlight acceptance is credited here.**

@@ -6,45 +6,54 @@ last_verified: 2026-11-30
 
 # Current product status — candidate 0.5.3 (28)
 
-Candidate 0.5.3 (28) is in draft
-[PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) on the pushed
-audit branch. Latest implemented app checkpoint is `68a81eb`, after the
-Journal wrap fix `0c1c71`; earlier app fixes `4b30b64`, Build 8 fixture
-correction `85ec040` and finished acceptance source `ff2efaa` retain distinct
-scopes. Release remains **HOLD**
-for affected consumer, final changed-source Release and physical evidence.
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+[Draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) remains
+**HOLD** for one anonymous Journal acceptance diagnostic and final physical
+acceptance. The [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+records app, build, installed-phone and validation source boundaries.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
 
 | Surface | Verified result | Boundary / remaining work |
 | --- | --- | --- |
-| Primary UI | All 35 mapped cases have PASS across named runs; all seven initial failures closed | Initial 28-pass/seven-fail run is retained; not one new all-green batch |
+| Primary UI | All 35 mapped cases have cumulative PASS across named runs; all seven initial failures closed | Initial 28-pass/seven-fail run remains failed; no fresh all-35 GREEN batch |
 | Native evidence | Baseline 623/624 with one intentional hosted skip separately passed on QA; recovery 11 methods/23 examples; Build 8 six methods/12 examples PASS | Distinguish methods, examples, fixtures and checkpoints |
-| Extra routes | Map Recent 30.480 s, Elsewhere 110.962 s, GuidedCore framework 58.339 s PASS | Elsewhere proves complete input/Private save/relaunch; Done assertion is conditional on an onscreen keyboard |
-| Latest focused-final | Nine methods PASS/one FAIL | Overall FAILED: Journal has two TextClipped findings; Map/Feed/Saved portions pass |
-| Accessibility repair | Map group, Home hit/toolbar, Feed 44-point controls and Journal wrap implemented | Compact-final at `0c1c71` failed two of eight methods; compact Feed repair and Saved tap-driver correction at `68a81eb` await consumer evidence; anonymous Map/Journal findings remain under diagnosis |
-| Tablet/older OS | All five mapped iPad cases have passing evidence across runs; iOS 18.6 4/4 | Mixed `build8-ipad` bundle failed on an earlier native fixture, later corrected; it is not globally green |
-| Static/initial Release | Fast 11/0/0 at `6898eef`; initial signed Release `e2414bc` passes four signatures/profiles, production APS, catalog/18 artwork, privacy/diagnostic checks | Final changed-source Release inspection pending |
-| Phone | Build 28 installed from `727a3ec`; initial durable backup has 54 files | Mac lock/CoreDevice loss blocks post-install copy, normal launch and walkthrough; unlock request pending |
-| Distribution | Latest November 30 ASC upload remains 0.5.3 (8), Testing in both existing groups | No candidate archive/export/upload/assignment or exact TestFlight closure |
+| Extra routes | Map Recent 30.480 s, Elsewhere private-save/relaunch 110.962 s and GuidedCore framework 58.339 s PASS | Elsewhere Done assertion is conditional on an onscreen keyboard; physical keyboard acceptance is separate |
+| Current compact | At `68a81eb`: Saved XXXL 23.260 s PASS; Map/Feed/Saved audit stages PASS | Bundle is one PASS/one FAIL/two, zero skips: Journal has one anonymous TextClipped issue with no associated element; overall compact is not GREEN |
+| Journal triage | P2 hypothesis/acceptance gate, owned by Codex | Identify at largest text/VoiceOver after unlock; no attributed product defect is established; earlier anonymous Map issue did not recur |
+| Tablet/older OS | All five mapped iPad cases pass across named runs; iOS 18.6 4/4 | Mixed iPad bundle remains historically failed on a corrected native fixture; 18.6 is not exact 18.5 proof |
+| Full-static | At `a43efc5`: 16 PASS/zero FAIL/one optional pglast skip | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Release package | BUILD/PACKAGE PASS at `68a81eb`: all four valid signatures/App Store profiles, 0.5.3 (28), production APS, expected groups/links/privacy/source/catalog/18 artwork and known DEBUG entry-flag exclusion | Build only; no archive, export, upload or physical/APNs acceptance |
+| Latest Debug phone package | BUILD/PACKAGE PASS at `a43efc5`, same app tree `e2ef636968ec8cab1a0c504a61f9101c7abedb8c` | Not installed |
+| Actual installed phone | Build 28 from `727a3ec`; initial durable backup 54 files | No post-install copy/normal launch/walkthrough credited; Mac remains locked and user unlock is pending |
+| Distribution | Latest November 30 ASC upload remains 0.5.3 (8), Testing in both existing groups | No candidate archive/export/upload/assignment or exact TestFlight report closure |
 
 The [disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-preserves 58 baseline reports, 33 supplemental observations and all 12 held
-drafts. Those observations overlap the live 60-card view; no unique global
-report count or held-stack integration is inferred.
+preserves 58 baseline reports, 33 overlapping observations, 38 roadmap rows and
+all 12 held drafts. The reviewed live 60-card view overlaps these selections;
+no unique global report count or held-stack integration is inferred. Earlier
+failed focused-final and compact-final bundles remain historical evidence.
 
-The authorized PR #125 SQL repair is verified at `20261130220038`, with
+The authorized PR #125 SQL repair remains verified at `20261130220038`, with
 source 189/deployed 191, intentional extras unchanged, and all 26 protected
 fingerprints/access/Storage/delivery preserved. Hosted 66/66, safe probes,
-hosted Home and PostgreSQL 140 pass; QA is deleted.
+hosted Home and PostgreSQL 140 pass; disposable QA is deleted.
 
-Independent boundary review is clear through `0c1c71` within its scope.
+Independent boundary review is clear through `68a81eb` within its scope.
 Existing deprecated Postgrest-initializer and future Swift 6 actor-default
-warnings are nonblocking maintenance; current `SWIFT_VERSION=5.0` compiles.
-Feature work is frozen, with no actor refactor or universal bug-free claim.
+warnings are nonblocking maintenance under `SWIFT_VERSION=5.0`. Feature work
+is frozen; no actor refactor or universal bug-free claim is included.
 
-Settings remains exactly **Reminders** and **Friend activity**. SHADOW and an
-empty pilot remain: original policy review earliest December 2, 2:38 PM
-Eastern; smart-copy v2 earliest December 7, 2:53 PM Eastern. Neither SQL
-approval, installation nor those dates authorize distribution or promotion.
+Settings remains exactly **Reminders** and **Friend activity**. SHADOW and
+empty pilot remain: original review earliest December 2, 2:38 PM Eastern;
+smart-copy v2 earliest December 7, 2:53 PM Eastern. SQL approval and package
+passes do not authorize distribution or notification promotion.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
 
 ## Retained dated implementation evidence
 

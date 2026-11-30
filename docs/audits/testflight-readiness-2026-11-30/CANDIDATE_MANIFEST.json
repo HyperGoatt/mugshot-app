@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-11-30",
+  "recorded_at_utc": "2026-11-30T23:34:11.383053+00:00",
+  "verdict": "HOLD \u2014 continue candidate acceptance",
+  "marketing_version": "0.5.3",
+  "build": "28",
+  "build_number_reserved_in_app_store_connect": false,
+  "baseline_commit": "ad321bb5694da39660e6a88b5e324552637bc45d",
+  "main_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+  "candidate_app_source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+  "candidate_app_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+  "runtime_input_git_objects": {
+    "testMugshot": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+    "MugshotWidgets": "7a1a5b670fc48ce7e7a8ef11621fdd8b7097fc17",
+    "MugshotShareExtension": "dce3aa57f8e0fd90f5ac141b64dd6be1d07e1f6e",
+    "MugshotNotificationService": "02232e10d08ce2fc313f0aa94f6b1cda49946783",
+    "testMugshot.xcodeproj": "550e7fcb94f2a22c8a2c79d80ce3ba62c019fb38",
+    "Config": "8ed2f257c9bd8318d57dc39229a049f1bffe28a9",
+    "supabase/functions/_shared/mugsy-copy-v2.json": "4862df458b8db758db23e3dcbb499439811124f2"
+  },
+  "later_commit_boundary": "App/extension/project/tracked configuration/catalog inputs are unchanged between the Release source and the documentation/test-fixture checkpoint. Final branch head is recorded by Git and the PR, not self-referenced by this manifest.",
+  "branch": "codex/testflight-readiness-audit",
+  "pull_requests": {
+    "merged_production_repair": 125,
+    "candidate_draft_held_for_acceptance": 126,
+    "held_feature_prs": [
+      67,
+      96,
+      99,
+      102,
+      104,
+      105,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112
+    ]
+  },
+  "release_build": {
+    "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+    "configuration": "Release",
+    "action": "build only",
+    "result": "PASS",
+    "receipt": "RELEASE_PACKAGE.json",
+    "receipt_sha256": "8c6d81f9e1582f4f1e6039397e446491a5d74acaa558b28dda57349e4da065d0",
+    "bundle_count": 4,
+    "distribution_signatures_and_profiles": "PASS",
+    "production_apns_entitlement": "PASS",
+    "notification_artwork_assets_verified": 18,
+    "privacy_catalog_and_expected_capabilities": "PASS",
+    "known_debug_entry_flags_absent": true,
+    "production_apns_delivery_accepted": false
+  },
+  "device_build": {
+    "source_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+    "result": "PASS",
+    "receipt": "PHONE_BUILD_PACKAGE.json",
+    "receipt_sha256": "eaa7afa153a72a831a62db3ce1d4b315e491d0de69cef065b72595e3d29905df",
+    "normal_backend": true,
+    "analytics_disabled": true,
+    "fixture_or_studio_launch": false,
+    "installed": false,
+    "physical_acceptance": false
+  },
+  "installed_phone": {
+    "version": "0.5.3",
+    "build": "28",
+    "source_commit": "727a3ec568c95f64d5ff10be7333c273a437bd82",
+    "durable_files_backed_up_before_install": 54,
+    "in_place_install_succeeded": true,
+    "postinstall_preservation_verified": false,
+    "normal_launch_verified": false,
+    "acceptance_walkthrough_verified": false,
+    "blocker": "Mac locked / CoreDevice connection lost; user unlock request pending"
+  },
+  "verification": {
+    "final_full_static": {
+      "source_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+      "passed": 16,
+      "failed": 0,
+      "skipped": 1,
+      "skip": "optional pglast SQL parser",
+      "includes": "documentation/brand/Mugsy/Deno/hermetic backend/app-unit-UI compile",
+      "initial_fixture_era_failure": "Retained separately; repaired in test fixtures, no production change"
+    },
+    "fast": {
+      "source_commit": "6898eefa00453a783186edbe17a827df417bada9",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native_baseline": {
+      "passed": 623,
+      "total": 624,
+      "skipped": 1,
+      "boundary": "One opt-in hosted Home case separately executed and passed on disposable QA; later focused suites are not added to invent one aggregate"
+    },
+    "import_owner_fence": {
+      "native_cases_passed": 13,
+      "actual_source_suspended_response_red_green": true
+    },
+    "analytics": {
+      "native_cases_passed": 12,
+      "red_green": true
+    },
+    "recovery": {
+      "methods_passed": 11,
+      "examples_passed": 23
+    },
+    "build8_formats": {
+      "methods_passed": 6,
+      "examples_passed": 12,
+      "actual_owner_upgrade_accepted": false
+    },
+    "primary_ui": {
+      "distinct_selectors_with_cumulative_passing_evidence": 35,
+      "initial_passed": 28,
+      "initial_failed": 7,
+      "one_fresh_all_green_batch": false,
+      "manifest": "RUNTIME_SELECTORS.json"
+    },
+    "compact_followup": {
+      "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+      "bundle": "compact-two.xcresult",
+      "passed": 1,
+      "failed": 1,
+      "skipped": 0,
+      "saved_xxxl": "PASS, 23.260 seconds",
+      "map_feed_saved_framework_stages": "PASS",
+      "journal": "FAIL: one anonymous TextClipped issue, no associated element",
+      "overall_green": false
+    },
+    "ipad": {
+      "mapped_cases_with_passing_evidence": 5,
+      "boundary": "Across recorded checkpoints; mixed follow-up bundle retains its earlier native fixture failure"
+    },
+    "older_os": {
+      "os": "iOS 18.6",
+      "passed": 4,
+      "failed": 0,
+      "exact_minimum_18_5_runtime_available": false
+    },
+    "hosted_qa": {
+      "sql_contracts_passed": 66,
+      "real_service_probes": "PASS",
+      "native_home_transport": "PASS",
+      "qa_branch_deleted_and_absence_confirmed": true,
+      "cleanup_receipt": "QA_CLEANUP_RECEIPT.json",
+      "boundary": "New era-split test adds a source SQL file after the dated hosted run; do not claim 67 hosted executions"
+    },
+    "postgresql_concurrency": {
+      "suites": 5,
+      "checks_passed": 140,
+      "clusters_removed": true
+    },
+    "retained_legacy_ui_skips": {
+      "count": 7,
+      "boundary": "Unconditional legacy UI skips are listed with their reasons in the runtime manifest. Native/hosted boundary tests do not establish those full client journeys. H01\u2013H08 record required remaining client/hardware observations."
+    }
+  },
+  "roadmap_inventory": {
+    "baseline_feedback_reports": 58,
+    "supplemental_overlapping_observations": 33,
+    "live_screenshot_cards_reviewed": 60,
+    "roadmap_entries": 38,
+    "held_draft_prs": 12,
+    "untriaged_entries": 0,
+    "unique_report_total_inferred": false,
+    "ledger": "ROADMAP_AND_FEEDBACK.json"
+  },
+  "production": {
+    "only_authorized_mutation": "PR #125 SQL repair",
+    "migration": "20261130220038_restore_cafe_summary_authority",
+    "verification": "PASS",
+    "protected_relations_preserved": 26,
+    "source_migrations": 189,
+    "deployed_migrations": 191,
+    "intentional_deferred_additions": [
+      "20261102160000_optional_coffee_assistance",
+      "20261105183000_home_workspace_deletion_controls"
+    ],
+    "receipt": "RESOLVER_DEPLOYMENT_RECEIPT.json"
+  },
+  "release_blockers": [
+    {
+      "id": "PHYSICAL-ACCEPTANCE",
+      "owner": "Codex after pending Mac unlock",
+      "state": "BLOCKED",
+      "next_action": "Install latest verified development package in place; compare durable data before launch; verify normal launch, identity/recovery, system handoffs, accessibility and bounded physical performance."
+    },
+    {
+      "id": "JOURNAL-AX-DIAGNOSTIC",
+      "owner": "Codex",
+      "severity": "P2 diagnostic / acceptance uncertainty",
+      "state": "OPEN, not attributed to a confirmed source defect",
+      "next_action": "Identify the anonymous clipped element using largest-text and spoken accessibility evidence; preserve the failing audit and do not suppress it."
+    }
+  ],
+  "maintenance_limits": [
+    "swift-crypto advisory version matches remain tracked; no selected CryptoExtras source product or dynamic linkage identified; this is bounded reachability evidence",
+    "Deprecated Postgrest initializer and future Swift 6 actor-default warnings are nonblocking under the current Swift 5.0 build",
+    "Fixture runtime, hosted services, hardware and TestFlight evidence are distinct"
+  ],
+  "distribution": {
+    "archive": false,
+    "export": false,
+    "upload": false,
+    "tester_assignment": false,
+    "latest_inspected_distributed": "0.5.3 (8), Testing",
+    "groups": [
+      "Mugshot Team",
+      "Alpha Friends"
+    ],
+    "what_to_test": "../../TESTFLIGHT_UPLOAD_HANDOFF.md",
+    "post_upload_acceptance": [
+      "processed build / required external beta review / group assignment",
+      "Mugshot Team smoke before Alpha Friends",
+      "actual build-8 upgrade and production APNs",
+      "affected feedback report acceptance"
+    ]
+  },
+  "mugsy": {
+    "mode": "SHADOW",
+    "pilot_members": 0,
+    "policy_review_earliest": "2026-12-02 14:38 America/New_York",
+    "smart_copy_catalog_review_earliest": "2026-12-07 14:53 America/New_York",
+    "dates_automatically_enable_delivery": false
+  },
+  "findings_ledger": "FINDINGS.md"
+}

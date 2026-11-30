@@ -11,9 +11,10 @@ container-local export size checks and diagnostic-log maintenance, plus elapsed
 time reason `35F9.1` for DEBUG in-app timing diagnostics. Release compiles the
 diagnostic recorders to no-ops. Existing app/app-group UserDefaults reasons stay
 declared. These declarations reflect current API use; they add no permissions,
-tracking or collection fields. Signed Release inspection at checkpoint `e2414bc`
-confirmed the embedded manifest matches source; final changed-source package
-provenance is tracked in the [audit](audits/testflight-readiness-2026-11-30/README.md).
+tracking or collection fields. Final signed Release inspection at `68a81eb`
+confirms the embedded manifest matches source. Exact package provenance and the
+remaining physical/TestFlight boundaries are tracked in the
+[audit](audits/testflight-readiness-2026-11-30/README.md).
 [Apple's required-reason definitions](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons).
 
 ## Direct Home logging and explicit Cafe Session Resume — November 30, 2026

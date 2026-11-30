@@ -4,7 +4,7 @@
   "baseline_commit": "ad321bb5694da39660e6a88b5e324552637bc45d",
   "candidate_scope": "Harden current main for existing Mugshot Team and Alpha Friends; held stack excluded.",
   "status": "hold",
-  "evidence_boundary": "HOLD: all 35 primary mappings have PASS across named checkpoints. focused-final at ff2efaa is 9 PASS/1 FAIL; compact-final at 0c1c71 is 6 PASS/2 FAIL/8. Compact Feed repair and Saved test-driver correction are committed at 68a81eb; current affected-consumer evidence is pending. Phone build 28 source 727a3ec is installed but final physical acceptance is blocked; changed-source Release inspection is pending. Review and compiler-maintenance claims retain their stated scope.",
+  "evidence_boundary": "HOLD: all 35 primary mappings have cumulative PASS across named checkpoints. Final full-static is 16 PASS/0 FAIL/1 optional pglast skip; final Release build/package and latest Debug phone build/package pass. Current compact-two is 1 PASS/1 FAIL/2, zero skips: Saved XXXL and Map/Feed/Saved stages pass; one anonymous Journal TextClipped diagnostic remains an unattributed P2 hypothesis/acceptance gate. Final Debug phone candidate is not installed; installed build 28 remains source 727a3ec with no credited post-install copy/normal launch/walkthrough. Mac unlock and final physical acceptance remain pending. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
   "feedback_source": "docs/TESTFLIGHT_FEEDBACK_LEDGER.md",
   "counts": {
     "ledger_rows": 91,
@@ -30,7 +30,7 @@
       "commitment": "Home V3 find/create, guided make or quick log, reflect, private save, improve, optional share",
       "disposition": "implemented_acceptance_pending",
       "evidence": "All mapped primary Home cases have passing evidence, including HomeEvery, GuidedHome and criteria handoff. GuidedCore framework audit now passes 58.339 seconds at ff2efaa; old-schema Build 8 compatibility passes six methods/12 examples.",
-      "next_evidence": "Retain named checkpoint boundaries and finish affected compact, final package and physical evidence; synthetic UI remains separate from real service/device proof.",
+      "next_evidence": "Retain named checkpoint boundaries; close the unattributed compact Journal diagnostic and final physical acceptance without treating synthetic UI as real service/device proof.",
       "gate": "candidate_simulator_and_device"
     },
     {
@@ -101,8 +101,8 @@
       "id": "R11",
       "commitment": "Rich notification artwork with conservative text fallback",
       "disposition": "implemented_acceptance_pending",
-      "evidence": "Build-26 one-use v1 owner notification received and tapped; build-27 v2 remote receipt remains separate.",
-      "next_evidence": "Verify final bundled bank/artwork and malformed/unknown/expired fallback; preserve diagnostic exclusion and SHADOW.",
+      "evidence": "Final signed Release package at 68a81eb verifies the notification catalog and all 18 artwork assets. Historical build-26 one-use v1 receipt/tap remains scoped; exact v2 APNs receipt is separate.",
+      "next_evidence": "Retain package proof; complete separate malformed/unknown/expired runtime fallback, physical and exact TestFlight APNs acceptance; preserve SHADOW.",
       "gate": "candidate_package_and_device"
     },
     {
@@ -110,7 +110,7 @@
       "commitment": "Disposition every existing and newly discovered TestFlight report",
       "disposition": "dispositions_complete_local_primary_mapping_passes_final_gates_remain",
       "evidence": "58 baseline reports and 33 supplemental observations retain dispositions; all 35 mapped primary UI cases have named passing evidence. The reviewed live 60 cards overlap those packages; no report resolution or unique global count is inferred.",
-      "next_evidence": "Keep original states/history; finish affected compact/package/physical gates and exact replacement-TestFlight acceptance.",
+      "next_evidence": "Keep original states/history; finish anonymous Journal identification and final physical acceptance, then exact replacement-TestFlight acceptance. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
       "gate": "candidate_and_post_testflight"
     },
     {
@@ -157,8 +157,8 @@
       "id": "R18",
       "commitment": "Map, cafe identity, personal ratings and Saved",
       "disposition": "deployed_repair_verified_remaining_runtime_gates",
-      "evidence": "Cafe resolver deployment is verified. All mapped primary cases now have PASS evidence; Map Recent passes 30.480 seconds and all five mapped iPad UI cases have passing evidence across runs.",
-      "next_evidence": "Retain failed initial/mixed bundles; finish affected compact/framework and final physical/package checks.",
+      "evidence": "Cafe resolver deployment is verified. All mapped primary cases have PASS evidence; Map Recent passes 30.480 seconds and all five mapped iPad UI cases pass across runs. Current compact-two Saved XXXL passes 23.260 seconds and Map/Feed/Saved stages pass; the earlier anonymous Map diagnostic did not recur.",
+      "next_evidence": "Retain failed historical/mixed bundles. No current Map diagnostic is carried forward; finish separate Journal identification and final physical acceptance. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
       "gate": "candidate_runtime"
     },
     {
@@ -197,8 +197,8 @@
       "id": "R23",
       "commitment": "Widgets, share extension and pending imports",
       "disposition": "implemented_regression_gate",
-      "evidence": "Late-owner place-import race has a scoped RED/fix/GREEN record; current main's existing extension/app-group flows remain in scope, with Pocket Sip excluded.",
-      "next_evidence": "Complete candidate 0.5.3 (28) extension/package and current import/widget runtime gates; use PLACE_IMPORT_TDD.md for exact regression evidence.",
+      "evidence": "Late-owner place-import race has scoped RED/fix/GREEN evidence. Final Release package verifies all four products/profiles and expected groups/links at 68a81eb; Pocket Sip remains excluded.",
+      "next_evidence": "Retain package proof; complete current import/share-extension/widget runtime and physical entry-point checks without treating packaging as OS handoff acceptance.",
       "gate": "candidate_contracts_and_runtime"
     },
     {
@@ -212,33 +212,33 @@
     {
       "id": "R25",
       "commitment": "Accessibility, battery, keyboard, scrolling and reliability",
-      "disposition": "local_accessibility_repairs_final_consumer_and_physical_pending",
-      "evidence": "All 35 mapped primary cases have named PASS. focused-final at ff2efaa is 9 PASS/1 FAIL with two Journal TextClipped findings; Journal wrap is implemented at 0c1c71. Later compact-final is 6 PASS/2 FAIL/8. Compact Feed source and Saved test-driver corrections at 68a81eb await consumer evidence; anonymous Map/Journal findings remain under diagnosis. Older iOS 18.6 4/4 is retained.",
-      "next_evidence": "Complete affected compact/framework consumers and remaining diagnosis, physical/Release evidence and bounded final review; keep two existing compiler-warning categories as separate maintenance.",
+      "disposition": "unattributed_journal_acceptance_gate_physical_pending",
+      "evidence": "All 35 primary mappings have cumulative PASS. Current-source compact-two is 1 PASS/1 FAIL/2, zero skips: Saved XXXL 23.260 seconds and Map/Feed/Saved stages PASS; one anonymous Journal TextClipped issue has no associated element. Prior focused-final and compact-final failures remain historical; prior anonymous Map issue did not recur.",
+      "next_evidence": "Codex identifies the Journal diagnostic at largest text/VoiceOver after unlock, then records applicable acceptance. Treat it as a P2 hypothesis/acceptance gate, not an attributed product defect. Retain separate nonblocking compiler-warning maintenance.",
       "gate": "candidate_runtime_and_device"
     },
     {
       "id": "R26",
       "commitment": "Exact release source and distribution compatibility",
-      "disposition": "audit_in_progress",
-      "evidence": "Latest implemented app checkpoint 68a81eb follows Journal wrap 0c1c71 and earlier 4b30b64. Source-derived fixture 85ec040, finished focused acceptance ff2efaa and static/provenance 6898eef remain distinct. Draft PR #126 exists on the pushed branch. Installed phone build 28 source 727a3ec and initial Release e2414bc are not final-source acceptance.",
-      "next_evidence": "Parent records current final pushed/built/installed source and fresh changed-source Release after remaining consumer/physical checks.",
+      "disposition": "current_local_builds_packages_pass_physical_pending",
+      "evidence": "App source 68a81ebda94cd00d670361ceace7780978853bbc; final full-static and signed Debug phone build/package PASS at a43efc543feb463847dfad050a0fcea3d1918718 with app tree e2ef636968ec8cab1a0c504a61f9101c7abedb8c. Final Release BUILD/PACKAGE PASS at app source; installed phone remains 727a3ec. CANDIDATE_MANIFEST.json records exact boundaries.",
+      "next_evidence": "Install and physically accept the latest candidate after unlock; retain manual TestFlight authorization as a separate gate. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
       "gate": "candidate_package"
     },
     {
       "id": "R27",
       "commitment": "Current documentation and complete evidence ledger",
-      "disposition": "hold_essential_latest_source_acceptance_pending",
-      "evidence": "All 35 primary mappings have named PASS. Native baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples are retained. focused-final 9 PASS/1 FAIL and compact-final 6 PASS/2 FAIL remain failed history. Latest compact source/driver corrections at 68a81eb require consumer evidence. No final physical/Release acceptance.",
-      "next_evidence": "Keep HOLD until essential latest-source consumer, physical, Release and final manifest/verdict gates close.",
+      "disposition": "hold_journal_and_physical_acceptance",
+      "evidence": "All 35 primary mappings have named PASS; baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples remain scoped. Final full-static 16/0/1 optional skip, Release and Debug phone packages PASS; compact-two remains 1 PASS/1 FAIL with one unattributed Journal diagnostic.",
+      "next_evidence": "Preserve ledgers/history; close Journal identification and final physical acceptance, then record the audit-coordinator verdict. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
       "gate": "pre_handoff"
     },
     {
       "id": "R28",
       "commitment": "Manual TestFlight handoff for current private groups",
-      "disposition": "hold_physical_and_final_release_evidence_pending",
-      "evidence": "Draft PR #126 is pushed. Candidate 0.5.3 (28) source 727a3ec installed, but post-install copy/normal launch/walkthrough is blocked by Mac lock and CoreDevice connection loss; initial 54-file durable backup is complete. No final physical acceptance or new TestFlight upload.",
-      "next_evidence": "Finish affected compact/Release evidence and unblock/verify final-source phone acceptance after the pending unlock request; then follow the manual TestFlight gate.",
+      "disposition": "hold_journal_and_physical_acceptance",
+      "evidence": "PR #126 remains DRAFT/HOLD. Latest signed Debug build 0.5.3 (28) from a43efc5 is not installed. Actual installed source 727a3ec has an initial 54-file backup but no credited post-install copy/normal launch/walkthrough. Mac remains locked; user unlock is pending. Final local Release build/package PASS is separate from distribution.",
+      "next_evidence": "Identify the remaining Journal diagnostic and verify latest-source phone preservation/launch/walkthrough after unlock, before separately authorized manual TestFlight handoff. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
       "gate": "pre_handoff_then_post_testflight"
     },
     {
@@ -2234,28 +2234,33 @@
   "candidate": {
     "marketing_version": "0.5.3",
     "build": "28",
-    "source": "Latest implemented app checkpoint 68a81eb includes compact Feed repair after Journal wrap 0c1c71 and earlier 4b30b64 fixes. Build 8 fixture correction 85ec040 and finished focused-final source ff2efaa remain distinct evidence. Final source manifest is parent-owned.",
+    "source": "Current app source 68a81ebda94cd00d670361ceace7780978853bbc. Final full-static and signed Debug phone build/package use a43efc543feb463847dfad050a0fcea3d1918718 with the same app source tree e2ef636968ec8cab1a0c504a61f9101c7abedb8c. Final Release build/package use 68a81ebda94cd00d670361ceace7780978853bbc. Installed phone source remains 727a3ec; exact source/artifact boundaries are recorded in CANDIDATE_MANIFEST.json.",
     "app_source_checkpoint": "68a81eb",
     "fixture_checkpoint": "85ec040",
     "focused_acceptance_checkpoint": "ff2efaa",
-    "provenance_refresh_checkpoint": "6898eef",
-    "final_commit_provenance": "Parent final manifest and latest affected-consumer evidence pending",
+    "final_commit_provenance": "Exact artifact/source boundaries are recorded in CANDIDATE_MANIFEST.json. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
     "pull_request": {
       "number": 126,
       "url": "https://github.com/HyperGoatt/mugshot-app/pull/126",
       "draft": true,
       "branch": "codex/testflight-readiness-audit",
       "branch_pushed": true,
-      "pushed_status": "Draft PR and branch exist remotely; final current-head push/checks remain parent-owned."
+      "pushed_status": "Draft PR and branch exist remotely. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126."
     },
     "pending_acceptance": [
-      "Affected compact consumer evidence after compact-final 6 PASS/2 FAIL and the Feed/Saved-driver correction at 68a81eb",
-      "Final changed-source Release inspection",
-      "Final-source phone post-install copy, normal launch, interaction and preservation; pending Mac unlock/CoreDevice recovery"
+      "Identify the one anonymous Journal TextClipped diagnostic at largest text/VoiceOver after unlock; current compact source is not overall GREEN",
+      "Install the latest signed Debug candidate, verify preserved owner data and post-install copy/normal launch/walkthrough after the pending Mac unlock; retain applicable H01–H08 runtime gaps and all seven unconditional legacy UI skips explicitly"
     ],
     "boundary": "App, fixture, acceptance, initial Release and installed-phone checkpoints are distinct; build number alone does not establish final physical acceptance.",
     "previous_accessibility_fix_checkpoint": "4b30b64",
-    "journal_wrap_checkpoint": "0c1c71"
+    "journal_wrap_checkpoint": "0c1c71",
+    "app_source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+    "app_source_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+    "static_validation_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+    "phone_build_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+    "manifest": "CANDIDATE_MANIFEST.json",
+    "merge_requirements": "Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126.",
+    "historical_provenance_refresh_checkpoint": "6898eef"
   },
   "validation_snapshot": {
     "source": "Audit coordinator update; final source/acceptance verdict remains parent-owned",
@@ -2363,7 +2368,7 @@
       "boundary": "All 35 mapped primary cases have PASS evidence across named runs/checkpoints. The initial 28/7 batch remains failed; this is not one new globally green batch or real-service/physical acceptance."
     },
     "final_connected_iphone": {
-      "status": "build28_installed_initial_source_postinstall_acceptance_blocked",
+      "status": "latest_debug_candidate_built_not_installed_physical_acceptance_blocked",
       "installed_version": "0.5.3",
       "installed_build": "28",
       "installed_source": "727a3ec",
@@ -2373,23 +2378,34 @@
       "normal_launch_verified": false,
       "walkthrough_verified": false,
       "blockers": [
-        "Mac locked",
-        "CoreDevice connection lost"
+        "Mac locked; user unlock pending"
       ],
       "user_unlock_request": "pending",
-      "boundary": "Installation succeeded for 727a3ec; it is not final-source preservation/launch/interaction acceptance. Latest app changes and changed-source Release remain separate."
+      "boundary": "Actual installed build 28 remains source 727a3ec. The latest signed Debug build/package is available from a43efc5 with the current app tree, but it has not been installed. Initial 54-file backup is complete; no post-install copy, normal launch, owner-data preservation comparison or walkthrough is credited.",
+      "latest_candidate_build_source": "a43efc543feb463847dfad050a0fcea3d1918718",
+      "latest_candidate_app_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+      "latest_candidate_installed": false,
+      "prior_connection_issue": "Earlier CoreDevice connection loss is retained in history; connectivity must be rechecked after unlock."
     },
     "release_packaging": {
-      "status": "initial_signed_release_pass_changed_source_final_pending",
-      "initial_source": "e2414bc",
-      "signed_products_and_profiles_verified": 4,
-      "production_aps": "pass",
-      "copy_catalog": "pass",
+      "status": "pass_build_and_package_only",
+      "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+      "configuration": "Release",
+      "version": "0.5.3",
+      "build": "28",
+      "build_result": "PASS",
+      "package_result": "PASS",
+      "signed_products_and_app_store_profiles_verified": 4,
+      "production_aps": "PASS",
+      "expected_groups_and_links": "PASS",
+      "privacy_and_source_inspection": "PASS",
+      "copy_catalog": "PASS",
       "artwork_assets_verified": 18,
-      "privacy_inspection": "pass",
-      "diagnostic_flag_absence": "pass",
-      "final_changed_source_inspection": "pending",
-      "boundary": "Initial signed Release inspection is not the final changed-source package and performs no archive/export/upload/assignment."
+      "known_debug_entry_flags_absent": true,
+      "receipt": ".codex/testflight-readiness-2026-11-30/release-package-final.json",
+      "manifest": "CANDIDATE_MANIFEST.json",
+      "archive_export_upload": false,
+      "boundary": "This is a signed Release build/package inspection at current app source, not an archive, export, upload, production APNs receipt or physical acceptance."
     },
     "testflight": "not performed; latest uploaded build remains 0.5.3 (8)",
     "hosted_home_opt_in": {
@@ -2436,7 +2452,7 @@
       "failed": 0,
       "status": "pass",
       "environment": "iPhone SE 3 / iOS 27, fixture-based acceptance",
-      "boundary": "Prior 5/5 fixture evidence is retained. The later compact-final run failed 2/8 at 0c1c71; source/driver corrections at 68a81eb await affected-consumer evidence. No physical APNs, spoken VoiceOver or owner-device proof."
+      "boundary": "Prior 5/5 fixture evidence is retained. The later compact-final failed 2/8 at 0c1c71. Current-source compact-two is 1 PASS/1 FAIL: Saved XXXL and Map/Feed/Saved stages pass; one anonymous Journal TextClipped issue remains. No physical APNs, spoken VoiceOver or owner-device proof."
     },
     "ipad": {
       "mapped_ui_cases": 5,
@@ -2508,39 +2524,51 @@
     "framework_accessibility": {
       "app_fix_source": "4b30b64",
       "guided_core": "pass at 58.339 seconds",
-      "map": "pass",
-      "feed": "pass",
-      "saved": "pass",
+      "map": "PASS at current-source compact-two stage; earlier anonymous Map issue did not recur",
+      "feed": "PASS at current-source compact-two stage",
+      "saved": "PASS at current-source compact-two stage",
       "journal": {
-        "status": "Two focused-final TextClipped findings retained; wrap fix implemented at 0c1c71. Additional compact Map/Journal findings remain under diagnosis without assumed attribution.",
-        "finding_count": 2,
-        "implementation_source": "0c1c71"
+        "status": "triaged_unattributed_p2_hypothesis_acceptance_gate",
+        "prior_summary_wrap_fix_source": "0c1c71",
+        "latest_source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+        "current_diagnostic": "One anonymous TextClipped issue with no associated element",
+        "current_diagnostic_count": 1,
+        "product_attribution_established": false,
+        "severity": "P2 hypothesis / acceptance gate",
+        "owner": "Codex",
+        "next_action": "Identify the affected Journal text at largest text size and with VoiceOver after Mac/device unlock. Retain the failure and do not attribute it to a specific product defect without an associated element.",
+        "boundary": "The earlier two attributed summary findings and their wrap fix remain in history. One current anonymous issue is not proof of the same defect or a universal accessibility failure."
       },
       "affected_compact_consumer_recheck": {
-        "source_checkpoint": "0c1c71",
-        "artifact": "compact-final.xcresult",
-        "selected": 8,
-        "passed": 6,
-        "failed": 2,
+        "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+        "artifact": "compact-two.xcresult",
+        "summary_artifact": ".codex/testflight-readiness-2026-11-30/compact-two-summary.json",
+        "selected": 2,
+        "passed": 1,
+        "failed": 1,
         "skipped": 0,
         "status": "failed",
-        "failed_methods": [
-          "Saved XXXL reachability",
-          "Polished tab framework audit"
-        ],
-        "classification": {
-          "Saved XXXL reachability": "Synthesized center tap landed on floating central Add; test driver corrected at 68a81eb without removing cafe detail/favorite assertions.",
-          "Polished tab framework audit": "Confirmed compact Feed explanation clipping repaired at 68a81eb; additional anonymous Map/Journal findings remain under diagnosis."
+        "saved_xxxl": {
+          "result": "PASS",
+          "seconds": 23.26
         },
-        "latest_repair_checkpoint": "68a81eb",
-        "latest_repair_consumer_result": "pending",
-        "boundary": "Six passing methods do not make this bundle green. Retain earlier larger-phone passing audits separately; no spoken VoiceOver or physical acceptance follows."
+        "framework_stages": {
+          "Map": "PASS",
+          "Feed": "PASS",
+          "Saved": "PASS",
+          "Journal": "FAIL: one anonymous TextClipped diagnostic; no associated element"
+        },
+        "old_map_anonymous_issue_recurred": false,
+        "remaining_diagnostic_severity": "P2 hypothesis / acceptance gate",
+        "remaining_diagnostic_owner": "Codex",
+        "next_action": "Identify Journal text at largest text/VoiceOver after unlock.",
+        "boundary": "Overall current compact evidence remains not GREEN. Passing Saved and Map/Feed/Saved stages do not recolor the failed Journal method or establish physical/spoken VoiceOver acceptance."
       },
       "boundary": "Framework audits do not establish spoken VoiceOver or hardware acceptance; the earlier compact subset is retained separately.",
       "latest_implemented_source": "68a81eb",
       "feed_compact_repair": {
         "implementation_source": "68a81eb",
-        "status": "locally_implemented_affected_consumer_evidence_pending",
+        "status": "locally_implemented_current_compact_framework_stage_pass_physical_pending",
         "observation": "Compact Feed scope explanation visibly truncated beside the header actions.",
         "correction": "Keep unchanged wording below the title/actions with full available width and intrinsic height."
       }
@@ -2558,18 +2586,11 @@
       ],
       "keyboard_boundary": "The helper asserts reachable Done and dismissal only when an onscreen keyboard exists; a hardware-keyboard run may skip that branch. Physical keyboard acceptance remains separate."
     },
-    "static_fast": {
-      "source": "6898eef",
-      "passed": 11,
-      "failed": 0,
-      "skipped": 0,
-      "status": "pass",
-      "boundary": "Local fast checks after brand provenance refresh; final current-head CI/provenance remains parent-owned."
-    },
     "independent_boundary_review": {
-      "through_source": "0c1c71",
+      "through_source": "68a81eb",
       "result": "clear within reviewed boundary",
-      "boundary": "Review is not universal bug-free certification or a substitute for current consumer, physical or Release evidence."
+      "boundary": "Review is not universal bug-free certification or a substitute for current consumer, physical or Release evidence.",
+      "through_commit": "68a81ebda94cd00d670361ceace7780978853bbc"
     },
     "compiler_warning_maintenance": [
       {
@@ -2583,7 +2604,51 @@
         "current_language_setting": "SWIFT_VERSION=5.0",
         "boundary": "Current target compiles. Feature work is frozen; no actor refactor is included in this audit."
       }
-    ]
+    ],
+    "debug_phone_package": {
+      "status": "pass_build_and_package_not_installed",
+      "source_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+      "app_source_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+      "version": "0.5.3",
+      "build": "28",
+      "configuration": "Debug",
+      "signature_valid": true,
+      "analytics_disabled": true,
+      "normal_production_backend": true,
+      "aps_environment": "development",
+      "fixture_or_studio_launch_flags": false,
+      "installed": false,
+      "physical_acceptance": false,
+      "receipt": ".codex/testflight-readiness-2026-11-30/phone-final-package.json",
+      "manifest": "CANDIDATE_MANIFEST.json",
+      "boundary": "Successful signed build/package proves neither installation nor normal device launch, data preservation, interaction or TestFlight acceptance."
+    },
+    "static_full_final": {
+      "status": "PASS",
+      "source_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+      "passed": 16,
+      "failed": 0,
+      "skipped": 1,
+      "skip": "Optional pglast parser unavailable; retained as an optional skip",
+      "receipt": ".codex/testflight-readiness-2026-11-30/final-static-green-source.json",
+      "boundary": "Local full-static/compile checks pass at the named checkpoint. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126."
+    },
+    "legacy_ui_acceptance_gaps": {
+      "unconditional_legacy_skips": 7,
+      "runtime_gap_ids": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "H07",
+        "H08"
+      ],
+      "reference": "RUNTIME_MATRIX.md",
+      "status": "retained_acceptance_gaps",
+      "boundary": "Seven unconditional legacy UI skips and the separate H01–H08 runtime gaps are not closed by native/hosted results or the cumulative 35 mapped primary passes. Installation alone does not establish post-install copy or normal launch."
+    }
   },
   "validation_history": [
     {
@@ -2840,6 +2905,434 @@
         "boundary": "Framework audits do not establish spoken VoiceOver or hardware acceptance; the earlier compact subset is retained separately."
       },
       "boundary": "Retain failed focused-final and its named passing methods; the Journal wrap source fix is implemented later and requires affected consumer evidence."
+    },
+    {
+      "phase": "before_final_packages_and_compact_two",
+      "candidate": {
+        "marketing_version": "0.5.3",
+        "build": "28",
+        "source": "Latest implemented app checkpoint 68a81eb includes compact Feed repair after Journal wrap 0c1c71 and earlier 4b30b64 fixes. Build 8 fixture correction 85ec040 and finished focused-final source ff2efaa remain distinct evidence. Final source manifest is parent-owned.",
+        "app_source_checkpoint": "68a81eb",
+        "fixture_checkpoint": "85ec040",
+        "focused_acceptance_checkpoint": "ff2efaa",
+        "provenance_refresh_checkpoint": "6898eef",
+        "final_commit_provenance": "Parent final manifest and latest affected-consumer evidence pending",
+        "pull_request": {
+          "number": 126,
+          "url": "https://github.com/HyperGoatt/mugshot-app/pull/126",
+          "draft": true,
+          "branch": "codex/testflight-readiness-audit",
+          "branch_pushed": true,
+          "pushed_status": "Draft PR and branch exist remotely; final current-head push/checks remain parent-owned."
+        },
+        "pending_acceptance": [
+          "Affected compact consumer evidence after compact-final 6 PASS/2 FAIL and the Feed/Saved-driver correction at 68a81eb",
+          "Final changed-source Release inspection",
+          "Final-source phone post-install copy, normal launch, interaction and preservation; pending Mac unlock/CoreDevice recovery"
+        ],
+        "boundary": "App, fixture, acceptance, initial Release and installed-phone checkpoints are distinct; build number alone does not establish final physical acceptance.",
+        "previous_accessibility_fix_checkpoint": "4b30b64",
+        "journal_wrap_checkpoint": "0c1c71"
+      },
+      "validation_snapshot": {
+        "source": "Audit coordinator update; final source/acceptance verdict remains parent-owned",
+        "native_units": {
+          "status": "passed_with_intentional_skip",
+          "total": 624,
+          "passed": 623,
+          "failed": 0,
+          "skipped": 1,
+          "skip_boundary": "One opt-in hosted Home case is intentionally skipped in the native suite; the same hosted case separately executed and passed on disposable QA.",
+          "artifact": "native-ui-maintenance.xcresult",
+          "boundary": "623 native passes and one opt-in hosted skip are retained separately from new repair methods; do not invent a combined total or erase the first five maintenance failures.",
+          "scope": "Baseline suite plus completed maintenance evidence; current repair-specific execution is recorded separately."
+        },
+        "reaction_regression": {
+          "status": "pass",
+          "red_commit": "8e542e1",
+          "green_commit": "4d263d5",
+          "boundary": "Actual new reaction case passed in the native result; rendered UI/device and exact TestFlight acceptance remain separate."
+        },
+        "hosted_disposable_qa": {
+          "contracts_passed": 66,
+          "contracts_total": 66,
+          "status": "pass",
+          "transport_probes": [
+            "Auth",
+            "Storage",
+            "Home",
+            "People",
+            "export",
+            "account deletion"
+          ],
+          "probe_status": "pass",
+          "boundary": "Passed on the safe disposable QA environment, which is now deleted. The approved production resolver repair is verified separately; generic hosted contracts do not establish every final signed-client path."
+        },
+        "postgresql_concurrency": {
+          "checks_passed": 140,
+          "status": "pass",
+          "boundary": "Dedicated concurrency checks; no claim of hardware or TestFlight acceptance."
+        },
+        "ui": {
+          "mapped_primary": 35,
+          "mapped_cases_with_passing_evidence": 35,
+          "initial_passed": 28,
+          "initial_failed": 7,
+          "status": "all_primary_cases_have_named_passing_evidence",
+          "initial_failure_closures": [
+            {
+              "label": "Onboarding",
+              "selector": "MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+              "bundle": "deterministic-acceptance.xcresult",
+              "seconds": 27.259,
+              "result": "pass",
+              "source_checkpoint": "e2414bc"
+            },
+            {
+              "label": "CafePulse continuation",
+              "selector": "testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+              "bundle": "deterministic-acceptance.xcresult",
+              "seconds": 255.628,
+              "result": "pass",
+              "source_checkpoint": "e2414bc"
+            },
+            {
+              "label": "Home every template",
+              "selector": "HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+              "bundle": "focused-recovery-green.xcresult",
+              "result": "pass",
+              "source_checkpoint": "64c1558",
+              "seconds": 168.901
+            },
+            {
+              "label": "Criteria handoff",
+              "selector": "LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+              "bundle": "focused-recovery-green.xcresult",
+              "seconds": 55.778,
+              "result": "pass",
+              "source_checkpoint": "64c1558"
+            },
+            {
+              "label": "Journal reminder",
+              "selector": "MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear",
+              "bundle": "focused-recovery-green.xcresult",
+              "seconds": 20.76,
+              "result": "pass",
+              "source_checkpoint": "64c1558"
+            },
+            {
+              "label": "Guided Home",
+              "selector": "HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+              "bundle": "native-ui-maintenance.xcresult",
+              "seconds": 83.947,
+              "result": "pass",
+              "source_checkpoint": "ff5fad9"
+            },
+            {
+              "label": "Exact Saved Undo",
+              "selector": "SavedCafeRedesignUITests/testSavedSearchCategoriesAndUndo",
+              "bundle": "native-ui-maintenance.xcresult",
+              "seconds": 35.828,
+              "result": "pass",
+              "source_checkpoint": "ff5fad9"
+            }
+          ],
+          "boundary": "All 35 mapped primary cases have PASS evidence across named runs/checkpoints. The initial 28/7 batch remains failed; this is not one new globally green batch or real-service/physical acceptance."
+        },
+        "final_connected_iphone": {
+          "status": "build28_installed_initial_source_postinstall_acceptance_blocked",
+          "installed_version": "0.5.3",
+          "installed_build": "28",
+          "installed_source": "727a3ec",
+          "initial_durable_backup_files": 54,
+          "initial_backup_status": "complete",
+          "post_install_copy_verified": false,
+          "normal_launch_verified": false,
+          "walkthrough_verified": false,
+          "blockers": [
+            "Mac locked",
+            "CoreDevice connection lost"
+          ],
+          "user_unlock_request": "pending",
+          "boundary": "Installation succeeded for 727a3ec; it is not final-source preservation/launch/interaction acceptance. Latest app changes and changed-source Release remain separate."
+        },
+        "release_packaging": {
+          "status": "initial_signed_release_pass_changed_source_final_pending",
+          "initial_source": "e2414bc",
+          "signed_products_and_profiles_verified": 4,
+          "production_aps": "pass",
+          "copy_catalog": "pass",
+          "artwork_assets_verified": 18,
+          "privacy_inspection": "pass",
+          "diagnostic_flag_absence": "pass",
+          "final_changed_source_inspection": "pending",
+          "boundary": "Initial signed Release inspection is not the final changed-source package and performs no archive/export/upload/assignment."
+        },
+        "testflight": "not performed; latest uploaded build remains 0.5.3 (8)",
+        "hosted_home_opt_in": {
+          "status": "pass",
+          "environment": "disposable QA",
+          "boundary": "Executed separately; does not change the native suite's intentional skip count."
+        },
+        "qa_cleanup": {
+          "status": "deleted_and_absence_confirmed",
+          "confirmed_at_utc": "2026-11-30 21:14:26 UTC",
+          "confirmed_at_eastern": "2026-11-30 4:14:26 PM Eastern",
+          "remaining_database_branches": "main only",
+          "boundary": "This refers to Supabase database branches, not Git branches or held PRs."
+        },
+        "backend_live": {
+          "status": "production_repair_verified",
+          "approved_pr": 125,
+          "merge_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+          "deployed_migration": "20261130220038",
+          "source_migrations": 189,
+          "deployed_migrations": 191,
+          "canonical_definition_matches": true,
+          "authenticated_probe": "Empty-input authenticated invocation succeeds with zero rows",
+          "protected_relation_fingerprints_unchanged": 26,
+          "access_metadata_and_grants_preserved": true,
+          "helpers_unchanged": true,
+          "storage_visibility_unchanged": true,
+          "delivery_controls_and_counts_unchanged": true,
+          "receipt": "RESOLVER_DEPLOYMENT_RECEIPT.json",
+          "authorization_boundary": "Only the explicitly approved SQL repair was authorized; no TestFlight action or unrelated rollout change.",
+          "boundary": "Canonical authority repair and bounded authenticated probe are verified; final populated client/device and Release acceptance remain separate."
+        },
+        "repair_native_acceptance": {
+          "status": "pass",
+          "test_methods_passed": 11,
+          "suites": 2,
+          "boundary_examples_exercised": 23,
+          "parameterized_mismatch_examples": 13,
+          "boundary": "These are 11 test methods exercising 23 boundary examples, not 23 test methods. Do not add them to a different suite total without the parent's exact result accounting."
+        },
+        "compact": {
+          "selected": 5,
+          "passed": 5,
+          "failed": 0,
+          "status": "pass",
+          "environment": "iPhone SE 3 / iOS 27, fixture-based acceptance",
+          "boundary": "Prior 5/5 fixture evidence is retained. The later compact-final run failed 2/8 at 0c1c71; source/driver corrections at 68a81eb await affected-consumer evidence. No physical APNs, spoken VoiceOver or owner-device proof."
+        },
+        "ipad": {
+          "mapped_ui_cases": 5,
+          "mapped_ui_cases_with_pass": 5,
+          "initial_passed": 4,
+          "initial_failed": 1,
+          "targeted_preferences": {
+            "method": "MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls",
+            "seconds": 24.615,
+            "result": "pass",
+            "artifact": "build8-ipad.xcresult"
+          },
+          "targeted_bundle_overall_result": "failed",
+          "targeted_bundle_native_workspace_fixture_failure": "Invalid private photo reference; retained as a fixture failure",
+          "latest_fixture_correction": "85ec040",
+          "latest_native_fixture_result": "All six methods/12 boundary examples pass in focused-final.xcresult",
+          "boundary": "All five mapped iPad UI cases have passing evidence across different checkpoints. Do not label build8-ipad.xcresult overall green."
+        },
+        "older_os": {
+          "os": "iOS 18.6",
+          "selected": 4,
+          "passed": 4,
+          "failed": 0,
+          "status": "pass",
+          "boundary": "Older-OS smoke is verified on 18.6; it is not an exact 18.5 runtime result."
+        },
+        "build8_compatibility": {
+          "suite": "BuildEightDataCompatibilityTests",
+          "status": "pass",
+          "methods": 6,
+          "boundary_examples": 12,
+          "fixture_checkpoint": "85ec040",
+          "accepted_in": "focused-final.xcresult",
+          "fixture_authority": "Handwritten source-derived build 8 schema fixtures from e07cb5f90e5cdf3313893f2947dc31a0135fd6b9",
+          "boundary": "Synthetic old-schema data/media compatibility, not an owner-phone post-install data comparison."
+        },
+        "focused_final": {
+          "source_checkpoint": "ff2efaa",
+          "artifact": "focused-final.xcresult",
+          "summary_artifact": "focused-final-summary.json",
+          "result": "Failed",
+          "method_total": 10,
+          "passed_methods": 9,
+          "failed_methods": 1,
+          "skipped_methods": 0,
+          "named_passes": [
+            {
+              "method": "MapSearchRecentUITests/testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground",
+              "seconds": 30.48
+            },
+            {
+              "method": "ReleaseSupplementalUITests/testElsewherePrivateSaveSurvivesRelaunchWithoutASettingScore",
+              "seconds": 110.962
+            },
+            {
+              "method": "testMugshotUITests/testGuidedCoreStepsPassAccessibilityAudit",
+              "seconds": 58.339
+            }
+          ],
+          "failed_method": "testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit",
+          "journal_text_clipped_findings": 2,
+          "passed_surfaces_within_failed_method": [
+            "Map",
+            "Feed",
+            "Saved"
+          ],
+          "boundary": "Nine passing methods and six native methods/12 examples are overlapping views of this run, not additive totals. Two Journal TextClipped findings make one method fail; the whole bundle is not green."
+        },
+        "framework_accessibility": {
+          "app_fix_source": "4b30b64",
+          "guided_core": "pass at 58.339 seconds",
+          "map": "pass",
+          "feed": "pass",
+          "saved": "pass",
+          "journal": {
+            "status": "Two focused-final TextClipped findings retained; wrap fix implemented at 0c1c71. Additional compact Map/Journal findings remain under diagnosis without assumed attribution.",
+            "finding_count": 2,
+            "implementation_source": "0c1c71"
+          },
+          "affected_compact_consumer_recheck": {
+            "source_checkpoint": "0c1c71",
+            "artifact": "compact-final.xcresult",
+            "selected": 8,
+            "passed": 6,
+            "failed": 2,
+            "skipped": 0,
+            "status": "failed",
+            "failed_methods": [
+              "Saved XXXL reachability",
+              "Polished tab framework audit"
+            ],
+            "classification": {
+              "Saved XXXL reachability": "Synthesized center tap landed on floating central Add; test driver corrected at 68a81eb without removing cafe detail/favorite assertions.",
+              "Polished tab framework audit": "Confirmed compact Feed explanation clipping repaired at 68a81eb; additional anonymous Map/Journal findings remain under diagnosis."
+            },
+            "latest_repair_checkpoint": "68a81eb",
+            "latest_repair_consumer_result": "pending",
+            "boundary": "Six passing methods do not make this bundle green. Retain earlier larger-phone passing audits separately; no spoken VoiceOver or physical acceptance follows."
+          },
+          "boundary": "Framework audits do not establish spoken VoiceOver or hardware acceptance; the earlier compact subset is retained separately.",
+          "latest_implemented_source": "68a81eb",
+          "feed_compact_repair": {
+            "implementation_source": "68a81eb",
+            "status": "locally_implemented_affected_consumer_evidence_pending",
+            "observation": "Compact Feed scope explanation visibly truncated beside the header actions.",
+            "correction": "Keep unchanged wording below the title/actions with full available width and intrinsic height."
+          }
+        },
+        "elsewhere": {
+          "status": "pass",
+          "seconds": 110.962,
+          "source": "ff2efaa",
+          "proved": [
+            "Complete authored input",
+            "Private default",
+            "Optional setting score",
+            "Saved private memory",
+            "Journal persistence after relaunch"
+          ],
+          "keyboard_boundary": "The helper asserts reachable Done and dismissal only when an onscreen keyboard exists; a hardware-keyboard run may skip that branch. Physical keyboard acceptance remains separate."
+        },
+        "static_fast": {
+          "source": "6898eef",
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0,
+          "status": "pass",
+          "boundary": "Local fast checks after brand provenance refresh; final current-head CI/provenance remains parent-owned."
+        },
+        "independent_boundary_review": {
+          "through_source": "0c1c71",
+          "result": "clear within reviewed boundary",
+          "boundary": "Review is not universal bug-free certification or a substitute for current consumer, physical or Release evidence."
+        },
+        "compiler_warning_maintenance": [
+          {
+            "category": "Deprecated Postgrest initializer",
+            "status": "existing_nonblocking_maintenance",
+            "boundary": "Current Swift 5 target compiles; retain this as separate maintenance rather than silently expanding the release audit."
+          },
+          {
+            "category": "Future Swift 6 actor-isolated default parameter",
+            "status": "existing_nonblocking_maintenance",
+            "current_language_setting": "SWIFT_VERSION=5.0",
+            "boundary": "Current target compiles. Feature work is frozen; no actor refactor is included in this audit."
+          }
+        ]
+      },
+      "current_release_state": {
+        "status": "HOLD",
+        "reasons": [
+          "Compact-final at 0c1c71 finished 6 PASS/2 FAIL. Feed source and Saved test-driver corrections at 68a81eb require affected-consumer evidence; anonymous Map/Journal findings remain under diagnosis.",
+          "Final changed-source Release/signing/package inspection remains pending; initial e241 inspection is retained separately",
+          "Phone build 28 installed at 727a3ec but post-install copy/launch/walkthrough is blocked by Mac lock/CoreDevice connection loss; user unlock request pending"
+        ],
+        "final_verdict_owner": "Parent audit coordinator"
+      },
+      "audit_findings": [
+        {
+          "finding": "Resumed additional-cafe continuation action",
+          "status": "locally_verified_by_named_continuation_ui",
+          "evidence": "CafePulse continuation 255.628 seconds PASS in deterministic-acceptance.xcresult, with separate native boundary evidence",
+          "boundary": "Fresh central Add remains intentional; no exact TestFlight or owner-device closure."
+        },
+        {
+          "finding": "Deployed authenticated cafe-summary resolver authority",
+          "status": "authorized_production_repair_verified",
+          "evidence": "PR #125, actual migration 20261130220038 and preservation receipt",
+          "boundary": "Source 189 / deployed 191; SQL-only authorization grants no distribution or unrelated rollout."
+        },
+        {
+          "finding": "Elsewhere private composition",
+          "status": "locally_verified_save_and_relaunch",
+          "evidence": "110.962 seconds PASS at ff2efaa",
+          "boundary": "Private default, optional setting score, complete authored text and saved Journal reopen verified; keyboard Done branch is conditional on onscreen keyboard presence."
+        },
+        {
+          "finding": "Map legend static group semantics",
+          "severity": "P2 accessibility",
+          "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+          "implementation_source": "727a3ec",
+          "consumer_evidence": "Map framework portion passes at ff2efaa; later compact-final reports 6 PASS/2 FAIL, with additional anonymous Map/Journal findings under diagnosis.",
+          "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+        },
+        {
+          "finding": "Home button hit area and toolbar progress",
+          "severity": "P2 accessibility",
+          "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+          "implementation_source": "727a3ec / 4b30b64",
+          "consumer_evidence": "GuidedCore framework audit passes 58.339 seconds in ff2efaa; current consumer/physical boundary retained.",
+          "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+        },
+        {
+          "finding": "Feed decorative elements and icon/dismiss targets of 44 points",
+          "severity": "P2 accessibility",
+          "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+          "implementation_source": "4b30b64",
+          "consumer_evidence": "Feed framework portion passes at ff2efaa; later compact explanation clipping is separately tracked after 6 PASS/2 FAIL compact-final.",
+          "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+        },
+        {
+          "finding": "Journal summary wrapping",
+          "severity": "P2 accessibility",
+          "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+          "implementation_source": "0c1c71",
+          "consumer_evidence": "Two TextClipped findings retained in failed focused-final; local wrap fix 0c1c71 is implemented. The later compact-final failed its polished audit, with anonymous Map/Journal findings not yet attributed.",
+          "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+        },
+        {
+          "finding": "Compact Feed scope explanation clipping",
+          "severity": "P2 accessibility",
+          "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+          "implementation_source": "68a81eb",
+          "evidence": "compact-final.xcresult at 0c1c71 failed the polished audit; the Feed element visibly truncated the unchanged explanation.",
+          "correction": "Place the complete explanation below the title/action row with full available width and intrinsic height.",
+          "boundary": "The same run has additional anonymous Map/Journal findings under diagnosis. Current consumer and physical evidence remain separate."
+        }
+      ],
+      "boundary": "Retained preceding snapshot, including failed compact-final and then-pending package/device evidence. The current snapshot supersedes only the specifically named results; no earlier failed bundle is relabeled GREEN."
     }
   ],
   "schema_inventory": {
@@ -2861,11 +3354,18 @@
   "current_release_state": {
     "status": "HOLD",
     "reasons": [
-      "Compact-final at 0c1c71 finished 6 PASS/2 FAIL. Feed source and Saved test-driver corrections at 68a81eb require affected-consumer evidence; anonymous Map/Journal findings remain under diagnosis.",
-      "Final changed-source Release/signing/package inspection remains pending; initial e241 inspection is retained separately",
-      "Phone build 28 installed at 727a3ec but post-install copy/launch/walkthrough is blocked by Mac lock/CoreDevice connection loss; user unlock request pending"
+      "Current compact-two has one unattributed Journal TextClipped diagnostic (P2 hypothesis/acceptance gate); Codex must identify it at largest text/VoiceOver after unlock",
+      "Latest signed Debug candidate is not installed; actual installed source remains 727a3ec and no post-install copy/normal launch/walkthrough is credited; Mac is locked and user unlock is pending; applicable H01–H08 runtime gaps and seven unconditional legacy UI skips remain explicit"
     ],
-    "final_verdict_owner": "Parent audit coordinator"
+    "closed_gates": [
+      "Final full-static 16 PASS/0 FAIL/1 optional pglast skip at a43efc5",
+      "Current-app-source Release BUILD/PACKAGE PASS, four valid signatures/App Store profiles",
+      "Latest Debug phone BUILD/PACKAGE PASS at a43efc5; not installed",
+      "Saved XXXL 23.260 seconds PASS and Map/Feed/Saved compact audit stages PASS at 68a81eb"
+    ],
+    "final_verdict_owner": "Audit coordinator",
+    "manifest": "CANDIDATE_MANIFEST.json",
+    "repository_requirements": "Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126."
   },
   "audit_findings": [
     {
@@ -2889,9 +3389,9 @@
     {
       "finding": "Map legend static group semantics",
       "severity": "P2 accessibility",
-      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "status": "current_compact_framework_stage_pass_physical_pending",
       "implementation_source": "727a3ec",
-      "consumer_evidence": "Map framework portion passes at ff2efaa; later compact-final reports 6 PASS/2 FAIL, with additional anonymous Map/Journal findings under diagnosis.",
+      "consumer_evidence": "Map stage passes at current-source compact-two. The earlier anonymous Map issue did not recur; do not retain it as a current diagnostic.",
       "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
     },
     {
@@ -2905,27 +3405,39 @@
     {
       "finding": "Feed decorative elements and icon/dismiss targets of 44 points",
       "severity": "P2 accessibility",
-      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "status": "current_compact_framework_stage_pass_physical_pending",
       "implementation_source": "4b30b64",
-      "consumer_evidence": "Feed framework portion passes at ff2efaa; later compact explanation clipping is separately tracked after 6 PASS/2 FAIL compact-final.",
+      "consumer_evidence": "Feed stage passes at current-source compact-two, after the separately recorded compact explanation repair.",
       "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
     },
     {
       "finding": "Journal summary wrapping",
       "severity": "P2 accessibility",
-      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "status": "source_wrap_fix_retained_current_anonymous_diagnostic_unattributed",
       "implementation_source": "0c1c71",
-      "consumer_evidence": "Two TextClipped findings retained in failed focused-final; local wrap fix 0c1c71 is implemented. The later compact-final failed its polished audit, with anonymous Map/Journal findings not yet attributed.",
-      "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+      "consumer_evidence": "Summary wrap fix 0c1c71 is implemented. Current compact-two has one anonymous Journal TextClipped diagnostic with no associated element; attribution to the prior summary is not established.",
+      "boundary": "Retain earlier attributed findings and source correction in history; do not call the remaining anonymous diagnostic a confirmed product defect."
     },
     {
       "finding": "Compact Feed scope explanation clipping",
       "severity": "P2 accessibility",
-      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "status": "current_compact_framework_stage_pass_physical_pending",
       "implementation_source": "68a81eb",
       "evidence": "compact-final.xcresult at 0c1c71 failed the polished audit; the Feed element visibly truncated the unchanged explanation.",
       "correction": "Place the complete explanation below the title/action row with full available width and intrinsic height.",
-      "boundary": "The same run has additional anonymous Map/Journal findings under diagnosis. Current consumer and physical evidence remain separate."
+      "boundary": "Current compact bundle still fails one unattributed Journal diagnostic. Physical/spoken VoiceOver acceptance remains separate.",
+      "consumer_evidence": "Feed stage passes in compact-two at 68a81eb."
+    },
+    {
+      "finding": "Anonymous Journal TextClipped diagnostic",
+      "severity": "P2 hypothesis / acceptance gate",
+      "classification": "unattributed diagnostic; not a confirmed product defect",
+      "status": "triaged_identification_pending_unlock",
+      "owner": "Codex",
+      "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+      "evidence": "compact-two.xcresult: one Journal TextClipped issue with no associated element; containing bundle 1 PASS/1 FAIL/2, zero skips",
+      "next_action": "Identify the affected text at largest text size and with VoiceOver after Mac/device unlock.",
+      "boundary": "Do not infer the same cause as the prior summary-wrap defect. Map/Feed/Saved stages pass and the earlier anonymous Map issue did not recur."
     }
   ]
 }

@@ -117,3 +117,32 @@ attributed to this source defect.
 Retained bundle: `.codex/testflight-readiness-2026-11-30/compact-final.xcresult`.
 Feed diagnostic: `compact-final-attachments/A07D928D-0084-47A7-A0B9-698D10C3B724.txt`.
 Element screenshot: `compact-final-attachments/9F5BA151-AEBC-4C43-B919-51E1D925A185.png`.
+
+## Final affected-consumer checkpoint
+
+At `68a81eb`, `compact-two.xcresult` passes Saved XXXL in **23.260 seconds** and
+passes Map, Feed and Saved framework stages. The compact Feed explanation is no
+longer clipped, and the earlier anonymous Map finding does not recur. The earlier
+Home setup/reflection/saved framework journey passed all three stages in
+**58.339 seconds** at `ff2efaa`; the Map legend and Home hit/toolbar findings have
+successful affected-stage evidence.
+
+Journal still reports **one anonymous TextClipped issue with no associated
+element**. Its retained full screenshot shows the repaired profile summary in
+two complete lines. This establishes neither a second confirmed source defect
+nor a passing Journal audit. The current two-method bundle is **one PASS / one
+FAIL / zero skips**. Do not drop the category or add an anonymous-issue exception.
+
+Private diagnostic: `compact-two-attachments/2D5465E2-CA48-4AC8-8E5B-B43852F2FE07.txt`.
+Screenshot: `compact-two-attachments/A47E82DE-277A-4E68-AA2D-31BA4330189D.png`.
+These paths are under `.codex/testflight-readiness-2026-11-30/`.
+
+A safe follow-up verified the installed compact Simulator had an inert backend
+and empty analytics token, then launched its existing `68a81eb` fixture product
+with accessibility XXXL and Reduce Motion. The remote-accessibility tool timed
+out while creating its session, so no Journal largest-text interaction or new
+GREEN is credited. The pending Mac unlock also blocks physical spoken
+acceptance. This is a triaged **P2 diagnostic / acceptance uncertainty**, owned by
+Codex; next action is to identify the actual element with largest-text and
+screen-reader evidence when UI access is restored. The release stays HOLD for
+essential physical acceptance regardless of this diagnostic's eventual cause.

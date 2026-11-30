@@ -12,37 +12,44 @@ Team and Alpha Friends**, and explicitly defer the held feature stack. This
 ledger records every roadmap commitment, the 58 original feedback reports,
 supplemental live-card observations, and all 12 held pull requests. It does not establish that the release is ready.
 
-The candidate remains **0.5.3 (28)** in draft
-[PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126), on the pushed
-`codex/testflight-readiness-audit` branch. Latest implemented app source is
-`68a81eb`, after Journal wrap `0c1c71` and earlier `4b30b64` fixes. Fixture
-correction `85ec040`, finished acceptance source `ff2efaa`, fast-check/provenance
-checkpoint `6898eef`, initial Release `e2414bc` and installed phone source
-`727a3ec` are distinct. The parent owns the final current-head push, manifest
-and verdict. Current state remains **HOLD**.
+The candidate remains **0.5.3 (28)** in
+[draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+Final full-static and signed Debug phone build/package use
+`a43efc543feb463847dfad050a0fcea3d1918718`, with the same app source tree
+`e2ef636968ec8cab1a0c504a61f9101c7abedb8c`. Final Release build/package
+use current app source. The [candidate manifest](CANDIDATE_MANIFEST.json)
+records exact artifact/source boundaries. **HOLD** remains for anonymous
+Journal identification and final physical acceptance.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
 
 The approved [PR #125](https://github.com/HyperGoatt/mugshot-app/pull/125) SQL
 repair remains verified at actual migration `20261130220038`, merged as
 `7fbdb353e9ff4322556104eba1d49160428a3b51`. The
 [deployment receipt](RESOLVER_DEPLOYMENT_RECEIPT.json) preserves all 26 protected
-fingerprints and access/Storage/delivery boundaries. Current history is
-**189 source / 191 deployed**; intentional extras are unchanged. SQL-only
-authorization grants no archive/export/upload/assignment or Mugsy promotion.
+fingerprints and access/Storage/delivery boundaries. Current history remains
+**189 source / 191 deployed**; intentional extras are unchanged. The user
+approved only this SQL repair, with no distribution or Mugsy promotion.
 
 | Current evidence | Actual result | Boundary / remaining gate |
 | --- | --- | --- |
 | Native baseline/maintenance | 623/624 pass; one intentional hosted skip separately passed as hosted Home | Keep initial failures, reruns and scopes distinct |
 | Recovery native | 11 methods/two suites exercise 23 examples, including 13 parameterized mismatches, PASS | Examples are not additional methods; no invented combined total |
-| Build 8 compatibility | Six methods/12 examples PASS in `focused-final.xcresult`, corrected fixture `85ec040` | Handwritten source-derived old-schema data; not a real owner-phone upgrade comparison |
-| Primary UI mapping | All 35 mapped cases now have named PASS evidence | Initial 28-pass/seven-fail batch stays failed; closures span named checkpoints below |
-| Latest focused-final | `ff2efaa`: nine methods PASS, one FAIL, zero skips | Entire bundle FAILED: the polished-tab audit reports two Journal TextClipped findings |
-| Named additional passes | Map Recent 30.480 s; Elsewhere 110.962 s; GuidedCore framework 58.339 s | Native six methods/12 examples overlap the same focused bundle; do not add them to its ten-method total |
-| iPad mapped UI | Initial four plus targeted preferences 24.615 s close all five mapped cases | `build8-ipad.xcresult` also contains an old native workspace fixture failure, later corrected/GREEN; that bundle is not globally green |
-| Compact/older OS | Prior compact 5/5 and iOS 18.6 4/4 PASS; compact-final at `0c1c71` finished six PASS/two FAIL/eight, zero skips | Compact Feed source and Saved tap-driver corrections at `68a81eb` await affected-consumer evidence; additional anonymous Map/Journal findings remain under diagnosis |
-| Fast checks | 11 passed/zero failed/zero skipped at `6898eef` | Local checkpoint proof; final current-head checks remain parent-owned |
-| Initial signed Release | `e2414bc`: four signatures/profiles, production APS, catalog, 18 artwork assets, privacy and diagnostic-flag absence PASS | Final changed-source Release inspection remains pending; no archive/export/upload |
-| Phone | Build 28 installed from `727a3ec`; initial durable backup contains 54 files | Post-install copy, normal launch and walkthrough blocked by Mac lock/CoreDevice connection loss; unlock request pending; no final physical acceptance |
+| Build 8 compatibility | Six methods/12 examples PASS at `ff2efaa`, corrected fixture `85ec040` | Source-derived old-schema fixtures; no actual owner-phone preservation comparison |
+| Primary UI mapping | All 35 mapped cases have named cumulative PASS | Initial 28-pass/seven-fail batch stays failed; not a fresh all-35 GREEN batch |
+| Current compact-two | At `68a81eb`: one PASS/one FAIL/two, zero skips; Saved XXXL 23.260 s and Map/Feed/Saved stages PASS | Journal has one anonymous TextClipped issue with no associated element; overall compact remains not GREEN; earlier anonymous Map issue did not recur |
+| Journal triage | P2 hypothesis/acceptance gate; owner Codex | Identify at largest text/VoiceOver after unlock; no product defect attribution established |
+| Named additional passes | Map Recent 30.480 s, Elsewhere 110.962 s, GuidedCore framework 58.339 s | Same-run native methods/examples overlap the focused bundle; do not aggregate blindly |
+| iPad/older OS | All five mapped iPad cases have PASS across checkpoints; iOS 18.6 4/4 | Mixed iPad bundle stays historically failed on a corrected native fixture; 18.6 is not exact 18.5 |
+| Retained failed runs | Focused-final at `ff2efaa`: nine PASS/one FAIL; compact-final at `0c1c71`: six PASS/two FAIL/eight | Later passes do not rewrite containing bundles or establish physical/spoken VoiceOver acceptance |
+| Final full-static | At `a43efc5`: 16 PASS/zero FAIL/one optional pglast skip | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Final signed Release | Current-source BUILD/PACKAGE PASS: all four signatures/App Store profiles, 0.5.3 (28), production APS, expected groups/links/privacy/source/catalog/18 artwork and known DEBUG entry-flag exclusion | Build only; no archive/export/upload, physical or production-APNs acceptance |
+| Latest Debug phone | At `a43efc5`: signed BUILD/PACKAGE PASS, same app source tree | Not installed |
+| Actual installed phone | Build 28 from `727a3ec`; initial durable backup 54 files | No post-install copy/normal launch/walkthrough credited; Mac locked and user unlock pending |
 | Hosted/cleanup | 66/66, safe probes, hosted Home and PostgreSQL 140 PASS; QA deleted | No old disposable branch remains; no new production action here |
+| Repository/distribution | PR #126 remains DRAFT/HOLD; latest ASC upload still build 8 | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126; no candidate archive/export/upload/assignment |
 
 ## Named closures of the initial seven primary failures
 
@@ -58,34 +65,43 @@ authorization grants no archive/export/upload/assignment or Mugsy promotion.
 
 ## Accessibility repairs and remaining evidence
 
-The actual P2 findings are the Map legend's static-group semantics, Home
-button hit area/toolbar progress, Feed decorative elements and 44-point
-icon/dismiss targets, and Journal summary wrapping. Each has a local source
-repair. GuidedCore and Map/Feed/Saved framework portions pass at `ff2efaa`.
-The Journal method's two TextClipped findings are retained in that failed
-bundle; its wrap fix is implemented at `0c1c71`. The later compact-final
-run completed six PASS/two FAIL. Its confirmed Feed scope-explanation clipping
-is repaired at `68a81eb`; the Saved XXXL failure was a synthesized center tap
-on floating Add, with the test driver corrected at the same checkpoint.
-Additional anonymous Map/Journal findings remain under diagnosis; their
-source is not assumed. Current consumer evidence and physical/screen-reader
-acceptance remain separate.
+The actual P2 source repairs cover Map legend static grouping, Home hit area/
+toolbar progress, Feed decoration/44-point controls/compact explanation and
+Journal summary wrapping. Current-source compact-two passes Map, Feed and
+Saved stages; its earlier anonymous Map issue did not recur. Retain the
+previous failed focused-final and compact-final checkpoints and their specific
+findings without carrying the old Map diagnostic forward as current.
+
+One current Journal TextClipped diagnostic has no associated element. It is
+triaged as a **P2 hypothesis/acceptance gate**, owned by **Codex**, with no
+attributed product defect established. The next action is to identify the
+affected text at largest text size and with VoiceOver after unlock. Do not
+assume it is the prior summary-wrap defect. The containing compact-two bundle
+remains one PASS/one FAIL; spoken VoiceOver and hardware acceptance remain
+separate.
 
 The finished Elsewhere route verifies complete authored text, Private default,
 optional setting score, save and Journal relaunch. Its Done helper asserts
-reachable dismissal only when an onscreen keyboard exists. This is not proof
-that a hardware-keyboard run exercised the soft keyboard or that exact
-TestFlight feedback is closed.
+reachable dismissal only when an onscreen keyboard exists. This does not prove
+a hardware-keyboard run exercised the soft keyboard or close exact TestFlight
+feedback.
 
-Independent boundary review is clear through `0c1c71` within its stated
-scope. Two existing compiler-warning categories remain nonblocking maintenance:
-a deprecated Postgrest initializer and a future Swift 6 actor-isolated default
-parameter. Current `SWIFT_VERSION=5.0` compiles; feature scope is frozen and
-this audit includes no actor refactor. No universal bug-free claim follows.
+Independent boundary review is clear through `68a81eb` within its stated
+scope. The existing deprecated Postgrest initializer and future Swift 6
+actor-isolated default parameter remain nonblocking maintenance under
+`SWIFT_VERSION=5.0`. Feature scope is frozen; this audit includes no actor
+refactor or universal bug-free claim.
 
-Latest November 30 ASC evidence remains uploaded **0.5.3 (8), Testing** for
-the two existing groups, with 14 installs/16 days remaining. Draft PR #126,
-phone installation and initial Release checks do not authorize distribution.
+Latest November 30 ASC evidence remains **0.5.3 (8), Testing** in Mugshot
+Team and Alpha Friends, with 14 installs/16 days remaining. Final local
+Release/Debug packages and SQL repair authorization do not authorize
+distribution. Exact TestFlight/APNs/report acceptance follows a separately
+authorized upload and does not become a circular pre-upload requirement.
+
+The [runtime matrix](RUNTIME_MATRIX.md) retains seven unconditional legacy
+UI skips and H01–H08 acceptance gaps. Native/hosted proof and cumulative
+primary passes do not close those gaps. Installation alone does not establish
+post-install copy, preservation comparison or normal launch.
 
 [Machine-readable ledger](ROADMAP_AND_FEEDBACK.json) preserves original report
 fields, exact held branch heads/bases, and the same disposition rows. The
@@ -106,7 +122,7 @@ candidate's identity or exact TestFlight acceptance.
 | ID | Commitment | Disposition | Prior evidence / boundary | Required next evidence |
 | --- | --- | --- | --- | --- |
 | R01 | Weekly Pour story, archive, sparse states and deliberate aggregate sharing | implemented acceptance pending | Historical domain/data/UI verification and build-19 installation; feature interaction on this candidate unaccepted. | Accept exact week/archive interval, caption, private default, explicit count inclusion, owner change and native share. |
-| R02 | Home V3 find/create, guided make or quick log, reflect, private save, improve, optional share | implemented acceptance pending | All mapped primary Home cases have passing evidence, including HomeEvery, GuidedHome and criteria handoff. GuidedCore framework audit now passes 58.339 seconds at ff2efaa; old-schema Build 8 compatibility passes six methods/12 examples. | Retain named checkpoint boundaries and finish affected compact, final package and physical evidence; synthetic UI remains separate from real service/device proof. |
+| R02 | Home V3 find/create, guided make or quick log, reflect, private save, improve, optional share | implemented acceptance pending | All mapped primary Home cases have passing evidence, including HomeEvery, GuidedHome and criteria handoff. GuidedCore framework audit now passes 58.339 seconds at ff2efaa; old-schema Build 8 compatibility passes six methods/12 examples. | Retain named checkpoint boundaries; close the unattributed compact Journal diagnostic and final physical acceptance without treating synthetic UI as real service/device proof. |
 | R03 | Signed-device social push alerts, badges, cold tap and sign-out | partially physically accepted | Historical sandbox delivery/read/bell evidence; full current matrix is not established. | Accept foreground/background/terminated states, badges, route, preference suppression, token/account transitions and inaccessible targets. |
 | R04 | Production APNs acceptance from exact TestFlight build | post upload gate | Prior release documentation does not prove this candidate's production receipt or tap. | After separately authorized upload/processing, accept production registration, receipt/tap and badges before treating notifications as TestFlight-accepted. |
 | R05 | Keep Activity useful independently from remote delivery | implemented regression gate | Current inbox contracts merge genuine history without presenting shadow decisions as sent. | Test push denied/off/unavailable while in-app Activity remains readable and routable. |
@@ -115,24 +131,24 @@ candidate's identity or exact TestFlight acceptance.
 | R08 | Original Mugsy SHADOW policy observation and explicit pilot/launch decision | operational hold preserved | SHADOW start November 25 2:38 PM ET; empty pilot and no ordinary engagement accepts recorded. | Review seven actual days no earlier than December 2 2:38 PM ET; retain hardware, consenting pilot and explicit launch gates. |
 | R09 | Smart-copy v2 bank, occasions, artwork and independent observation | implemented shadow hold | 500 logging/eight reflection messages; build-27 installation and v4 SHADOW deployment recorded. | Accept v2 compatibility and fallback; observe new catalog decisions for seven days, earliest December 7 2:53 PM ET; no automatic promotion. |
 | R10 | Unified Activity reminder history and honest read/open attribution | implemented regression gate | November 30 inbox native, UI, SQL and concurrency evidence; real history only. | Verify pagination ties, read/refresh/account races, badge separation, stale destinations and Nearby acknowledgement retry. |
-| R11 | Rich notification artwork with conservative text fallback | implemented acceptance pending | Build-26 one-use v1 owner notification received and tapped; build-27 v2 remote receipt remains separate. | Verify final bundled bank/artwork and malformed/unknown/expired fallback; preserve diagnostic exclusion and SHADOW. |
-| R12 | Disposition every existing and newly discovered TestFlight report | dispositions complete local primary mapping passes final gates remain | 58 baseline reports and 33 supplemental observations retain dispositions; all 35 mapped primary UI cases have named passing evidence. The reviewed live 60 cards overlap those packages; no report resolution or unique global count is inferred. | Keep original states/history; finish affected compact/package/physical gates and exact replacement-TestFlight acceptance. |
+| R11 | Rich notification artwork with conservative text fallback | implemented acceptance pending | Final signed Release package at 68a81eb verifies the notification catalog and all 18 artwork assets. Historical build-26 one-use v1 receipt/tap remains scoped; exact v2 APNs receipt is separate. | Retain package proof; complete separate malformed/unknown/expired runtime fallback, physical and exact TestFlight APNs acceptance; preserve SHADOW. |
+| R12 | Disposition every existing and newly discovered TestFlight report | dispositions complete local primary mapping passes final gates remain | 58 baseline reports and 33 supplemental observations retain dispositions; all 35 mapped primary UI cases have named passing evidence. The reviewed live 60 cards overlap those packages; no report resolution or unique global count is inferred. | Keep original states/history; finish anonymous Journal identification and final physical acceptance, then exact replacement-TestFlight acceptance. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126. |
 | R13 | Expressive reactions and legacy compatibility | neutral like presentation native regression green | Reaction RED checkpoint 8e542e1 reproduced the neutral Like heart/thumb mismatch. Shared presentation policy at 4d263d5 passes the actual neutral and all-selected-kind native assertions; Like/Love/Laugh/Yummy semantics and the coffee total icon are preserved. | Accept rendered Feed/detail neutral and selected glyphs, people/count consistency and failure rollback on the exact candidate; physical and replacement-TestFlight report closure remain separate. |
 | R14 | People Option 1 requests, suggestions, invitations, share/QR and friends | implemented acceptance pending | people_v2 production configuration and earlier signed launch recorded. | Accept exact candidate requests/sent/friends, visibility/blocks, opt-out, local one-contact invitation and profile return. |
 | R15 | Auth, onboarding, chosen handles, restore and owner isolation | implemented regression gate | Native suite evidence is now 623/624 passed with one intentional hosted skip; that opt-in Home hosted case separately passed on QA. Safe Auth probes pass; final client/device acceptance is still separate. | Retain the initial 618/624 batch and maintenance repair history, then finish exact signed-client account/provider and remaining UI acceptance. |
 | R16 | Durable publication, partial media acknowledgement and truthful retry | locally verified primary routes final physical pending | All seven initial primary failures are closed by named reruns; CafePulse continuation passes 255.628 seconds and current Elsewhere private-save/relaunch passes 110.962 seconds. Native recovery boundaries and Build 8 data/media compatibility pass separately. | Preserve fresh central Add and reuse passing checkpoints; finish latest-source physical and post-upload acceptance without claiming an actual owner-data upgrade comparison. |
 | R17 | Public sharing, private media, blocks and revocation | implemented regression gate | Current disposable Storage/authorization probes and hosted contracts pass; signed-media/client/share revocation remains a separate runtime boundary. | Accept exact client viewer/owner/blocked/private media behavior and exported share content without treating generic hosted results as every report's acceptance. |
-| R18 | Map, cafe identity, personal ratings and Saved | deployed repair verified remaining runtime gates | Cafe resolver deployment is verified. All mapped primary cases now have PASS evidence; Map Recent passes 30.480 seconds and all five mapped iPad UI cases have passing evidence across runs. | Retain failed initial/mixed bundles; finish affected compact/framework and final physical/package checks. |
+| R18 | Map, cafe identity, personal ratings and Saved | deployed repair verified remaining runtime gates | Cafe resolver deployment is verified. All mapped primary cases have PASS evidence; Map Recent passes 30.480 seconds and all five mapped iPad UI cases pass across runs. Current compact-two Saved XXXL passes 23.260 seconds and Map/Feed/Saved stages pass; the earlier anonymous Map diagnostic did not recur. | Retain failed historical/mixed bundles. No current Map diagnostic is carried forward; finish separate Journal identification and final physical acceptance. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126. |
 | R19 | Feed, Journal, profile and reachable taste surfaces | implemented regression gate | Existing shell, profile and media behavior; preserve reachable current routes and locked decisions. | Accept tabs, pagination/scroll/photo retention, detail/profile return, sparse/error states and correct private content. |
 | R20 | Friends, comments, mentions, tags and shared participation | implemented regression gate | Merged social contracts with ordinary tags distinct from participation consent. | Test authorized mutation, cancellation/failure, blocked/unavailable identities and coherent projections. |
 | R21 | Saved lists and collaboration lifecycle | implemented regression gate | Implemented local/remote list roles and invitation contracts. | Accept pending/accepted/declined/leave/cancel/owner-unavailable states with disposable identities. |
 | R22 | Safety, moderation, export and account/post deletion | implemented regression gate | Safe export/deletion/Auth probes and 66/66 hosted contracts pass; the opt-in Home hosted case separately passed. The disposable QA branch was deleted and absence confirmed at 21:14:26 UTC, with only main database branch remaining. | Retain safe evidence/cleanup receipt; any further destructive test requires a safe disposable target, with final relevant signed-client/provider acceptance separate. |
-| R23 | Widgets, share extension and pending imports | implemented regression gate | Late-owner place-import race has a scoped RED/fix/GREEN record; current main's existing extension/app-group flows remain in scope, with Pocket Sip excluded. | Complete candidate 0.5.3 (28) extension/package and current import/widget runtime gates; use PLACE_IMPORT_TDD.md for exact regression evidence. |
+| R23 | Widgets, share extension and pending imports | implemented regression gate | Late-owner place-import race has scoped RED/fix/GREEN evidence. Final Release package verifies all four products/profiles and expected groups/links at 68a81eb; Pocket Sip remains excluded. | Retain package proof; complete current import/share-extension/widget runtime and physical entry-point checks without treating packaging as OS handoff acceptance. |
 | R24 | Privacy-safe analytics and rollout signals | implemented regression gate | Nearby discovery identifier leakage has valid native RED and 12/12 analytics GREEN. Baseline native maintenance is now 623/624 with one intentional hosted skip; essential current UI/device acceptance remains separate. | Retain fixed structural attribution and identifier exclusion; finish current analytics/account-reset and honest read/open runtime checks without claiming production transmission history. |
-| R25 | Accessibility, battery, keyboard, scrolling and reliability | local accessibility repairs final consumer and physical pending | All 35 mapped primary cases have named PASS. focused-final at ff2efaa is 9 PASS/1 FAIL with two Journal TextClipped findings; Journal wrap is implemented at 0c1c71. Later compact-final is 6 PASS/2 FAIL/8. Compact Feed source and Saved test-driver corrections at 68a81eb await consumer evidence; anonymous Map/Journal findings remain under diagnosis. Older iOS 18.6 4/4 is retained. | Complete affected compact/framework consumers and remaining diagnosis, physical/Release evidence and bounded final review; keep two existing compiler-warning categories as separate maintenance. |
-| R26 | Exact release source and distribution compatibility | audit in progress | Latest implemented app checkpoint 68a81eb follows Journal wrap 0c1c71 and earlier 4b30b64. Source-derived fixture 85ec040, finished focused acceptance ff2efaa and static/provenance 6898eef remain distinct. Draft PR #126 exists on the pushed branch. Installed phone build 28 source 727a3ec and initial Release e2414bc are not final-source acceptance. | Parent records current final pushed/built/installed source and fresh changed-source Release after remaining consumer/physical checks. |
-| R27 | Current documentation and complete evidence ledger | hold essential latest source acceptance pending | All 35 primary mappings have named PASS. Native baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples are retained. focused-final 9 PASS/1 FAIL and compact-final 6 PASS/2 FAIL remain failed history. Latest compact source/driver corrections at 68a81eb require consumer evidence. No final physical/Release acceptance. | Keep HOLD until essential latest-source consumer, physical, Release and final manifest/verdict gates close. |
-| R28 | Manual TestFlight handoff for current private groups | hold physical and final release evidence pending | Draft PR #126 is pushed. Candidate 0.5.3 (28) source 727a3ec installed, but post-install copy/normal launch/walkthrough is blocked by Mac lock and CoreDevice connection loss; initial 54-file durable backup is complete. No final physical acceptance or new TestFlight upload. | Finish affected compact/Release evidence and unblock/verify final-source phone acceptance after the pending unlock request; then follow the manual TestFlight gate. |
+| R25 | Accessibility, battery, keyboard, scrolling and reliability | unattributed journal acceptance gate physical pending | All 35 primary mappings have cumulative PASS. Current-source compact-two is 1 PASS/1 FAIL/2, zero skips: Saved XXXL 23.260 seconds and Map/Feed/Saved stages PASS; one anonymous Journal TextClipped issue has no associated element. Prior focused-final and compact-final failures remain historical; prior anonymous Map issue did not recur. | Codex identifies the Journal diagnostic at largest text/VoiceOver after unlock, then records applicable acceptance. Treat it as a P2 hypothesis/acceptance gate, not an attributed product defect. Retain separate nonblocking compiler-warning maintenance. |
+| R26 | Exact release source and distribution compatibility | current local builds packages pass physical pending | App source 68a81ebda94cd00d670361ceace7780978853bbc; final full-static and signed Debug phone build/package PASS at a43efc543feb463847dfad050a0fcea3d1918718 with app tree e2ef636968ec8cab1a0c504a61f9101c7abedb8c. Final Release BUILD/PACKAGE PASS at app source; installed phone remains 727a3ec. CANDIDATE_MANIFEST.json records exact boundaries. | Install and physically accept the latest candidate after unlock; retain manual TestFlight authorization as a separate gate. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126. |
+| R27 | Current documentation and complete evidence ledger | hold journal and physical acceptance | All 35 primary mappings have named PASS; baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples remain scoped. Final full-static 16/0/1 optional skip, Release and Debug phone packages PASS; compact-two remains 1 PASS/1 FAIL with one unattributed Journal diagnostic. | Preserve ledgers/history; close Journal identification and final physical acceptance, then record the audit-coordinator verdict. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126. |
+| R28 | Manual TestFlight handoff for current private groups | hold journal and physical acceptance | PR #126 remains DRAFT/HOLD. Latest signed Debug build 0.5.3 (28) from a43efc5 is not installed. Actual installed source 727a3ec has an initial 54-file backup but no credited post-install copy/normal launch/walkthrough. Mac remains locked; user unlock is pending. Final local Release build/package PASS is separate from distribution. | Identify the remaining Journal diagnostic and verify latest-source phone preservation/launch/walkthrough after unlock, before separately authorized manual TestFlight handoff. Current-base CI and resolved review conversations remain merge requirements; exact head status lives on PR #126. |
 | R29 | Friend-notification experiment and noise evaluation | feedback driven monitoring | Existing all-friends alpha experiment and opt-outs retained. | Review actual disable/noise feedback; reconsider if roughly 20% disable all or reports repeatedly call it noisy. |
 | N01 | Search/cafe identity expansion from demonstrated duplication or discovery failures | deferred feedback driven | Current core search/identity regression is in R18. | Promote a concrete tester failure; no speculative feature expansion in this beta. |
 | N02 | Home reuse/comparison improvements from repeated-brew behavior | deferred feedback driven | Current Home loop remains R02. | Collect real repeat-use feedback before changing product scope. |

@@ -38,7 +38,12 @@ last_verified: 2026-11-30
   hardware and TestFlight acceptance remain separate gates.
 - Declare approved native file-metadata and elapsed-time API reasons used by
   existing export and DEBUG diagnostics. Tracking and collection fields retain
-  their existing definitions; signed-package verification remains required.
+  their existing definitions; the final signed app manifest matches source.
+- Verify final full-static 16/0/1 and all four Release signatures/App Store
+  profiles, version/build, entitlements, privacy and notification resources.
+  Preserve cumulative/mixed runtime evidence and the remaining anonymous Journal
+  diagnostic. Keep release HOLD until required physical acceptance completes;
+  no archive, export, upload or tester assignment is performed.
 - Track exact candidate verification and the manual distribution boundary in the
   [release audit](audits/testflight-readiness-2026-11-30/README.md). Routine
   production diagnosis remains read-only; the separately approved repair below

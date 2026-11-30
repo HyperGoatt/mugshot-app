@@ -1,0 +1,32 @@
+{
+  "source_commit": "a43efc543feb463847dfad050a0fcea3d1918718",
+  "app_source_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
+  "version": "0.5.3",
+  "build": "28",
+  "bundle_identifier": "co.mugshot.app.dev",
+  "analytics_disabled": true,
+  "normal_production_backend": true,
+  "signature_valid": true,
+  "embedded_extensions": [
+    {
+      "bundle_identifier": "co.mugshot.app.dev.notifications",
+      "version": "0.5.3",
+      "build": "28"
+    },
+    {
+      "bundle_identifier": "co.mugshot.app.dev.share",
+      "version": "0.5.3",
+      "build": "28"
+    },
+    {
+      "bundle_identifier": "co.mugshot.app.dev.widgets",
+      "version": "0.5.3",
+      "build": "28"
+    }
+  ],
+  "aps_environment": "development",
+  "fixture_or_studio_launch_flags": false,
+  "executable_sha256": "85af1a17c9d0c077ee630c87836561e4adb20a778cee0cc7b58bc5ca011109bd",
+  "installed": false,
+  "physical_acceptance": false
+}

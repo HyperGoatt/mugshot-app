@@ -14,11 +14,18 @@ handoff.
 The current-main hardening candidate keeps marketing version **0.5.3** and uses
 build **28** across the app, widget, share and notification extensions. Signed-in
 App Store Connect inspection found build **8** as the latest distributed build;
-the connected phone reports development build **27**. Build 28 is prepared source,
-not an uploaded or accepted build. The new notification extension now has its
+the connected phone initially reported development build **27**. The audit
+subsequently installed an earlier build-28 development checkpoint in place, but
+its post-install preservation, normal launch and interaction are unaccepted.
+The latest verified Debug package is not installed. Build 28 is not uploaded or
+physically accepted. The new notification extension now has its
 matching App Store provisioning profile, using the existing distribution
-certificate. Signed Release packaging and final Simulator/iPhone acceptance are
-separate gates in the [dated audit](audits/testflight-readiness-2026-11-30/README.md).
+certificate. Final signed Release source `68a81eb` passes all four package/profile
+checks, privacy, expected entitlements, catalog and 18 artwork checks. Final
+full-static at `a43efc5` passes 16/0/1. Required iPhone acceptance and one anonymous
+Journal accessibility diagnostic remain open in the
+[candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+and [dated audit](audits/testflight-readiness-2026-11-30/README.md).
 
 **Current verdict: HOLD while required validation is incomplete.** Do not archive,
 export, upload or assign this candidate during the audit. Preserve the 12 held

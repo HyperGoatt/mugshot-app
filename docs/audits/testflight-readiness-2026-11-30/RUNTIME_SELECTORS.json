@@ -2,7 +2,8 @@
   "candidate": {
     "marketing_version": "0.5.3",
     "build": "28",
-    "source_scope": "current main plus readiness hardening; held draft stack excluded"
+    "source_scope": "current main plus readiness hardening; held draft stack excluded",
+    "manifest": "CANDIDATE_MANIFEST.json"
   },
   "state": "HOLD",
   "scheme": "MugshotTests",
@@ -1319,8 +1320,8 @@
   },
   "release_gate": {
     "state": "HOLD",
-    "reason": "Cumulative primary UI coverage is GREEN. Latest compact 0c1c71 run completed 6 PASS / 2 FAIL: Saved XXXL reachability and polished Map/Feed/Journal text clipping remain open, alongside final package and physical acceptance. No TestFlight acceptance.",
-    "source_checkpoint": "0c1c71df3456df6b2725f94e37b7f9730efe6faa",
+    "reason": "Required physical preservation/normal launch/walkthrough is blocked by Mac lock/CoreDevice loss. Compact Journal has one unattributed TextClipped diagnostic; current-source compact bundle is not GREEN.",
+    "source_checkpoint": "68a81ebda94cd00d670361ceace7780978853bbc",
     "ci_boundary": "Parent observed draft PR #126 Static checks GREEN at the earlier 6898 checkpoint, with no reviews/conversations; this is not final-source runtime or package acceptance."
   },
   "build8_compatibility": {
@@ -1416,32 +1417,50 @@
         "testMugshotUITests.swift:637 Feed textClipped",
         "testMugshotUITests.swift:649 Journal textClipped twice"
       ]
+    },
+    {
+      "source": "0c1c71",
+      "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-final-source.json",
+      "summary": ".codex/testflight-readiness-2026-11-30/compact-final-summary.json",
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+      "selectors": 8,
+      "state": "FAILED",
+      "passed": 6,
+      "failed": 2,
+      "skipped": 0,
+      "boundary": "Original five older-source compact passes are preserved separately; current-source result is not GREEN."
     }
   ],
   "physical_gate": {
-    "state": "HOLD",
+    "state": "BLOCKED",
     "installed_version": "0.5.3(28)",
     "installed_source": "727a3ec",
-    "boundary": "Backup/copy/install/launch recorded; CoreDevice and locked Mac block interaction. User unlock pending. Installation does not establish final-source physical acceptance."
+    "boundary": "54 durable files backed up before in-place installation. Post-install comparison, normal launch and walkthrough NOT verified. Mac unlock request pending; no final-source physical acceptance.",
+    "latest_verified_debug_source": "a43efc5",
+    "latest_verified_debug_installed": false
   },
   "package_gate": {
-    "state": "HOLD",
+    "state": "PASS",
     "earlier_release_source": "e2414bc",
     "earlier_release_build": "PASS",
     "earlier_profile_resource_checks_passed": 4,
-    "boundary": "Earlier Release compile/package checks are retained only. Final changed-source package and physical gates remain open; no archive/export/upload/TestFlight."
+    "boundary": "Final Release compile/signatures/profiles/entitlements/privacy/catalog/18 artwork and known DEBUG-entry exclusion PASS; no archive/export/upload or production APNs delivery acceptance.",
+    "final_release_source": "68a81ebda94cd00d670361ceace7780978853bbc",
+    "final_release_build": "PASS",
+    "signed_products_and_profiles_verified": 4,
+    "receipt": "RELEASE_PACKAGE.json"
   },
   "latest_completed_checkpoint": {
-    "source": "0c1c71",
-    "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-final-source.json",
-    "summary": ".codex/testflight-readiness-2026-11-30/compact-final-summary.json",
-    "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
-    "selectors": 8,
+    "source": "68a81eb",
+    "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-two-source.json",
+    "summary": ".codex/testflight-readiness-2026-11-30/compact-two-summary.json",
+    "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-two.xcresult",
+    "selectors": 2,
     "state": "FAILED",
-    "passed": 6,
-    "failed": 2,
+    "passed": 1,
+    "failed": 1,
     "skipped": 0,
-    "boundary": "Original five older-source compact passes are preserved separately; current-source result is not GREEN."
+    "boundary": "Saved XXXL and Map/Feed/Saved audit stages PASS; one anonymous Journal TextClipped issue remains, no associated element. Prior mixed results retained."
   },
   "implementation_checkpoint": "68a81eb"
 }

@@ -1,8 +1,25 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-16
+last_verified: 2026-11-30
 ---
+
+## November 30 current-build review
+
+The [current audit ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+reconciles all 58 baseline reports below, 33 supplemental observations overlapping
+the live 60-card Screenshot Feedback view, all 38 roadmap entries and 12 held
+draft PRs. The observations do not establish 91 unique reports. Baseline report
+rows and rejected/frozen decisions remain preserved. No feedback report was
+marked resolved from this audit's local, hosted or development-device evidence.
+
+Candidate 0.5.3 (28) remains **HOLD** for required physical acceptance and one
+unattributed Journal accessibility diagnostic. The final signed Release package
+and full-static checks pass; [the candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+records exact source/configuration boundaries. Actual TestFlight upgrade,
+production APNs and affected report acceptance require the processed build after
+a separately authorized manual upload. The September evidence below describes
+its own checkpoint and does not accept build 28.
 
 TestFlight 0.5.3 (8) was uploaded, processed, and placed in `Testing` for
 Mugshot Team and Alpha Friends on 2026-09-16. Distribution does not resolve any
