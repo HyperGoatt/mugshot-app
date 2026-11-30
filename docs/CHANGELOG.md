@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Centered Mugsy and rich themed pushes
+
+- Center Activity artwork against the complete message height and share its
+  approved family mapping with the copy registry and push extension.
+- Add versioned rich artwork to Mugsy and legacy reflection pushes with complete
+  thumbnail framing, original routes and quiet text fallback for older clients.
+- Add a private, service-only, single-use internal owner preview with exact-device
+  binding, real attention accounting, conservative provider recovery and separate
+  diagnostic reporting. Global shadow mode and ongoing consent remain separate.
+
+
 ## 2026-11-30 — Compact themed Mugsy reminders
 
 - Give reminder families distinct approved Mugsy looks in Activity, including

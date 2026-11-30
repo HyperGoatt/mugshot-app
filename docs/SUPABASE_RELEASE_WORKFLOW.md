@@ -4,6 +4,28 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Rich push and one-use owner-preview amendment — 2026-11-30
+
+The rich-push candidate adds fenced legacy reflection route-expiry metadata and
+private single-use internal preview grants. New service-only claim, revalidation
+and completion interfaces bind one approved template and exact device, consume
+the nonce before network dispatch and retain a real optional charge after an
+ambiguous outcome. Normal claiming/recovery and retention/fatigue reporting
+exclude diagnostics. No public recipient/copy creation endpoint or general
+broadcast interface is added. Preview access also requires the existing worker
+secret; that secret and APNs credentials remain server-side.
+
+Validate disposable SQL and real-connection concurrency contracts, native bundled
+resource/policy tests, worker authorization/provider failures and source/brand
+checks before deployment. Deploy the source-matched migration and the affected
+Mugsy/reflection/owner-preview workers; keep existing global mode, shadow start,
+pilot allowlist and consent unchanged. Record provider acceptance separately from
+hardware receipt. Routine production verification is read-only; grant creation
+and its one real owner push are narrowly authorized by the user's explicit test
+request. [Current contracts](NOTIFICATION_SYSTEM.md#rich-mugsy-pushes-and-owner-preview--2026-11-30)
+carry the source, deployment and hardware handoff evidence.
+
+
 ## Activity inbox release amendment — 2026-11-30
 
 Production migration `20261130164127_activity_reminder_inbox_v1` adds owner-scoped

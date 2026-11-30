@@ -92,6 +92,7 @@ export async function runMugsyBatch(
       payload_kind: "mugsy",
       passive: true,
       asset_id: copy.asset,
+      artwork_version: copy.asset ? 2 : undefined,
       template_id: copy.id,
       collapse_id: `mugsy:${row.delivery_id}`,
       route_expires_at: row.route_expires_at,

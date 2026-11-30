@@ -4,6 +4,48 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Rich Mugsy pushes and owner preview — 2026-11-30
+
+Activity vertically centers its 44-point Mugsy/profile artwork against the complete
+message height. The same Foundation family-to-asset policy now backs Activity,
+the native copy validator and the notification extension. The reviewed 32-template
+registry keeps its text, IDs, eligibility and routing; its artwork matches the
+current themed looks.
+
+New remote payloads retain route version 1 and add `artwork_version: 2`.
+The extension bundles eleven approved PNGs, including the prior Beans image for
+in-flight legacy payloads. Missing artwork markers retain the exact legacy
+mapping; unknown versions, template mismatches, paths, malformed/expired or
+ambiguous envelopes preserve the original text. The native thumbnail uses an
+alpha-derived square containing the complete character plus a small margin.
+The source PNG and expanded native attachment are unchanged. No sound/badge or
+Time Sensitive treatment is added. Apple controls the native collapsed/expanded
+layout; this does not replace the app icon or create custom animated banners.
+
+Existing legacy Weekly Pour and On This Day pushes gain the same notebook/heart
+artwork while keeping their reflection envelope and original routes. A fenced
+revalidation wrapper supplies the occurrence's authoritative 90-day route expiry.
+Against an older backend, enrichment quietly stays text-only.
+
+The user explicitly requested one real owner-phone test. A separate operator-only
+preview grant binds one internal account, exact registered installation/device,
+approved second-memory template, nonce hash, preference revision and short expiry.
+Only the existing worker secret plus that one-use grant can trigger it; callers
+cannot provide a recipient, token or message. Claim consumes the grant before
+APNs dispatch, charges the real shared optional budget, and rechecks ownership,
+permission evidence, pause, quiet hours, spacing and current activity. Explicit
+one-time test consent never enables ongoing Reminders. Provider ambiguity keeps
+the charge and cannot trigger a resend. Accepted diagnostics use the normal
+owner resolver and genuine Activity history, with no automatic publication.
+
+Diagnostic opportunities are excluded from ordinary claims, expired-lease
+recovery, copy rotation, fatigue/episode inference, normal sender-volume reporting
+and retention cohorts. The grant/nonce history is private, owner-deletion-aware
+and pruned after 90 days. Global SHADOW and its original start remain separate
+from this explicitly requested internal test. Deployment, provider acceptance,
+hardware display and tap proof are recorded independently at handoff.
+
+
 ## Activity inbox amendment — 2026-11-30
 
 The Feed bell opens one chronological Activity list containing social events and
@@ -28,8 +70,9 @@ activity settings remain the only notification switches.
 
 Unknown families use Helpful guide. A future system social digest can use Friends
 hello; current social summaries retain their underlying friend Activity rows.
-This is native inbox presentation; it does not change remote payloads, consent,
-delivery rules or push artwork templates. The current
+The initial build 25 change covered native inbox presentation. The rich-push
+amendment above now shares those looks with remote artwork while retaining consent
+and ordinary delivery rules. The current
 [compact native preview](design/activity-mugsy-themes-2026-11-30/README.md) records
 the themed presentation; the earlier gallery below retains the original layout
 and behavior-test evidence.

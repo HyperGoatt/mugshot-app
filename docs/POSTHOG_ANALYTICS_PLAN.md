@@ -4,6 +4,19 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Internal owner-preview amendment — 2026-11-30
+
+The explicitly requested hardware test uses a diagnostic opportunity and private,
+service-only one-use grant. Operator reporting separates it from ordinary sender
+volume, and the retention report excludes internal preview accounts alongside
+its explicit excluded-account input. It does not advance logging-attempt/fatigue
+inference or become evidence of retention lift. Real optional attention accounting
+still charges the test conservatively. The development phone build disables
+production PostHog capture; no account, device, grant, nonce, occurrence or content
+identifier is added to analytics properties. Operational acceptance, actual phone
+display and authorized route opening remain separate evidence.
+
+
 ## Activity inbox attribution amendment — 2026-11-30
 
 Composer entry source `activity_inbox` distinguishes an intentional reminder-row

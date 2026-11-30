@@ -4,6 +4,19 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Centered Activity and rich push themes — 2026-11-30
+
+Activity's 44-point artwork is vertically centered against each message's complete
+height, including wrapped copy. A shared Foundation family-to-asset map keeps
+Activity, the copy registry and the service extension consistent. Version-two
+push artwork uses the same approved guide, celebration, camera, cozy, builder,
+notebook, heart and welcome-wave looks. Native thumbnail framing contains each
+pose's measured alpha bounds plus a small transparent margin; the complete
+original PNG remains intact. Existing social avatars and unread indicators share
+the row's vertical center. [Notification contracts](NOTIFICATION_SYSTEM.md#rich-mugsy-pushes-and-owner-preview--2026-11-30)
+own version compatibility, reflection enrichment and the explicit owner preview.
+
+
 ## Activity reminder themes — 2026-11-30
 
 Activity selects an approved static catalog pose by reminder family, including
