@@ -18,7 +18,14 @@ from this hub is bounded as `activity_inbox`, distinct from a push tap.
 
 Existing shadow timing, consent, shared attention limits and launch gates remain.
 The Activity feature adds no delivery worker, new schedule or broadcast sender.
-Implementation and local verification precede the deployment/phone handoff below.
+Production migration `20261130164127_activity_reminder_inbox_v1` is installed.
+Development build **0.5.3 (24)** from native source `fb21885` is installed and
+launched in place on the owner's iPhone, preserving all 51 existing app-support
+files. The [current Activity evidence](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30)
+and [native review gallery](design/activity-inbox-2026-11-30/index.html) separate
+passing Simulator journeys from the remaining visual hardware/push acceptance.
+The shadow clock is unchanged; earliest seven-day review remains December 2 at
+2:38 PM Eastern, with no automatic promotion.
 
 
 # Mugsy reminders

@@ -17,8 +17,10 @@ An explicit Refresh feed accessibility action supports non-drag interaction.
 
 Reduce Motion shows discrete static canonical poses without pour drops, spatial
 tilt, lift or bounce. The immutable Mugsy identity and palette are unchanged.
-Pure state contracts pass; native visual and device acceptance remain separate
-from these source guarantees.
+Pure state contracts and the final normal/Reduce Motion refresh UI checks pass.
+The [native review gallery](design/activity-inbox-2026-11-30/index.html) preserves
+loading and finished states from passing cases. Development build 24 is installed
+and launched on the owner's iPhone; visual hardware acceptance remains separate.
 
 
 # Canonical Mugsy Design System

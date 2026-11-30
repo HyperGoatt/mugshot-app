@@ -40,13 +40,24 @@ owner header. The older compatibility RPC transport freezes the verified bearer
 so shared SDK session changes cannot retarget a read or mutation to another
 account. Malformed or unavailable targets offer a useful Journal destination.
 
-Source and disposable verification are implemented. The local SQL checks pass
-128 cases plus 29 real PostgreSQL concurrency cases. Eight native suites pass
-80 tests, including ownership, read races, foreground handling and durable
-Nearby retries. The Activity UI journeys pass; the two refresh presentation
-checks are repeated after correcting the scroll identifier scope. Deployed schema,
-final native visual review and phone evidence are recorded at handoff. This amendment does not promote SHADOW,
-start sending new Mugsy pushes, or authorize TestFlight.
+Production migration `20261130164127_activity_reminder_inbox_v1` is installed.
+Disposable verification passes 128 SQL cases and 29 real PostgreSQL concurrency
+cases. Eight native suites pass 80 tests, including ownership, read races,
+foreground handling and durable Nearby retries. All six distinct UI journeys
+pass across the retained v3 and v5 result bundles; the full v3/v4 bundles include
+failed refresh accessibility cases and are not reported as green. The final fix
+removes the inactive overlay from the accessibility tree. The
+[native gallery](design/activity-inbox-2026-11-30/index.html) records unaltered
+captures from passing cases and precise provenance.
+
+Signed development build **0.5.3 (24)**, native source `fb21885`, was installed
+in place and launched on the owner's connected iPhone with the Activity entry
+argument. All 51 existing Application Support files remain: 50 byte-identical,
+one semantically equal JSON rewrite with unordered completed-ingredient IDs
+normalized; one additional file appeared. No uninstall or data reset occurred.
+iPhone Mirroring reports **iPhone in Use**, so that launch does not establish a
+visual hardware review or real push receipt. This amendment preserves SHADOW,
+starts no new Mugsy pushes and performs no TestFlight upload.
 
 
 ## Two-switch settings amendment — 2026-11-30

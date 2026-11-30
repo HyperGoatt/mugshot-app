@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "capture_date": "2026-11-30",
+  "source_base_commit": "ad8ab71ac9467c9f0a38e1b4dfee484c7dcc608e",
+  "source_state": "Uncommitted feature worktree; result bundles are capture authority. Base commit does not represent the complete captured implementation.",
+  "environment": {
+    "architecture": "arm64",
+    "deviceId": "08DA7891-FE7C-46B2-A462-50715024B36F",
+    "deviceName": "Mugshot Weekly Pour QA",
+    "modelName": "iPhone 17 Pro",
+    "osBuildNumber": "24A5380i",
+    "osVersion": "27.0",
+    "platform": "iOS Simulator"
+  },
+  "fixture_only": true,
+  "captures": [
+    {
+      "file": "screens/01-mixed-activity-inbox.png",
+      "original_attachment_name": "01-mixed-activity-inbox_0_1F8B340F-A34F-4AF9-BF07-3C890461F3D9.png",
+      "exported_file_name": "D51A1A17-6DE7-430D-9583-948ED0A9E246.png",
+      "test_identifier": "ActivityInboxUITests/testBellOpensMixedActivityAndReadAllNeverOpensAReminder()",
+      "test_result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult",
+      "device": "Mugshot Weekly Pour QA",
+      "simulator_device_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+      "captured_at_utc": "2026-11-30T15:56:23.615000+00:00",
+      "sha256": "1b11cdb043f2bdf672949b521f115b198a11ed888a532a45b6d8f67f70e68f51",
+      "image_changes": "none"
+    },
+    {
+      "file": "screens/02-unavailable-reminder.png",
+      "original_attachment_name": "02-unavailable-reminder_0_6528E172-5BA3-41CA-8924-E4F31C11BB2C.png",
+      "exported_file_name": "ED7B460C-436D-44F3-ACC4-FDE63FDE3D63.png",
+      "test_identifier": "ActivityInboxUITests/testUnavailableReminderExplainsAndOffersJournal()",
+      "test_result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult",
+      "device": "Mugshot Weekly Pour QA",
+      "simulator_device_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+      "captured_at_utc": "2026-11-30T15:56:36.171000+00:00",
+      "sha256": "e2bc32692b66a0fb5585b5c1c656df4531b2556d27050be6828ea835db868e33",
+      "image_changes": "none"
+    },
+    {
+      "file": "screens/03-mugsy-refresh-loading.png",
+      "original_attachment_name": "03-mugsy-refresh-loading_0_08447B78-BD76-4C9F-B9C9-EBE2DC2B8221.png",
+      "exported_file_name": "D2E1CC50-2D69-4114-960A-91103D9BF64A.png",
+      "test_identifier": "MugshotPullRefreshUITests/testPullShowsOneMugsyLoadingRegionThenFinishes()",
+      "test_result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v5.xcresult",
+      "device": "Mugshot Weekly Pour QA",
+      "simulator_device_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+      "captured_at_utc": "2026-11-30T16:04:59.900000+00:00",
+      "sha256": "68290b7fcf1dcdee37f9a756f9178c3eb8e3a37b7eedbfcca72a06991a0c9aee",
+      "image_changes": "none"
+    },
+    {
+      "file": "screens/04-mugsy-refresh-finished.png",
+      "original_attachment_name": "04-mugsy-refresh-finished_0_E08E431F-71D7-41AA-B5B5-D2EE3720F8F6.png",
+      "exported_file_name": "DB782809-B3A0-4557-BA55-6EE86EBB2545.png",
+      "test_identifier": "MugshotPullRefreshUITests/testPullShowsOneMugsyLoadingRegionThenFinishes()",
+      "test_result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v5.xcresult",
+      "device": "Mugshot Weekly Pour QA",
+      "simulator_device_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+      "captured_at_utc": "2026-11-30T16:05:03.517000+00:00",
+      "sha256": "2507e74f28c19248938083de99106f811170972d13097eaee851b4e911ec6224",
+      "image_changes": "none"
+    },
+    {
+      "file": "screens/05-mugsy-refresh-reduce-motion.png",
+      "original_attachment_name": "05-mugsy-refresh-reduce-motion_0_C1B4C11A-E57A-4A6F-9126-650C30BA3666.png",
+      "exported_file_name": "207514AA-426B-4AAF-8D45-EDC8E602D3B7.png",
+      "test_identifier": "MugshotPullRefreshUITests/testReducedMotionRefreshFinishesAndLeavesTheHeaderClear()",
+      "test_result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v5.xcresult",
+      "device": "Mugshot Weekly Pour QA",
+      "simulator_device_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+      "captured_at_utc": "2026-11-30T16:05:16.760000+00:00",
+      "sha256": "a796f5f397c803cdbbb05c3f93d6eaabe328c224e654ef9c0de01e2862f13f0a",
+      "image_changes": "none"
+    }
+  ],
+  "verification": {
+    "native_contract_tests": {
+      "count": 80,
+      "result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult",
+      "scope": "Native test cases only; this complete bundle had two separate failed UI refresh cases."
+    },
+    "pull_refresh_state_tests": {
+      "count": 6,
+      "result": "Passed",
+      "result_bundle": "/tmp/mugshot-activity-inbox-v4.xcresult",
+      "scope": "MugshotPullRefreshTests only; this complete bundle had two failed UI refresh cases."
+    },
+    "ui_journeys": [
+      {
+        "test_identifier": "ActivityInboxUITests/testBellOpensMixedActivityAndReadAllNeverOpensAReminder()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult"
+      },
+      {
+        "test_identifier": "ActivityInboxUITests/testUnavailableReminderExplainsAndOffersJournal()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult"
+      },
+      {
+        "test_identifier": "ActivityInboxUITests/testWeeklyReminderOpensItsOriginalWeek()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult"
+      },
+      {
+        "test_identifier": "MugshotPullRefreshUITests/testFailedRefreshPreservesFeedAndDoesNotCelebrate()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v3.xcresult"
+      },
+      {
+        "test_identifier": "MugshotPullRefreshUITests/testPullShowsOneMugsyLoadingRegionThenFinishes()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v5.xcresult"
+      },
+      {
+        "test_identifier": "MugshotPullRefreshUITests/testReducedMotionRefreshFinishesAndLeavesTheHeaderClear()",
+        "result": "Passed",
+        "result_bundle": "/tmp/mugshot-activity-inbox-v5.xcresult"
+      }
+    ],
+    "limitation": "Six distinct UI journeys passed across v3 and v5. No claim is made that the entire v3 or v4 bundle passed."
+  }
+}

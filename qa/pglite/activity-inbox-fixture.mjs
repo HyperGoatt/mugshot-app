@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import { createNotificationGroupsFixture, groupMigration } from './notification-groups-fixture.mjs'
 
-export const inboxMigration = '20261130153059_activity_reminder_inbox_v1.sql'
+export const inboxMigration = '20261130164127_activity_reminder_inbox_v1.sql'
 export async function createActivityInboxFixture(db) {
   await createNotificationGroupsFixture(db)
   await db.exec(await fs.readFile(new URL('../../supabase/migrations/' + groupMigration, import.meta.url), 'utf8'))

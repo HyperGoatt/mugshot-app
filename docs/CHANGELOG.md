@@ -14,9 +14,13 @@ last_verified: 2026-11-30
   account round trips, pagination ties and quiet foreground inbox updates.
 - Replace competing refresh presentations with one reserved Mugsy sequence,
   explicit success/cancellation states and static Reduce Motion poses.
-- Keep inbox/composer attribution separate from push taps. Source, local tests,
-  deployed schema and physical phone evidence remain separately recorded in
-  [Notification system](NOTIFICATION_SYSTEM.md) and [Mugsy reminders](MUGSY_REMINDERS.md).
+- Keep inbox/composer attribution separate from push taps. Deploy migration
+  `20261130164127_activity_reminder_inbox_v1` and install/launch development
+  **0.5.3 (24)** in place on the owner's iPhone with existing data preserved.
+  Passing contracts, native journeys and remaining hardware acceptance are
+  separately recorded in [Notification system](NOTIFICATION_SYSTEM.md),
+  [Mugsy reminders](MUGSY_REMINDERS.md) and the
+  [native gallery](design/activity-inbox-2026-11-30/index.html).
 
 
 ## 2026-11-30 — Two notification switches in Settings

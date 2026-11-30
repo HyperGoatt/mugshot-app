@@ -6,14 +6,39 @@ last_verified: 2026-11-30
 
 ## Activity inbox release amendment — 2026-11-30
 
-The Activity inbox candidate adds owner-scoped list, unread, read, destination and
-Nearby enqueue acknowledgement interfaces, private read receipts and a reviewed
-copy-registry snapshot. Existing sender controls and the SHADOW start remain
-unchanged. Validate against disposable SQL and real PostgreSQL concurrency
-contracts before deploying the source-matched migration. Routine production
-inspection remains read-only; deployment is distinct from notification receipt,
-physical acceptance and TestFlight. Current contracts are in
+Production migration `20261130164127_activity_reminder_inbox_v1` adds owner-scoped
+list, unread, read, destination and Nearby enqueue acknowledgement interfaces,
+private read receipts and a reviewed 32-template copy snapshot. It follows 128
+disposable SQL and 29 real-connection concurrency checks. The CLI-created source
+was renamed to its hosted timestamp with identical SQL bytes, SHA-256
+`996a7a701ecf651fa44bdc52364c9f11a5f0b5c9c7082d99a5b66ef25c00a5bf`.
+An expired connector confirmation made no schema change; the final retry
+returned success and migration history confirms this version. Existing sender
+controls and the SHADOW start remain unchanged. Routine production inspection
+remains read-only; deployment is distinct from notification receipt, physical
+acceptance and TestFlight. Current contracts and build 24 evidence are in
 [Notification system](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30).
+
+Read-only post-deployment checks found all five new owner RPCs executable only
+by authenticated clients, with empty search paths and live-account/header guards.
+All three private tables retain RLS with no direct client SELECT/INSERT, and
+private helpers/base export deny client execution. An anonymous HTTP request to
+the unread RPC returns 401 / PostgreSQL 42501. The reviewed registry has 32
+variants across eight families. Genuine history contains 12 legacy reflection
+occurrences (nine Weekly Pour, three anniversaries) deduplicated from 24 sent
+per-device receipts; no Mugsy, Nearby, shadow or nonaccepted rows leaked into it.
+
+The control JSONB fingerprint remains `c57459c11a1cccc11ca916277ca5c5b2`:
+SHADOW from November 25 at 19:38:23.335458 UTC, empty pilot and zero live charges.
+Canonical counts remain 20 profiles, 133 visits and 982 Activity events. The
+migration does not alter notification preferences; the audit's independently
+shaped preference hash is not claimed as comparable to the earlier fingerprint.
+Security-advisor deltas are the three intentionally inaccessible private tables
+([RLS policy advisory](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy))
+and five authenticated owner facades
+([definer advisory](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable)).
+No new anonymous-executable finding appeared; owner/denial contracts and deployed
+ACL inspection establish the intended RPC-only boundary.
 
 
 ## Notification group amendment — 2026-11-30

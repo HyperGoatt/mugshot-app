@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity inbox — Mugshot native review</title>
+  <link rel="stylesheet" href="../../brand/tokens.css">
+  <link rel="stylesheet" href="../../brand/brand.css">
+  <style>
+    body { padding: 32px; }
+    main { max-width: 1400px; margin: auto; padding: 0; }
+    h1 { max-width: none; font-size: clamp(36px, 5vw, 64px); }
+    p { max-width: 78ch; margin: 20px 0; }
+    .captures { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+    figure { margin: 0; padding: 12px; background: var(--mugshot-surface); border: 1px solid var(--mugshot-border); border-radius: var(--mugshot-radius-card); }
+    img { width: 100%; height: auto; border-radius: var(--mugshot-radius-control); }
+    figcaption { padding: 12px 0; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>Native iOS 27 · November 30, 2026</p>
+    <h1>Your people. A little Mugsy.</h1>
+    <p>Friend activity, a reason to keep the next memory, and the Weekly Pour together in Activity, plus one Mugsy refresh region in Feed. These unaltered Simulator captures use safe local fixtures and production views. They do not establish production delivery or physical acceptance.</p>
+    <div class="captures">
+      <figure>
+        <a href="screens/01-mixed-activity-inbox.png"><img src="screens/01-mixed-activity-inbox.png" alt="Activity shows a Mugsy invitation, a friend comment and Weekly Pour" loading="lazy"></a>
+        <figcaption><strong>One familiar timeline</strong><br>Approved Mugsy artwork accompanies reminders beside ordinary friend activity. The passing journey verifies that Read all changes unread state without opening a destination.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/02-unavailable-reminder.png"><img src="screens/02-unavailable-reminder.png" alt="Unavailable reminder alert explains the missing destination and offers Open Journal" loading="lazy"></a>
+        <figcaption><strong>A useful way forward</strong><br>An unavailable reminder gets a clear explanation and Open Journal. The passing journey then verifies the Journal action.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/03-mugsy-refresh-loading.png"><img src="screens/03-mugsy-refresh-loading.png" alt="Mugsy appears between the Feed controls and first card during a controlled refresh" loading="lazy"></a>
+        <figcaption><strong>A little company while it loads</strong><br>Mugsy occupies the refresh region below the Feed controls. Existing cards remain readable during the fixture's controlled delay.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/04-mugsy-refresh-finished.png"><img src="screens/04-mugsy-refresh-finished.png" alt="After refresh the Mugsy region is gone, with the Feed header, scope controls and first card visible" loading="lazy"></a>
+        <figcaption><strong>Finished, and out of the way</strong><br>The passing journey confirms one completed refresh and removal of its indicator. The normal resting layout shows the Feed title, subtitle, scope controls and first card. A still image does not establish fixedness throughout a continuous gesture.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/05-mugsy-refresh-reduce-motion.png"><img src="screens/05-mugsy-refresh-reduce-motion.png" alt="The fixture's Reduce Motion loading state shows Mugsy above the first Feed card" loading="lazy"></a>
+        <figcaption><strong>The same cue with Reduce Motion</strong><br>The fixture enables the motion override. This image shows its loading state; the passing journey then verifies completion and removal. A still image does not demonstrate animation.</figcaption>
+      </figure>
+    </div>
+    <p>All five screenshots come from passing cases: Activity from v3 and refresh from v5. Evidence covers 80 native contract tests in v3, six state tests in v4 and all six distinct UI journeys across v3/v5. Entire v3/v4 bundles are not reported as green. No failed-case screenshots are promoted. Presentation, test behavior, provider delivery and release acceptance are recorded separately.</p>
+    <p><a href="README.md">Evidence and limitations</a> · <a href="captures.json">Capture provenance and hashes</a> · <a href="../../MUGSY_REMINDERS.md">Reminder implementation and release gates</a> · <a href="../notification-settings-2026-11-30/index.html">Two notification choices</a></p>
+  </main>
+</body>
+</html>
