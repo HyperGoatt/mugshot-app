@@ -123,7 +123,7 @@ try {
   eq(beforeSecurity.visit_helper_execute, false)
   eq([beforeSecurity.caller, beforeSecurity.anonymous, beforeSecurity.worker], [true, false, true])
   eq(beforeSecurity.proconfig, ['search_path=""'])
-  const migrationURL = new URL('../../supabase/migrations/20261130211840_restore_cafe_summary_authority.sql', import.meta.url)
+  const migrationURL = new URL('../../supabase/migrations/20261130220038_restore_cafe_summary_authority.sql', import.meta.url)
   if (!beforeFix) {
     await db.exec(await fs.readFile(migrationURL, 'utf8'))
   }
