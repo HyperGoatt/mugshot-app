@@ -4,26 +4,42 @@ status: current
 last_verified: 2026-11-30
 ---
 
-## Cafe summary authority repair proposal — 2026-11-30
+## Cafe summary authority repair deployed — 2026-11-30
 
-A read-only authenticated invocation confirms production
-`resolve_cafe_summary` fails with PostgreSQL 42501: its invoker definition
-directly calls a sealed private helper. Forward migration
-`20261130211840_restore_cafe_summary_authority` restores the canonical
-SECURITY DEFINER definition, empty search path, catalog admission and both
-explicit visit-visibility predicates. CREATE OR REPLACE preserves its owner
-and existing ACL, including the service-role grant. Private-helper grants,
-RLS, stored content, workers and delivery controls remain unchanged.
+A read-only authenticated invocation reproduced PostgreSQL 42501 in production
+`resolve_cafe_summary`: its invoker definition called a sealed private helper.
+PR #125 passed 37 focused checks and required CI, then merged as
+`7fbdb353e9ff4322556104eba1d49160428a3b51`. The owner explicitly approved
+only its SQL repair. Hosted migration
+`20261130220038_restore_cafe_summary_authority` restores canonical SECURITY
+DEFINER authority, the empty search path, catalog admission and both explicit
+visit-visibility predicates. The proposed source timestamp 20261130211840 now
+follows the hosted version with identical SQL bytes, SHA-256
+`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`.
 
-The repair has focused hermetic RED/GREEN evidence and is **prepared, not
-deployed**. [The standalone audit and deployment proposal](audits/cafe-summary-authority-2026-11-30/README.md)
-records the exact caller failure, tests and separate production-authorization
-gate. Before application, verify the current definition/owner/ACL, completed
-database backup and protected-data snapshot; apply only the reviewed forward
-migration and require read-only post-apply caller/ACL/data proof. The initial
-188-source/190-hosted history superset includes separately deployed held-stack
-extras. Preserve those records; raw migration counts do not justify history
-rewrites or unrelated deployments.
+A completed physical database backup from **10:53:35 UTC** and a fresh
+preservation snapshot preceded application. Production readback at
+**22:01:17 UTC** matches canonical definition MD5
+`d410d4142c092676193ead561db25153`; the authenticated empty-input probe
+succeeds with zero rows. Function identity, owner, complete ACL, sealed helpers,
+all **26 protected-relation fingerprints**, Storage visibility and delivery
+controls/counts are unchanged. Mugsy remains SHADOW with the existing
+observation starts and empty pilot. No worker, consent or delivery transition
+is part of this repair.
+
+Current inventory is **189 source / 191 production migrations**. The two
+intentional deployed-only additions,
+`20261102160000_optional_coffee_assistance` and
+`20261105183000_home_workspace_deletion_controls`, retain their held source
+work. Preserve those records; raw counts do not authorize history rewrites or
+unrelated deployments. The authenticated-definer advisory increases from 237
+to 238 for this intended facade; anonymous-executable count stays 30.
+
+[The local deployment receipt](audits/cafe-summary-authority-2026-11-30/DEPLOYMENT_RECEIPT.json)
+and [retained original proposal](audits/cafe-summary-authority-2026-11-30/README.md)
+record the authorization, backup and post-apply proof. This metadata follow-up
+performs no new deployment and establishes no iOS, physical-device or TestFlight
+acceptance. Routine production diagnosis remains read-only.
 
 ## Smart reminder deployment — November 30
 
