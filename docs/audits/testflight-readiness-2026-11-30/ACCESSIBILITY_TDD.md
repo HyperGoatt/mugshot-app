@@ -78,3 +78,23 @@ The two isolated framework-audit methods now continue after recorded failures
 so one diagnostic pass can retain every reported issue and reach subsequent
 surfaces. Every unignored issue still fails the test; no audit category or
 product finding is suppressed. Ordinary journey tests still stop on failure.
+
+## Journal summary clipping
+
+The `ff2efaa` focused run passed all six build-8 compatibility methods (12
+examples), Map Recent, Elsewhere private save/relaunch, and all three Home
+framework-audit surfaces. Map, Feed and Saved also passed. Journal reported two
+text-clipping issues, including its profile summary at `(88, 173.67, 235.67, 13.33)`.
+The element screenshot visibly ends `taste still for…` at default text size.
+The source forced all three summary facts onto one line inside the profile row.
+
+Remove that single-line constraint and allow vertical intrinsic sizing with
+leading multiline alignment. The row has no fixed height, so it can grow around
+the unchanged avatar, chevron, counts and profile-opening action. Preserve the
+full summary copy and the framework's `.textClipped` category.
+
+Retained bundle: `.codex/testflight-readiness-2026-11-30/focused-final.xcresult`.
+Diagnostic: `focused-final-attachments/87EF6D6C-5776-4D05-949E-447DC24F166A.txt`.
+Element screenshot: `focused-final-attachments/00BF607B-EA88-41C1-A488-0E592CA74CA5.png`.
+The run is **9 passing methods / 1 failing method**, with seven argument runs
+in its one parameterized method; it is not an overall GREEN bundle.
