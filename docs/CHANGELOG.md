@@ -23,6 +23,18 @@ last_verified: 2026-11-30
   [release audit](audits/testflight-readiness-2026-11-30/README.md). Production
   remains read-only and Mugsy engagement delivery remains SHADOW.
 
+## 2026-11-30 — Cafe summary authority repair prepared
+
+- Reproduce the production cafe-summary RPC's authenticated 42501 failure with
+  a read-only empty-input invocation and a focused hermetic RED contract.
+- Prepare one forward function repair restoring the canonical trusted authority,
+  catalog admission and both viewer filters. Preserve the public RPC, owner,
+  existing grants, private-helper denial and stored data.
+- Verify 37 focused visibility, aggregate, denial and preservation checks.
+  [The deployment proposal](audits/cafe-summary-authority-2026-11-30/README.md)
+  remains held for review and separate explicit production authorization; no
+  backend deployment or iOS/TestFlight acceptance is claimed.
+
 ## 2026-11-30 — Smart Mugsy reminder bank and occasion selection
 
 - Add 500 authored logging reminders and retain eight reflection messages in a

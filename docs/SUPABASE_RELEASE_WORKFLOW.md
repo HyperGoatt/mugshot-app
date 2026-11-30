@@ -26,6 +26,27 @@ infer cleanup or native acceptance until that receipt is recorded. Production
 diagnosis is read-only. Any necessary production repair needs its own concrete
 deployment review and authorization.
 
+## Cafe summary authority repair proposal — 2026-11-30
+
+A read-only authenticated invocation confirms production
+`resolve_cafe_summary` fails with PostgreSQL 42501: its invoker definition
+directly calls a sealed private helper. Forward migration
+`20261130211840_restore_cafe_summary_authority` restores the canonical
+SECURITY DEFINER definition, empty search path, catalog admission and both
+explicit visit-visibility predicates. CREATE OR REPLACE preserves its owner
+and existing ACL, including the service-role grant. Private-helper grants,
+RLS, stored content, workers and delivery controls remain unchanged.
+
+The repair has focused hermetic RED/GREEN evidence and is **prepared, not
+deployed**. [The standalone audit and deployment proposal](audits/cafe-summary-authority-2026-11-30/README.md)
+records the exact caller failure, tests and separate production-authorization
+gate. Before application, verify the current definition/owner/ACL, completed
+database backup and protected-data snapshot; apply only the reviewed forward
+migration and require read-only post-apply caller/ACL/data proof. The initial
+188-source/190-hosted history superset includes separately deployed held-stack
+extras. Preserve those records; raw migration counts do not justify history
+rewrites or unrelated deployments.
+
 ## Smart reminder deployment — November 30
 
 Deployed `20261130195351_mugsy_smart_copy_v2` and deliver-mugsy v4 at 2:53 PM
@@ -453,9 +474,11 @@ generic iOS Simulator SDK without booting, installing, or launching Simulator.
    versions, capability response, backup status, and advisors.
 3. **Create a data-less QA branch.** Never copy pre-alpha rows into the destructive
    contract environment. Record the branch ID and hourly cost.
-4. **Prove history alignment.** Local-only and remote-only migration counts must
-   both be zero before tests. A reset of the disposable branch must be able to
-   rebuild from the production history.
+4. **Account for history differences.** Record and review every local-only and
+   remote-only migration. Unexplained drift blocks release; an explicitly
+   accepted hosted superset must not be deleted or silently replaced. A reset
+   of the disposable branch must rebuild the reviewed production history and
+   the exact proposed forward changes.
 5. **Run the complete remote suite.** Install pinned QA dependencies once, then:
 
    ```bash
@@ -480,8 +503,8 @@ generic iOS Simulator SDK without booting, installing, or launching Simulator.
 8. **Deploy database, then workers.** Apply the reviewed migrations once. Deploy
    pinned Edge Function sources only after their RPCs exist. Never place service
    credentials in migration SQL or source control.
-9. **Verify live without test mutations.** Require zero migration drift; compare
-   post-deploy counts/fingerprints; call the public capability RPC; inspect the
+9. **Verify live without test mutations.** Require zero unexplained migration
+   drift; compare post-deploy counts/fingerprints; call the public capability RPC; inspect the
    scheduler, function versions, health logs, and security/performance advisors.
    Validate cleanup functions in a rolled-back transaction when possible.
 10. **Close the environment.** Delete the paid QA branch and confirm it no longer
