@@ -16,6 +16,9 @@ last_verified: 2026-11-30
   Preserve explicit Love, Laugh and Yummy reaction symbols.
 - Repair the DEBUG tour preview's dismissal and update stale test expectations
   for Preparation recipes, explicit draft Resume and reachable Saved Undo.
+- Repair direct recipe logging's missing transient destination, restore only the
+  matching Cafe Session when explicitly resuming an additional sip, and preserve
+  individual tour accessibility labels. Focused runtime GREEN remains pending.
 - Prepare 0.5.3 (28) across the app and three extensions; provision the new
   notification extension with the existing distribution certificate. Candidate
   hardware and TestFlight acceptance remain separate gates.

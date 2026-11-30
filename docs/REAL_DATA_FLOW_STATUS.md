@@ -4,6 +4,22 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Direct Home logging and explicit Cafe Session Resume — November 30, 2026
+
+A new Home make now carries its frozen initial attempt inside the navigation
+value, bound to the captured local account scope. A matching durable draft takes
+precedence after autosave; a scope change rejects both candidates. This avoids
+the reproduced **Draft unavailable** route while retaining empty starts without
+persisting empty envelopes. It changes no stored Home format or RPC contract.
+
+Explicit Resume now restores a Cafe Session only when the durable active
+additional-sip record matches the current account, draft, cafe, reference,
+secondary role and session membership. Prior attachment is cleared before
+matching. Fresh central Add remains a new draft. The UI run reproduced lost
+continuation after a successful resumed publication; 23 focused native policy
+cases and the affected UI paths are awaiting GREEN execution.
+[RED and implementation evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md).
+
 ## Place-share import account boundary — November 30, 2026
 
 Each queued place import now belongs to one account activation. Account changes

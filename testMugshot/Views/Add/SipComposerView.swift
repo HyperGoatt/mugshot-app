@@ -2075,6 +2075,7 @@ struct LogVisitView: View {
         draft = stored.draft
         photoImages = stored.images
         v3Step = stored.draft.v3Step ?? .setup
+        restoreCafeSessionContinuationIfNeeded()
         isDraftPersisted = true
         errorMessage = nil
         presentedDraftResumePicker = nil
@@ -2213,43 +2214,15 @@ struct LogVisitView: View {
     }
 
     private func restoreCafeSessionContinuationIfNeeded() {
-        let ownerUserID = draft.ownerUserID
-            ?? authModel.authenticatedUser?.id
+        activeContinuationSession = nil
+        let ownerUserID = authModel.authenticatedUser?.id
             ?? dataManager.appData.currentUser?.id
-        guard var continuation = CafeSessionContinuationStore.shared.load(
+        guard let continuation = CafeSessionContinuationStore.shared.load(
             ownerUserID: ownerUserID
-        ) else {
-            return
-        }
-
-        if continuation.stage == .activeAdditionalSip,
-           continuation.activeDraftID == draft.id,
-           draft.cafeSessionID == continuation.session.id {
-            activeContinuationSession = continuation.session
-            return
-        }
-
-        guard explicitLaunchDraft == nil,
-              preselectedCafe == nil,
-              pendingSubmission == nil,
-              conflictingPendingSubmission == nil,
-              !draft.hasDraftWorthyUserContent,
-              photoImages.isEmpty else {
-            return
-        }
-
-        if let abandonedDraftID = continuation.activeDraftID {
-            continuation.session.sipDraftIDs.removeAll { $0 == abandonedDraftID }
-            continuation.session.updatedAt = .now
-        }
-        continuation.stage = .completion
-        continuation.activeDraftID = nil
-        continuation.updatedAt = .now
-        try? CafeSessionContinuationStore.shared.save(continuation)
-        completedCafeSession = continuation.session
-        completedSessionCafe = continuation.cafe
-        completionSummary = SipCompletionSummary(snapshot: continuation.summary)
-        showSavedConfirmation = true
+        ) else { return }
+        activeContinuationSession = continuation.activeAdditionalSipSession(
+            for: draft, ownerUserID: ownerUserID
+        )
     }
 
     private func reconcilePendingSubmission(for userID: UUID) {
