@@ -1,8 +1,59 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+# Current product status — candidate 0.5.3 (28)
+
+The current client checkpoint is `ff5fad9`, from `main`
+`ad321bb5694da39660e6a88b5e324552637bc45d` plus scoped hardening, with
+continuation and cafe-resolver repairs pending. The release state remains
+**HOLD**. The parent coordinator owns final source/package provenance and the
+final verdict.
+
+[The complete disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves all 58 baseline reports, 33 supplemental observations and 12 held
+drafts. The reviewed live 60-card Screenshot Feedback view overlaps that
+inventory; row totals are not a unique global report count. Baseline reports
+remain Open and no exact TestFlight feedback closure is inferred.
+
+| Surface | Current evidence | Remaining boundary |
+| --- | --- | --- |
+| Native suite | 623/624 passed; one intentional opt-in hosted skip; that Home case separately executed and passed on QA | Retain the initial five maintenance failures and their repair history; do not convert the native count to 624/624 |
+| Hosted/concurrency | 66/66 disposable contracts, safe Auth/Storage/Home/People/export/deletion probes and all 140 PostgreSQL concurrency checks pass | These results do not prove the newly proposed resolver repair is deployed or every final client path is accepted |
+| UI | Initial 35 cases: 28 passed, seven failed; GuidedHome and exact Saved Undo maintenance reruns close those two cases | Five failures remain under triage, including a confirmed product defect |
+| Continued cafe session | Explicit resume/publish of an additional cafe sip loses the continued-session action | Fix/verification in progress; fresh central Add intentionally remains fresh |
+| Deployed cafe resolver | Authenticated `resolve_cafe_summary` reproduces `42501` because caller execution reaches a sealed helper | Tested forward repair is being isolated in its own PR; production authorization/deployment remains pending |
+| Migration inventory | Initial 188 source / 190 deployed; proposed repair adds one source migration, making pending candidate source 189 | Keep initial, pending source and deployed counts distinct; no history rewrite or production repair deployment claimed |
+| QA cleanup | Branch deleted; absence confirmed November 30 at 4:14:26 PM Eastern (21:14:26 UTC); only main database branch remains | This is Supabase cleanup, not Git branch cleanup |
+| Phone | Connection recovered; durable backup of 52 Application Support files and one preferences file | Candidate build 28 has not been installed; backup is not post-install preservation or interaction acceptance |
+| TestFlight | November 30 ASC latest upload remains 0.5.3 (8), Testing in Mugshot Team/Alpha Friends, 14 installs/16 days remaining | Candidate 0.5.3 (28) remains separate and undelivered |
+
+The neutral Like fix retains native regression GREEN in `4d263d5`; the
+place-import and Nearby analytics fixes have their scoped evidence. Reuse
+passing unaffected cases and close remaining failures with named rerun
+evidence. The current UI defect and deployed resolver incompatibility are not
+resolved by those earlier passes.
+
+Settings remains exactly **Reminders** and **Friend activity**. Mugsy engagement
+stays SHADOW with an empty pilot: original policy review is earliest December 2,
+2:38 PM Eastern; smart-copy v2 has its own window, earliest December 7,
+2:53 PM Eastern. Neither a date nor a beta installation promotes sending.
+
+All 12 held feature drafts remain excluded. Final pending repairs, required
+UI/package/connected-iPhone gates and any production authorization must be
+completed before a ready-to-upload claim. No new archive, export, upload or
+tester assignment is established by this update.
+
+## Retained dated implementation evidence
+
+> The sections below preserve prior checkpoints and their original wording.
+> Their build numbers, migration counts, settings descriptions, numbered
+> verification labels and "current" claims describe the recorded date, not the
+> November 30 candidate. Use the release audit above and current feature
+> runbooks for active gates; do not promote a historical pass to stronger
+> deployment, hardware or TestFlight acceptance.
 
 ## Mugsy reminders — 2026-11-25 candidate
 

@@ -4,6 +4,28 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Current-main audit compatibility — November 30, 2026
+
+The readiness audit reconciles **188 source migrations with 190 deployed
+migrations**. The two intentional deployed additions belong to held work:
+`20261102160000_optional_coffee_assistance` and
+`20261105183000_home_workspace_deletion_controls`. Keep their source PRs held;
+this audit neither merges them nor removes deployed additive contracts. Current
+main's four Home RPC definitions match the isolated compatible schema, and the
+hosted ownership, immutable-version, privacy, export and deletion probes pass.
+Stored migration-statement hashes differ between historical and canonical replay
+representations; this is not a claim of byte-identical migration storage.
+
+The approved temporary data-free branch replayed the compatible 190-migration
+schema with inert QA configuration and inactive delivery schedules. All 66 hosted
+SQL contracts passed after repairing three stale test expectations, and repeated
+synthetic fixture setup passed. Auth/API/Storage/Home/People/export/deletion probes
+passed. The native Home integration check and immediate branch cleanup are tracked
+in the [audit evidence](audits/testflight-readiness-2026-11-30/README.md); do not
+infer cleanup or native acceptance until that receipt is recorded. Production
+diagnosis is read-only. Any necessary production repair needs its own concrete
+deployment review and authorization.
+
 ## Smart reminder deployment — November 30
 
 Deployed `20261130195351_mugsy_smart_copy_v2` and deliver-mugsy v4 at 2:53 PM

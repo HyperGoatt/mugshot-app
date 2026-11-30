@@ -1,8 +1,49 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+# Feature status matrix — candidate 0.5.3 (28)
+
+Current client checkpoint is `ff5fad9` plus pending fixes, based on
+`ad321bb`. The release state remains **HOLD**; final commit/package and
+verdict are parent-owned. [The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+keeps source, isolated checks, deployed contracts, physical acceptance and
+exact TestFlight proof separate.
+
+| Area | Current evidence | Remaining boundary |
+| --- | --- | --- |
+| Native tests | 623/624 passed, one intentional hosted skip; that Home case separately passed on QA | Initial 618/624 and five maintenance failures remain preserved as earlier evidence |
+| Current UI | First 35: 28 passed, seven failed; GuidedHome and exact Saved Undo maintenance reruns close two | Five failures still under triage; no false global green claim |
+| Cafe/session composition | Existing V3 flow plus a reproduced explicit-resume/additional-cafe continuation defect | State-lane fix and focused verification; fresh central Add stays intentional |
+| Cafe backend | Read-only authenticated `resolve_cafe_summary` returns `42501` from sealed-helper authority drift | Tested forward repair in separate PR; no production authorization/deployment yet |
+| Source/backend inventory | Initial 188 source / 190 deployed; one proposed repair source addition, pending candidate source 189 | Keep initial, pending and deployed counts distinct |
+| Auth/Home/People/Storage/ownership | 66/66 hosted contracts and safe Auth/Storage/Home/People/export/deletion probes pass; 140 PostgreSQL concurrency checks pass | Isolated evidence does not accept every final client path or deploy the pending repair |
+| Publication/media/import | Merged repairs and scoped import-race evidence retained | Reuse passing cases; complete unresolved interruption/session/UI and exact-device acceptance; historical report 51 remains bounded by missing origin evidence |
+| Feed/social/reactions/lists | Existing implementation and reaction glyph native GREEN `4d263d5` | Retain selected-kind/visibility evidence and finish remaining relevant UI/device gates |
+| Journal/profile/Weekly Pour/taste | Current reachable surfaces and named prior evidence retained | Reuse passing cases; no held-stack feature or global physical acceptance inferred |
+| Activity/Mugsy | Two independent switches and original consent/attention contracts preserved | SHADOW/empty pilot and v2 hardware/APNs/observation gates remain |
+| QA lifecycle | Disposable QA branch deleted; absence confirmed at 21:14:26 UTC, only main database branch remains | No active old QA target is available for further mutations |
+| Hardware/package | Recovered phone; durable 52-file app-support plus one preferences backup | Candidate build 28 not installed; final package/device acceptance pending |
+| TestFlight | Candidate 0.5.3 (28) separate from November 30 latest ASC upload 0.5.3 (8), Testing in both groups | No new archive/export/upload/assignment or exact-build closure |
+| Held stack | All 12 drafts and their acceptance holds unchanged | No Home V4/newer library, Pocket Sip, optional assistant or premium-polish integration |
+
+All 58 baseline reports and 33 supplemental observations retain dispositions.
+The reviewed live 60-card view overlaps that inventory; missing identities and
+uncertain cross-matches remain explicit, with no unique global report total.
+
+Original Mugsy policy review is earliest December 2, 2:38 PM Eastern;
+smart-copy v2 review is earliest December 7, 2:53 PM Eastern. Neither time nor
+distribution promotes engagement sending.
+
+## Retained dated feature evidence
+
+> The amendments and older matrix below preserve historical implementation
+> and acceptance evidence. Their migration counts, build numbers, retired
+> numbered verification labels and superseded settings/screening descriptions
+> must not be read as a fresh environment inventory. Current feature runbooks
+> and the November 30 ledger own active gates.
 
 ## Mugsy reminders — candidate with launch gates
 

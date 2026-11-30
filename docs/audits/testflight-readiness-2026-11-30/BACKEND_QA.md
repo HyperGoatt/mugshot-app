@@ -1,0 +1,96 @@
+---
+document_type: historical
+status: in-progress
+---
+
+# Disposable backend and deployed-contract evidence
+
+## Identity, isolation and cleanup
+
+The approved data-free branch `testflight-readiness-2026-11-30` was created at
+2026-11-30 20:18:46 UTC. Its branch identity and nonproduction project reference
+were checked before every mutation. Initial inspection found zero Auth users,
+profiles, Storage objects and active delivery schedules. Only synthetic accounts
+and generated media entered this environment; production credentials and APNs
+provider configuration were excluded. Production diagnosis remained read-only.
+
+Automatic replay stopped at the historical Vault prerequisite after 113
+migrations. The isolated replay used inert QA-only Vault configuration, the 188
+current-main migrations and the two intentional held-work additions already
+deployed in production. Transaction delimiters were adapted for the runner;
+application function bodies were not rewritten. The compatible 190-migration
+schema had zero active schedules before tests and at final inspection. The
+management status remained `MIGRATIONS_FAILED` from automatic replay; that status
+is not presented as a successful automatic deployment.
+
+After the final native Home test passed, deletion returned success. A fresh
+branch inventory at **2026-11-30 21:14:26 UTC** contained **only main**. The branch
+was removed in under one hour, within the approved 24-hour limit. The quoted
+Micro compute rate was **$0.01344/hour plus usage**; this report does not claim an
+invoice total. [Current Supabase pricing](https://supabase.com/docs/guides/platform/manage-your-usage/branching).
+
+## Results
+
+| Check | Actual result | Evidence boundary |
+| --- | --- | --- |
+| Hosted SQL contracts | 66/66 PASS | Three stale consent/delegation assertions were repaired without changing guards or production behavior. |
+| Repeatable synthetic seed | PASS twice | Cafe insertion now checks fixture existence before the admission trigger; fixed IDs and final conflict handling remain intact. |
+| Auth, API, Storage and trust | PASS | Synthetic sessions, profile setup, cafe/visit writes, duplicate identity, ownership, audience denial and protected-media access. |
+| Home/Recipes | PASS | Six templates, immutable versions, CAS/conflict/idempotency, private media, audience and block boundaries, explicit sharing and export. |
+| People and invitations | PASS | Contact enrollment/matching, opt-out, block, invitation resolution/revocation/expiry and discovery kill switch, with QA-only secrets. |
+| Export and deletion | PASS | Step-up verification, synthetic account/media removal, worker completion and repeated acknowledgement. |
+| Native hosted Home | 1 executed, 1 PASS | Actual Swift SDK authentication, workspace/media sync, version read, conflict recovery, photo-free Home publication and local account invalidation. |
+| Real PostgreSQL concurrency | 5 suites / 140 checks PASS | Groups 32, inbox 29, owner preview 31, smart copy 31 and base Mugsy 17. Separate local clusters were stopped and removed. |
+
+The first native hosted attempt crashed during host bootstrap before executing a
+test, with an SDK URL-host precondition. This is retained as a harness failure,
+not a product RED or acceptance result. A separately copied Simulator test host
+used verified QA URL/key values in Info.plist, an empty PostHog token and isolated
+in-memory test Auth storage. Its opt-in hosted test executed and passed. No
+production app configuration was changed by this fixture repair.
+
+Private local evidence includes `hosted-contracts-final.log`,
+`qa-repeat-seed-green.log`, `hosted-trust.log`, `hosted-home.log`,
+`hosted-people.log`, `hosted-deletion.log`, `native-home-info-runtime.xcresult`
+and the five `*concurrency.mjs.log` files in
+`.codex/testflight-readiness-2026-11-30/`. Credentials, raw result environments
+and actor data remain excluded from Git.
+
+## Source and deployed compatibility
+
+The initial inventory is **188 source / 190 deployed migrations**. The two
+intentional deployed additions remain held source work:
+`20261102160000_optional_coffee_assistance` and
+`20261105183000_home_workspace_deletion_controls`. They were replayed only to
+model the deployed superset. None of the 12 held PRs was merged or credited as
+candidate feature evidence.
+
+All four important Home RPC definitions match between production and QA. A
+broader read-only comparison found the same **353 public/app_private function
+signatures**, with **349 identical definition hashes**. Three additional
+definitions differ only in trailing whitespace. Their production-only
+`service_role` ACL entries do not add client access.
+
+The remaining difference is substantive: deployed `resolve_cafe_summary` runs
+with caller permissions, while the canonical source runs as a definer with
+explicit catalog and visit visibility predicates. Authenticated callers cannot
+access its sealed private helper. A narrowly scoped, read-only authenticated
+empty-name invocation reproduced **42501: permission denied for schema private**
+without requesting user data. The client catches this optional enrichment error,
+but the deployed contract is incompatible. A concrete forward repair and focused
+regression evidence are being prepared in the security/release record. **Do not
+mark backend compatibility or private TestFlight GO until this finding has an
+explicit disposition and the production-repair authorization gate is resolved.**
+
+Stored migration-statement hashes also differ between historical and canonical
+replay representations. The audit does not claim byte-identical migration
+storage or infer that every deployed contract was tested from the QA schema.
+
+## Production and distribution boundaries
+
+Read-only control inspection confirms Mugsy SHADOW, its original November 25
+observation start and an empty pilot. The original policy review is earliest
+December 2 at 2:38 PM Eastern; smart-copy review is earliest December 7 at
+2:53 PM Eastern. Neither automatically enables sending or prevents a compatible
+client from entering private TestFlight. Production APNs, processed-build upgrade
+and exact-build tester acceptance remain separate gates.

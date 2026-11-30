@@ -1,8 +1,53 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-18
+last_verified: 2026-11-30
 ---
+
+# Current sprint — harden candidate 0.5.3 (28)
+
+Client checkpoint `ff5fad9` comes from `ad321bb` plus scoped fixes.
+Continuation and cafe-summary authority repairs remain pending, and the
+current release state is **HOLD**. The audience stays Mugshot Team and Alpha
+Friends; all 12 held feature drafts remain deferred.
+
+[The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves 58 baseline reports and 33 supplemental observations. The reviewed
+live 60-card view overlaps those rows; missing identity/context remains
+explicit and no global unique-report count or exact TestFlight closure is
+claimed.
+
+| Workstream | Current evidence | Next gate |
+| --- | --- | --- |
+| Native suite | 623/624 passed, one intentional hosted skip; that opt-in Home case separately passed on QA | Preserve initial failed-batch/maintenance history and exact result pointers |
+| UI | Initial 35: 28 passed/seven failed; GuidedHome and exact Saved Undo maintenance reruns close two cases | Triage the five remaining failures; retain passing unaffected cases |
+| Continued session | Reproduced product defect: explicit resume/publish of an additional cafe sip loses its continued action | State-lane fix and focused verification; preserve intentional fresh central Add behavior |
+| Deployed resolver | Authenticated `resolve_cafe_summary` denies with `42501` from invoker/sealed-helper drift | Tested repair in separate PR; production authorization, narrow deployment and acceptance remain pending |
+| Safe backend | Hosted 66/66, safe Auth/Storage/Home/People/export/deletion probes and PostgreSQL 140 checks pass | Do not promote pre-repair isolated evidence to deployed repair/client acceptance |
+| QA resources | Branch deleted and absence confirmed at 21:14:26 UTC; only main database branch remains | Keep cleanup receipt; further mutation tests need a safe disposable target |
+| Source/schema | Candidate 0.5.3 (28); initial 188 source/190 deployed, with one proposed source migration (pending 189) | Parent finalizes exact source/integration and authorized backend state |
+| Device/package | Phone recovered; 52 app-support files and one preferences file durably backed up; no candidate install | Final package/signing and preserved-data candidate build/run/interaction gate |
+| Handoff | Latest ASC upload remains 0.5.3 (8), Testing for both existing groups | Keep HOLD until required evidence; parent owns final verdict and tester-facing handoff |
+
+Reaction glyph RED/GREEN is recorded in `4d263d5`; the containing native
+maintenance failures are now repaired. The five remaining failures are UI
+outcomes under triage, including a confirmed product defect, and must not be
+called fixture-only.
+
+The original Mugsy policy review is earliest December 2, 2:38 PM Eastern;
+smart-copy v2 observation is earliest December 7, 2:53 PM Eastern. Retain
+SHADOW and its empty pilot. Distribution does not promote engagement.
+
+Exact processed-TestFlight and production-APNs acceptance follow separately
+authorized distribution. No report closes from backup, source, aggregate
+testing or development launch.
+
+## Retained prior sprint and acceptance evidence
+
+> The dated amendments, tracker and numbered verification labels below are
+> historical evidence. Their older builds, settings and deployment claims do
+> not define the November 30 sprint. The current ledger and risk-based
+> [verification policy](VERIFICATION_POLICY.md) define active work.
 
 Current source amendment (2026-09-18): Home Sip V3 keeps central Add > Log a Sip
 > Home in the production composer and opens setup-first, with a visible two-
