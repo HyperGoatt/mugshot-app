@@ -6,36 +6,36 @@ last_verified: 2026-11-30
 
 # Feature status matrix — candidate 0.5.3 (28)
 
-Current client checkpoint is `ff5fad9` plus pending fixes, based on
-`ad321bb`. The release state remains **HOLD**; final commit/package and
-verdict are parent-owned. [The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-keeps source, isolated checks, deployed contracts, physical acceptance and
-exact TestFlight proof separate.
+Current client checkpoint is `e2414bc`. Release remains **HOLD** for
+essential focused UI, iPad rerun, physical and Release/package evidence.
+The parent owns final source/package provenance and the final verdict.
 
 | Area | Current evidence | Remaining boundary |
 | --- | --- | --- |
-| Native tests | 623/624 passed, one intentional hosted skip; that Home case separately passed on QA | Initial 618/624 and five maintenance failures remain preserved as earlier evidence |
-| Current UI | First 35: 28 passed, seven failed; GuidedHome and exact Saved Undo maintenance reruns close two | Five failures still under triage; no false global green claim |
-| Cafe/session composition | Existing V3 flow plus a reproduced explicit-resume/additional-cafe continuation defect | State-lane fix and focused verification; fresh central Add stays intentional |
-| Cafe backend | Read-only authenticated `resolve_cafe_summary` returns `42501` from sealed-helper authority drift | Tested forward repair in separate PR; no production authorization/deployment yet |
-| Source/backend inventory | Initial 188 source / 190 deployed; one proposed repair source addition, pending candidate source 189 | Keep initial, pending and deployed counts distinct |
-| Auth/Home/People/Storage/ownership | 66/66 hosted contracts and safe Auth/Storage/Home/People/export/deletion probes pass; 140 PostgreSQL concurrency checks pass | Isolated evidence does not accept every final client path or deploy the pending repair |
-| Publication/media/import | Merged repairs and scoped import-race evidence retained | Reuse passing cases; complete unresolved interruption/session/UI and exact-device acceptance; historical report 51 remains bounded by missing origin evidence |
-| Feed/social/reactions/lists | Existing implementation and reaction glyph native GREEN `4d263d5` | Retain selected-kind/visibility evidence and finish remaining relevant UI/device gates |
-| Journal/profile/Weekly Pour/taste | Current reachable surfaces and named prior evidence retained | Reuse passing cases; no held-stack feature or global physical acceptance inferred |
-| Activity/Mugsy | Two independent switches and original consent/attention contracts preserved | SHADOW/empty pilot and v2 hardware/APNs/observation gates remain |
-| QA lifecycle | Disposable QA branch deleted; absence confirmed at 21:14:26 UTC, only main database branch remains | No active old QA target is available for further mutations |
-| Hardware/package | Recovered phone; durable 52-file app-support plus one preferences backup | Candidate build 28 not installed; final package/device acceptance pending |
-| TestFlight | Candidate 0.5.3 (28) separate from November 30 latest ASC upload 0.5.3 (8), Testing in both groups | No new archive/export/upload/assignment or exact-build closure |
-| Held stack | All 12 drafts and their acceptance holds unchanged | No Home V4/newer library, Pocket Sip, optional assistant or premium-polish integration |
+| Cafe backend | PR #125 owner-approved SQL deployed as `20261130220038`; canonical definition/authenticated probe and 26 protected fingerprints pass; access/Storage/delivery preserved | Verified repair does not establish every populated client/device flow |
+| Source/deployed history | Current 189/191; intentional extras unchanged | Initial 188/190 and pending repair state are retained historically |
+| Native baseline | 623/624 pass; one intentional skip separately executed and passed as hosted Home | Preserve baseline/rerun accounting |
+| Repair native | 11 test methods across two suites PASS, exercising 23 boundary examples including 13 parameterized mismatches | Do not call examples additional test methods or aggregate them blindly |
+| Current UI | Initial 35: 28 passed/seven failed; two maintenance cases closed; focused run active with Onboarding PASS | Elsewhere keyboard failure under triage; remaining focused totals pending |
+| Compact/tablet/older OS | Compact 5/5 and iOS 18.6 4/4 pass; iPad 4/5 with a test-only tap correction | iPad rerun pending; older-OS proof is 18.6, not exact 18.5 |
+| Composer/recovery | Scoped source fixes and native boundary evidence; fresh central Add preserved | Required affected UI and physical acceptance remain separate |
+| Feed/social/reactions/lists | Existing source and reaction glyph native GREEN `4d263d5` | Current rendered/device and exact-build social/safety gates remain bounded |
+| Journal/Home/Weekly Pour/taste | Reachable current surfaces and named prior/current passing cases retained | No held-stack integration or global hardware acceptance inferred |
+| Activity/Mugsy | Two independent switches and existing consent/attention contract; SHADOW unchanged | Essential signed-device and separate v2 APNs/observation acceptance |
+| Hosted safety/cleanup | 66/66 contracts, safe probes/native hosted Home, PostgreSQL 140 checks pass; QA deleted | Only main database branch remains; no active old disposable target |
+| Hardware/package | Durable 52-file app-support plus one preferences backup; no candidate install credited | Essential physical/Release/package checks incomplete |
+| TestFlight | Candidate 0.5.3 (28) separate from latest November 30 upload 0.5.3 (8) | No archive/export/upload/assignment or exact feedback closure |
+| Held stack | All 12 feature drafts and holds unchanged | Newer Home library/V4, Pocket Sip, optional assistant and premium polish excluded |
 
-All 58 baseline reports and 33 supplemental observations retain dispositions.
-The reviewed live 60-card view overlaps that inventory; missing identities and
-uncertain cross-matches remain explicit, with no unique global report total.
+[The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves 58 baseline reports and 33 supplemental observations, overlapping
+the reviewed live 60-card view. Missing identity/context stays explicit and
+no unique global report count is inferred.
 
-Original Mugsy policy review is earliest December 2, 2:38 PM Eastern;
-smart-copy v2 review is earliest December 7, 2:53 PM Eastern. Neither time nor
-distribution promotes engagement sending.
+Production authorization covered only the SQL repair. It grants no release or
+Mugsy promotion: original policy review remains earliest December 2 at
+2:38 PM Eastern and smart-copy v2 earliest December 7 at 2:53 PM Eastern,
+with SHADOW and an empty pilot preserved.
 
 ## Retained dated feature evidence
 

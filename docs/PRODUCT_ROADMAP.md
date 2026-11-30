@@ -4,76 +4,72 @@ status: current
 last_verified: 2026-11-30
 ---
 
-# Product roadmap — candidate 0.5.3 (28)
+# Product roadmap — complete candidate 0.5.3 (28) acceptance
 
-Current client checkpoint `ff5fad9` is based on `ad321bb` plus scoped
-hardening, with continuation and cafe-resolver repairs pending. Keep **HOLD**
-until required evidence and authorization gates close; the parent owns the
-final source/package and release verdict. The audience remains Mugshot Team
-and Alpha Friends, with all 12 held drafts excluded.
+Current client checkpoint is `e2414bc`, based on `ad321bb` plus scoped
+hardening. The authorized cafe-summary SQL repair is verified. Keep **HOLD**
+until essential focused UI, iPad, physical and Release/package evidence is
+complete; the parent owns final provenance and the final release verdict.
 
-[The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+All 12 held drafts remain excluded. [The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
 covers 29 current commitments, five feedback-led next items, four deferred
-directions, 58 baseline reports and 33 supplemental observations. The live
-60-card review overlaps the historical ledger; no unique global report count
-or exact TestFlight closure is implied.
+directions, 58 baseline reports and 33 supplemental observations. The reviewed
+live 60-card view overlaps that inventory; no unique global report total or
+exact TestFlight closure is claimed.
 
-## Now: close the concrete release gates
+## Now: close essential acceptance
 
-- Fix and verify the reproduced continuation defect: explicitly resuming and
-  publishing an additional cafe sip loses the continued-session action.
-  Preserve intentional fresh central Add behavior.
-- Complete the tested cafe-summary authority repair in its separate PR.
-  Authenticated deployed `resolve_cafe_summary` currently returns `42501`.
-  Production authorization and deployment remain required; routine audit
-  permission does not grant them.
-- Finish the five remaining UI failures under triage. Retain the first
-  35-case result of 28 passed/seven failed and the GuidedHome/exact Saved Undo
-  maintenance closures. Reuse passing unaffected cases; record focused fix
-  evidence rather than rewriting the failed batch.
-- Retain current native evidence: 623/624 passed with one intentional hosted
-  skip; that Home case separately executed and passed on QA. Preserve the
-  initial five native maintenance failures and their successful repairs.
-- Reuse hosted 66/66, safe Auth/Storage/Home/People/export/deletion probes and
-  all 140 PostgreSQL concurrency checks, with their disposable-environment
-  boundary. The QA branch was deleted and absence confirmed at 21:14:26 UTC;
-  only the main database branch remains.
-- Keep migration accounting precise: initial 188 source / 190 deployed;
-  proposed repair adds one source migration, giving pending source 189.
-  This is not a deployed repair or a reason to rewrite history.
-- Complete final candidate package/signing and connected-iPhone build/run/
-  interaction. The recovered phone has durable backups of 52 Application
-  Support files and one preferences file; candidate build 28 is not installed.
-- Finish exact source/integration, required checks, living documentation and
-  tester-facing What to Test before the parent finalizes the release verdict.
-
-The reaction glyph has native RED/GREEN in `4d263d5`; import ownership and
-Nearby telemetry fixes retain their own evidence. Those passes do not close
-the current continuation defect, deployed resolver denial or remaining runtime
-gates.
+- Finish the active five-case focused UI run. Onboarding passed; Elsewhere
+  keyboard failure is under triage. Retain the original 35-case 28-pass/
+  seven-fail result and the two maintenance closures without falsely marking
+  that original batch green.
+- Reuse repair-native evidence accurately: 11 methods in two suites pass,
+  exercising 23 boundary examples including 13 parameterized mismatches.
+  These are not 23 test methods. Continuation/recovery UI outcomes remain
+  separate; preserve intentional fresh central Add.
+- Run the pending iPad test-action rerun: four of five passed and the remaining
+  tap coordinate was corrected in test only. Reuse compact 5/5 and iOS 18.6
+  4/4 fixture evidence with their explicit environment limits.
+- Complete essential signed-device installation/run/preservation and
+  Release/package inspection. The recovered phone has durable backups of
+  52 Application Support files and one preferences file; no candidate install
+  is credited yet.
+- Retain native baseline 623/624 with its intentional hosted skip and separate
+  passing Home integration; hosted 66/66, safe service probes and PostgreSQL
+  140 checks. QA is deleted, with absence confirmed and only main database
+  branch remaining.
+- Retain the completed server repair: PR #125 merged
+  `7fbdb353e9ff4322556104eba1d49160428a3b51`; owner approved only its SQL,
+  applied as actual migration `20261130220038`. Canonical definition,
+  bounded authenticated probe, 26 fingerprints/access/Storage/delivery
+  preservation are recorded in the deployment receipt.
+- Keep accounting exact: current source 189/deployed 191 with intentional
+  extras unchanged; initial 188/190 is historical. No pending deployment or
+  repeated authorization is required for this already completed repair.
+- Finalize exact source/package evidence, required checks, documentation and
+  What to Test before the parent makes the release decision.
 
 ## Preserve independent notification rollout
 
-Settings remains exactly **Reminders** and **Friend activity**. Preserve
+Settings remains exactly **Reminders** and **Friend activity**. Retain
 explicit consent, truthful confirmed state, shared limits, private routing,
 location opt-in and useful in-app Activity.
 
 Mugsy engagement stays SHADOW with an empty pilot. Original policy review is
 earliest **December 2, 2:38 PM Eastern**; smart-copy v2 has its own window,
-earliest **December 7, 2:53 PM Eastern**. Neither a date nor a compatible beta
-installation promotes sending.
+earliest **December 7, 2:53 PM Eastern**. SQL repair approval, a date or a beta
+installation does not promote sending or authorize distribution.
 
 ## Manual distribution and later acceptance
 
-November 30 ASC evidence still records latest uploaded **0.5.3 (8), Testing**
-in Mugshot Team/Alpha Friends, with 14 installs and 16 days remaining.
-Candidate **0.5.3 (28)** is separate and undelivered.
+November 30 ASC evidence records latest uploaded **0.5.3 (8), Testing** in
+Mugshot Team/Alpha Friends, with 14 installs and 16 days remaining. Candidate
+**0.5.3 (28)** remains a separate artifact.
 
-Required final client/backend/device/package gates precede a ready-to-upload
-claim. Manual distribution then precedes exact processed-TestFlight,
-production-APNs and report-level acceptance. Keep baseline reports Open and
-supplemental identities/context explicit. No closure follows from source,
-backup, aggregate tests or earlier development launch.
+Essential current local/device/package gates precede a ready-to-upload claim.
+Manual distribution then precedes exact processed-TestFlight, production-APNs
+and report acceptance. Keep baseline reports Open and supplemental
+identity/context explicit; source, backup and aggregate tests do not close them.
 
 Retain the alpha friend-activity experiment and opt-outs. Reconsider volume if
 roughly 20% disable all notifications or repeated feedback calls it noisy,
@@ -85,13 +81,13 @@ using privacy-safe outcomes.
 - Refine Home reuse/comparison from repeated-brew behavior.
 - Improve sparse social states while preserving independent Journal value.
 - Address measured nonblocking accessibility/performance/reliability findings.
-- Consider taste/recommendation changes only with inspectable explanations and
+- Consider taste/recommendations only with inspectable explanations and
   protected private inputs.
 
 Per-friend controls without noise evidence; commerce/rewards/loyalty;
 popularity, follower pressure and consumption streaks; and AI that invents
 taste facts or changes/publishes private content without confirmation remain
-deferred. All 12 held feature drafts retain their dependencies and acceptance
+deferred. All held feature drafts retain their dependencies and acceptance
 holds.
 
 ## Retained November 24 roadmap snapshot

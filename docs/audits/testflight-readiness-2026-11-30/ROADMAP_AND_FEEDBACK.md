@@ -12,48 +12,47 @@ Team and Alpha Friends**, and explicitly defer the held feature stack. This
 ledger records every roadmap commitment, the 58 original feedback reports,
 supplemental live-card observations, and all 12 held pull requests. It does not establish that the release is ready.
 
-The candidate remains **0.5.3 (28)**. Current client checkpoint
-`ff5fad9` comes from `ad321bb5694da39660e6a88b5e324552637bc45d` plus
-scoped hardening; the continuation and cafe-resolver repairs remain pending.
-The current release state is **HOLD**. The parent owns final source/package
-provenance and the final verdict.
+The candidate remains **0.5.3 (28)** at current client checkpoint
+`e2414bc`, based on `ad321bb` plus scoped hardening. The authorized server
+repair is deployed. Current release state remains **HOLD** for essential
+focused UI, iPad, physical and Release/package evidence. The parent owns final
+source/package provenance and the final verdict.
 
-Authenticated App Store Connect inspection on November 30 records latest
-uploaded **0.5.3 (8), Testing**, in **Mugshot Team and Alpha Friends**, with
-14 installs and 16 days remaining. Candidate build 28 is not installed on the
-recovered phone and is not distributed. No archive/export/upload/group
-assignment follows from this ledger.
+PR **[#125](https://github.com/HyperGoatt/mugshot-app/pull/125)** merged as
+`7fbdb353e9ff4322556104eba1d49160428a3b51`. The owner approved **only its
+SQL repair**, which was applied under actual hosted migration
+**`20261130220038`**. The [deployment receipt](RESOLVER_DEPLOYMENT_RECEIPT.json)
+records canonical-definition equality, a successful empty-input authenticated
+probe, unchanged fingerprints for all 26 protected relations, preserved access
+metadata/grants/helpers, unchanged Storage visibility and unchanged delivery
+control/counts. The current inventory is **189 source / 191 deployed**, with
+the accepted intentional extras unchanged. Initial 188/190 and the earlier
+pending filename remain historical evidence, not current deployment claims.
 
 | Current validation | Result | Evidence boundary |
 | --- | --- | --- |
-| Native suite | 623/624 passed, zero failed, one intentional opt-in hosted skip | The hosted Home case separately executed and passed on QA; retain the native skip count and initial maintenance failures |
-| Reaction glyph | Valid RED and native regression GREEN, fix `4d263d5` | Actual new neutral/shared-policy case passed; rendered UI/device/TestFlight remains separate |
-| Disposable hosted contracts/probes | 66/66 contracts and safe Auth, Storage, Home, People, export/deletion probes pass | Prior disposable evidence does not establish the pending resolver repair is deployed or all final client paths are accepted |
-| PostgreSQL concurrency | All 140 checks pass | Dedicated concurrency evidence, not hardware or TestFlight proof |
-| UI first batch | 35 cases: 28 passed, seven failed | Retain the failed batch; subsequent GuidedHome and exact Saved Undo maintenance reruns close those two cases |
-| Remaining UI | Five failures under triage | One is a reproduced continuation-action product defect; no overall fully passing 35 case batch is claimed |
-| Deployed cafe resolver | Authenticated `resolve_cafe_summary` returns `42501` | Read-only reproduction confirms invoker/sealed-helper drift; tested forward repair is being isolated in its own PR; no deployment or production authorization yet |
-| QA cleanup | Disposable QA branch deleted; absence confirmed November 30 at 4:14:26 PM Eastern (21:14:26 UTC); only main database branch remains | This describes Supabase branches, not Git branches/held drafts |
-| Recovered iPhone | Durable backup: 52 Application Support files and one preferences file | Candidate build 28 is not installed; backup is not post-install preservation or interaction acceptance |
-| Final package/handoff | Pending | Keep HOLD until pending fixes/backend authorization and required UI/device/package evidence pass |
+| Native baseline/maintenance | 623/624 native passes, one intentional hosted skip; that Home case separately passed on QA | Retain initial 618/624 plus five maintenance failures; do not invent a combined suite count |
+| Repair-specific native | 11 test methods in two suites PASS, exercising 23 boundary examples including 13 parameterized mismatch examples | These are not 23 test methods; no duplicate aggregation into the baseline count |
+| Reaction glyph | Valid RED and native regression GREEN, fix `4d263d5` | Exact rendered UI/device/TestFlight acceptance remains separate |
+| Primary UI history | First 35: 28 passed/seven failed; GuidedHome and exact Saved Undo maintenance reruns close two | Keep the failed batch and named rerun evidence |
+| Focused repair UI | Five selected; run still active; Onboarding passed and Elsewhere keyboard failure is under triage | Final focused totals are pending; initial batch failures are retained and no unfinished result bundle was inspected |
+| Compact phone | 5/5 PASS on iPhone SE 3 / iOS 27 fixtures, including bounded XXXL/Reduce Motion | Not physical APNs, spoken VoiceOver or separate Elsewhere keyboard acceptance |
+| iPad | 4/5 PASS; remaining tap coordinate corrected in test only; rerun pending | A corrected test action is not an executed pass or a demonstrated product defect |
+| Older OS | iOS 18.6: 4/4 PASS | Bounded older-OS smoke; not an exact 18.5 runtime result |
+| Disposable backend | Hosted 66/66, safe Auth/Storage/Home/People/export/deletion probes and PostgreSQL 140 checks PASS | Disposable evidence is retained separately from current populated-client and device acceptance |
+| QA cleanup | Branch deleted and absence confirmed at 21:14:26 UTC; only main database branch remains | Supabase database branches, not Git branches or held drafts |
+| Recovered phone | Durable backup: 52 Application Support files and one preferences file; no candidate install credited | Backup is not post-install preservation, interaction or device acceptance |
+| Physical/Release/TestFlight | Essential physical and Release/package evidence incomplete; no distribution | Keep HOLD; SQL authorization does not authorize archive/export/upload/group assignment |
 
-The initial reviewed migration inventory was **188 source / 190 deployed**.
-The proposed resolver forward repair adds **one source migration**, making the
-pending candidate source count 189; it is not a production deployment or an
-instruction to rewrite the accepted history. Deployment still requires explicit
-production authorization.
+The continuation/recovery source fixes have native verification, while their
+affected UI outcomes remain subject to the active focused run. Preserve
+intentional fresh central Add. The current Elsewhere keyboard failure requires
+triage; existing Done source and unrelated compact passes do not close it.
 
-The new client defect is specific: explicitly resuming and publishing an
-additional cafe sip loses the continued-session action. The state lane is
-fixing it; **fresh central Add intentionally remains fresh**. Do not mark the
-defect resolved before focused verification. Remaining UI failures stay under
-triage rather than being declared fixture-only.
-
-Retain the initial native result **618/624 passed, five maintenance failures
-and one skip** as historical evidence. The maintenance rerun now establishes
-623 passes with the same native skip, and the hosted case passes separately.
-Likewise retain the initial UI 28-pass/seven-fail result and its two named focused
-closures. Aggregate recovery does not imply final runtime acceptance.
+November 30 authenticated ASC evidence still records latest uploaded
+**0.5.3 (8), Testing**, in Mugshot Team and Alpha Friends, with 14 installs and
+16 days remaining. No candidate archive/export/upload/assignment or exact-build
+feedback closure is inferred.
 
 [Machine-readable ledger](ROADMAP_AND_FEEDBACK.json) preserves original report
 fields, exact held branch heads/bases, and the same disposition rows. The
@@ -85,22 +84,22 @@ candidate's identity or exact TestFlight acceptance.
 | R10 | Unified Activity reminder history and honest read/open attribution | implemented regression gate | November 30 inbox native, UI, SQL and concurrency evidence; real history only. | Verify pagination ties, read/refresh/account races, badge separation, stale destinations and Nearby acknowledgement retry. |
 | R11 | Rich notification artwork with conservative text fallback | implemented acceptance pending | Build-26 one-use v1 owner notification received and tapped; build-27 v2 remote receipt remains separate. | Verify final bundled bank/artwork and malformed/unknown/expired fallback; preserve diagnostic exclusion and SHADOW. |
 | R12 | Disposition every existing and newly discovered TestFlight report | dispositions recorded runtime and identity gates remain | 58 baseline report rows and 33 supplemental observations are dispositioned; all 60 currently exposed live Screenshot Feedback cards were reviewed. These selections overlap; missing identities/context remain explicit and no report resolution changed. | Complete missing identity/context and current runtime gates without inventing a unique global report total; accept exact replacement-TestFlight behavior before closure. |
-| R13 | Expressive reactions and legacy compatibility | backend compatibility has open resolver gate | Disposable hosted 66/66 contracts and 140 concurrency checks pass, but authenticated deployed resolve_cafe_summary separately reproduces 42501. Its authority repair is a new pending forward migration, not an old blanket deployment task. | Keep expressive-reaction compatibility evidence separate; complete the isolated resolver PR/authorized production gate tracked under R18. |
+| R13 | Expressive reactions and legacy compatibility | backend authority repair production verified | The separate cafe-summary authority repair is merged as PR #125 and explicitly deployed as 20261130220038. Source 189/deployed 191 preserves the intentional extras; reaction compatibility evidence remains separate. | Retain verified deployment/preservation evidence and finish remaining exact client/device paths; no additional production or TestFlight authorization is inferred. |
 | R14 | People Option 1 requests, suggestions, invitations, share/QR and friends | implemented acceptance pending | people_v2 production configuration and earlier signed launch recorded. | Accept exact candidate requests/sent/friends, visibility/blocks, opt-out, local one-contact invitation and profile return. |
 | R15 | Auth, onboarding, chosen handles, restore and owner isolation | implemented regression gate | Native suite evidence is now 623/624 passed with one intentional hosted skip; that opt-in Home hosted case separately passed on QA. Safe Auth probes pass; final client/device acceptance is still separate. | Retain the initial 618/624 batch and maintenance repair history, then finish exact signed-client account/provider and remaining UI acceptance. |
-| R16 | Durable publication, partial media acknowledgement and truthful retry | confirmed runtime defect fix in progress | A current UI reproduction confirms that explicitly resuming/publishing an additional cafe sip loses the continued-session action. State-lane fix is in progress; fresh central Add intentionally remains fresh. | Verify scoped RED/fix/GREEN and relevant UI rerun for the resumed session; do not mark resolved until evidence passes or alter fresh central Add. |
+| R16 | Durable publication, partial media acknowledgement and truthful retry | source fix native verified ui pending | Continuation/recovery source fixes are implemented. Current native repair execution passes 11 methods in two suites, exercising 23 boundary examples including 13 parameterized mismatches; affected focused UI is still in progress. | Record the continuation UI result and essential device acceptance without altering intentional fresh central Add. |
 | R17 | Public sharing, private media, blocks and revocation | implemented regression gate | Current disposable Storage/authorization probes and hosted contracts pass; signed-media/client/share revocation remains a separate runtime boundary. | Accept exact client viewer/owner/blocked/private media behavior and exported share content without treating generic hosted results as every report's acceptance. |
-| R18 | Map, cafe identity, personal ratings and Saved | confirmed deployed resolver repair pending | Exact Saved Undo maintenance rerun closes that case. Separately, authenticated deployed resolve_cafe_summary returns 42501 from invoker/sealed-helper drift; a tested forward repair is pending in its own PR. | Finish the isolated repair PR, obtain production authorization and verify the narrowly deployed fix; retain remaining cafe/navigation/current-device gates. |
+| R18 | Map, cafe identity, personal ratings and Saved | deployed repair verified remaining runtime gates | Exact Saved Undo maintenance closes its case. PR #125 cafe-summary authority is deployed and verified; compact 5/5 and iOS 18.6 4/4 subsets pass, with remaining focused/tablet/device acceptance bounded separately. | Reuse passing evidence; finish the remaining focused UI, iPad action rerun and exact connected-device/runtime gates. |
 | R19 | Feed, Journal, profile and reachable taste surfaces | implemented regression gate | Existing shell, profile and media behavior; preserve reachable current routes and locked decisions. | Accept tabs, pagination/scroll/photo retention, detail/profile return, sparse/error states and correct private content. |
 | R20 | Friends, comments, mentions, tags and shared participation | implemented regression gate | Merged social contracts with ordinary tags distinct from participation consent. | Test authorized mutation, cancellation/failure, blocked/unavailable identities and coherent projections. |
 | R21 | Saved lists and collaboration lifecycle | implemented regression gate | Implemented local/remote list roles and invitation contracts. | Accept pending/accepted/declined/leave/cancel/owner-unavailable states with disposable identities. |
 | R22 | Safety, moderation, export and account/post deletion | implemented regression gate | Safe export/deletion/Auth probes and 66/66 hosted contracts pass; the opt-in Home hosted case separately passed. The disposable QA branch was deleted and absence confirmed at 21:14:26 UTC, with only main database branch remaining. | Retain safe evidence/cleanup receipt; any further destructive test requires a safe disposable target, with final relevant signed-client/provider acceptance separate. |
 | R23 | Widgets, share extension and pending imports | implemented regression gate | Late-owner place-import race has a scoped RED/fix/GREEN record; current main's existing extension/app-group flows remain in scope, with Pocket Sip excluded. | Complete candidate 0.5.3 (28) extension/package and current import/widget runtime gates; use PLACE_IMPORT_TDD.md for exact regression evidence. |
-| R24 | Privacy-safe analytics and rollout signals | implemented regression gate | Nearby discovery identifier leakage has valid native RED and 12/12 analytics GREEN recorded by the security lane; full native batch still has five separate maintenance failures. | Retain fixed structural attribution and identifier exclusion; finish current analytics/account-reset and honest read/open runtime checks without claiming production transmission history. |
-| R25 | Accessibility, battery, keyboard, scrolling and reliability | acceptance pending | Historical battery/keyboard fixes and partial accessibility evidence; no current global performance or spoken-VoiceOver pass. | Accept Dynamic Type/VoiceOver/Reduce Motion and core keyboard/tab/media paths; inspect idle, Map-to-lock and recovery traffic on hardware. |
-| R26 | Exact release source and distribution compatibility | audit in progress | Candidate 0.5.3 (28) uses client checkpoint ff5fad9 plus pending fixes, from baseline ad321bb. Initial migration inventory is 188 source / 190 deployed; the proposed resolver repair adds one source migration (pending 189), with no production deployment. | Parent finalizes source/package provenance after pending fixes and completes exact signing, extension, Simulator/device and authorized backend acceptance. |
-| R27 | Current documentation and complete evidence ledger | hold final evidence and repairs pending | Native 623/624 pass plus one intentional hosted skip; separately executed hosted Home case passes. Hosted 66/66 and PostgreSQL 140 pass; initial UI 28/35 passes with 7 failures is retained, two maintenance reruns close their cases and 5 remain under triage. | Keep HOLD; finish pending product/backend fixes, remaining UI/device/package gates, final scoped/documentation checks and parent-owned verdict. |
-| R28 | Manual TestFlight handoff for current private groups | hold before manual release gate | Candidate 0.5.3 (28) remains undelivered. Phone connection recovered and 52 app-support plus 1 preferences files durably backed up; no candidate install yet. Latest November 30 ASC upload remains0.5.3 (8). | Complete pending source/backend authorization and runtime gates, then install/accept the exact candidate on the phone before manual TestFlight handoff. No report closure from backup or aggregate tests. |
+| R24 | Privacy-safe analytics and rollout signals | implemented regression gate | Nearby discovery identifier leakage has valid native RED and 12/12 analytics GREEN. Baseline native maintenance is now 623/624 with one intentional hosted skip; essential current UI/device acceptance remains separate. | Retain fixed structural attribution and identifier exclusion; finish current analytics/account-reset and honest read/open runtime checks without claiming production transmission history. |
+| R25 | Accessibility, battery, keyboard, scrolling and reliability | acceptance pending | Compact 5/5 fixture cases pass, including bounded XXXL/Reduce Motion; iPad 4/5 has one corrected test-action rerun pending; iOS 18.6 older-OS smoke 4/4 passes. Elsewhere keyboard remains under current triage. | Do not infer spoken VoiceOver, hardware energy/thermal, exact 18.5 runtime or keyboard dismissal from those subset passes; complete applicable essential gates. |
+| R26 | Exact release source and distribution compatibility | audit in progress | Candidate 0.5.3 (28) client checkpoint is e2414bc. PR #125 merged 7fbdb353e9ff4322556104eba1d49160428a3b51 and actual SQL version 20261130220038 is deployed; current source 189 / deployed 191 with intentional extras unchanged. | Parent records final built/installed source and package after remaining focused, physical and Release checks. |
+| R27 | Current documentation and complete evidence ledger | hold essential acceptance pending | Native baseline 623/624 plus separately passing hosted case, hosted 66/66 and PostgreSQL 140 are retained. Repair-native 11 methods/23 boundary examples pass; compact 5/5 and older-OS 4/4 pass; focused UI and iPad rerun remain incomplete. | Keep HOLD until essential current UI/physical/Release and final documentation/provenance evidence is complete. |
+| R28 | Manual TestFlight handoff for current private groups | hold before manual release gate | Candidate 0.5.3 (28) remains undelivered. SQL-only production repair is accepted; recovered-phone backup is complete but no candidate install is credited. Latest November 30 ASC upload remains 0.5.3 (8). | Complete essential candidate physical/Release/focused acceptance, then follow the separate manual TestFlight gate; SQL approval grants no archive/export/upload/assignment. |
 | R29 | Friend-notification experiment and noise evaluation | feedback driven monitoring | Existing all-friends alpha experiment and opt-outs retained. | Review actual disable/noise feedback; reconsider if roughly 20% disable all or reports repeatedly call it noisy. |
 | N01 | Search/cafe identity expansion from demonstrated duplication or discovery failures | deferred feedback driven | Current core search/identity regression is in R18. | Promote a concrete tester failure; no speculative feature expansion in this beta. |
 | N02 | Home reuse/comparison improvements from repeated-brew behavior | deferred feedback driven | Current Home loop remains R02. | Collect real repeat-use feedback before changing product scope. |
@@ -244,7 +243,7 @@ new opaque report identifiers remain outside this public artifact. One new
 report ID is captured in local App Store Connect evidence; the remaining new
 identities/context are incomplete. No resolution control was changed.
 
-The reaction glyph report matches current source and now has a valid native
+The reaction glyph report matched the audited baseline and has a valid native
 assertion RED plus a scoped presentation fix with native regression GREEN; see
 [reaction TDD evidence](REACTION_TDD.md). The keyboard complaint retains
 current runtime acceptance because source dismissal controls predate the
@@ -255,7 +254,7 @@ consent failure or other release-critical regression blocks handoff.
 | # | Paraphrased observation / captured origin | Release classification / cross-match | Current disposition | Next evidence; no report resolved |
 | ---: | --- | --- | --- | --- |
 | 59 | Reaction starts as a heart and becomes a thumbs-up. Submitted 2026-09-26 6:20 PM Eastern; 0.5.3 (8), iPhone 17 Pro, iOS 26.6.2. | Fix if reproduced; block only if reaction state/meaning is corrupted. New behavior report, related to #8 expressive reactions; not the same requested feature. | source confirmed glyph mismatch; native regression GREEN; UI/device pending | Accept neutral/selected glyphs on rendered Feed/detail and preserve explicit Love/Laugh/Yummy; remaining UI/device and exact TestFlight acceptance stay separate. |
-| 60 | Missing Done/Return keyboard dismissal prevents composing a post. Submitted 2026-09-14; 0.5.3 (6), iPhone 17, iOS 26.6.1. | Potential release blocker if current core composition is obstructed. New composition obstruction; related to #48 keyboard/dock behavior, distinct from the tab-position symptom. | dismissal controls present current runtime acceptance pending | Capture report ID/details; reproduce all relevant composer text-entry states and dismiss/back/scroll affordances on compact hardware and largest text. |
+| 60 | Missing Done/Return keyboard dismissal prevents composing a post. Submitted 2026-09-14; 0.5.3 (6), iPhone 17, iOS 26.6.1. | Potential release blocker if current core composition is obstructed. New composition obstruction; related to #48 keyboard/dock behavior, distinct from the tab-position symptom. | current Elsewhere keyboard failure under triage | Distinguish the current keyboard behavior from fixture/selector failure; verify actual dismissal and reachable next action without losing text, then retain exact TestFlight acceptance. |
 | 61 | Mugsy artwork feels too large. Newly observed live screenshot-feedback list; report date/build/device not yet captured. | Cosmetic request; defer unless current content or controls are obscured. No exact match among the original 58. Related #37 chooses Mugsy over fire, not its size; no new sizing approval is inferred. | new unkeyed cosmetic request | Capture exact ID/screen; compare present approved artwork sizing and accessibility; retain brand/identity and defer cosmetic redesign. |
 | 62 | Cafe heading typography emphasis is requested. Newly observed live screenshot-feedback list; report date/build/device not yet captured. | Typography suggestion; deferred product decision. No exact match among the original 58. Related #45 concerns section meaning and #56 concerns regular captions; neither approves this Cafe-heading style. | new unkeyed design request | Capture exact ID/screen and intended text; preserve current brand typography, owner caption override and private/shared section meaning. |
 | 63 | Owner wants to edit a sip without deleting it. Newly observed live screenshot-feedback list; report date/build/device not yet captured. | Existing owner-edit regression check; fix a confirmed unavailable/broken core path. No exact match among original rows. Current main has Edit Sip controls and EditSipView; #44 covers deletion and is a related but distinct behavior. | new unkeyed existing behavior check | Capture report identity/content type; exercise authorized Edit Sip, cancel/save/failure and retained photos/audience without requiring deletion. |

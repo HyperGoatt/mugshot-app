@@ -4,43 +4,38 @@ status: current
 last_verified: 2026-11-30
 ---
 
-# Current sprint — harden candidate 0.5.3 (28)
+# Current sprint — finish candidate 0.5.3 (28) acceptance
 
-Client checkpoint `ff5fad9` comes from `ad321bb` plus scoped fixes.
-Continuation and cafe-summary authority repairs remain pending, and the
-current release state is **HOLD**. The audience stays Mugshot Team and Alpha
-Friends; all 12 held feature drafts remain deferred.
-
-[The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-preserves 58 baseline reports and 33 supplemental observations. The reviewed
-live 60-card view overlaps those rows; missing identity/context remains
-explicit and no global unique-report count or exact TestFlight closure is
-claimed.
+Client checkpoint is `e2414bc`, based on `ad321bb` plus scoped fixes.
+The current state is **HOLD** until essential acceptance is complete. All 12
+held feature drafts remain deferred; the audience stays Mugshot Team and
+Alpha Friends.
 
 | Workstream | Current evidence | Next gate |
 | --- | --- | --- |
-| Native suite | 623/624 passed, one intentional hosted skip; that opt-in Home case separately passed on QA | Preserve initial failed-batch/maintenance history and exact result pointers |
-| UI | Initial 35: 28 passed/seven failed; GuidedHome and exact Saved Undo maintenance reruns close two cases | Triage the five remaining failures; retain passing unaffected cases |
-| Continued session | Reproduced product defect: explicit resume/publish of an additional cafe sip loses its continued action | State-lane fix and focused verification; preserve intentional fresh central Add behavior |
-| Deployed resolver | Authenticated `resolve_cafe_summary` denies with `42501` from invoker/sealed-helper drift | Tested repair in separate PR; production authorization, narrow deployment and acceptance remain pending |
-| Safe backend | Hosted 66/66, safe Auth/Storage/Home/People/export/deletion probes and PostgreSQL 140 checks pass | Do not promote pre-repair isolated evidence to deployed repair/client acceptance |
-| QA resources | Branch deleted and absence confirmed at 21:14:26 UTC; only main database branch remains | Keep cleanup receipt; further mutation tests need a safe disposable target |
-| Source/schema | Candidate 0.5.3 (28); initial 188 source/190 deployed, with one proposed source migration (pending 189) | Parent finalizes exact source/integration and authorized backend state |
-| Device/package | Phone recovered; 52 app-support files and one preferences file durably backed up; no candidate install | Final package/signing and preserved-data candidate build/run/interaction gate |
-| Handoff | Latest ASC upload remains 0.5.3 (8), Testing for both existing groups | Keep HOLD until required evidence; parent owns final verdict and tester-facing handoff |
+| SQL repair | PR #125 merged `7fbdb353e9ff4322556104eba1d49160428a3b51`; owner-approved SQL applied as `20261130220038`; 26 fingerprints/access/Storage/delivery preserved | Retain deployment receipt; no further approval is needed for the already completed repair |
+| Inventory | Source 189/deployed 191; intentional extras unchanged | Keep initial 188/190 as historical, not current pending state |
+| Native baseline | 623/624 pass, one intentional hosted skip; that Home case separately passed on QA | Retain failed-batch/maintenance history without inventing combined totals |
+| Repair native | 11 methods in two suites pass, exercising 23 boundary examples and 13 parameterized mismatches | Distinguish methods from examples and pending UI |
+| Focused UI | Active five-case run; Onboarding passed; Elsewhere keyboard failure under triage | Collect actual remaining results; do not inspect unfinished xcresult as final evidence |
+| Form factors | Compact 5/5 and older iOS 18.6 4/4 pass; iPad 4/5 | Corrected iPad tap is test-only; rerun remains pending |
+| Device/Release | Backup complete: 52 app-support files plus one preferences file; no candidate install credited | Essential physical install/run/preservation and Release/package evidence |
+| Hosted cleanup | Hosted 66/66, safe service probes, native hosted Home and PostgreSQL 140 pass; QA removed | Only main database branch remains; retain cleanup receipt |
+| Handoff | Latest ASC upload still 0.5.3 (8); no candidate distribution | Parent owns final source/package verdict and tester-facing handoff |
 
-Reaction glyph RED/GREEN is recorded in `4d263d5`; the containing native
-maintenance failures are now repaired. The five remaining failures are UI
-outcomes under triage, including a confirmed product defect, and must not be
-called fixture-only.
+[The disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+retains 58 baseline reports and 33 supplemental observations. The reviewed
+live 60-card view overlaps those rows. No global unique-report total, report
+resolution or exact TestFlight acceptance is inferred.
 
-The original Mugsy policy review is earliest December 2, 2:38 PM Eastern;
-smart-copy v2 observation is earliest December 7, 2:53 PM Eastern. Retain
-SHADOW and its empty pilot. Distribution does not promote engagement.
+Continuation/recovery fixes remain subject to their focused UI outcomes even
+though their native checks pass. Preserve fresh central Add. Retain the
+initial 28-pass/seven-fail UI batch and the two earlier maintenance closures.
 
-Exact processed-TestFlight and production-APNs acceptance follow separately
-authorized distribution. No report closes from backup, source, aggregate
-testing or development launch.
+The owner authorized only PR #125 SQL. No archive, export, upload, tester
+assignment or Mugsy promotion follows. Keep SHADOW and its empty pilot; original
+policy review is earliest December 2 at 2:38 PM Eastern, and smart-copy v2
+review is earliest December 7 at 2:53 PM Eastern.
 
 ## Retained prior sprint and acceptance evidence
 

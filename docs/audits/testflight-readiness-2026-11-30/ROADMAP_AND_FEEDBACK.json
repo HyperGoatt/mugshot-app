@@ -4,7 +4,7 @@
   "baseline_commit": "ad321bb5694da39660e6a88b5e324552637bc45d",
   "candidate_scope": "Harden current main for existing Mugshot Team and Alpha Friends; held stack excluded.",
   "status": "hold",
-  "evidence_boundary": "Current HOLD: native 623/624 pass with one intentional hosted skip and separately passing hosted Home case; hosted 66/66 and PostgreSQL 140 pass; five UI failures remain under triage including a confirmed continuation defect; deployed resolver 42501 awaits authorized repair; phone backup is complete but candidate build 28 is not installed.",
+  "evidence_boundary": "Current HOLD is for incomplete essential focused UI/iPad/physical/Release evidence, not a pending SQL deployment: approved resolver repair is verified at 20261130220038, source 189 / deployed 191. Native 11 methods exercise 23 examples; compact 5/5 and iOS 18.6 4/4 pass; Elsewhere keyboard triage and remaining UI continue.",
   "feedback_source": "docs/TESTFLIGHT_FEEDBACK_LEDGER.md",
   "counts": {
     "ledger_rows": 91,
@@ -116,9 +116,9 @@
     {
       "id": "R13",
       "commitment": "Expressive reactions and legacy compatibility",
-      "disposition": "backend_compatibility_has_open_resolver_gate",
-      "evidence": "Disposable hosted 66/66 contracts and 140 concurrency checks pass, but authenticated deployed resolve_cafe_summary separately reproduces 42501. Its authority repair is a new pending forward migration, not an old blanket deployment task.",
-      "next_evidence": "Keep expressive-reaction compatibility evidence separate; complete the isolated resolver PR/authorized production gate tracked under R18.",
+      "disposition": "backend_authority_repair_production_verified",
+      "evidence": "The separate cafe-summary authority repair is merged as PR #125 and explicitly deployed as 20261130220038. Source 189/deployed 191 preserves the intentional extras; reaction compatibility evidence remains separate.",
+      "next_evidence": "Retain verified deployment/preservation evidence and finish remaining exact client/device paths; no additional production or TestFlight authorization is inferred.",
       "gate": "candidate_read_only_backend"
     },
     {
@@ -140,9 +140,9 @@
     {
       "id": "R16",
       "commitment": "Durable publication, partial media acknowledgement and truthful retry",
-      "disposition": "confirmed_runtime_defect_fix_in_progress",
-      "evidence": "A current UI reproduction confirms that explicitly resuming/publishing an additional cafe sip loses the continued-session action. State-lane fix is in progress; fresh central Add intentionally remains fresh.",
-      "next_evidence": "Verify scoped RED/fix/GREEN and relevant UI rerun for the resumed session; do not mark resolved until evidence passes or alter fresh central Add.",
+      "disposition": "source_fix_native_verified_ui_pending",
+      "evidence": "Continuation/recovery source fixes are implemented. Current native repair execution passes 11 methods in two suites, exercising 23 boundary examples including 13 parameterized mismatches; affected focused UI is still in progress.",
+      "next_evidence": "Record the continuation UI result and essential device acceptance without altering intentional fresh central Add.",
       "gate": "candidate_contracts_and_runtime"
     },
     {
@@ -156,9 +156,9 @@
     {
       "id": "R18",
       "commitment": "Map, cafe identity, personal ratings and Saved",
-      "disposition": "confirmed_deployed_resolver_repair_pending",
-      "evidence": "Exact Saved Undo maintenance rerun closes that case. Separately, authenticated deployed resolve_cafe_summary returns 42501 from invoker/sealed-helper drift; a tested forward repair is pending in its own PR.",
-      "next_evidence": "Finish the isolated repair PR, obtain production authorization and verify the narrowly deployed fix; retain remaining cafe/navigation/current-device gates.",
+      "disposition": "deployed_repair_verified_remaining_runtime_gates",
+      "evidence": "Exact Saved Undo maintenance closes its case. PR #125 cafe-summary authority is deployed and verified; compact 5/5 and iOS 18.6 4/4 subsets pass, with remaining focused/tablet/device acceptance bounded separately.",
+      "next_evidence": "Reuse passing evidence; finish the remaining focused UI, iPad action rerun and exact connected-device/runtime gates.",
       "gate": "candidate_runtime"
     },
     {
@@ -205,7 +205,7 @@
       "id": "R24",
       "commitment": "Privacy-safe analytics and rollout signals",
       "disposition": "implemented_regression_gate",
-      "evidence": "Nearby discovery identifier leakage has valid native RED and 12/12 analytics GREEN recorded by the security lane; full native batch still has five separate maintenance failures.",
+      "evidence": "Nearby discovery identifier leakage has valid native RED and 12/12 analytics GREEN. Baseline native maintenance is now 623/624 with one intentional hosted skip; essential current UI/device acceptance remains separate.",
       "next_evidence": "Retain fixed structural attribution and identifier exclusion; finish current analytics/account-reset and honest read/open runtime checks without claiming production transmission history.",
       "gate": "candidate_contracts"
     },
@@ -213,32 +213,32 @@
       "id": "R25",
       "commitment": "Accessibility, battery, keyboard, scrolling and reliability",
       "disposition": "acceptance_pending",
-      "evidence": "Historical battery/keyboard fixes and partial accessibility evidence; no current global performance or spoken-VoiceOver pass.",
-      "next_evidence": "Accept Dynamic Type/VoiceOver/Reduce Motion and core keyboard/tab/media paths; inspect idle, Map-to-lock and recovery traffic on hardware.",
+      "evidence": "Compact 5/5 fixture cases pass, including bounded XXXL/Reduce Motion; iPad 4/5 has one corrected test-action rerun pending; iOS 18.6 older-OS smoke 4/4 passes. Elsewhere keyboard remains under current triage.",
+      "next_evidence": "Do not infer spoken VoiceOver, hardware energy/thermal, exact 18.5 runtime or keyboard dismissal from those subset passes; complete applicable essential gates.",
       "gate": "candidate_runtime_and_device"
     },
     {
       "id": "R26",
       "commitment": "Exact release source and distribution compatibility",
       "disposition": "audit_in_progress",
-      "evidence": "Candidate 0.5.3 (28) uses client checkpoint ff5fad9 plus pending fixes, from baseline ad321bb. Initial migration inventory is 188 source / 190 deployed; the proposed resolver repair adds one source migration (pending 189), with no production deployment.",
-      "next_evidence": "Parent finalizes source/package provenance after pending fixes and completes exact signing, extension, Simulator/device and authorized backend acceptance.",
+      "evidence": "Candidate 0.5.3 (28) client checkpoint is e2414bc. PR #125 merged 7fbdb353e9ff4322556104eba1d49160428a3b51 and actual SQL version 20261130220038 is deployed; current source 189 / deployed 191 with intentional extras unchanged.",
+      "next_evidence": "Parent records final built/installed source and package after remaining focused, physical and Release checks.",
       "gate": "candidate_package"
     },
     {
       "id": "R27",
       "commitment": "Current documentation and complete evidence ledger",
-      "disposition": "hold_final_evidence_and_repairs_pending",
-      "evidence": "Native 623/624 pass plus one intentional hosted skip; separately executed hosted Home case passes. Hosted 66/66 and PostgreSQL 140 pass; initial UI 28/35 passes with 7 failures is retained, two maintenance reruns close their cases and 5 remain under triage.",
-      "next_evidence": "Keep HOLD; finish pending product/backend fixes, remaining UI/device/package gates, final scoped/documentation checks and parent-owned verdict.",
+      "disposition": "hold_essential_acceptance_pending",
+      "evidence": "Native baseline 623/624 plus separately passing hosted case, hosted 66/66 and PostgreSQL 140 are retained. Repair-native 11 methods/23 boundary examples pass; compact 5/5 and older-OS 4/4 pass; focused UI and iPad rerun remain incomplete.",
+      "next_evidence": "Keep HOLD until essential current UI/physical/Release and final documentation/provenance evidence is complete.",
       "gate": "pre_handoff"
     },
     {
       "id": "R28",
       "commitment": "Manual TestFlight handoff for current private groups",
       "disposition": "hold_before_manual_release_gate",
-      "evidence": "Candidate 0.5.3 (28) remains undelivered. Phone connection recovered and 52 app-support plus 1 preferences files durably backed up; no candidate install yet. Latest November 30 ASC upload remains0.5.3 (8).",
-      "next_evidence": "Complete pending source/backend authorization and runtime gates, then install/accept the exact candidate on the phone before manual TestFlight handoff. No report closure from backup or aggregate tests.",
+      "evidence": "Candidate 0.5.3 (28) remains undelivered. SQL-only production repair is accepted; recovered-phone backup is complete but no candidate install is credited. Latest November 30 ASC upload remains 0.5.3 (8).",
+      "next_evidence": "Complete essential candidate physical/Release/focused acceptance, then follow the separate manual TestFlight gate; SQL approval grants no archive/export/upload/assignment.",
       "gate": "pre_handoff_then_post_testflight"
     },
     {
@@ -1227,11 +1227,11 @@
       "historical_owner": "New live inventory",
       "product_decision": "New composition obstruction; related to #48 keyboard/dock behavior, distinct from the tab-position symptom.",
       "historical_implemented": "Not assessed in original 58-row ledger",
-      "historical_local_evidence": "Source has keyboard-toolbar Done since July30, resignFirstResponder and interactive scroll dismissal; current runtime is not established by source.",
+      "historical_local_evidence": "Done and interactive dismissal predate the historical report; current focused Elsewhere UI reports a keyboard failure under triage. No runtime closure is claimed.",
       "historical_physical_evidence": "Not accepted by this audit",
       "testflight_status": "Live resolution state not captured; unchanged by audit",
-      "candidate_disposition": "dismissal_controls_present_current_runtime_acceptance_pending",
-      "next_evidence": "Capture report ID/details; reproduce all relevant composer text-entry states and dismiss/back/scroll affordances on compact hardware and largest text.",
+      "candidate_disposition": "current_elsewhere_keyboard_failure_under_triage",
+      "next_evidence": "Distinguish the current keyboard behavior from fixture/selector failure; verify actual dismissal and reachable next action without losing text, then retain exact TestFlight acceptance.",
       "resolution_gate": "Preserve live resolution state; capture exact report metadata and accept exact replacement-TestFlight behavior before any resolution.",
       "inventory_source": "Authenticated App Store Connect list/details observed by audit coordinator on 2026-11-30",
       "identity_status": "pending",
@@ -2234,13 +2234,15 @@
   "candidate": {
     "marketing_version": "0.5.3",
     "build": "28",
-    "source": "Client checkpoint ff5fad9, from ad321bb5694da39660e6a88b5e324552637bc45d plus scoped hardening, with pending continuation and resolver repairs.",
+    "source": "Client checkpoint e2414bc, from ad321bb5694da39660e6a88b5e324552637bc45d plus scoped fixes and the approved PR #125 SQL repair.",
     "final_commit_provenance": "Parent-owned finalization pending",
     "boundary": "Candidate numbering is not evidence of final signed-device acceptance or TestFlight distribution.",
-    "client_checkpoint": "ff5fad9",
-    "pending_fixes": [
-      "Explicitly resumed additional-cafe session continuation action",
-      "Authenticated cafe-summary resolver authority repair"
+    "client_checkpoint": "e2414bc",
+    "pending_acceptance": [
+      "Focused UI rerun including Elsewhere keyboard triage",
+      "iPad test-action rerun",
+      "Final connected-iPhone install/run/preservation and essential interaction",
+      "Release/signature/package inspection and parent final provenance"
     ]
   },
   "validation_snapshot": {
@@ -2252,8 +2254,9 @@
       "failed": 0,
       "skipped": 1,
       "skip_boundary": "One opt-in hosted Home case is intentionally skipped in the native suite; the same hosted case separately executed and passed on disposable QA.",
-      "artifact": "Exact current native result pointer remains parent-owned",
-      "boundary": "Do not rewrite the native count to 624/624 or erase the initial five maintenance failures."
+      "artifact": "native-ui-maintenance.xcresult",
+      "boundary": "623 native passes and one opt-in hosted skip are retained separately from new repair methods; do not invent a combined total or erase the first five maintenance failures.",
+      "scope": "Baseline suite plus completed maintenance evidence; current repair-specific execution is recorded separately."
     },
     "reaction_regression": {
       "status": "pass",
@@ -2282,17 +2285,19 @@
       "boundary": "Dedicated concurrency checks; no claim of hardware or TestFlight acceptance."
     },
     "ui": {
-      "selected": 35,
+      "selected_primary": 35,
       "initial_passed": 28,
       "initial_failed": 7,
-      "status": "five_failures_under_triage",
       "maintenance_rerun_closed": [
         "GuidedHome",
         "exactSavedUndo"
       ],
-      "remaining_failures": 5,
-      "confirmed_product_defect": "Explicitly resuming and publishing an additional cafe sip loses its continued-session action; fresh central Add remains intentional.",
-      "boundary": "Retain the initial 28/7 batch. Two named maintenance reruns close their cases; there is no new globally green 35-case batch or final runtime acceptance yet."
+      "status": "focused_repair_acceptance_in_progress",
+      "initial_failure_set_under_focused_rerun": 5,
+      "onboarding_focused_rerun": "pass",
+      "elsewhere_keyboard": "failure under triage",
+      "final_focused_ui_totals": "not available while the remaining run is active",
+      "boundary": "Retain the original 28/7 batch and named closures. Do not infer a globally green 35-case batch from partial reruns."
     },
     "final_connected_iphone": {
       "status": "connected_backup_complete_candidate_not_installed",
@@ -2315,11 +2320,62 @@
       "boundary": "This refers to Supabase database branches, not Git branches or held PRs."
     },
     "backend_live": {
-      "status": "blocked_pending_authorized_forward_repair",
-      "observation": "Authenticated resolve_cafe_summary returns 42501 under current deployed invoker/sealed-helper permissions.",
-      "diagnosis": "Resolver runs with caller permissions while its delegated helper is sealed.",
-      "repair": "Release lane is isolating a tested forward repair in its own PR; production authorization remains required, with no deployment yet.",
-      "boundary": "Read-only reproduction is a confirmed deployed incompatibility, not permission to change production."
+      "status": "production_repair_verified",
+      "approved_pr": 125,
+      "merge_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+      "deployed_migration": "20261130220038",
+      "source_migrations": 189,
+      "deployed_migrations": 191,
+      "canonical_definition_matches": true,
+      "authenticated_probe": "Empty-input authenticated invocation succeeds with zero rows",
+      "protected_relation_fingerprints_unchanged": 26,
+      "access_metadata_and_grants_preserved": true,
+      "helpers_unchanged": true,
+      "storage_visibility_unchanged": true,
+      "delivery_controls_and_counts_unchanged": true,
+      "receipt": "RESOLVER_DEPLOYMENT_RECEIPT.json",
+      "authorization_boundary": "Only the explicitly approved SQL repair was authorized; no TestFlight action or unrelated rollout change.",
+      "boundary": "Canonical authority repair and bounded authenticated probe are verified; final populated client/device and Release acceptance remain separate."
+    },
+    "repair_native_acceptance": {
+      "status": "pass",
+      "test_methods_passed": 11,
+      "suites": 2,
+      "boundary_examples_exercised": 23,
+      "parameterized_mismatch_examples": 13,
+      "boundary": "These are 11 test methods exercising 23 boundary examples, not 23 test methods. Do not add them to a different suite total without the parent's exact result accounting."
+    },
+    "deterministic_focused_ui": {
+      "selected": 5,
+      "status": "in_progress",
+      "observed_onboarding": "pass",
+      "elsewhere_keyboard": "failure under triage",
+      "log": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.log",
+      "unfinished_xcresult_inspected": false
+    },
+    "compact": {
+      "selected": 5,
+      "passed": 5,
+      "failed": 0,
+      "status": "pass",
+      "environment": "iPhone SE 3 / iOS 27, fixture-based acceptance",
+      "boundary": "Includes bounded XXXL/Reduce Motion evidence; does not establish physical APNs, spoken VoiceOver or the new Elsewhere keyboard outcome."
+    },
+    "ipad": {
+      "selected": 5,
+      "passed": 4,
+      "failed": 1,
+      "status": "test_action_corrected_rerun_pending",
+      "remaining": "Tap coordinate corrected in test only; rerun pending",
+      "boundary": "Do not count the repaired test action as a passing rerun or a reproduced product defect."
+    },
+    "older_os": {
+      "os": "iOS 18.6",
+      "selected": 4,
+      "passed": 4,
+      "failed": 0,
+      "status": "pass",
+      "boundary": "Older-OS smoke is verified on 18.6; it is not an exact 18.5 runtime result."
     }
   },
   "validation_history": [
@@ -2341,41 +2397,89 @@
         "boundary": "MCP response timeout is not the final underlying test result; no final UI pass/fail count recorded here."
       },
       "boundary": "Retained initial evidence; superseded for current unit counts by the completed maintenance rerun."
+    },
+    {
+      "phase": "before_authorized_cafe_resolver_deployment",
+      "client_checkpoint": "ff5fad9",
+      "schema_inventory": {
+        "initial_source_migrations": 188,
+        "initial_deployed_migrations": 190,
+        "proposed_source_additions": 1,
+        "pending_candidate_source_migrations": 189,
+        "proposed_migration": "20261130211840_restore_cafe_summary_authority.sql",
+        "production_repair_deployed": false,
+        "production_authorization": "Required; not supplied by routine audit approval",
+        "boundary": "188/190 are initial inventory counts. The proposed forward repair adds one source migration; do not describe it as deployed or rewrite accepted history."
+      },
+      "backend_live": {
+        "status": "blocked_pending_authorized_forward_repair",
+        "observation": "Authenticated resolve_cafe_summary returns 42501 under current deployed invoker/sealed-helper permissions.",
+        "diagnosis": "Resolver runs with caller permissions while its delegated helper is sealed.",
+        "repair": "Release lane is isolating a tested forward repair in its own PR; production authorization remains required, with no deployment yet.",
+        "boundary": "Read-only reproduction is a confirmed deployed incompatibility, not permission to change production."
+      },
+      "ui": {
+        "selected": 35,
+        "initial_passed": 28,
+        "initial_failed": 7,
+        "status": "five_failures_under_triage",
+        "maintenance_rerun_closed": [
+          "GuidedHome",
+          "exactSavedUndo"
+        ],
+        "remaining_failures": 5,
+        "confirmed_product_defect": "Explicitly resuming and publishing an additional cafe sip loses its continued-session action; fresh central Add remains intentional.",
+        "boundary": "Retain the initial 28/7 batch. Two named maintenance reruns close their cases; there is no new globally green 35-case batch or final runtime acceptance yet."
+      },
+      "boundary": "Retained prior HOLD evidence; superseded for resolver deployment and current focused acceptance."
     }
   ],
   "schema_inventory": {
     "initial_source_migrations": 188,
     "initial_deployed_migrations": 190,
-    "proposed_source_additions": 1,
-    "pending_candidate_source_migrations": 189,
-    "proposed_migration": "20261130211840_restore_cafe_summary_authority.sql",
-    "production_repair_deployed": false,
-    "production_authorization": "Required; not supplied by routine audit approval",
-    "boundary": "188/190 are initial inventory counts. The proposed forward repair adds one source migration; do not describe it as deployed or rewrite accepted history."
+    "current_source_migrations": 189,
+    "current_deployed_migrations": 191,
+    "added_source_migrations": 1,
+    "hosted_migration_version": "20261130220038",
+    "source_migration": "20261130220038_restore_cafe_summary_authority.sql",
+    "production_repair_deployed": true,
+    "approved_pr": 125,
+    "approved_main_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+    "authorization": "User approved only PR #125 SQL repair",
+    "intentional_deployed_extras": "Accepted deployed superset is unchanged; no held feature stack integration.",
+    "receipt": "RESOLVER_DEPLOYMENT_RECEIPT.json",
+    "boundary": "Initial 188/190 is historical; current source/deployed counts are 189/191. SQL approval does not authorize TestFlight archive/export/upload/assignment or other production changes."
   },
   "current_release_state": {
     "status": "HOLD",
     "reasons": [
-      "Five UI failures remain under triage, including one confirmed continuation-action product defect awaiting fix/verification",
-      "Deployed authenticated cafe resolver incompatibility awaits tested PR integration, production authorization/deployment and acceptance",
-      "Candidate 0.5.3 (28) not installed/accepted on the recovered phone"
+      "Repair-focused UI remains in progress, with Elsewhere keyboard failure under triage",
+      "iPad test-action rerun remains pending",
+      "Final candidate connected-iPhone and Release/package acceptance remain incomplete"
     ],
     "final_verdict_owner": "Parent audit coordinator"
   },
   "audit_findings": [
     {
-      "finding": "Resumed additional-cafe continuation action is lost",
-      "status": "confirmed_product_defect_fix_in_progress",
-      "source": "Current UI reproduction",
-      "boundary": "Fresh central Add intentionally starts fresh; do not change that locked behavior.",
-      "next": "Verify the fix for explicit resume/publish and its next-session action with focused RED/GREEN and relevant rerun before resolving."
+      "finding": "Resumed additional-cafe continuation action",
+      "status": "source_fix_native_verified_ui_acceptance_pending",
+      "source": "Current source repairs plus 11 methods exercising 23 boundary examples",
+      "boundary": "Preserve intentional fresh central Add; final affected UI outcome is not inferred from native evidence.",
+      "next": "Record the focused continuation UI outcome and relevant remaining client/device acceptance before closure."
     },
     {
-      "finding": "Deployed authenticated cafe-summary resolver denies access",
-      "status": "confirmed_42501_forward_repair_pending_authorization",
-      "source": "Read-only deployed invocation",
-      "boundary": "Invoker/sealed-helper authority drift; initial 188 source / 190 deployed inventory is separate from one pending repair migration.",
-      "next": "Complete tested separate PR, obtain production authorization, apply only the approved repair and read-only verify intended authenticated/denied access."
+      "finding": "Deployed authenticated cafe-summary resolver authority",
+      "status": "authorized_production_repair_verified",
+      "source": "Merged PR #125 and RESOLVER_DEPLOYMENT_RECEIPT.json",
+      "boundary": "Actual hosted version 20261130220038; 26 fingerprints/access metadata/storage/delivery preserved; only the SQL repair was authorized.",
+      "next": "Preserve this accepted deployment and complete the remaining exact client/device acceptance."
+    },
+    {
+      "finding": "Elsewhere keyboard focused UI failure",
+      "status": "triage_in_progress",
+      "source": "Active deterministic focused UI run",
+      "boundary": "Do not call existing Done source code proof of runtime dismissal or assume a product/test cause before triage.",
+      "next": "Determine the failure cause, fix within scope if needed, and record an actual focused result."
     }
   ]
 }
