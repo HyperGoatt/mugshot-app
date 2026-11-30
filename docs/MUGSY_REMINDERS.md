@@ -262,8 +262,25 @@ remain count-based feedback, not fabricated rate precision.
   Motion and actual Journal/Feed placement. XCTest now taps the native trailing
   switch rather than the inert label center. The earlier failed test attempts
   are retained; they are not treated as passing evidence.
-- Existing 12 device-registration tests passed before the additional startup
-  snapshot race regression. Final source-build and hardware results follow.
+- All 14 device-registration checks pass, including confirmed ON and OFF while
+  an earlier activation read is suspended. Both new cases reproduced the bug
+  before a preference-generation fence prevented the stale overwrite.
+- Signed generic iPhone Debug build **0.5.3 (22)** from `d0388be` passed, including
+  all three extensions and deep strict signature validation. It was installed
+  in place over `co.mugshot.app.dev` after a private Application Support and
+  preferences backup; the app was launched directly to existing Settings without
+  UI-test/reset arguments. Device inventory independently reports version 0.5.3,
+  build 22 and successful launch. All 51 preinstall Application Support files
+  remain: 50 are byte-identical and Home workspace JSON is equal after sorting
+  its unordered completed-ingredient ID set. No uninstall or data reset occurred.
+  A read-only production check records one recent group read and one supported
+  sandbox device with its completion baseline acknowledged. Owner choices were
+  not toggled during this handoff; physical toggle acceptance and visible push
+  receipt remain distinct from installation and Simulator checks.
+  Simulator fixtures were never installed on the phone.
+- A separate settled Simulator capture confirms the visible Friend activity ON /
+  Reminders OFF combination matches the accessibility values. The earlier
+  animation-time capture remains preserved as superseded evidence.
 - Production consent/control comparison and privilege checks passed; new-row
   push default is false. SHADOW start and all rollout controls are unchanged.
 

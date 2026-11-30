@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two notification choices — Mugshot native review</title>
+  <link rel="stylesheet" href="../../brand/tokens.css">
+  <link rel="stylesheet" href="../../brand/brand.css">
+  <style>
+    body { padding: 32px; }
+    main { max-width: 1400px; margin: auto; padding: 0; }
+    h1 { max-width: none; font-size: clamp(36px, 5vw, 64px); }
+    p { max-width: 78ch; margin: 20px 0; }
+    .captures { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+    figure { margin: 0; padding: 12px; background: var(--mugshot-surface); border: 1px solid var(--mugshot-border); border-radius: var(--mugshot-radius-card); }
+    img { width: 100%; height: auto; border-radius: var(--mugshot-radius-control); }
+    figcaption { padding: 12px 0; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>Native iOS 27 · November 30, 2026</p>
+    <h1>Two choices. Your pace.</h1>
+    <p>Reminders and Friend activity, inline in existing Settings. Timing and respectful limits stay automatic. These unaltered Simulator captures use a fictional account and injected service; they do not establish production delivery or physical acceptance.</p>
+    <div class="captures">
+      <figure>
+        <a href="screens/10-two-notification-toggles.png"><img src="screens/10-two-notification-toggles.png" alt="Two choices in Settings" loading="lazy"></a>
+        <figcaption><strong>Two choices in Settings</strong><br>Reminders and Friend activity appear inline in the existing Settings screen, with both off in this fixture.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/14-independent-friend-activity-settled.png"><img src="screens/14-independent-friend-activity-settled.png" alt="Friend activity on and Reminders off in settled native Settings" loading="lazy"></a>
+        <figcaption><strong>Friend activity on, Reminders off</strong><br>The settled runtime snapshot and this raw screenshot agree. Capture 14 is manual MCP/simctl evidence from final source d0388be.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/12-notification-toggle-retry.png"><img src="screens/12-notification-toggle-retry.png" alt="An unconfirmed change stays off" loading="lazy"></a>
+        <figcaption><strong>An unconfirmed change stays off</strong><br>The failed save keeps the last confirmed switch state and offers Try again. The passing journey then retries successfully.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/13-notifications-large-text.png"><img src="screens/13-notifications-large-text.png" alt="Largest accessibility text" loading="lazy"></a>
+        <figcaption><strong>Largest accessibility text</strong><br>Both switches remain reachable by scrolling. This capture shows Friend activity after scrolling at accessibility XXXL with Reduce Motion.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/07-feed-header-clear.png"><img src="screens/07-feed-header-clear.png" alt="Feed stays clear" loading="lazy"></a>
+        <figcaption><strong>Feed stays clear</strong><br>The production tab shell keeps the Feed title and search action usable, without a Journal reminder overlay.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/08-journal-reminder-inline.png"><img src="screens/08-journal-reminder-inline.png" alt="A reminder belongs in Journal" loading="lazy"></a>
+        <figcaption><strong>A reminder belongs in Journal</strong><br>The approved Mugsy card sits below the Journal header in the normal scrolling content.</figcaption>
+      </figure>
+      <figure>
+        <a href="screens/09-journal-reminder-scrolled.png"><img src="screens/09-journal-reminder-scrolled.png" alt="The card scrolls with memories" loading="lazy"></a>
+        <figcaption><strong>The card scrolls with memories</strong><br>The reminder moves with Journal content; it does not remain over another tab.</figcaption>
+      </figure>
+    </div>
+    <p>Six selected images come from passing test cases: normal and retry from v3, large-text and Journal context from v2. The independent settled state is separate MCP/simctl runtime evidence from final source d0388be. Unchanged capture 11 remains historical and withheld; settled capture 14 supersedes it.</p>
+    <p><a href="README.md">Evidence and limitations</a> · <a href="captures.json">Capture provenance and hashes</a> · <a href="../../MUGSY_REMINDERS.md">Current implementation and release gates</a> · <a href="../mugsy-reminders-2026-11-25/index.html">Historical November 25 review</a></p>
+  </main>
+</body>
+</html>
