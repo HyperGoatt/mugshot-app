@@ -315,7 +315,7 @@ enum SipDetailAction: String, CaseIterable, Identifiable, Equatable {
 
     var systemImage: String {
         switch self {
-        case .like: "heart"
+        case .like: PostReactionKind.controlSystemImage(for: nil)
         case .comment: "bubble.right"
         case .saveCafe: "bookmark"
         case .share: "square.and.arrow.up"
@@ -2071,7 +2071,7 @@ struct SipDetailDockLabel: View {
     private var activeSystemImage: String {
         guard isActive else { return action.systemImage }
         switch action {
-        case .like: return reaction?.systemImage ?? "heart.fill"
+        case .like: return PostReactionKind.controlSystemImage(for: reaction ?? .like)
         case .saveCafe: return "bookmark.fill"
         default: return action.systemImage
         }

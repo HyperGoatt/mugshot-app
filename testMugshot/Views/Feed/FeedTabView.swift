@@ -1192,7 +1192,7 @@ struct RemoteFeedVisitCard: View {
             } label: {
                 socialActionLabel(
                     value: visit.socialState.likeCount,
-                    systemImage: visit.socialState.viewerReaction?.systemImage ?? "heart",
+                    systemImage: PostReactionKind.controlSystemImage(for: visit.socialState.viewerReaction),
                     isActive: visit.socialState.currentUserHasLiked
                 )
             } primaryAction: {
@@ -1457,7 +1457,11 @@ struct VisitCard: View {
                     )
                 }
             }) {
-                localSocialLabel(value: visit.likeCount, systemImage: isLiked ? "heart.fill" : "heart", isActive: isLiked)
+                localSocialLabel(
+                    value: visit.likeCount,
+                    systemImage: PostReactionKind.controlSystemImage(for: isLiked ? .like : nil),
+                    isActive: isLiked
+                )
             }
             .buttonStyle(.plain)
 
@@ -1927,7 +1931,7 @@ struct VisitDetailView: View {
                         SipActionButton(
                         title: isLiked ? "Liked" : "Like",
                         value: "\(visit.likeCount)",
-                        systemImage: isLiked ? "heart.fill" : "heart",
+                        systemImage: PostReactionKind.controlSystemImage(for: isLiked ? .like : nil),
                         isActive: isLiked,
                         isEnabled: dataManager.appData.currentUser != nil
                     ) {

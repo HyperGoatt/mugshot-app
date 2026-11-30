@@ -531,6 +531,10 @@ enum PostReactionKind: String, Codable, CaseIterable, Identifiable, Sendable {
         case .yummy: "cup.and.saucer.fill"
         }
     }
+
+    static func controlSystemImage(for selection: Self?) -> String {
+        selection?.systemImage ?? "hand.thumbsup"
+    }
 }
 
 struct VisitReactionState: Decodable, Equatable, Sendable {
