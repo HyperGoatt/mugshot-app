@@ -146,6 +146,51 @@ struct MugshotAnalyticsTests {
         })
     }
 
+    @Test func discoveryTelemetryOmitsCafeIdentifiersAndPreservesStructuralAttribution() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let spy = MugshotAnalyticsTransportSpy()
+        let analytics = MugshotAnalytics(
+            transport: spy,
+            buildConfiguration: "test",
+            quarantine: AnalyticsDeletionQuarantine(applicationSupport: root, bundleIdentifier: "test.discovery")
+        )
+        analytics.configure(infoDictionary: [
+            "MUGSHOT_POSTHOG_PROJECT_TOKEN": "phc_fixture",
+            "MUGSHOT_POSTHOG_HOST": "https://us.i.posthog.com"
+        ])
+        let cafeID = UUID()
+        analytics.capture(.discovery(
+            action: .nearbyReminderOpened,
+            source: .nearbyReminder,
+            surface: .nearbyReminder,
+            rankingVersion: "discovery_v1",
+            cafeID: cafeID
+        ))
+        analytics.capture(.discovery(
+            action: .scopeSelected,
+            source: .nearbyReminder,
+            surface: .map,
+            rankingVersion: nil,
+            cafeID: nil
+        ))
+
+        #expect(spy.payloads.map(\.event) == [
+            "discovery_nearby_reminder_opened", "discovery_scope_selected"
+        ])
+        guard spy.payloads.count == 2 else { return }
+        #expect(spy.payloads[0].properties["source"] == .string("nearby_reminder"))
+        #expect(spy.payloads[0].properties["surface"] == .string("nearby_reminder"))
+        #expect(spy.payloads[0].properties["ranking_version"] == .string("discovery_v1"))
+        #expect(spy.payloads[1].properties["surface"] == .string("map"))
+        #expect(spy.payloads[1].properties["ranking_version"] == nil)
+        #expect(spy.payloads.allSatisfy { payload in
+            payload.properties["cafe_id"] == nil
+                && !payload.properties.values.contains(.string(cafeID.uuidString.lowercased()))
+                && payload.properties["build_configuration"] == .string("test")
+        })
+    }
+
     @Test func configurationRejectsMissingOrUnresolvedValues() {
         #expect(MugshotAnalyticsConfiguration(infoDictionary: [:]) == nil)
         #expect(MugshotAnalyticsConfiguration(infoDictionary: [
