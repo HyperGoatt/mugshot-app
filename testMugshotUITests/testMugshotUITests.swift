@@ -584,23 +584,21 @@ final class testMugshotUITests: XCTestCase {
         let home = v3Element("logASipV3.context.home", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 3))
         home.tap()
-        XCTAssertTrue(v3Element("logASipV3.drinkName", in: app).exists)
+        let quickLog = v3Element("logASipV3.home.quickLog", in: app)
+        XCTAssertTrue(quickLog.waitForExistence(timeout: 3))
+        tapAfterRevealing(quickLog, in: app)
+        let drinkField = v3Element("logASipV3.drinkName", in: app)
+        tapAfterRevealing(drinkField, in: app)
+        typeTextReliably("Accessibility audit cortado", into: drinkField)
+        dismissKeyboard(in: app)
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
 
-        let drinkField = v3Element("logASipV3.drinkName", in: app)
-        drinkField.tap()
-        typeTextReliably("Accessibility audit cortado", into: drinkField)
-        if !app.staticTexts["How was the sip?"].waitForExistence(timeout: 1) {
-            tapV3PrimaryAction(in: app)
-        }
+        tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 3))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
 
-        let sipScore = v3Element("logASipV3.sipScore", in: app)
-        tapAfterRevealing(sipScore, in: app)
-        sipScore.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)).tap()
         tapV3PrimaryAction(in: app)
-        XCTAssertTrue(app.staticTexts["Would you make it again?"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 4))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
     }
 
