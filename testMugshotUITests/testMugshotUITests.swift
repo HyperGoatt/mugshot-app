@@ -579,6 +579,8 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testGuidedCoreStepsPassAccessibilityAudit() throws {
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
         let app = launch(reset: true, extraArguments: ["--ui-testing-seed-photo", "--ui-testing-reduce-motion"])
         app.buttons["Add"].tap()
         let home = v3Element("logASipV3.context.home", in: app)
@@ -607,6 +609,8 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testPolishedTabSurfacesPassAccessibilityAudit() throws {
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
         let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
 
         app.buttons["mugshot.tab.map"].tap()

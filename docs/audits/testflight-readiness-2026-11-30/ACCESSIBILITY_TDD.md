@@ -73,3 +73,8 @@ Recheck compact layouts because the shared minimum affects their layout.
 Retained bundle: `.codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult`.
 Home element screenshot: `accessibility-edges-attachments/5FFA2411-9F46-4D6B-B982-0D3F0C2BD936.png`.
 Feed element screenshot: `accessibility-edges-attachments/9972A13B-A690-415D-A7B4-A91706FAA157.png`.
+
+The two isolated framework-audit methods now continue after recorded failures
+so one diagnostic pass can retain every reported issue and reach subsequent
+surfaces. Every unignored issue still fails the test; no audit category or
+product finding is suppressed. Ordinary journey tests still stop on failure.
