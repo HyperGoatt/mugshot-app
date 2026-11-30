@@ -27,6 +27,11 @@ Journal accessibility diagnostic remain open in the
 [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
 and [dated audit](audits/testflight-readiness-2026-11-30/README.md).
 
+The client changes remain in [draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+Main includes the approved server repair and its merged deployment-record
+follow-up PR #127; merge the client PR after acceptance before using main for a
+later archive. No new production action was performed by that follow-up.
+
 **Current verdict: HOLD while required validation is incomplete.** Do not archive,
 export, upload or assign this candidate during the audit. Preserve the 12 held
 draft PRs and their acceptance holds. The existing groups remain Mugshot Team and

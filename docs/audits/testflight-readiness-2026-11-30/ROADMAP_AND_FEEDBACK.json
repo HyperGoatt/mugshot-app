@@ -1137,9 +1137,9 @@
       "number": 55,
       "report_id": "AGs4jf24y9j8LGbsXeacPoA",
       "origin": "Open feedback, 2026-09-10",
-      "summary": "Replace “Fresh public sips”",
+      "summary": "Replace \u201cFresh public sips\u201d",
       "historical_owner": "Follow-up",
-      "product_decision": "Changed to “See what everyone is sipping”",
+      "product_decision": "Changed to \u201cSee what everyone is sipping\u201d",
       "historical_implemented": "Yes",
       "historical_local_evidence": "Simulator presentation passed",
       "historical_physical_evidence": "Physical/TestFlight pending",
@@ -2249,7 +2249,7 @@
     },
     "pending_acceptance": [
       "Identify the one anonymous Journal TextClipped diagnostic at largest text/VoiceOver after unlock; current compact source is not overall GREEN",
-      "Install the latest signed Debug candidate, verify preserved owner data and post-install copy/normal launch/walkthrough after the pending Mac unlock; retain applicable H01–H08 runtime gaps and all seven unconditional legacy UI skips explicitly"
+      "Install the latest signed Debug candidate, verify preserved owner data and post-install copy/normal launch/walkthrough after the pending Mac unlock; retain applicable H01\u2013H08 runtime gaps and all seven unconditional legacy UI skips explicitly"
     ],
     "boundary": "App, fixture, acceptance, initial Release and installed-phone checkpoints are distinct; build number alone does not establish final physical acceptance.",
     "previous_accessibility_fix_checkpoint": "4b30b64",
@@ -2647,7 +2647,7 @@
       ],
       "reference": "RUNTIME_MATRIX.md",
       "status": "retained_acceptance_gaps",
-      "boundary": "Seven unconditional legacy UI skips and the separate H01–H08 runtime gaps are not closed by native/hosted results or the cumulative 35 mapped primary passes. Installation alone does not establish post-install copy or normal launch."
+      "boundary": "Seven unconditional legacy UI skips and the separate H01\u2013H08 runtime gaps are not closed by native/hosted results or the cumulative 35 mapped primary passes. Installation alone does not establish post-install copy or normal launch."
     }
   },
   "validation_history": [
@@ -3355,7 +3355,7 @@
     "status": "HOLD",
     "reasons": [
       "Current compact-two has one unattributed Journal TextClipped diagnostic (P2 hypothesis/acceptance gate); Codex must identify it at largest text/VoiceOver after unlock",
-      "Latest signed Debug candidate is not installed; actual installed source remains 727a3ec and no post-install copy/normal launch/walkthrough is credited; Mac is locked and user unlock is pending; applicable H01–H08 runtime gaps and seven unconditional legacy UI skips remain explicit"
+      "Latest signed Debug candidate is not installed; actual installed source remains 727a3ec and no post-install copy/normal launch/walkthrough is credited; Mac is locked and user unlock is pending; applicable H01\u2013H08 runtime gaps and seven unconditional legacy UI skips remain explicit"
     ],
     "closed_gates": [
       "Final full-static 16 PASS/0 FAIL/1 optional pglast skip at a43efc5",
@@ -3439,5 +3439,12 @@
       "next_action": "Identify the affected text at largest text size and with VoiceOver after Mac/device unlock.",
       "boundary": "Do not infer the same cause as the prior summary-wrap defect. Map/Feed/Saved stages pass and the earlier anonymous Map issue did not recur."
     }
-  ]
+  ],
+  "repository_metadata_followup": {
+    "pull_request": 127,
+    "merged_commit": "f0035792c1b9583df64b19284ba8a45698da12ea",
+    "scope": "Approved server-repair filename and deployment evidence only; identical SQL bytes, no production action or app changes",
+    "checks": "37 focused checks and current-base Static checks PASS",
+    "receipt": "../cafe-summary-authority-2026-11-30/DEPLOYMENT_RECEIPT.json"
+  }
 }

@@ -28,29 +28,40 @@ production repairs require their own concrete review and authorization.
 
 ## Cafe summary authority repair deployed — 2026-11-30
 
-A read-only authenticated invocation reproduced a production
-`resolve_cafe_summary` failure with PostgreSQL 42501: its invoker definition
-called a sealed private helper. PR #125 passed 37 focused checks and required CI,
-then merged. The owner explicitly approved only its SQL repair. Hosted migration
-`20261130220038_restore_cafe_summary_authority` restores the canonical
-SECURITY DEFINER definition, empty search path, catalog admission and both
-explicit visit-visibility predicates. Its reviewed SQL SHA-256 is
-`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`;
-the original source timestamp 20261130211840 was renamed to the hosted version
-with identical bytes. A completed physical backup from 10:53:35 UTC and a fresh
-read-only preservation snapshot preceded application.
+A read-only authenticated invocation reproduced PostgreSQL 42501 in production
+`resolve_cafe_summary`: its invoker definition called a sealed private helper.
+PR #125 passed 37 focused checks and required CI, then merged as
+`7fbdb353e9ff4322556104eba1d49160428a3b51`. The owner explicitly approved
+only its SQL repair. Hosted migration
+`20261130220038_restore_cafe_summary_authority` restores canonical SECURITY
+DEFINER authority, the empty search path, catalog admission and both explicit
+visit-visibility predicates. The proposed source timestamp 20261130211840 now
+follows the hosted version with identical SQL bytes, SHA-256
+`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`.
 
-The live definition MD5 `d410d4142c092676193ead561db25153` matches canonical QA;
-the authenticated empty-input probe succeeds. Complete owner/ACL metadata,
-private-helper denial, storage visibility, all 26 protected-relation fingerprints
-and Mugsy controls are unchanged. Security, performance and health issue checks
-are complete. The authenticated-definer advisory adds this intended facade
-(237 to 238); anonymous-executable count stays 30.
-[Remediation context](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
-[Exact deployment receipt](audits/testflight-readiness-2026-11-30/RESOLVER_DEPLOYMENT_RECEIPT.json)
-and [retained proposal](audits/cafe-summary-authority-2026-11-30/README.md) separate
-this server acceptance from client/device/TestFlight acceptance. Preserve held
-history extras; raw counts do not authorize unrelated deployments.
+A completed physical database backup from **10:53:35 UTC** and a fresh
+preservation snapshot preceded application. Production readback at
+**22:01:17 UTC** matches canonical definition MD5
+`d410d4142c092676193ead561db25153`; the authenticated empty-input probe
+succeeds with zero rows. Function identity, owner, complete ACL, sealed helpers,
+all **26 protected-relation fingerprints**, Storage visibility and delivery
+controls/counts are unchanged. Mugsy remains SHADOW with the existing
+observation starts and empty pilot. No worker, consent or delivery transition
+is part of this repair.
+
+Current inventory is **189 source / 191 production migrations**. The two
+intentional deployed-only additions,
+`20261102160000_optional_coffee_assistance` and
+`20261105183000_home_workspace_deletion_controls`, retain their held source
+work. Preserve those records; raw counts do not authorize history rewrites or
+unrelated deployments. The authenticated-definer advisory increases from 237
+to 238 for this intended facade; anonymous-executable count stays 30.
+
+[The local deployment receipt](audits/cafe-summary-authority-2026-11-30/DEPLOYMENT_RECEIPT.json)
+and [retained original proposal](audits/cafe-summary-authority-2026-11-30/README.md)
+record the authorization, backup and post-apply proof. This metadata follow-up
+performs no new deployment and establishes no iOS, physical-device or TestFlight
+acceptance. Routine production diagnosis remains read-only.
 
 ## Smart reminder deployment — November 30
 

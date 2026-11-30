@@ -7,7 +7,7 @@
   "build": "28",
   "build_number_reserved_in_app_store_connect": false,
   "baseline_commit": "ad321bb5694da39660e6a88b5e324552637bc45d",
-  "main_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+  "main_commit": "f0035792c1b9583df64b19284ba8a45698da12ea",
   "candidate_app_source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
   "candidate_app_tree": "e2ef636968ec8cab1a0c504a61f9101c7abedb8c",
   "runtime_input_git_objects": {
@@ -37,7 +37,8 @@
       110,
       111,
       112
-    ]
+    ],
+    "merged_deployment_record": 127
   },
   "release_build": {
     "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
@@ -229,5 +230,17 @@
     "smart_copy_catalog_review_earliest": "2026-12-07 14:53 America/New_York",
     "dates_automatically_enable_delivery": false
   },
-  "findings_ledger": "FINDINGS.md"
+  "findings_ledger": "FINDINGS.md",
+  "previous_main_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+  "repository_metadata_followup": {
+    "pull_request": 127,
+    "merged_commit": "f0035792c1b9583df64b19284ba8a45698da12ea",
+    "branch_head": "6ddd7319ffcee648b0bc01f859c3286bb291bbe9",
+    "static_checks_run": 46540150862,
+    "static_checks": "PASS",
+    "focused_checks_passed": 37,
+    "sql_bytes_unchanged": true,
+    "production_action_performed": false,
+    "deployment_receipt": "../cafe-summary-authority-2026-11-30/DEPLOYMENT_RECEIPT.json"
+  }
 }

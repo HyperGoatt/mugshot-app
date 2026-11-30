@@ -51,6 +51,12 @@ approved only this SQL repair, with no distribution or Mugsy promotion.
 | Hosted/cleanup | 66/66, safe probes, hosted Home and PostgreSQL 140 PASS; QA deleted | No old disposable branch remains; no new production action here |
 | Repository/distribution | PR #126 remains DRAFT/HOLD; latest ASC upload still build 8 | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126; no candidate archive/export/upload/assignment |
 
+The server deployment-record follow-up [PR #127](https://github.com/HyperGoatt/mugshot-app/pull/127)
+merged as `f0035792c1b9583df64b19284ba8a45698da12ea` after 37 focused checks
+and required Static checks. It aligns the source filename and standalone receipt
+with the already approved deployment, with identical SQL bytes and no production
+or app change. Client PR #126 remains independently held for acceptance.
+
 ## Named closures of the initial seven primary failures
 
 | Primary case | Passing rerun | Duration where supplied |

@@ -7,20 +7,29 @@ date: 2026-11-30
 # Cafe summary authority repair proposal
 
 **Deployment amendment — November 30, 2026:** PR #125 merged as
-`7fbdb353e9ff4322556104eba1d49160428a3b51` after current-base checks and review.
-The owner explicitly approved only its SQL repair. It was applied as hosted
-migration **20261130220038**, with the reviewed SQL bytes unchanged (SHA-256
-`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`).
-The source filename now follows that hosted timestamp. The authenticated
-empty-input probe succeeds; the function matches the canonical QA definition,
-and all 26 protected-data fingerprints, complete owner/ACL metadata, sealed
-helpers, storage visibility and Mugsy controls are unchanged. A completed
-physical database backup from 10:53:35 UTC was verified before application.
-[Deployment receipt](../testflight-readiness-2026-11-30/RESOLVER_DEPLOYMENT_RECEIPT.json)
-records the evidence. The earlier proposal below is retained as chronology;
-its original source timestamp was 20261130211840. This server acceptance does
-not accept the iPhone candidate or authorize TestFlight actions. Use the
+`7fbdb353e9ff4322556104eba1d49160428a3b51` after required checks and review.
+The owner explicitly approved only its SQL repair, which was applied as hosted
+migration **20261130220038**. The proposed source timestamp 20261130211840 has
+been renamed to that hosted version with identical SQL bytes, SHA-256
+`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`.
+A completed physical database backup from **10:53:35 UTC** and a fresh
+preservation snapshot preceded application. Readback at **22:01:17 UTC** matches
+canonical definition MD5 `d410d4142c092676193ead561db25153`, and the
+authenticated empty-input probe succeeds. Function identity, owner/complete
+ACL, sealed helpers, all 26 protected-data fingerprints, Storage visibility
+and delivery controls/counts are unchanged. Mugsy remains SHADOW with its
+existing observation starts and empty pilot. Source has **189 migrations**;
+production has **191**, retaining the same two intentional deployed-only
+held-work additions.
+
+[The deployment receipt](DEPLOYMENT_RECEIPT.json) records the verified evidence.
+The original proposal below is retained as history, including its proposed
+timestamp and then-open gates. Use the
 [current release workflow](../../SUPABASE_RELEASE_WORKFLOW.md) for operations.
+This metadata follow-up performs no deployment and establishes no iOS,
+physical-device or TestFlight acceptance.
+
+## Initial proposal — retained history
 
 This focused branch starts from verified current main `ad321bb5694da39660e6a88b5e324552637bc45d`. It restores the public cafe-summary RPC's existing intended authority after confirmed deployed-function drift. It includes no iOS changes or held feature branches. **Prepared and locally tested; production deployment is not authorized or performed.**
 

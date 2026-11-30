@@ -82,7 +82,12 @@ Local passes do not resolve exact-build feedback reports.
 PR #125 merged as `7fbdb353e9ff4322556104eba1d49160428a3b51`; its explicitly
 approved SQL repair was applied as `20261130220038`. Source now has 189
 migrations and production 191, retaining the same two intentional deferred
-additions. No additional production repair is authorized by this audit.
+additions. [PR #127](https://github.com/HyperGoatt/mugshot-app/pull/127) subsequently aligned
+main's source filename and standalone deployment record with that actual hosted
+timestamp. It merged as `f0035792c1b9583df64b19284ba8a45698da12ea` after 37
+focused checks and required Static checks; the reviewed SQL bytes are unchanged.
+This follow-up performs no production action. No additional production repair is
+authorized by this audit.
 
 Private logs, xcresults, credentials and device backups remain in ignored local
 artifact directories. Committed reports contain no credentials, raw tester
