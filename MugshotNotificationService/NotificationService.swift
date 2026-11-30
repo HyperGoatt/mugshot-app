@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import UserNotifications
 
 /// Enriches an already meaningful alert with reviewed, bundled Mugsy artwork.
@@ -33,7 +34,11 @@ final class NotificationService: UNNotificationServiceExtension {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let localFile = directory.appendingPathComponent("mugsy.png")
             try FileManager.default.copyItem(at: source, to: localFile)
-            let attachment = try UNNotificationAttachment(identifier: "mugsy", url: localFile)
+            var options: [AnyHashable: Any] = [:]
+            if let rect = MugsyNotificationAttachmentPolicy.thumbnailClippingRect(for: asset) {
+                options[UNNotificationAttachmentOptionsThumbnailClippingRectKey] = CGRectCreateDictionaryRepresentation(rect)
+            }
+            let attachment = try UNNotificationAttachment(identifier: "mugsy", url: localFile, options: options)
             enriched.attachments = [attachment]
             gate.finish(enriched)
         } catch {

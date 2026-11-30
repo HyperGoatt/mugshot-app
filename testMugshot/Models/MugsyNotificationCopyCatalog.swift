@@ -83,7 +83,7 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
                 id: "second_memory_1", family: .secondMemory,
                 title: "The sequel could be good",
                 body: "Had a sip worth keeping? There’s room for the next chapter.",
-                pose: "journalKeeper", asset: "MugsyPoseJournal", requires: ["one_memory"],
+                pose: "firstSipCelebration", asset: "MugsyPoseCelebrate", requires: ["one_memory"],
                 destination: "composer"
             )
     }
@@ -126,15 +126,19 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
     }
 
     private static func presentation(for family: MugsyNotificationFamily) -> [String] {
-        switch family {
-        case .firstMemory, .returnMemory: ["welcomeWave", "MugsyPoseWave", "composer"]
-        case .secondMemory: ["journalKeeper", "MugsyPoseJournal", "composer"]
-        case .photoMemory: ["cameraCompanion", "MugsyPoseCamera", "composer"]
-        case .repeatMemory: ["cozyRitual", "MugsyPoseCozy", "repeat"]
-        case .homeMemory: ["beanKeeper", "MugsyPoseBeans", "home"]
-        case .weeklyPour: ["journalKeeper", "MugsyPoseJournal", "weekly_pour"]
-        case .onThisDay: ["journalKeeper", "MugsyPoseJournal", "memory"]
+        let presentation: (pose: String, destination: String) = switch family {
+        case .firstMemory: ("helpfulGuide", "composer")
+        case .secondMemory: ("firstSipCelebration", "composer")
+        case .photoMemory: ("cameraCompanion", "composer")
+        case .repeatMemory: ("cozyRitual", "repeat")
+        case .homeMemory: ("carefulBuilder", "home")
+        case .weeklyPour: ("journalKeeper", "weekly_pour")
+        case .returnMemory: ("welcomeWave", "composer")
+        case .onThisDay: ("heartKeeper", "memory")
         }
+        return [presentation.pose,
+                MugsyNotificationAttachmentPolicy.assetIdentifier(forFamily: family.rawValue) ?? "",
+                presentation.destination]
     }
 
     enum CatalogError: Error { case invalidRegistry }

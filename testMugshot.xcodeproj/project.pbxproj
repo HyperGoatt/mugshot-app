@@ -19,6 +19,12 @@
 		74E800182F00000000000018 /* MugsyPoseCamera.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E800172F00000000000017 /* MugsyPoseCamera.png */; };
 		74E8001A2F0000000000001A /* MugsyPoseCozy.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E800192F00000000000019 /* MugsyPoseCozy.png */; };
 		74E8001C2F0000000000001C /* MugsyPoseBeans.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E8001B2F0000000000001B /* MugsyPoseBeans.png */; };
+		74E801022F00000000000102 /* MugsyPoseGuide.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801012F00000000000101 /* MugsyPoseGuide.png */; };
+		74E801042F00000000000104 /* MugsyPoseCelebrate.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801032F00000000000103 /* MugsyPoseCelebrate.png */; };
+		74E801062F00000000000106 /* MugsyComingSoon.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801052F00000000000105 /* MugsyComingSoon.png */; };
+		74E801082F00000000000108 /* MugsyNoFavorites.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801072F00000000000107 /* MugsyNoFavorites.png */; };
+		74E8010A2F0000000000010A /* MugsyPoseMap.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801092F00000000000109 /* MugsyPoseMap.png */; };
+		74E8010C2F0000000000010C /* MugsyNoFriends.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E8010B2F0000000000010B /* MugsyNoFriends.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +97,12 @@
 		74E800172F00000000000017 /* MugsyPoseCamera.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseCamera.imageset/MugsyPoseCamera.png; sourceTree = SOURCE_ROOT; };
 		74E800192F00000000000019 /* MugsyPoseCozy.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseCozy.imageset/MugsyPoseCozy.png; sourceTree = SOURCE_ROOT; };
 		74E8001B2F0000000000001B /* MugsyPoseBeans.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseBeans.imageset/MugsyPoseBeans.png; sourceTree = SOURCE_ROOT; };
+		74E801012F00000000000101 /* MugsyPoseGuide.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseGuide.imageset/MugsyPoseGuide.png; sourceTree = SOURCE_ROOT; };
+		74E801032F00000000000103 /* MugsyPoseCelebrate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseCelebrate.imageset/MugsyPoseCelebrate.png; sourceTree = SOURCE_ROOT; };
+		74E801052F00000000000105 /* MugsyComingSoon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyComingSoon.imageset/MugsyComingSoon.png; sourceTree = SOURCE_ROOT; };
+		74E801072F00000000000107 /* MugsyNoFavorites.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoFavorites.imageset/MugsyNoFavorites.png; sourceTree = SOURCE_ROOT; };
+		74E801092F00000000000109 /* MugsyPoseMap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseMap.imageset/MugsyPoseMap.png; sourceTree = SOURCE_ROOT; };
+		74E8010B2F0000000000010B /* MugsyNoFriends.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoFriends.imageset/MugsyNoFriends.png; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -246,6 +258,12 @@
 				74E800172F00000000000017 /* MugsyPoseCamera.png */,
 				74E800192F00000000000019 /* MugsyPoseCozy.png */,
 				74E8001B2F0000000000001B /* MugsyPoseBeans.png */,
+				74E801012F00000000000101 /* MugsyPoseGuide.png */,
+				74E801032F00000000000103 /* MugsyPoseCelebrate.png */,
+				74E801052F00000000000105 /* MugsyComingSoon.png */,
+				74E801072F00000000000107 /* MugsyNoFavorites.png */,
+				74E801092F00000000000109 /* MugsyPoseMap.png */,
+				74E8010B2F0000000000010B /* MugsyNoFriends.png */,
 			);
 			name = "Notification resources";
 			sourceTree = "<group>";
@@ -499,6 +517,12 @@
 				74E800182F00000000000018 /* MugsyPoseCamera.png in Resources */,
 				74E8001A2F0000000000001A /* MugsyPoseCozy.png in Resources */,
 				74E8001C2F0000000000001C /* MugsyPoseBeans.png in Resources */,
+				74E801022F00000000000102 /* MugsyPoseGuide.png in Resources */,
+				74E801042F00000000000104 /* MugsyPoseCelebrate.png in Resources */,
+				74E801062F00000000000106 /* MugsyComingSoon.png in Resources */,
+				74E801082F00000000000108 /* MugsyNoFavorites.png in Resources */,
+				74E8010A2F0000000000010A /* MugsyPoseMap.png in Resources */,
+				74E8010C2F0000000000010C /* MugsyNoFriends.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

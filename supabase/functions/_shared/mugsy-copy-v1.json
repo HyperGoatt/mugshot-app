@@ -7,8 +7,8 @@
       "family": "first_memory",
       "title": "A tiny introduction",
       "body": "One drink. One little memory. Your journal starts with you.",
-      "pose": "welcomeWave",
-      "asset": "MugsyPoseWave",
+      "pose": "helpfulGuide",
+      "asset": "MugsyPoseGuide",
       "requires": [
         "no_memory"
       ],
@@ -19,8 +19,8 @@
       "family": "first_memory",
       "title": "Small start, good story",
       "body": "Had a drink worth remembering? Your first Mugshot can start there.",
-      "pose": "welcomeWave",
-      "asset": "MugsyPoseWave",
+      "pose": "helpfulGuide",
+      "asset": "MugsyPoseGuide",
       "requires": [
         "no_memory"
       ],
@@ -31,8 +31,8 @@
       "family": "first_memory",
       "title": "Room for your first sip",
       "body": "A little photo, a little note, a memory to come back to.",
-      "pose": "welcomeWave",
-      "asset": "MugsyPoseWave",
+      "pose": "helpfulGuide",
+      "asset": "MugsyPoseGuide",
       "requires": [
         "no_memory"
       ],
@@ -43,8 +43,8 @@
       "family": "first_memory",
       "title": "Every journal starts somewhere",
       "body": "Keep one drink memory when the moment feels right.",
-      "pose": "welcomeWave",
-      "asset": "MugsyPoseWave",
+      "pose": "helpfulGuide",
+      "asset": "MugsyPoseGuide",
       "requires": [
         "no_memory"
       ],
@@ -55,8 +55,8 @@
       "family": "second_memory",
       "title": "The sequel could be good",
       "body": "Had a sip worth keeping? There’s room for the next chapter.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "firstSipCelebration",
+      "asset": "MugsyPoseCelebrate",
       "requires": [
         "one_memory"
       ],
@@ -67,8 +67,8 @@
       "family": "second_memory",
       "title": "A journal with a little company",
       "body": "One memory is a lovely start. Keep the next one when it finds you.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "firstSipCelebration",
+      "asset": "MugsyPoseCelebrate",
       "requires": [
         "one_memory"
       ],
@@ -79,8 +79,8 @@
       "family": "second_memory",
       "title": "Another little chapter",
       "body": "Had a drink you’d like to remember? Your journal has room.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "firstSipCelebration",
+      "asset": "MugsyPoseCelebrate",
       "requires": [
         "one_memory"
       ],
@@ -91,8 +91,8 @@
       "family": "second_memory",
       "title": "Mugsy left the page open",
       "body": "The next drink memory can be as simple as a photo and a thought.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "firstSipCelebration",
+      "asset": "MugsyPoseCelebrate",
       "requires": [
         "one_memory"
       ],
@@ -199,8 +199,8 @@
       "family": "home_memory",
       "title": "Small tweaks, good notes",
       "body": "Your next little discovery has a place in your Home journal.",
-      "pose": "beanKeeper",
-      "asset": "MugsyPoseBeans",
+      "pose": "carefulBuilder",
+      "asset": "MugsyComingSoon",
       "requires": [
         "home_interest"
       ],
@@ -211,8 +211,8 @@
       "family": "home_memory",
       "title": "A note for the next make",
       "body": "Keep what you learn from a drink you made at home.",
-      "pose": "beanKeeper",
-      "asset": "MugsyPoseBeans",
+      "pose": "carefulBuilder",
+      "asset": "MugsyComingSoon",
       "requires": [
         "home_interest"
       ],
@@ -223,8 +223,8 @@
       "family": "home_memory",
       "title": "A little kitchen curiosity",
       "body": "Had a home make worth remembering? Keep the details for yourself.",
-      "pose": "beanKeeper",
-      "asset": "MugsyPoseBeans",
+      "pose": "carefulBuilder",
+      "asset": "MugsyComingSoon",
       "requires": [
         "home_interest"
       ],
@@ -235,8 +235,8 @@
       "family": "home_memory",
       "title": "Mugsy brought the notebook",
       "body": "A small note from your next home make can be a useful little keepsake.",
-      "pose": "beanKeeper",
-      "asset": "MugsyPoseBeans",
+      "pose": "carefulBuilder",
+      "asset": "MugsyComingSoon",
       "requires": [
         "home_interest"
       ],
@@ -343,8 +343,8 @@
       "family": "on_this_day",
       "title": "A little time travel",
       "body": "A memory from this day is waiting in your journal.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "heartKeeper",
+      "asset": "MugsyNoFavorites",
       "requires": [
         "eligible_anniversary"
       ],
@@ -355,8 +355,8 @@
       "family": "on_this_day",
       "title": "A familiar date, a little memory",
       "body": "There’s a saved moment from this day to revisit.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "heartKeeper",
+      "asset": "MugsyNoFavorites",
       "requires": [
         "eligible_anniversary"
       ],
@@ -367,8 +367,8 @@
       "family": "on_this_day",
       "title": "Your journal kept this one",
       "body": "A memory from this day has come around again.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "heartKeeper",
+      "asset": "MugsyNoFavorites",
       "requires": [
         "eligible_anniversary"
       ],
@@ -379,8 +379,8 @@
       "family": "on_this_day",
       "title": "A small look back",
       "body": "Mugsy found a memory from this day in your journal.",
-      "pose": "journalKeeper",
-      "asset": "MugsyPoseJournal",
+      "pose": "heartKeeper",
+      "asset": "MugsyNoFavorites",
       "requires": [
         "eligible_anniversary"
       ],

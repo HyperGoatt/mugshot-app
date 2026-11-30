@@ -348,7 +348,7 @@ private struct ActivityEventRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
                     if event.isReminder {
                         MugsyCatalogView(pose: reminderPose, rendering: .artwork, fillsArtworkFrame: true)
                             .frame(width: avatarSize, height: avatarSize)
@@ -387,7 +387,6 @@ private struct ActivityEventRow: View {
                         Circle()
                             .fill(Color.mugshotSage)
                             .frame(width: 8, height: 8)
-                            .padding(.top, 5)
                             .accessibilityHidden(true)
                     }
                 }
@@ -420,19 +419,10 @@ private struct ActivityEventRow: View {
     }
 
     private var reminderPose: MugsyCatalogPose {
-        switch event.reminder?.family {
-        case "first_memory": .helpfulGuide
-        case "second_memory": .firstSipCelebration
-        case "photo_memory": .cameraCompanion
-        case "repeat_memory": .cozyRitual
-        case "home_memory": .carefulBuilder
-        case "weekly_pour": .journalKeeper
-        case "on_this_day": .heartKeeper
-        case "return_memory": .welcomeWave
-        case "nearby": .mapExplorer
-        case "social_digest": .friendsHello
-        default: .helpfulGuide
+        let asset = event.reminder.flatMap {
+            MugsyNotificationAttachmentPolicy.assetIdentifier(forFamily: $0.family)
         }
+        return MugsyCatalogPose.allCases.first { $0.assetName == asset } ?? .helpfulGuide
     }
 
     private var relativeTime: String {
