@@ -1,49 +1,7 @@
 import Combine
 import Foundation
 
-struct Cafe: Equatable {
-    let id: UUID
-    let name: String
-    var isFavorite = false
-    var wantToTry = true
-    var appleMapsPlaceID: String? { id.uuidString }
-}
-
-struct PendingPlaceImport: Identifiable, Equatable {
-    let commandID: UUID
-    let name: String
-    let accountContext: UUID?
-    var destinationListID: UUID? = nil
-    var destinationListTitle: String? = nil
-    var retryState: Retry = .queued
-    var wantToTry = true
-    var note: String? = "Private import note"
-    let createdAt = Date()
-    var id: UUID { commandID }
-    var cafe: Cafe { Cafe(id: commandID, name: name) }
-    enum Retry { case queued, needsDestinationRecovery }
-}
-
-struct ShareExtensionCafeListCacheEntry: Equatable {
-    let id: UUID
-    let title: String
-}
-
-actor PendingPlaceImportQueue {
-    static let shared = PendingPlaceImportQueue()
-    private var commands: [PendingPlaceImport] = []
-    func imports() -> [PendingPlaceImport] { commands }
-    func append(_ command: PendingPlaceImport) { commands.append(command) }
-    func remove(_ id: UUID) { commands.removeAll { $0.commandID == id } }
-    func update(_ command: PendingPlaceImport) {
-        if let index = commands.firstIndex(where: { $0.id == command.id }) {
-            commands[index] = command
-        }
-    }
-    func eligibleLists(accountID: UUID?) -> [ShareExtensionCafeListCacheEntry] { [] }
-}
-
-enum DiscoveryAttributionSource { case shareImport }
+enum DiscoveryAttributionSource: String, Codable { case shareImport }
 enum DiscoveryInteractionKind { case shareImported }
 struct DiscoveryPlaceCandidate { let cafe: Cafe }
 struct FixtureUser { let id: UUID }
@@ -53,8 +11,8 @@ struct FixtureAppData {
 }
 
 @MainActor
-final class DataManager {
-    var appData = FixtureAppData()
+final class DataManager: ObservableObject {
+    @Published var appData = FixtureAppData()
     func switchAccount(_ owner: UUID) {
         appData = FixtureAppData(currentUser: FixtureUser(id: owner))
     }
@@ -63,51 +21,80 @@ final class DataManager {
         appData.cafes.append(candidate.cafe)
         return candidate.cafe
     }
-    func upsertRemoteCafe(_ cafe: Cafe, isFavorite: Bool, wantToTry: Bool) -> Cafe {
-        appData.cafes.removeAll { $0.id == cafe.id }
-        appData.cafes.append(cafe)
-        return cafe
+    func upsertRemoteCafe(_ cafe: SupabaseCafeSummary, isFavorite: Bool, wantToTry: Bool) -> Cafe {
+        let local = cafe.localCafe(isFavorite: isFavorite, wantToTry: wantToTry)
+        appData.cafes.removeAll { $0.id == local.id }
+        appData.cafes.append(local)
+        return local
     }
     func updateDiscoveryNote(_ note: String?, for id: UUID) {}
 }
 
-struct RemoteCafeStateSummary {
-    let cafe: Cafe
-    var state: Cafe { cafe }
-}
-
 @MainActor
 final class FixtureTransport {
-    static let shared = FixtureTransport()
     var continuation: CheckedContinuation<RemoteCafeStateSummary, Never>?
-    func set(_ cafe: Cafe) async -> RemoteCafeStateSummary {
+    func set() async -> RemoteCafeStateSummary {
         await withCheckedContinuation { continuation = $0 }
     }
 }
 
-struct FixtureClient {}
-struct SupabaseClientProvider {
-    static let shared = SupabaseClientProvider()
-    func client() throws -> FixtureClient { FixtureClient() }
-}
-
-struct CafeStateService {
-    let client: FixtureClient
-    func setCafeState(userId: UUID, cafe: Cafe, isFavorite: Bool, wantToTry: Bool,
-        discoveryNote: String?, discoverySource: DiscoveryAttributionSource,
-        discoveredAt: Date) async throws -> RemoteCafeStateSummary {
-        await FixtureTransport.shared.set(cafe)
+extension String {
+    var remoteTrimmedNonEmpty: String? {
+        let result = trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? nil : result
     }
 }
 
+// These signatures typecheck the live adapter, which this harness never calls.
+// Any accidental live invocation fails immediately without opening a connection.
+struct SupabaseConfiguration {
+    let url: URL
+    let publishableKey: String
+    static func load() throws -> Self { fatalError("Live configuration is forbidden") }
+}
+struct SupabaseClientProvider {
+    static let shared = Self()
+    func client() throws -> SupabaseClient { fatalError("Live client is forbidden") }
+    static func requestConfiguration() -> URLSessionConfiguration { .ephemeral }
+}
+struct FixtureSession {
+    let user: FixtureUser
+    let isExpired: Bool
+    let accessToken: String
+}
+struct FixtureAuth {
+    var currentUser: FixtureUser? { nil }
+    var session: FixtureSession {
+        get async throws { fatalError("Live session is forbidden") }
+    }
+}
+struct FixtureClientOptions {
+    struct Auth {
+        init(autoRefreshToken: Bool, accessToken: @escaping @Sendable () async throws -> String?) {}
+    }
+    struct Global { let session: URLSession }
+    let auth: Auth
+    let global: Global
+}
+struct FixtureRPC {
+    func execute() async throws { fatalError("Live RPC is forbidden") }
+}
+struct SupabaseClient {
+    let auth = FixtureAuth()
+    init(supabaseURL: URL, supabaseKey: String, options: FixtureClientOptions) {}
+    func rpc<T: Encodable>(_ name: String, params: T) -> FixtureRPC { FixtureRPC() }
+}
+struct CafeStateService {
+    let client: SupabaseClient
+    func setCafeState(userId: UUID, cafe: Cafe, isFavorite: Bool, wantToTry: Bool,
+        discoveryNote: String?, discoverySource: DiscoveryAttributionSource,
+        discoveredAt: Date) async throws -> RemoteCafeStateSummary {
+        fatalError("Live state is forbidden")
+    }
+}
 struct DiscoveryInteractionService {
-    let client: FixtureClient
+    let client: SupabaseClient
     func record(id: UUID, cafeID: UUID, appleMapsPlaceID: String?,
         source: DiscoveryAttributionSource, kind: DiscoveryInteractionKind,
-        occurredAt: Date) async throws {}
-}
-
-struct CollaborativeCafeListService {
-    let client: FixtureClient
-    func add(cafeID: UUID, to listID: UUID, accountID: UUID) async throws {}
+        occurredAt: Date) async throws { fatalError("Live interaction is forbidden") }
 }
