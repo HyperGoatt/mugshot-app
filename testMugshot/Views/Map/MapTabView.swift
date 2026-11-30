@@ -2901,9 +2901,11 @@ struct LegendItem: View {
             Text(text)
                 .font(.system(size: 11))
                 .foregroundColor(.roastBrown)
-                .accessibilityLabel(accessibilityText ?? text)
-                .accessibilityValue(accessibilityValueText ?? "")
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText ?? text)
+        .accessibilityValue(accessibilityValueText ?? "")
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 

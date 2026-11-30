@@ -10,6 +10,13 @@ to the current-main candidate. Source review, automated interaction and physical
 measurement establish different things. Historical build-8 battery observations
 are preserved in their dated reports and are not acceptance of build 28.
 
+The framework audits reproduced two accessibility-structure failures: a tiny
+decorative Map legend node and Home's Save as recipe label retaining its small
+hit area despite an outer 44-point frame. The correction groups each legend
+entry as static text and moves minimum hit areas inside the three related Home
+button labels. Visible copy, thresholds and actions are preserved. Focused GREEN
+is pending; [the exact RED evidence](ACCESSIBILITY_TDD.md) is retained.
+
 ## Source and state review
 
 | Boundary | Observed source behavior | Limit of evidence |

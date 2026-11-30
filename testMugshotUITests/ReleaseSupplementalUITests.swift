@@ -37,6 +37,8 @@ final class ReleaseSupplementalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
 
         let privateAudience = element("logASipV3.visibility.audience.private", in: app)
+        replaceText("A quiet train-window memory.", in: element("logASipV3.caption", in: app), app: app)
+        dismissKeyboard(in: app)
         revealVisible(privateAudience, in: app)
         XCTAssertTrue(privateAudience.waitForExistence(timeout: 3))
         XCTAssertTrue(privateAudience.isSelected, "Elsewhere must start Private without audience promotion.")

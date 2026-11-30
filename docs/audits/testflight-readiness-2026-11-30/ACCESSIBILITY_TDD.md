@@ -1,0 +1,55 @@
+---
+document_type: historical
+status: in-progress
+---
+
+# Map legend and Home button accessibility — ECC evidence
+
+The iOS 27 framework audit at source `e2414bc` reported a 10 by 10 point,
+unlabeled `Other` element at `(73.33, 730.33)` in the Map rating legend.
+The retained screenshot locates it at the High rating dot. The source already
+marks the decorative Circle hidden; this result does not prove that VoiceOver
+speaks the dot. It does establish a failing framework accessibility check that
+needs a coherent semantic representation and a rerun.
+
+## RED
+
+- Selector: `testMugshotUITests/testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit`.
+- Result: **FAIL**, `Hit area is too small`; no issue was ignored for the legend.
+- Bundle: `.codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult`.
+- Diagnostic: `deterministic-acceptance-attachments/D3CB6F2A-CB90-4AFB-8C5D-57D772FBC918.txt`.
+- Screenshot: `deterministic-acceptance-attachments/5E0D6369-E21E-4331-A398-434A1648EE4C.png`.
+- The existing narrow exception for Apple's Map Legal link remains separate.
+
+The same batch passed all 11 native methods in the two recovery suites, including
+23 boundary examples, and passed onboarding and the resumed cafe-session journey.
+It failed three UI methods overall. The other two failures were test drivers:
+the Home Quick log is a pinned footer sibling below the primary button, and the
+Elsewhere run had a hardware keyboard without an onscreen keyboard to dismiss.
+Commit `6934537` corrects those assumptions without removing their save, privacy,
+relaunch or framework-audit assertions.
+
+## Intended correction and acceptance boundary
+
+Expose each legend entry as one static element with its existing descriptive
+label and value. Keep its visual appearance and the three rating thresholds
+unchanged. Rerun the failed framework audit, then retain separate spoken
+VoiceOver acceptance on the physical candidate. A passing automated audit alone
+cannot establish spoken focus order or listening quality.
+
+The next focused run at `6934537` reached and passed the Home setup and
+reflection framework audits, then failed the saved surface at Save as recipe.
+Its visual Label remained a small hit area because the 44-point frame was
+outside the Button label. The related setup-update and History buttons share
+that construction. Move the frame and content shape into each label while
+preserving their actions. The retained RED bundle is
+`.codex/testflight-readiness-2026-11-30/remaining-journeys.xcresult`, with element
+screenshot `remaining-journeys-attachments/9E927715-E861-4491-9962-7B3865A37414.png`.
+
+The Elsewhere hierarchy additionally proves that iOS inherited a card identifier
+over all Audience and Raw note children. Remove the unused card-wide identifier
+to retain the existing individual control identifiers. The test now enters the
+required authored caption and reveals the audience before asserting its initial
+Private choice; no audience/default or caption-validation behavior changes.
+
+GREEN remains pending.

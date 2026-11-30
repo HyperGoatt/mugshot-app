@@ -19,6 +19,11 @@ last_verified: 2026-11-30
 - Repair direct recipe logging's missing transient destination, restore only the
   matching Cafe Session when explicitly resuming an additional sip, and preserve
   individual tour accessibility labels. Focused runtime GREEN remains pending.
+- Represent each Map rating legend entry as one static accessibility element.
+  Put Home completion button hit areas inside their labels so Save as recipe,
+  setup updates and History retain at least 44-point actionable height. Preserve
+  individual audience-control identifiers instead of inheriting a card identifier.
+  Failing framework checks and focused reruns are recorded in the audit.
 - Prepare 0.5.3 (28) across the app and three extensions; provision the new
   notification extension with the existing distribution certificate. Candidate
   hardware and TestFlight acceptance remain separate gates.
