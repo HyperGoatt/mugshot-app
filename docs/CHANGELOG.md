@@ -16,6 +16,9 @@ last_verified: 2026-11-30
   longer logging-copy/angle cooldowns and safe native enrichment fallback.
 - Provide a development-only bank/calendar Studio for review on Simulator and the
   owner's iPhone. Keep the existing two notification switches and shadow gate.
+- Deploy `20261130195351_mugsy_smart_copy_v2` and deliver-mugsy v4 in SHADOW.
+  Install/launch development 0.5.3 (27) in place with the Studio open; preserve
+  all 52 app-support files and existing consent.
 - [Current contracts and evidence](MUGSY_SMART_REMINDERS.md) separate source,
   disposable verification, deployment, installation and owner acceptance.
 

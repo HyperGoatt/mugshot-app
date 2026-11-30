@@ -159,12 +159,37 @@ pilot/live promotion or TestFlight distribution is part of this update.
   Xcode optimizes packaged PNG encoding; all 18 rendered images match approved
   source pixels exactly. Source PNGs and identity geometry remain unchanged.
 - [Native captures](design/mugsy-smart-reminders-2026-11-30/README.md) establish
-  the safe Simulator bank/filter/artwork presentation. The device is currently
-  locked, so Apple blocked launch; unlocking and actual owner acceptance remain
-  separate from successful installation.
-- Hosted migration/worker deployment and post-install preservation are recorded
-  after their checks complete. Normal delivery remains SHADOW. No new APNs
-  diagnostic or ordinary engagement push has been sent for this edition.
+  the safe Simulator bank/filter/artwork presentation. Apple initially blocked
+  launch while the phone was locked. After the owner unlocked it, the normal app
+  launched, registered capability two with its reported US region/Eastern
+  timezone, and the standalone Studio launched. Physical owner acceptance and
+  remote v2 APNs receipt remain separate.
+- Hosted migration **20261130195351_mugsy_smart_copy_v2** and **deliver-mugsy v4**
+  deployed November 30 at 2:53 PM Eastern. All ten hosted worker source files
+  match the prepared source. The hosted migration has SHA-256
+  `6fbbd7f5db16ddeec9a986cd00e3707c88d4cbd901968162a88054afeeedeb98`;
+  the local filename is aligned with hosted history without changing SQL bytes.
+  The renamed fixture passes all 100 SQL checks again.
+- Production contains 500 logging templates, eight reflection templates, ten
+  occasions and 18 art mappings. Claims/revalidation/completion are worker-only;
+  capability registration is owner-only. Anonymous worker POST returns 401.
+  Security advisors show no added notices.
+- The scheduled version-four worker returned HTTP 200 with zero claimed, accepted
+  or ambiguous sends and zero receipt failures. There are no qualifying production
+  opportunities in that observation; this is health evidence, not retention or
+  holiday-selection effectiveness. Control and consent fingerprints remain
+  unchanged, with 133 visits, 982 Activity events, one earlier diagnostic budget
+  charge and zero ordinary engagement accepts.
+- All 52 pre-install app-support files remain present: 51 byte-identical and one
+  semantically identical after normalizing an unordered ingredient-ID array.
+  No other data changes were observed. Installed-app inspection independently
+  confirms development 0.5.3 (27).
+- Normal delivery remains SHADOW with its original November 25 timestamp and
+  empty pilot allowlist. The new catalog's observation begins with this deployment;
+  review at least seven days of its decisions before expansion (earliest
+  **December 7 at 2:53 PM Eastern**). No automatic promotion is configured. No
+  new APNs diagnostic or ordinary engagement push was sent for this edition.
+  TestFlight remains a separate explicit release gate.
 
 The previous build-26 owner acceptance remains historical evidence for the
 version-one logging notification, not acceptance of this expanded catalog.

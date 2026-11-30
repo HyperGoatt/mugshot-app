@@ -6,6 +6,11 @@ last_verified: 2026-11-30
 
 ## Smart logging copy and occasions — November 30
 
+Production migration `20261130195351_mugsy_smart_copy_v2` and deliver-mugsy v4
+are deployed in SHADOW. Development 0.5.3 (27) is installed and launched on the
+owner iPhone with Studio open and data preserved. [Verification and release
+evidence](MUGSY_SMART_REMINDERS.md#release-evidence) records exact boundaries.
+
 The [smart reminder contract](MUGSY_SMART_REMINDERS.md) extends the existing
 pipeline with 500 reviewed logging messages, a sourced ten-occasion calendar,
 longer logging-copy novelty, capability-two selection and matching per-template

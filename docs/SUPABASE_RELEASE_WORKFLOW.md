@@ -6,6 +6,12 @@ last_verified: 2026-11-30
 
 ## Smart reminder deployment — November 30
 
+Deployed `20261130195351_mugsy_smart_copy_v2` and deliver-mugsy v4 at 2:53 PM
+Eastern. Source retrieval matches all ten prepared files; the automatic worker
+tick returns HTTP 200 with zero sends. Consent and original SHADOW controls
+remain unchanged. [Deployment and phone evidence](MUGSY_SMART_REMINDERS.md#release-evidence)
+records capability registration, preserved data and the catalog observation gate.
+
 The [smart reminder contract](MUGSY_SMART_REMINDERS.md) defines the version-two
 catalog/calendar rollout. Apply the reviewed migration before the updated Mugsy
 worker, then verify private catalog counts, service/owner RPC ACLs, source hashes

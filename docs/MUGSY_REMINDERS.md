@@ -6,6 +6,10 @@ last_verified: 2026-11-30
 
 ## Smart reminder expansion — November 30
 
+The 500-message edition is production-configured in SHADOW and installed as
+development 0.5.3 (27) on the owner iPhone. [Current release evidence](MUGSY_SMART_REMINDERS.md#release-evidence)
+separates installation/launch from owner and APNs acceptance.
+
 The [smart reminder contract](MUGSY_SMART_REMINDERS.md) describes the new
 500-message logging bank, sourced local-date occasions, matching per-template
 Mugsy artwork, capability-two compatibility and owner preview experience.
