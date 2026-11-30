@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
+// Resolver-focused fixture: helper semantics below model visibility/admission.
+// Full screening, moderation and catalog-helper contracts live in the backend suite.
 const db = new PGlite()
 const beforeFix = process.argv.includes('--before-fix')
 const owner = '10000000-0000-4000-8000-000000000001'
@@ -119,8 +121,11 @@ try {
   eq(beforeSecurity.private_usage, false)
   eq(beforeSecurity.private_execute, false)
   eq(beforeSecurity.visit_helper_execute, false)
+  eq([beforeSecurity.caller, beforeSecurity.anonymous, beforeSecurity.worker], [true, false, true])
+  eq(beforeSecurity.proconfig, ['search_path=""'])
+  const migrationURL = new URL('../../supabase/migrations/20261130211840_restore_cafe_summary_authority.sql', import.meta.url)
   if (!beforeFix) {
-    await db.exec(await fs.readFile(new URL('../../supabase/migrations/20261130211840_restore_cafe_summary_authority.sql', import.meta.url), 'utf8'))
+    await db.exec(await fs.readFile(migrationURL, 'utf8'))
   }
   await actor(owner)
   let rows = await resolve()
@@ -157,11 +162,20 @@ try {
   await assert.rejects(resolve(), error => error.code === '42501'); checks++
   await actor(owner)
   await assert.rejects(db.query('select private.can_read_cafe_catalog_as($1,$2)', [cafe, owner]), error => error.code === '42501'); checks++
+  await assert.rejects(db.query('select private.can_view_visit_as($1,$2)', [cafe, owner]), error => error.code === '42501'); checks++
   await db.exec('reset role')
   const afterSecurity = await security()
   eq(afterSecurity.prosecdef, true)
   eq({ ...afterSecurity, prosecdef: false }, beforeSecurity, 'repair must preserve owner, ACL, empty search path and helper denial')
   eq(await fingerprints(), beforeData, 'repair and reads must leave all fixture rows unchanged')
+  const expectedBody = canonical
+    .replace('where i.viewer is not null', 'where i.viewer is not null and private.can_read_cafe_catalog_as(c.id,i.viewer)')
+    .match(/as \$\$([\s\S]*?)\$\$;/i)[1]
+  eq((await db.query('select prosrc from pg_proc where oid=$1::regprocedure', [signature])).rows[0].prosrc,
+    expectedBody, 'repair body must match the canonical source plus catalog admission gate')
+  await db.exec(await fs.readFile(migrationURL, 'utf8'))
+  eq(await security(), afterSecurity, 'repeat repair must preserve all function metadata and grants')
+  eq(await fingerprints(), beforeData, 'repeat repair must leave fixture data unchanged')
   await db.exec(await fs.readFile(new URL('../../supabase/tests/cafe_summary_authority_contract.sql', import.meta.url), 'utf8'))
   checks++
   console.log(`PASS cafe summary authority repair: ${checks} permission, visibility, aggregate, grant and preservation checks`)
