@@ -1,13 +1,59 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-16
+last_verified: 2026-11-30
 ---
 
 # TestFlight Upload Handoff
 
 Use this format for every Mugshot TestFlight archive, upload, or testing-group
 handoff.
+
+## Current candidate — November 30, 2026
+
+The current-main hardening candidate keeps marketing version **0.5.3** and uses
+build **28** across the app, widget, share and notification extensions. Signed-in
+App Store Connect inspection found build **8** as the latest distributed build;
+the connected phone reports development build **27**. Build 28 is prepared source,
+not an uploaded or accepted build. The new notification extension now has its
+matching App Store provisioning profile, using the existing distribution
+certificate. Signed Release packaging and final Simulator/iPhone acceptance are
+separate gates in the [dated audit](audits/testflight-readiness-2026-11-30/README.md).
+
+**Current verdict: HOLD while required validation is incomplete.** Do not archive,
+export, upload or assign this candidate during the audit. Preserve the 12 held
+draft PRs and their acceptance holds. The existing groups remain Mugshot Team and
+Alpha Friends. TestFlight distribution does not enable Mugsy engagement delivery;
+SHADOW and both independent rollout reviews remain in effect.
+
+### What to Test — candidate 0.5.3 (28), draft
+
+> Please try logging a sip at a cafe, at Home and Elsewhere. At Home, try a quick
+> private save and a recipe, then check Journal after closing and reopening the
+> app. Try Weekly Pour with quiet weeks, photos and private sips; private counts
+> should enter a shared summary only when you explicitly include them. Check
+> Saved, Map search, Feed reactions and Activity. Like should consistently use a
+> thumbs-up; the other reactions should keep their own symbols. Save a place from
+> Apple Maps, switch accounts and confirm each account sees only its own saved
+> places and notes. Try interrupted uploads, retries, denied photo/location
+> permissions, large text and keyboard dismissal. Friends-only and private content
+> must respect their audience, blocked people must lose access, and revoked links
+> must stop opening content. Reminder and Friend activity switches should save
+> independently and explain failures. Optional Mugsy sending remains disabled
+> during its separate rollout review. Please include the build number and steps
+> with feedback.
+
+Final handoff must identify the built source commit, merged PRs, checks, remaining
+limits and exact upload instructions. After an owner-authorized manual upload,
+verify processing, any external beta review and actual group assignment. Smoke
+test Mugshot Team before Alpha Friends; then separately accept the build-8
+upgrade, production APNs and affected feedback reports. Do not close those
+reports from local fixtures alone.
+
+## Historical build-8 distribution record — September 16, 2026
+
+The following preserves the build-8 release evidence and published tester copy.
+Its source, runtime and device results do not accept the current candidate.
 
 TestFlight 0.5.3 (8) is the current beta. The exact `main` source at `e07cb5f`
 passed its focused iOS 27 Simulator journeys, signed connected-iPhone build,

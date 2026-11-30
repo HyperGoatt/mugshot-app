@@ -1504,7 +1504,9 @@ struct MainTabView: View {
     private var requiresSignedInOnboarding: Bool {
 #if DEBUG
         if MugshotLaunchEnvironment.shouldShowSignedInOnboardingDesignQA {
-            return true
+            // The preview owns one presentation; its cover must dismiss when
+            // personalization hands off to the tour of the real tab shell.
+            return !didPresentOnboardingDesignQA
         }
 #endif
         return false

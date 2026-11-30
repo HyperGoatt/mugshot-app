@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Discovery identifier exclusion — November 30, 2026
+
+Typed discovery serialization excludes cafe identifiers, including Nearby opens
+whose compatibility call sites still supply a cafe ID. The serializer retains
+only the existing bounded surface/action/source fields. A focused regression
+first reproduced the identifier in the event payload; all 12 native analytics
+cases then passed with the exclusion enforced. This is local payload evidence;
+no production event capture or dashboard change was performed. Runtime audit
+fixtures compile with an empty PostHog token in Info.plist and inert backend
+configuration. [Security evidence](audits/testflight-readiness-2026-11-30/SECURITY_AND_RELEASE.md).
+
 ## Smart reminder catalog — November 30
 
 The [smart reminder expansion](MUGSY_SMART_REMINDERS.md) uses a reviewed bank and

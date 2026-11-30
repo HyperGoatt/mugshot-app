@@ -1,8 +1,24 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Place-share import account boundary — November 30, 2026
+
+Each queued place import now belongs to one account activation. Account changes
+invalidate presentation and pending work, including an A-to-B-to-A round trip.
+The coordinator checks the activation after every awaited stage and freezes a
+verified bearer for cafe state, discovery interaction and list writes. A late
+response cannot populate the next account's cache or acknowledge the old promise.
+Guest imports remain local; the first authenticated attempt durably claims its
+owner before networking. Failed requests retain their stable command for retry.
+
+The suspended-response regression reproduced the previous cross-account cache
+write. The actual-source harness and all 13 native coordinator cases pass. This
+changes no backend schema, RPC versions or grants. Hardware share-extension
+round trips and the processed TestFlight upgrade remain separate acceptance
+gates. [RED/GREEN evidence](audits/testflight-readiness-2026-11-30/PLACE_IMPORT_TDD.md).
 
 ## Mugsy attention and completion signals — 2026-11-25
 

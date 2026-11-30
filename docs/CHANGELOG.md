@@ -4,6 +4,25 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Current-main private TestFlight hardening audit
+
+- Reconcile all 58 recorded feedback reports, 38 roadmap items and 12 held draft
+  pull requests against current main; preserve historical evidence and separate
+  implementation, local checks, hardware acceptance and TestFlight acceptance.
+- Audit account isolation, publication/recovery, notifications, privacy,
+  accessibility, dependencies and release packaging with ECC regression evidence.
+- Fence place-share imports to the exact account activation, exclude cafe IDs
+  from discovery analytics, and use a consistent thumbs-up for Like controls.
+  Preserve explicit Love, Laugh and Yummy reaction symbols.
+- Repair the DEBUG tour preview's dismissal and update stale test expectations
+  for Preparation recipes, explicit draft Resume and reachable Saved Undo.
+- Prepare 0.5.3 (28) across the app and three extensions; provision the new
+  notification extension with the existing distribution certificate. Candidate
+  hardware and TestFlight acceptance remain separate gates.
+- Track exact candidate verification and the manual distribution boundary in the
+  [release audit](audits/testflight-readiness-2026-11-30/README.md). Production
+  remains read-only and Mugsy engagement delivery remains SHADOW.
+
 ## 2026-11-30 — Smart Mugsy reminder bank and occasion selection
 
 - Add 500 authored logging reminders and retain eight reflection messages in a
