@@ -1,0 +1,43 @@
+{
+  "captured_at": "2026-11-30",
+  "native_source_commit": "3e34ad1",
+  "base_commit": "f5299b3419bb2dbbc3c6ab1af81bb9f3076feb8b",
+  "version": "0.5.3",
+  "build": "27",
+  "surface": "iOS 27 Simulator",
+  "launch_arguments": [
+    "--ui-testing",
+    "--debug-open-mugsy-reminder-studio"
+  ],
+  "backend": "fictional.invalid; no real authentication; analytics disabled",
+  "fixture": {
+    "date": "2026-10-28",
+    "region": "US",
+    "matched_messages": 7
+  },
+  "result_bundle": "/tmp/mugshot-smart-final-native.xcresult",
+  "tests": {
+    "xctest": 16,
+    "swift_testing": 24
+  },
+  "images": [
+    {
+      "file": "message-bank.png",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "133ba0ee7aa60750807b7556bad86af4cdf75787cfe7b39b58cb85221f1cee81"
+    },
+    {
+      "file": "holiday-preview.png",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "802d8a47292cbcc651eb91fe91b3f848af3a8d7c61203e36b86164a784d55ade"
+    },
+    {
+      "file": "chocolate-cards.png",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "05960f8952faa52c29b1653f535df1f9184af09b44424bcf3b28bdff953539fd"
+    }
+  ]
+}

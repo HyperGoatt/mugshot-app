@@ -612,6 +612,15 @@ final class MugshotNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+#if DEBUG
+        if notification.request.content.userInfo["mugsy_studio_preview"] as? Bool == true {
+            let recipient = (notification.request.content.userInfo["studio_owner_id"] as? String).flatMap(UUID.init(uuidString:))
+            let matches = await MainActor.run {
+                recipient != nil && (try? SupabaseClientProvider.shared.client())?.auth.currentUser?.id == recipient
+            }
+            return matches ? [.banner, .list] : []
+        }
+#endif
         let quietUpdate = NotificationForegroundInboxUpdate.resolve(
             userInfo: notification.request.content.userInfo
         )

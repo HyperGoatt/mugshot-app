@@ -435,6 +435,7 @@ run_check "Living documentation integrity" check_documentation
 run_check "Fresh task source and preservation contracts" python3 -B scripts/test-prepare-task.py
 run_check "App-derived brand contract integrity" python3 scripts/brand-kit.py --check
 run_check "Mugsy identity and pose contract" python3 scripts/mugsy-catalog.py --check
+run_check "Mugsy reviewed message bank" python3 scripts/check-mugsy-copy-bank.py
 run_check "Migration filename and timestamp integrity" check_migration_names
 
 if [ "${MODE}" = "backend" ] || [ "${MODE}" = "full-static" ]; then

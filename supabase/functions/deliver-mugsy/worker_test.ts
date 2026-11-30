@@ -40,6 +40,9 @@ function admin(revalidate: boolean, receipt = true) {
   const client: AdminClient = {
     rpc(name, params) {
       calls.push({ name, params });
+      if (name === "claim_mugsy_batch_v2") {
+        return Promise.resolve({ data: null, error: { code: "PGRST202" } });
+      }
       return Promise.resolve({
         error: null,
         data: name === "claim_mugsy_batch_v1"
@@ -254,6 +257,9 @@ Deno.test("no eligible copy quietly cancels before send", async () => {
   const client: AdminClient = {
     rpc(name) {
       calls.push(name);
+      if (name === "claim_mugsy_batch_v2") {
+        return Promise.resolve({ data: null, error: { code: "PGRST202" } });
+      }
       return Promise.resolve({
         error: null,
         data: name === "claim_mugsy_batch_v1"

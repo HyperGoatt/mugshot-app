@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "occasions": [
+    {
+      "id": "new_year",
+      "label": "New Year's Day",
+      "audience": "global",
+      "regions": [],
+      "rule": {
+        "kind": "fixed",
+        "month": 1,
+        "day": 1
+      },
+      "source_urls": [
+        "https://www.govinfo.gov/content/pkg/USCODE-2023-title5/html/USCODE-2023-title5-partIII-subpartE-chap61-subchapI-sec6103.htm"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "valentines_day",
+      "label": "Valentine's Day",
+      "audience": "region",
+      "regions": [
+        "US"
+      ],
+      "rule": {
+        "kind": "fixed",
+        "month": 2,
+        "day": 14
+      },
+      "source_urls": [
+        "https://www.loc.gov/item/today-in-history/february-14/"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "international_tea_day",
+      "label": "International Tea Day",
+      "audience": "global",
+      "regions": [],
+      "rule": {
+        "kind": "fixed",
+        "month": 5,
+        "day": 21
+      },
+      "source_urls": [
+        "https://www.fao.org/international-tea-day/en/"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "world_chocolate_day",
+      "label": "World Chocolate Day",
+      "audience": "global",
+      "regions": [],
+      "rule": {
+        "kind": "fixed",
+        "month": 7,
+        "day": 7
+      },
+      "source_urls": [
+        "https://learnenglish.britishcouncil.org/sites/podcasts/files/LearnEnglish-Magazine-Chocolate.pdf"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "us_national_coffee_day",
+      "label": "National Coffee Day",
+      "audience": "region",
+      "regions": [
+        "US"
+      ],
+      "rule": {
+        "kind": "fixed",
+        "month": 9,
+        "day": 29
+      },
+      "source_urls": [
+        "https://www.thecoffeetrust.org/program-updates/2022/9/26/national-coffee-day-is-september-29"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "international_coffee_day",
+      "label": "International Coffee Day",
+      "audience": "global",
+      "regions": [],
+      "rule": {
+        "kind": "fixed",
+        "month": 10,
+        "day": 1
+      },
+      "source_urls": [
+        "https://ico.org/"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "us_national_chocolate_day",
+      "label": "National Chocolate Day",
+      "audience": "region",
+      "regions": [
+        "US"
+      ],
+      "rule": {
+        "kind": "fixed",
+        "month": 10,
+        "day": 28
+      },
+      "source_urls": [
+        "https://nationaldaycalendar.com/celebrations/national-chocolate-day-october-28"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "halloween",
+      "label": "Halloween",
+      "audience": "region",
+      "regions": [
+        "US"
+      ],
+      "rule": {
+        "kind": "fixed",
+        "month": 10,
+        "day": 31
+      },
+      "source_urls": [
+        "https://www.loc.gov/item/today-in-history/october-31/"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "us_thanksgiving",
+      "label": "Thanksgiving",
+      "audience": "region",
+      "regions": [
+        "US"
+      ],
+      "rule": {
+        "kind": "nth_weekday",
+        "month": 11,
+        "weekday": 4,
+        "ordinal": 4
+      },
+      "source_urls": [
+        "https://www.govinfo.gov/content/pkg/USCODE-2023-title5/html/USCODE-2023-title5-partIII-subpartE-chap61-subchapI-sec6103.htm"
+      ],
+      "reviewed_at": "2026-11-30"
+    },
+    {
+      "id": "new_years_eve",
+      "label": "New Year's Eve",
+      "audience": "global",
+      "regions": [],
+      "rule": {
+        "kind": "fixed",
+        "month": 12,
+        "day": 31
+      },
+      "source_urls": [
+        "https://www.gov.nl.ca/immigration/files/immigration_calendar_online.pdf"
+      ],
+      "reviewed_at": "2026-11-30"
+    }
+  ]
+}

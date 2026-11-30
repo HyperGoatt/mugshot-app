@@ -421,6 +421,14 @@ struct SettingsView: View {
                 .tracking(0.8)
                 .foregroundColor(.tertiaryText)
 
+            NavigationLink {
+                MugsyReminderStudioView()
+            } label: {
+                settingsRow("Mugsy Reminder Studio", systemImage: "bell.and.waves.left.and.right")
+            }
+            .accessibilityIdentifier("mugsy.studio.open")
+            Divider().padding(.leading, 46)
+
             Button {
                 showsLogASipV3Lab = true
             } label: {

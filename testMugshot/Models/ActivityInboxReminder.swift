@@ -15,6 +15,12 @@ struct ActivityInboxReminder: Codable, Equatable, Identifiable {
     let memoryID: UUID?
     let inboxKey: String
     var templateID: String? = nil
+    var copyVersion: Int? = nil
+    var catalogVersion: Int? = nil
+    var angle: String? = nil
+    var theme: String? = nil
+    var occasionID: String? = nil
+    var assetID: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case source, family
@@ -22,6 +28,19 @@ struct ActivityInboxReminder: Codable, Equatable, Identifiable {
         case deepLink = "deep_link", expiresAt = "expires_at"
         case weekEnd = "week_end", memoryID = "memory_id", inboxKey = "inbox_key"
         case templateID = "template_id"
+        case copyVersion = "copy_version", catalogVersion = "catalog_version"
+        case angle, theme, occasionID = "occasion_id", assetID = "asset_id"
+    }
+
+    func artworkAsset(catalog: MugsyNotificationCopyCatalog? = nil) -> String? {
+        if (catalogVersion ?? copyVersion ?? 1) == 2 {
+            guard let templateID, let bank = catalog ?? MugsyNotificationCopyCatalog.load(version: 2),
+                  let template = bank.template(id: templateID), template.family.rawValue == family,
+                  template.asset == assetID else { return nil }
+            return template.asset
+        }
+        guard (catalogVersion ?? copyVersion ?? 1) == 1 else { return nil }
+        return MugsyNotificationAttachmentPolicy.assetIdentifier(forFamily: family)
     }
 
     var destination: MugsyNotificationIntent.Destination? {

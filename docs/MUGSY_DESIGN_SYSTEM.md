@@ -4,6 +4,19 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Smart reminder artwork — 2026-11-30
+
+The [smart reminder catalog](MUGSY_SMART_REMINDERS.md) maps every logging message
+to one approved pose and exact asset. All 18 existing catalog looks are bundled
+for notification enrichment; no identity artwork is generated or altered.
+Capability-two pushes use copy version two and artwork version three, preserving
+legacy payload handling and text fallback. Activity resolves the persisted chosen
+template, so its 44-point centered character matches the notification rather
+than selecting a new family default. The development-only Reminder Studio shows
+the full bank with explicit calendar fixtures and local presentation previews.
+Earlier family-based artwork descriptions below retain their dated scope.
+
+
 ## Centered Activity and rich push themes — 2026-11-30
 
 Activity's 44-point artwork is vertically centered against each message's complete

@@ -21,6 +21,14 @@ struct MugsyNotificationCopyTemplate: Codable, Equatable, Identifiable, Sendable
     let asset: String
     let requires: [String]
     let destination: String
+    var angle: String? = nil
+    var theme: String? = nil
+    var occasionID: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, family, title, body, pose, asset, requires, destination, angle, theme
+        case occasionID = "occasion_id"
+    }
 }
 
 struct MugsyNotificationCopyUse: Equatable, Sendable {
@@ -40,31 +48,62 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
         "no_memory", "one_memory", "photo_interest", "repeat_available",
         "home_interest", "eligible_week", "return_eligible", "eligible_anniversary"
     ]
+    // Bundled resources are immutable for this process. Each bank is read and
+    // validated once, including a fail-closed nil result; custom fixture
+    // bundles and init(data:) intentionally retain uncached validation.
+    private static let mainVersionOne = read(version: 1, bundle: .main)
+    private static let mainVersionTwo = read(version: 2, bundle: .main)
 
     init(data: Data) throws {
         self = try JSONDecoder().decode(Self.self, from: data)
         try validate()
     }
 
-    static func load(bundle: Bundle = .main) -> Self? {
-        guard let url = bundle.url(forResource: "mugsy-copy-v1", withExtension: "json"),
+    static func load(version: Int = 1, bundle: Bundle = .main) -> Self? {
+        if bundle.bundleURL == Bundle.main.bundleURL {
+            switch version {
+            case 1: return mainVersionOne
+            case 2: return mainVersionTwo
+            default: return nil
+            }
+        }
+        return read(version: version, bundle: bundle)
+    }
+
+    private static func read(version: Int, bundle: Bundle) -> Self? {
+        guard [1, 2].contains(version),
+              let url = bundle.url(forResource: "mugsy-copy-v\(version)", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? Self(data: data)
     }
+
+    func template(id: String) -> MugsyNotificationCopyTemplate? { templates.first { $0.id == id } }
 
     func select(
         family: MugsyNotificationFamily,
         facts: Set<String>,
         recentUses: [MugsyNotificationCopyUse],
         now: Date,
-        rotationKey: String
+        rotationKey: String,
+        activeOccasionIDs: Set<String> = []
     ) -> MugsyNotificationCopyTemplate? {
-        let threshold = now.addingTimeInterval(-Self.repeatCooldown)
+        let isLogging = family != .weeklyPour && family != .onThisDay
+        let cooldown = version == 2 && isLogging ? 90 * 24 * 60 * 60 : Self.repeatCooldown
+        let threshold = now.addingTimeInterval(-cooldown)
         let unavailable = Set(recentUses.filter { $0.usedAt > threshold }.map(\.templateID))
-        let eligible = templates.filter {
+        let angleThreshold = now.addingTimeInterval(-30 * 24 * 60 * 60)
+        let unavailableAngles = Set(recentUses.filter { $0.usedAt > angleThreshold }
+            .compactMap { template(id: $0.templateID)?.angle })
+        var eligible = templates.filter {
             $0.family == family && Set($0.requires).isSubset(of: facts)
                 && !unavailable.contains($0.id)
+                && (!(version == 2 && isLogging) || $0.angle.map { !unavailableAngles.contains($0) } == true)
+                && ($0.occasionID == nil || activeOccasionIDs.contains($0.occasionID!))
         }.sorted { $0.id < $1.id }
+        if version == 2 {
+            let occasions = eligible.filter { $0.occasionID.map { activeOccasionIDs.contains($0) } == true }
+            if !occasions.isEmpty { eligible = occasions }
+        }
         guard !eligible.isEmpty else { return nil }
         // Swift's Hasher changes between processes. FNV-1a is stable across
         // launches and architectures; rotation keys stay outside analytics.
@@ -89,13 +128,17 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
     }
 
     private func validate() throws {
-        guard version == 1, locale == "en", templates.count == 32,
+        guard [1, 2].contains(version), locale == "en", templates.count == (version == 1 ? 32 : 508),
               Set(templates.map(\.id)).count == templates.count else {
             throw CatalogError.invalidRegistry
         }
         for family in MugsyNotificationFamily.allCases {
             let variants = templates.filter { $0.family == family }
-            guard Set(variants.map(\.id)) == Set((1...4).map { "\(family.rawValue)_\($0)" }) else {
+            if version == 1 || family == .weeklyPour || family == .onThisDay {
+                guard Set(variants.map(\.id)) == Set((1...4).map { "\(family.rawValue)_\($0)" }) else {
+                    throw CatalogError.invalidRegistry
+                }
+            } else if variants.isEmpty {
                 throw CatalogError.invalidRegistry
             }
         }
@@ -105,11 +148,25 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
                   !template.requires.isEmpty,
                   Set(template.requires).isSubset(of: Self.allowedFacts),
                   Self.requiredFact(for: template.family).map({ template.requires.contains($0) }) == true,
-                  Self.presentation(for: template.family) == [template.pose, template.asset, template.destination],
                   !template.title.contains("\n"), !template.body.contains("\n") else {
                 throw CatalogError.invalidRegistry
             }
+            if version == 1 {
+                guard Self.presentation(for: template.family) == [template.pose, template.asset, template.destination] else { throw CatalogError.invalidRegistry }
+            } else {
+                guard MugsyNotificationAttachmentPolicy.assetIdentifier(forPose: template.pose) == template.asset,
+                      Self.presentation(for: template.family).last == template.destination,
+                      template.id.hasPrefix(template.family.rawValue + "_"),
+                      template.id.split(separator: "_").last.flatMap({ Int($0) }).map({ $0 > 0 && $0 <= 500 }) == true,
+                      template.angle.map(Self.isMetadataID) == true,
+                      template.theme.map(Self.isMetadataID) == true,
+                      template.occasionID.map(Self.isMetadataID) ?? true else { throw CatalogError.invalidRegistry }
+            }
         }
+    }
+
+    private static func isMetadataID(_ value: String) -> Bool {
+        value.count <= 64 && value.range(of: "^[a-z][a-z0-9_]*$", options: .regularExpression) != nil
     }
 
     private static func requiredFact(for family: MugsyNotificationFamily) -> String? {

@@ -4,6 +4,16 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Smart reminder catalog — November 30
+
+The [smart reminder expansion](MUGSY_SMART_REMINDERS.md) uses a reviewed bank and
+deterministic context/calendar selection. It adds no live ML optimization or
+new analytics identifiers. Template, angle, occasion, region and raw-copy values
+stay in minimized private operational state. The developer-only bank/calendar
+Studio and local previews emit no reminder-open, completion or experiment
+outcomes. Keep the existing stable holdout, completion-based outcomes and
+retention guardrails; larger creative inventory is not evidence of lift.
+
 ## Internal owner-preview amendment — 2026-11-30
 
 The explicitly requested hardware test uses a diagnostic opportunity and private,
