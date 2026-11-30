@@ -259,7 +259,7 @@ remain count-based feedback, not fabricated rate precision.
   passed, including both first-launch startup orders, independent consent,
   effective master OR, legacy OFF enforcement, idempotency, ownership and cached
   Nearby permit revocation. Existing Mugsy (115) and reflection contracts pass.
-- 15 native group/service checks passed for owner headers, target-only payloads,
+- 16 native group/service checks passed for owner headers, target-only payloads,
   failure/read-back/retry, stale account completions, CAS and explicit permission.
 - Five Simulator UI journeys pass across the focused v2/v3 runs: independent
   switches, failed-save retry, unavailable backend, accessibility XXXL/Reduce
@@ -287,6 +287,18 @@ remain count-based feedback, not fabricated rate precision.
   animation-time capture remains preserved as superseded evidence.
 - Production consent/control comparison and privilege checks passed; new-row
   push default is false. SHADOW start and all rollout controls are unchanged.
+
+The final setup-entry follow-up is source `790dc57`: Activity opens the same
+Settings section, and an existing enabled group can explicitly request iOS
+permission on a new installation without changing app-level consent. The new
+permission-boundary check passes alongside the other 15 group/service cases.
+Signed iPhone Debug **0.5.3 (23)**, including all three extensions and strict
+signature validation, passed and replaced build 22 in place. Device inventory
+independently verifies build 23 and successful launch directly to Settings.
+The final backup retains all 51 pre-update files: 50 byte-identical and the Home
+workspace semantically unchanged under its unordered ingredient-ID set. This is
+the current installed development build. Hardware toggle/notification acceptance
+and TestFlight remain separate gates.
 
 ## November 25 verification and acceptance record
 
