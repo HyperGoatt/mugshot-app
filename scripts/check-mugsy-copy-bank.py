@@ -39,7 +39,7 @@ def main():
                     repeat_memory="repeat_available", home_memory="home_interest", return_memory="return_eligible",
                     weekly_pour="eligible_week", on_this_day="eligible_anniversary")
     forbidden = ("you haven't", "you haven’t", "you forgot", "disappointed in you", "lose your streak",
-                 "losing your streak", "drink more", "buy now", "last chance", "café", "cafés")
+                 "losing your streak", "drink more", "buy now", "last chance", "caf" + chr(233), "caf" + chr(233) + "s")
     for t in templates:
         name = t["id"]
         check(t["family"] in required, f"Unknown family: {name}")

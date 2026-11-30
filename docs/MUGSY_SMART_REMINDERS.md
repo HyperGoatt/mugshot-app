@@ -117,7 +117,10 @@ The selection engine is deterministic and uses reviewed copy. This release does
 not train an ML model or generate live user-facing notification text. Future
 learning may rank eligible approved message styles after sufficient exposure and
 completion evidence; policy limits stay outside that optimizer. The existing
-account holdout and completion-based evaluation remain unchanged.
+account holdout and completion-based evaluation remain unchanged. Existing
+PostHog events do not yet provide creative-version-two attribution; the private
+operational report and snapshots identify this catalog. Future learning requires
+explicit bounded creative-version measurement before any model is enabled.
 
 ## Owner testing and release state
 
@@ -125,15 +128,43 @@ The development-only **Mugsy Reminder Studio** provides the bundled bank, search
 artwork and explicit calendar-date previews without fabricating Activity rows or
 sending backend requests. Fixture dates are labeled previews. An explicit local
 preview action is diagnostic and does not establish remote APNs receipt. The
-normal Settings surface retains exactly Reminders and Friend activity.
+normal Settings surface retains exactly Reminders and Friend activity. The
+existing static Journal card remains unchanged; this bank powers capability-two
+pushes, their accepted Activity rows and the development Studio.
 
 Implementation, focused local contracts, Simulator presentation, production
 deployment and physical installation are reported separately in the release
-evidence below. The November 25 shadow clock must remain unchanged; no automatic
+evidence below. The November 25 shadow clock must remain unchanged. Its December 2 review
+does not establish seven days of observation for this new catalog; record the
+new deployment separately and inspect its shadow decisions before expansion. No automatic
 pilot/live promotion or TestFlight distribution is part of this update.
 
 ### Release evidence
 
-Verification and deployment evidence is recorded when completed. The previous
-build-26 owner acceptance remains historical evidence for the version-one
-logging notification, not acceptance of this expanded catalog.
+- Native source `3e34ad1`: **40 cases pass**, comprising 16 XCTest methods and
+  24 Swift Testing cases. The focused Foundation package independently passes
+  seven catalog/calendar/cache cases. The immutable cache prevents Activity rows
+  from rereading and revalidating all 508 entries during every render.
+- Backend: **100 disposable SQL checks**, **31 PostgreSQL checks using three
+  real connections**, and **17 focused worker/selection tests** pass. The broader
+  repository Deno type/unit and hermetic SQL checks pass; final formatting and
+  fast static rechecks resolve the initial formatter/ASCII-literal failures.
+- Final fast repository checks: **11 pass, zero failures**. Brand, immutable
+  Mugsy identity, documentation and diff checks pass. Two independent source
+  reviews found no unresolved blocking security issues.
+- Signed development **0.5.3 (27)** installs in place on the owner's iPhone. App
+  and all three extensions report build 27. Both app and service extension
+  bundle the final bank hash
+  `e2b939a7e25a1de16b4b0a51cdb3e8004b9551d34bc9e9856d01b99fd71d97f7`.
+  Xcode optimizes packaged PNG encoding; all 18 rendered images match approved
+  source pixels exactly. Source PNGs and identity geometry remain unchanged.
+- [Native captures](design/mugsy-smart-reminders-2026-11-30/README.md) establish
+  the safe Simulator bank/filter/artwork presentation. The device is currently
+  locked, so Apple blocked launch; unlocking and actual owner acceptance remain
+  separate from successful installation.
+- Hosted migration/worker deployment and post-install preservation are recorded
+  after their checks complete. Normal delivery remains SHADOW. No new APNs
+  diagnostic or ordinary engagement push has been sent for this edition.
+
+The previous build-26 owner acceptance remains historical evidence for the
+version-one logging notification, not acceptance of this expanded catalog.

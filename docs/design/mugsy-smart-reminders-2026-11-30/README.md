@@ -102,3 +102,23 @@ not a substitute for editorial judgment, semantic novelty review, or real
 retention evidence. Continuous renewal should produce another versioned,
 reviewed bank; it should never feed unreviewed generated text straight into a
 notification.
+
+## Native Simulator review
+
+The final native source at `3e34ad1` compiles as development 0.5.3 (27). Forty
+focused native cases pass (16 XCTest methods and 24 Swift Testing cases).
+The [capture manifest](capture.json) records original full-resolution Simulator
+PNGs, hashes, fixture arguments and the result bundle. No image is generated,
+cropped, composited or retouched. The safe launch disables real authentication,
+backend data and analytics.
+
+- [Full message bank](message-bank.png): 500 logging messages and eight retained
+  reflections, with browsing and explicit preview controls.
+- [Holiday selection](holiday-preview.png): October 28, US, seven matching
+  Chocolate Day messages; the preview is explicitly separate from today's date.
+- [Themed cards](chocolate-cards.png): complete approved cozy Mugsy art, inviting
+  copy and local-preview actions.
+
+These captures establish Simulator presentation and filtering, not APNs receipt
+or owner acceptance on physical hardware. Local previews do not exercise the
+remote Notification Service Extension or promised composer routing.

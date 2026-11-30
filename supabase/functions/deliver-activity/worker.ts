@@ -22,7 +22,12 @@ export interface PushDelivery {
   payload_kind?: "activity" | "reflection" | "mugsy";
   passive?: boolean;
   asset_id?: string;
-  artwork_version?: 1 | 2;
+  artwork_version?: 1 | 2 | 3;
+  catalog_version?: 1 | 2;
+  copy_version?: 1 | 2;
+  angle?: string;
+  theme?: string;
+  occasion_id?: string;
   diagnostic?: boolean;
   template_id?: string;
   route_expires_at?: string;
@@ -258,6 +263,15 @@ export function buildAPNSPayload(
           ? { artwork_version: delivery.artwork_version }
           : {}),
         template_id: delivery.template_id,
+        ...(delivery.catalog_version
+          ? {
+            catalog_version: delivery.catalog_version,
+            copy_version: delivery.copy_version,
+          }
+          : {}),
+        ...(delivery.angle ? { angle: delivery.angle } : {}),
+        ...(delivery.theme ? { theme: delivery.theme } : {}),
+        ...(delivery.occasion_id ? { occasion_id: delivery.occasion_id } : {}),
         ...(delivery.diagnostic ? { diagnostic: true } : {}),
       },
     };

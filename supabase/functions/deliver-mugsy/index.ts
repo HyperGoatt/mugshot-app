@@ -70,15 +70,16 @@ Deno.serve(async (request) => {
     if (enqueue.error || report.error || mode !== "shadow" && mode !== "off") {
       return json({ error: "configuration_required" }, 503);
     }
-    const claims = await admin.rpc("claim_mugsy_batch_v1", { p_limit: 50 });
-    if (claims.error) return json({ error: "shadow_unavailable" }, 503);
-    return json({
-      protocol,
-      protocolVersion: 1,
-      mode,
-      enqueued: enqueue.data ?? 0,
-      sent: 0,
-    });
+    try {
+      const result = await runMugsyBatch(
+        admin,
+        null,
+        typeof body.limit === "number" ? body.limit : 25,
+      );
+      return json({ protocol, protocolVersion: 1, mode, ...result, sent: 0 });
+    } catch {
+      return json({ error: "shadow_unavailable" }, 503);
+    }
   }
   try {
     const result = await runMugsyBatch(
