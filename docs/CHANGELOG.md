@@ -30,6 +30,9 @@ last_verified: 2026-11-30
   control and shared circular icon buttons while retaining their visual sizes.
 - Let Journal's profile summary wrap so cafe counts, entries and the taste
   summary remain readable on narrow screens and during larger-text checks.
+- Give Feed's unchanged scope explanation the full width below its title and
+  actions, preserving readable copy alongside accessible icon hit areas on
+  compact phones.
 - Prepare 0.5.3 (28) across the app and three extensions; provision the new
   notification extension with the existing distribution certificate. Candidate
   hardware and TestFlight acceptance remain separate gates.

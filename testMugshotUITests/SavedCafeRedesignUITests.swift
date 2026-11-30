@@ -133,7 +133,7 @@ final class SavedCafeRedesignUITests: XCTestCase {
             NSPredicate(format: "label BEGINSWITH %@", "Harborlight Coffee Roasters")
         ).firstMatch
         XCTAssertTrue(harborlightCard.waitForExistence(timeout: 3))
-        harborlightCard.tap()
+        tapCardPhotoAboveTabBar(harborlightCard, in: app)
         XCTAssertTrue(element("cafe.detail.sheet", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Favorite"].exists || app.buttons["Favorited"].exists)
         attachScreenshot(named: "implementation-detail-accessibility-xxxl")
@@ -175,6 +175,29 @@ final class SavedCafeRedesignUITests: XCTestCase {
         XCTAssertTrue(cafeDetail.waitForExistence(timeout: 4))
         XCTAssertFalse(sipDetail.exists)
         XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].exists)
+    }
+
+    @MainActor
+    private func tapCardPhotoAboveTabBar(_ card: XCUIElement, in app: XCUIApplication) {
+        let scroll = app.scrollViews["saved.cafeLibrary.scroll"].firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 3))
+        let tabs = ["map", "feed", "add", "saved", "journal"].map {
+            app.buttons["mugshot.tab.\($0)"]
+        }
+        for _ in 0..<8 {
+            let barTop = tabs.filter(\.exists).map { $0.frame.minY }.min() ?? app.frame.maxY
+            let photoPoint = CGPoint(x: card.frame.minX + 36, y: card.frame.minY + 36)
+            if card.exists && card.isHittable,
+               photoPoint.y > scroll.frame.minY + 24,
+               photoPoint.y < barTop - 16 {
+                card.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: 36, dy: 36)).tap()
+                return
+            }
+            if card.exists && photoPoint.y <= scroll.frame.minY + 24 { scroll.swipeDown() }
+            else { scroll.swipeUp() }
+        }
+        XCTFail("The cafe photo must be visible above the floating tab bar before opening details.")
     }
 
     @MainActor

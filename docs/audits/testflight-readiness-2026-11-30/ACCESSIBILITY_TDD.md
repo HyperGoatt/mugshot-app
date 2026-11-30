@@ -98,3 +98,22 @@ Diagnostic: `focused-final-attachments/87EF6D6C-5776-4D05-949E-447DC24F166A.txt`
 Element screenshot: `focused-final-attachments/00BF607B-EA88-41C1-A488-0E592CA74CA5.png`.
 The run is **9 passing methods / 1 failing method**, with seven argument runs
 in its one parameterized method; it is not an overall GREEN bundle.
+
+## Compact Feed header
+
+The additional compact consumer run at `0c1c71` completed six passes and two
+failed methods. Its framework sweep found Feed's scope explanation constrained
+to 74 by 27 points beside the header actions. The element screenshot visibly
+truncates `Friends, flavors, and…`. The header's fixed two-line height and narrow
+side-by-side subtitle do not accommodate its complete wording on this screen.
+
+Place the unchanged explanation below the title/action row with the same body
+font, color and spacing primitives, full available width and intrinsic height.
+Keep the original title, controls, callbacks and scope behavior. This also
+preserves the newly expanded hit areas. Additional anonymous Map/Journal
+framework findings remain under diagnosis; they are not automatically
+attributed to this source defect.
+
+Retained bundle: `.codex/testflight-readiness-2026-11-30/compact-final.xcresult`.
+Feed diagnostic: `compact-final-attachments/A07D928D-0084-47A7-A0B9-698D10C3B724.txt`.
+Element screenshot: `compact-final-attachments/9F5BA151-AEBC-4C43-B919-51E1D925A185.png`.

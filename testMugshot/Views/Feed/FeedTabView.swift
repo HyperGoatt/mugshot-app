@@ -202,43 +202,46 @@ struct FeedTabView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                MugshotScreenHeader(
-                    "Feed",
-                    subtitle: feedSubtitle,
-                    subtitleLineLimit: 2,
-                    subtitleMinimumScaleFactor: 0.86,
-                    subtitleLayoutHeight: 28,
-                    subtitleLineSpacing: -2
-                ) {
-                    HStack(spacing: 8) {
-                        ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
-                            onActivityRequested?()
-                        }
-                        MugshotIconButton(systemName: "person.2.fill", size: 36) {
-                            peopleHubSource = .feed
-                            isPeopleHubPresented = true
-                        }
-                        .accessibilityLabel("People, requests, and friends")
-                        MugsySipCountPill(value: canonicalSipCount)
-                        MugshotIconButton(
-                            systemName: "magnifyingglass",
-                            size: 36,
-                            isActive: isFeedSearchPresented
-                        ) {
-                            withAnimation(DesignSystem.Motion.fast) {
-                                isFeedSearchPresented.toggle()
+                VStack(alignment: .leading, spacing: 0) {
+                    MugshotScreenHeader("Feed") {
+                        HStack(spacing: 8) {
+                            ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
+                                onActivityRequested?()
                             }
-                            if isFeedSearchPresented {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    isFeedSearchFocused = true
+                            MugshotIconButton(systemName: "person.2.fill", size: 36) {
+                                peopleHubSource = .feed
+                                isPeopleHubPresented = true
+                            }
+                            .accessibilityLabel("People, requests, and friends")
+                            MugsySipCountPill(value: canonicalSipCount)
+                            MugshotIconButton(
+                                systemName: "magnifyingglass",
+                                size: 36,
+                                isActive: isFeedSearchPresented
+                            ) {
+                                withAnimation(DesignSystem.Motion.fast) {
+                                    isFeedSearchPresented.toggle()
                                 }
-                            } else {
-                                feedSearchQuery = ""
+                                if isFeedSearchPresented {
+                                    Task { @MainActor in
+                                        await Task.yield()
+                                        isFeedSearchFocused = true
+                                    }
+                                } else {
+                                    feedSearchQuery = ""
+                                }
                             }
+                            .accessibilityLabel("Search feed")
                         }
-                        .accessibilityLabel("Search feed")
                     }
+
+                    Text(feedSubtitle)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.tertiaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, DesignSystem.Space.md)
+                        .padding(.bottom, DesignSystem.Space.xs)
                 }
 
                 if isFeedSearchPresented {

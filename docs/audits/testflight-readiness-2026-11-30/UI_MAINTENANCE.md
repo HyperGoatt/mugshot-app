@@ -135,3 +135,20 @@ They do not retry or repair missing characters, weaken the expected string,
 change search/publication logic, or establish fast physical keyboard acceptance.
 The failed bundles remain evidence. Exact physical input and current rerun
 results belong in the final runtime record.
+
+## Compact large-text card tap
+
+The later compact run's Saved XXXL case failed to open a cafe because XCTest
+placed its automatic center tap at `(187.5, 592.5)`, inside the floating central
+Add control. The cafe's tall open-button frame was `(30, 518, 315, 787)`; the
+window-clipped midpoint was obscured by that bar. The failure hierarchy shows
+a fresh composer with Choose a cafe, matching that delivered central Add tap.
+It does not demonstrate a cafe-navigation defect, and the shared icon button
+is not used by this card.
+
+The case now scrolls the Saved collection until an interior point of the cafe
+photo is above the floating bar, checks its bounds and taps that visible point.
+It retains the same detail-sheet and favorite/large-text assertions. The failed
+bundle is `.codex/testflight-readiness-2026-11-30/compact-final.xcresult`;
+the synthesized event is
+`compact-final-attachments/7EE1686B-7BEC-4AA8-B134-6C9DD1B52153`.
