@@ -4,6 +4,62 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity inbox amendment — 2026-11-30
+
+The Feed bell opens one chronological Activity list containing social events and
+real reminder history. Mugsy rows use approved static artwork. Existing Reminders
+and Friend activity settings remain the only notification switches.
+
+`list_activity_inbox_v1` merges owner-visible Activity, genuinely APNs-accepted
+Mugsy logging/reflection messages, deduplicated sent legacy reflections, and
+Nearby notifications acknowledged after successful local OS enqueue. Shadow,
+candidate, processing, failed and unknown provider decisions are excluded. A
+Nearby budget permit alone never creates an inbox entry. A minimal owner-bound
+outbox retains successful OS enqueue acknowledgements across transient failures
+and app restarts without resending the notification. Delayed acknowledgements
+carry the original grant-window enqueue timestamp and are bounded to 90 days. Social digests do not
+duplicate their underlying Activity. Weekly rows retain their exact original
+168-hour window; changing preferences stops future delivery without erasing
+real history.
+
+`get_activity_inbox_unread_v1` separates total unread inbox items from social
+unread counts. The in-app bell reflects genuine unread inbox items; only
+authoritative social unread contributes to the app icon badge.
+`mark_activity_inbox_read_v1` stores owner-bound reminder read receipts and returns
+remaining social unread. Legacy `mark_activity_read_v1` returns rows updated;
+the compatibility client now re-reads the actual remaining count instead of
+showing an incorrect bell badge. Reading/listing never records a notification tap.
+`get_activity_inbox_destination_v1` revalidates the owner and target before opening.
+
+The native store refreshes when the same person reopens the bell, fences stale
+reads/refreshes across account changes and read acknowledgements, serializes
+writes, and deduplicates pagination by logical inbox key. Foreground reminder
+receipts refresh this owner inbox quietly. The four-part cursor includes timestamp,
+source UUID and logical key to retain cross-source ties. New calls pin the expected
+owner header. The older compatibility RPC transport freezes the verified bearer
+so shared SDK session changes cannot retarget a read or mutation to another
+account. Malformed or unavailable targets offer a useful Journal destination.
+
+Production migration `20261130164127_activity_reminder_inbox_v1` is installed.
+Disposable verification passes 128 SQL cases and 29 real PostgreSQL concurrency
+cases. Eight native suites pass 80 tests, including ownership, read races,
+foreground handling and durable Nearby retries. All six distinct UI journeys
+pass across the retained v3 and v5 result bundles; the full v3/v4 bundles include
+failed refresh accessibility cases and are not reported as green. The final fix
+removes the inactive overlay from the accessibility tree. The
+[native gallery](design/activity-inbox-2026-11-30/index.html) records unaltered
+captures from passing cases and precise provenance.
+
+Signed development build **0.5.3 (24)**, native source `fb21885`, was installed
+in place and launched on the owner's connected iPhone with the Activity entry
+argument. All 51 existing Application Support files remain: 50 byte-identical,
+one semantically equal JSON rewrite with unordered completed-ingredient IDs
+normalized; one additional file appeared. No uninstall or data reset occurred.
+iPhone Mirroring reports **iPhone in Use**, so that launch does not establish a
+visual hardware review or real push receipt. This amendment preserves SHADOW,
+starts no new Mugsy pushes and performs no TestFlight upload.
+
+
 ## Two-switch settings amendment — 2026-11-30
 
 The current owner-selected UI is exactly two switches inline in existing

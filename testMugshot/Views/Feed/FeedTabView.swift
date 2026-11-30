@@ -170,9 +170,6 @@ struct FeedTabView: View {
     @State private var isPeopleHubPresented = false
     @State private var peopleHubSource: PeopleDiscoverySource = .feed
     @State private var showsPeopleFirstWeekPrompt = false
-    @State private var refreshPullProgress: CGFloat = 0
-    @State private var isRefreshingFeed = false
-    @State private var didArmRefresh = false
     @State private var scrollSnapshot = FeedScrollSnapshot.zero
     @State private var scopeBarHeight: CGFloat = 52
     @AppStorage("mugshot.your-mix-education.v1.dismissed") private var hasDismissedYourMixEducation = false
@@ -214,7 +211,7 @@ struct FeedTabView: View {
                     subtitleLineSpacing: -2
                 ) {
                     HStack(spacing: 8) {
-                        ActivityBellButton(unreadCount: activityStore.unreadCount) {
+                        ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
                             onActivityRequested?()
                         }
                         MugshotIconButton(systemName: "person.2.fill", size: 36) {
@@ -250,22 +247,23 @@ struct FeedTabView: View {
                 }
 
                 ScrollViewReader { scrollProxy in
-                    ScrollView {
+                    MugshotPullRefreshScrollView(
+                        indicatorTopInset: scopeBarHeight
+                            + FeedScopeBarMotion.restingTopInset + DesignSystem.Space.sm,
+                        refreshIdentity: feedTaskID,
+                        isActive: tabIsActive,
+                        onScroll: { scrollSnapshot = FeedScrollSnapshot(offset: $0) },
+                        refresh: { await loadRemoteFeedIfNeeded(forceRefresh: true) }
+                    ) { refreshReservation in
                         LazyVStack(spacing: feedStackSpacing) {
                             Color.clear
                                 .frame(
-                                    height: FeedScopeBarMotion.contentReservation(
+                                    height: refreshReservation + FeedScopeBarMotion.contentReservation(
                                         barHeight: scopeBarHeight,
                                         stackSpacing: feedStackSpacing,
                                         contentTopInset: feedContentTopInset
                                     )
                                 )
-                                .background(alignment: .top) {
-                                    MugshotPullProgressReader(
-                                        coordinateSpace: "feed.refresh",
-                                        restingOffset: feedContentTopInset
-                                    )
-                                }
                                 .id(ScrollAnchor.top)
                                 .accessibilityHidden(true)
 
@@ -281,14 +279,6 @@ struct FeedTabView: View {
                         .padding(.top, feedContentTopInset)
                         .padding(.bottom, 116)
                     }
-                    .onScrollGeometryChange(for: FeedScrollSnapshot.self) { geometry in
-                        FeedScrollSnapshot(
-                            offset: max(geometry.contentOffset.y + geometry.contentInsets.top, 0)
-                        )
-                    } action: { _, snapshot in
-                        scrollSnapshot = snapshot
-                    }
-                    .coordinateSpace(name: "feed.refresh")
                     .background(Color.creamWhite)
                     .overlay(alignment: .top) {
                         feedScopeBar
@@ -311,33 +301,7 @@ struct FeedTabView: View {
                             .allowsHitTesting(scopeBarMotion.releaseProgress < 1)
                             .accessibilityHidden(scopeBarMotion.releaseProgress >= 1)
                     }
-                    .overlay(alignment: .top) {
-                        MugshotPullRefreshIndicator(
-                            progress: refreshPullProgress,
-                            isRefreshing: isRefreshingFeed
-                        )
-                        .offset(
-                            y: scopeBarHeight
-                                + FeedScopeBarMotion.restingTopInset
-                                + DesignSystem.Space.sm
-                        )
-                        .allowsHitTesting(false)
-                    }
                     .clipped()
-                    .onPreferenceChange(MugshotPullDistancePreferenceKey.self) { distance in
-                        refreshPullProgress = MugshotMotion.normalized(distance / 82)
-                        if refreshPullProgress >= 1, !didArmRefresh {
-                            didArmRefresh = true
-                            MugshotHaptic.refreshArmed.play()
-                        } else if refreshPullProgress < 0.35 {
-                            didArmRefresh = false
-                        }
-                    }
-                    .refreshable {
-                        isRefreshingFeed = true
-                        await loadRemoteFeedIfNeeded(forceRefresh: true)
-                        isRefreshingFeed = false
-                    }
                     .task(id: scrollToTopRequest) {
                         guard scrollToTopRequest > 0 else { return }
                         await Task.yield()
@@ -792,13 +756,14 @@ struct FeedTabView: View {
         }
     }
 
-    private func loadRemoteFeedIfNeeded(forceRefresh: Bool = false) async {
+    @discardableResult
+    private func loadRemoteFeedIfNeeded(forceRefresh: Bool = false) async -> MugshotRefreshOutcome {
         guard let userId = authModel.authenticatedUser?.id else {
             remoteVisits = []
             canonicalSipCount = dataManager.appData.visits.count
             remoteVisitError = nil
             isLoadingRemoteVisits = false
-            return
+            return .cancelled
         }
 
         let scope = selectedScope
@@ -808,7 +773,7 @@ struct FeedTabView: View {
             hasMoreRemoteVisits = cached.hasMore
             isLoadingRemoteVisits = false
             if cached.isFresh {
-                return
+                return .success
             }
         }
 
@@ -816,6 +781,11 @@ struct FeedTabView: View {
         activeFeedRequestID = requestID
         isLoadingRemoteVisits = remoteVisits.isEmpty
         remoteVisitError = nil
+        defer {
+            // Cancellation must release this request's loading state while a
+            // newer scope/refresh keeps ownership of its own pending state.
+            if activeFeedRequestID == requestID { isLoadingRemoteVisits = false }
+        }
 
         do {
             let client = try SupabaseClientProvider.shared.client()
@@ -828,22 +798,24 @@ struct FeedTabView: View {
                     location: locationManager.location
                 )
             }
-            guard !Task.isCancelled, authModel.authenticatedUser?.id == userId, scope == selectedScope, activeFeedRequestID == requestID else { return }
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == userId, scope == selectedScope, activeFeedRequestID == requestID else { return .cancelled }
             remoteVisits = visits
             hasMoreRemoteVisits = visits.count == feedPageSize
             RemoteFeedMemoryCache.shared.store(visits, hasMore: hasMoreRemoteVisits, for: cacheKey)
             isLoadingRemoteVisits = false
             await refreshCanonicalSipCount(userID: userId, service: service)
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == userId,
+                  scope == selectedScope, activeFeedRequestID == requestID else { return .cancelled }
+            return .success
         } catch {
-            guard !Task.isCancelled, authModel.authenticatedUser?.id == userId, scope == selectedScope, activeFeedRequestID == requestID else { return }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == userId, scope == selectedScope, activeFeedRequestID == requestID else { return .cancelled }
             let message = MugshotUserFacingError.message(for: error, context: .loading)
             if remoteVisits.isEmpty {
                 remoteVisitError = message
             } else {
                 socialRecoveryMessage = "Couldn’t refresh just now. Your recent feed is still here."
             }
-            isLoadingRemoteVisits = false
+            return .failure
         }
     }
 

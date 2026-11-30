@@ -4,6 +4,30 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity history amendment — 2026-11-30
+
+Mugsy logging nudges, Weekly Pour, On This Day and confirmed Nearby enqueue
+receipts now participate in the existing bell Activity hub alongside social
+updates. One list preserves the two-switch Settings contract. The
+[notification system contract](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30)
+owns provenance, deduplication, read receipts and owner-bound destinations.
+Only real accepted reminder history is eligible; shadow decisions are not
+presented as sent notifications. Opening the hub or marking all read does not
+change `opened_at` or fabricate push-open analytics. An actual composer entry
+from this hub is bounded as `activity_inbox`, distinct from a push tap.
+
+Existing shadow timing, consent, shared attention limits and launch gates remain.
+The Activity feature adds no delivery worker, new schedule or broadcast sender.
+Production migration `20261130164127_activity_reminder_inbox_v1` is installed.
+Development build **0.5.3 (24)** from native source `fb21885` is installed and
+launched in place on the owner's iPhone, preserving all 51 existing app-support
+files. The [current Activity evidence](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30)
+and [native review gallery](design/activity-inbox-2026-11-30/index.html) separate
+passing Simulator journeys from the remaining visual hardware/push acceptance.
+The shadow clock is unchanged; earliest seven-day review remains December 2 at
+2:38 PM Eastern, with no automatic promotion.
+
+
 # Mugsy reminders
 
 ## Purpose and release boundary

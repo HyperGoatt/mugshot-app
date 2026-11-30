@@ -198,6 +198,7 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     }
 
     func removeAll(accountID owner: UUID) {
+        NearbyInboxReceiptOutbox.shared.removeAll(accountID: owner)
         Self.eraseAccountPreferences(accountID: owner, defaults: defaults)
         if accountID == owner {
             stopMonitoring()
@@ -370,11 +371,22 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
             do {
                 try await center.add(UNNotificationRequest(identifier: "mugsy-nearby-\(permitID.uuidString.lowercased())",
                     content: content, trigger: nil))
-                guard accountID == owner, reminderGroupEnabled, reminderGroupGeneration == generation else {
+                let enqueuedAt = Date()
+                guard accountID == owner, reminderGroupEnabled, reminderGroupGeneration == generation,
+                      expiry > enqueuedAt else {
                     center.removePendingNotificationRequests(withIdentifiers: ["mugsy-nearby-\(permitID.uuidString.lowercased())"])
                     center.removeDeliveredNotifications(withIdentifiers: ["mugsy-nearby-\(permitID.uuidString.lowercased())"])
                     return
                 }
+                // A budget permit is not a delivered local notification. Only
+                // acknowledge history after the OS accepted this owner request.
+                let persistence = await NearbyInboxReceiptOutbox.shared.recordEnqueued(
+                    accountID: owner, permitID: permitID,
+                    deviceID: NotificationDeviceCoordinator.shared.currentInstallationID, enqueuedAt: enqueuedAt)
+                if persistence == .memoryOnly {
+                    NSLog("Nearby reminder history remains in memory because local persistence failed.")
+                }
+                guard accountID == owner, reminderGroupEnabled, reminderGroupGeneration == generation else { return }
                 defaults.set(now, forKey: lastDailyKey)
                 var updated = storedCafeCooldowns(); updated[cafeID] = now; storeCafeCooldowns(updated)
                 BatteryDiagnostics.nearbyNotificationDelivered()

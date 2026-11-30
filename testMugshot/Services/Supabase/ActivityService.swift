@@ -4,9 +4,29 @@ import Supabase
 
 final class ActivityService {
     private let client: SupabaseClient
+    private let legacySession: URLSession
+    private let legacyConfiguration: SupabaseConfiguration?
+    private static let defaultLegacySession = URLSession(configuration: SupabaseClientProvider.requestConfiguration())
 
-    init(client: SupabaseClient) {
+    init(client: SupabaseClient, legacySession: URLSession? = nil, legacyConfiguration: SupabaseConfiguration? = nil) {
         self.client = client
+        self.legacySession = legacySession ?? Self.defaultLegacySession
+        self.legacyConfiguration = legacyConfiguration
+    }
+
+    /// Older RPCs cannot validate the expected-owner header. A dedicated
+    /// transport freezes the verified bearer instead of letting the shared
+    /// SDK adapt this legacy call to a different account during an await.
+    private func legacyAccountClient(accountID: UUID) async throws -> PostgrestClient {
+        try requireAccount(accountID)
+        let session = try await client.auth.session
+        try requireAccount(accountID)
+        guard session.user.id == accountID, !session.isExpired else { throw ActivityServiceError.accountScopeChanged }
+        let configuration = try legacyConfiguration ?? SupabaseConfiguration.load()
+        return PostgrestClient(url: configuration.url.appendingPathComponent("rest/v1"),
+            headers: ["apikey": configuration.publishableKey, "Authorization": "Bearer \(session.accessToken)",
+                      "x-mugshot-account-id": accountID.uuidString.lowercased()],
+            fetch: { [legacySession] request in try await legacySession.data(for: request) })
     }
 
     func events(
@@ -17,20 +37,22 @@ final class ActivityService {
         try requireAccount(accountID)
         let events: [MugshotActivityEvent]
         do {
-            events = try await client.rpc(
-                "list_activity_events_v1",
-                params: ActivityListParameters(
-                    pLimit: min(max(limit, 1), 50),
-                    pBeforeCreatedAt: event?.createdAt,
-                    pBeforeID: event?.id
-                )
-            ).execute().value
+            events = try await client.rpc("list_activity_inbox_v1", params: ActivityInboxListParameters(
+                pLimit: min(max(limit, 1), 50), pBeforeCreatedAt: event?.createdAt,
+                pBeforeID: event?.id, pBeforeInboxKey: event?.inboxKey))
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
         } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
-            events = try await legacyEvents(
-                accountID: accountID,
-                limit: limit,
-                before: event
-            )
+            do {
+                let frozenClient = try await legacyAccountClient(accountID: accountID)
+                events = try await frozenClient.rpc("list_activity_events_v1", params: ActivityListParameters(
+                    pLimit: min(max(limit, 1), 50), pBeforeCreatedAt: event?.createdAt, pBeforeID: event?.id))
+                    .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+            } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
+                events = try await legacyEvents(accountID: accountID, limit: limit, before: event)
+            }
+        }
+        guard events.allSatisfy({ !$0.isReminder || ($0.reminder?.recipientID == accountID && $0.reminder?.inboxKey == $0.inboxKey) }) else {
+            throw ActivityServiceError.accountScopeChanged
         }
         try requireAccount(accountID)
         return events
@@ -40,9 +62,10 @@ final class ActivityService {
         try requireAccount(accountID)
         let count: Int
         do {
-            count = try await client.rpc(
+            let frozenClient = try await legacyAccountClient(accountID: accountID)
+            count = try await frozenClient.rpc(
                 "activity_unread_count_v1"
-            ).execute().value
+            ).setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
         } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
             count = try await legacyUnreadCount(accountID: accountID)
         }
@@ -53,17 +76,62 @@ final class ActivityService {
     @discardableResult
     func markRead(eventID: UUID?, accountID: UUID) async throws -> Int {
         try requireAccount(accountID)
-        let count: Int
         do {
-            count = try await client.rpc(
-                "mark_activity_read_v1",
-                params: ActivityReadParameters(pEventID: eventID)
-            ).execute().value
+            // Legacy RPC returns rows updated, not the remaining unread count.
+            let frozenClient = try await legacyAccountClient(accountID: accountID)
+            let _: Int = try await frozenClient.rpc("mark_activity_read_v1", params: ActivityReadParameters(pEventID: eventID))
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
         } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
-            count = try await markLegacyRead(eventID: eventID, accountID: accountID)
+            return try await markLegacyRead(eventID: eventID, accountID: accountID)
         }
         try requireAccount(accountID)
-        return count
+        return try await unreadCount(accountID: accountID)
+    }
+
+    func inboxUnreadOverview(accountID: UUID) async throws -> ActivityInboxUnread {
+        try requireAccount(accountID)
+        do {
+            let overview: ActivityInboxUnread = try await client.rpc("get_activity_inbox_unread_v1")
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+            try requireAccount(accountID)
+            return overview
+        } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
+            let count = try await unreadCount(accountID: accountID)
+            return .init(unreadTotal: count, socialUnreadCount: count)
+        }
+    }
+
+    func markInboxRead(key: String?, accountID: UUID) async throws -> Int {
+        try requireAccount(accountID)
+        do {
+            let remaining: Int = try await client.rpc("mark_activity_inbox_read_v1", params: ActivityInboxKeyParameters(pInboxKey: key))
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+            try requireAccount(accountID)
+            return remaining
+        } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
+            if let key {
+                guard key.hasPrefix("activity:"), let id = UUID(uuidString: String(key.dropFirst(9))) else { return try await unreadCount(accountID: accountID) }
+                return try await markRead(eventID: id, accountID: accountID)
+            }
+            return try await markRead(eventID: nil, accountID: accountID)
+        }
+    }
+
+    func resolveInboxReminder(key: String, accountID: UUID) async throws -> ActivityInboxReminder? {
+        try requireAccount(accountID)
+        let result: ActivityInboxReminder? = try await client.rpc("get_activity_inbox_destination_v1", params: ActivityInboxKeyParameters(pInboxKey: key))
+            .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+        try requireAccount(accountID)
+        guard let result, result.belongs(to: accountID, key: key) else { return nil }
+        return result
+    }
+
+    func recordNearbyInboxReceipt(permitID: UUID, deviceID: UUID, accountID: UUID, enqueuedAt: Date = .now) async throws -> Bool {
+        try requireAccount(accountID)
+        let recorded: Bool = try await client.rpc("record_activity_inbox_nearby_v1", params: ActivityInboxNearbyParameters(pPermitID: permitID, pDeviceID: deviceID, pEnqueuedAt: enqueuedAt))
+            .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+        try requireAccount(accountID)
+        return recorded
     }
 
     private func legacyEvents(
@@ -392,6 +460,9 @@ struct ActivityCenterClient {
     var unreadCount: () async throws -> Int
     var markRead: (_ eventID: UUID?) async throws -> Int
     var removeTag: (_ visitID: UUID) async throws -> Bool
+    var unreadOverview: (() async throws -> ActivityInboxUnread)? = nil
+    var markInboxRead: ((String?) async throws -> Int)? = nil
+    var resolveReminder: ((String) async throws -> ActivityInboxReminder?)? = nil
 
     static func live(accountID: UUID) throws -> ActivityCenterClient {
         let service = ActivityService(client: try SupabaseClientProvider.shared.client())
@@ -409,180 +480,11 @@ struct ActivityCenterClient {
             },
             removeTag: {
                 try await service.removeTag(visitID: $0, accountID: accountID)
-            }
+            },
+            unreadOverview: { try await service.inboxUnreadOverview(accountID: accountID) },
+            markInboxRead: { try await service.markInboxRead(key: $0, accountID: accountID) },
+            resolveReminder: { try await service.resolveInboxReminder(key: $0, accountID: accountID) }
         )
-    }
-}
-
-@MainActor
-final class ActivityCenterStore: ObservableObject {
-    @Published private(set) var events: [MugshotActivityEvent] = []
-    @Published private(set) var unreadCount = 0
-    @Published private(set) var state: ActivityCenterLoadState = .idle
-    @Published private(set) var isLoadingMore = false
-    @Published private(set) var hasMore = false
-    @Published private(set) var actionError: String?
-
-    private let pageSize: Int
-    private let clientFactory: (UUID) throws -> ActivityCenterClient
-    private let badgeUpdater: any ActivityBadgeUpdating
-    private var accountID: UUID?
-    private var requestID: UUID?
-
-    init(
-        pageSize: Int = 30,
-        clientFactory: @escaping (UUID) throws -> ActivityCenterClient = ActivityCenterClient.live,
-        badgeUpdater: (any ActivityBadgeUpdating)? = nil
-    ) {
-        self.pageSize = min(max(pageSize, 1), 50)
-        self.clientFactory = clientFactory
-        self.badgeUpdater = badgeUpdater ?? SystemActivityBadgeUpdater.shared
-    }
-
-    func activate(accountID: UUID?) async {
-        guard self.accountID != accountID else {
-            if accountID != nil, state == .idle { await refresh() }
-            return
-        }
-        self.accountID = accountID
-        requestID = nil
-        events = []
-        unreadCount = 0
-        isLoadingMore = false
-        hasMore = false
-        actionError = nil
-        state = accountID == nil ? .idle : .loading
-        guard accountID != nil else {
-            await badgeUpdater.setBadgeCount(0)
-            return
-        }
-        await refresh()
-    }
-
-    func refresh() async {
-        guard let expectedAccountID = accountID else { return }
-        let currentRequest = UUID()
-        requestID = currentRequest
-        if events.isEmpty { state = .loading }
-        actionError = nil
-        do {
-            let client = try clientFactory(expectedAccountID)
-            async let loadedEvents = client.events(pageSize, nil)
-            async let loadedUnread = client.unreadCount()
-            let (resolvedEvents, resolvedUnread) = try await (loadedEvents, loadedUnread)
-            guard accountID == expectedAccountID,
-                  requestID == currentRequest else { return }
-            events = resolvedEvents
-            unreadCount = max(resolvedUnread, 0)
-            hasMore = resolvedEvents.count == pageSize
-            state = .loaded
-            await badgeUpdater.setBadgeCount(unreadCount)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard accountID == expectedAccountID,
-                  requestID == currentRequest else { return }
-            let message = "Mugshot couldn’t refresh activity. Your activity history is unchanged—please try again."
-            if events.isEmpty { state = .failed(message) }
-            actionError = events.isEmpty ? nil : message
-        }
-    }
-
-    func loadMore() async {
-        guard let expectedAccountID = accountID,
-              hasMore,
-              !isLoadingMore,
-              let cursor = events.last else { return }
-        let expectedRequestID = requestID
-        isLoadingMore = true
-        defer {
-            if accountID == expectedAccountID {
-                isLoadingMore = false
-            }
-        }
-        do {
-            let page = try await clientFactory(expectedAccountID).events(pageSize, cursor)
-            guard accountID == expectedAccountID,
-                  requestID == expectedRequestID else { return }
-            let existingIDs = Set(events.map(\.id))
-            events.append(contentsOf: page.filter { !existingIDs.contains($0.id) })
-            hasMore = page.count == pageSize
-        } catch is CancellationError {
-            return
-        } catch {
-            guard accountID == expectedAccountID,
-                  requestID == expectedRequestID else { return }
-            actionError = "Mugshot couldn’t load older activity. Please try again."
-        }
-    }
-
-    func markRead(_ event: MugshotActivityEvent) async {
-        guard let expectedAccountID = accountID, !event.isRead else { return }
-        do {
-            let resolvedUnread = try await clientFactory(expectedAccountID).markRead(event.id)
-            guard accountID == expectedAccountID else { return }
-            if let index = events.firstIndex(where: { $0.id == event.id }) {
-                events[index].readAt = ISO8601DateFormatter().string(from: Date())
-            }
-            unreadCount = max(resolvedUnread, 0)
-            await badgeUpdater.setBadgeCount(unreadCount)
-        } catch {
-            guard accountID == expectedAccountID else { return }
-            actionError = "Mugshot couldn’t mark that activity as read yet."
-        }
-    }
-
-    func markAllRead() async {
-        guard let expectedAccountID = accountID, unreadCount > 0 else { return }
-        do {
-            let resolvedUnread = try await clientFactory(expectedAccountID).markRead(nil)
-            guard accountID == expectedAccountID else { return }
-            let timestamp = ISO8601DateFormatter().string(from: Date())
-            for index in events.indices where events[index].readAt == nil {
-                events[index].readAt = timestamp
-            }
-            unreadCount = max(resolvedUnread, 0)
-            await badgeUpdater.setBadgeCount(unreadCount)
-        } catch {
-            guard accountID == expectedAccountID else { return }
-            actionError = "Mugshot couldn’t mark all activity as read yet."
-        }
-    }
-
-    func removePrivateTag(_ event: MugshotActivityEvent) async {
-        guard let expectedAccountID = accountID,
-              event.kind == .tag,
-              event.canRemoveTag,
-              let visitID = event.visitID else { return }
-        do {
-            let client = try clientFactory(expectedAccountID)
-            guard try await client.removeTag(visitID) else {
-                guard accountID == expectedAccountID else { return }
-                actionError = "That tag is no longer available."
-                await refresh()
-                return
-            }
-            guard accountID == expectedAccountID else { return }
-            events.removeAll { $0.id == event.id }
-            do {
-                let authoritativeUnread = try await client.unreadCount()
-                guard accountID == expectedAccountID else { return }
-                unreadCount = max(authoritativeUnread, 0)
-            } catch {
-                guard accountID == expectedAccountID else { return }
-                actionError = "Your tag was removed, but Mugshot couldn’t refresh the unread badge yet. It will reconcile the next time Activity refreshes."
-                return
-            }
-            actionError = nil
-            await badgeUpdater.setBadgeCount(unreadCount)
-        } catch {
-            guard accountID == expectedAccountID else { return }
-            actionError = "Mugshot couldn’t remove that tag. Your post access did not change—please try again."
-        }
-    }
-
-    func clearActionError() {
-        actionError = nil
     }
 }
 
@@ -876,4 +778,30 @@ private struct ActivityPreferenceParameters: Encodable {
         case pReactions = "p_reactions"
         case pFriendRequests = "p_friend_requests"
     }
+}
+
+private struct ActivityInboxListParameters: Encodable {
+    let pLimit: Int
+    let pBeforeCreatedAt: String?
+    let pBeforeID: UUID?
+    let pBeforeInboxKey: String?
+    enum CodingKeys: String, CodingKey {
+        case pLimit = "p_limit", pBeforeCreatedAt = "p_before_created_at"
+        case pBeforeID = "p_before_id", pBeforeInboxKey = "p_before_inbox_key"
+    }
+}
+private struct ActivityInboxKeyParameters: Encodable {
+    let pInboxKey: String?
+    enum CodingKeys: String, CodingKey { case pInboxKey = "p_inbox_key" }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if let pInboxKey { try c.encode(pInboxKey, forKey: .pInboxKey) }
+        else { try c.encodeNil(forKey: .pInboxKey) }
+    }
+}
+private struct ActivityInboxNearbyParameters: Encodable {
+    let pPermitID: UUID
+    let pDeviceID: UUID
+    let pEnqueuedAt: Date
+    enum CodingKeys: String, CodingKey { case pPermitID = "p_permit_id", pDeviceID = "p_device_id", pEnqueuedAt = "p_enqueued_at" }
 }

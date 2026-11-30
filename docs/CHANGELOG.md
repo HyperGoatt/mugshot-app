@@ -4,6 +4,25 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Activity reminder inbox and Mugsy refresh
+
+- Include real Mugsy and legacy reflection notifications in the existing bell's
+  chronological Activity list, with approved artwork, stable deduplication,
+  independent read receipts and precise authorized destinations. Preserve the
+  two notification switches and original shadow rollout.
+- Correct the legacy read-count mismatch, stale bell reopen, read/refresh races,
+  account round trips, pagination ties and quiet foreground inbox updates.
+- Replace competing refresh presentations with one reserved Mugsy sequence,
+  explicit success/cancellation states and static Reduce Motion poses.
+- Keep inbox/composer attribution separate from push taps. Deploy migration
+  `20261130164127_activity_reminder_inbox_v1` and install/launch development
+  **0.5.3 (24)** in place on the owner's iPhone with existing data preserved.
+  Passing contracts, native journeys and remaining hardware acceptance are
+  separately recorded in [Notification system](NOTIFICATION_SYSTEM.md),
+  [Mugsy reminders](MUGSY_REMINDERS.md) and the
+  [native gallery](design/activity-inbox-2026-11-30/index.html).
+
+
 ## 2026-11-30 — Two notification switches in Settings
 
 - Replace the advanced notification screens with Reminders and Friend activity

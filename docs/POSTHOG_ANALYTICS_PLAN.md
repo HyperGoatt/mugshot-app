@@ -1,8 +1,20 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Activity inbox attribution amendment — 2026-11-30
+
+Composer entry source `activity_inbox` distinguishes an intentional reminder-row
+open from `engagement_notification` push entry. The property remains a bounded
+enum; inbox keys, occurrence/account/content identifiers and private content are
+not added to analytics properties. Inbox listing, unread reconciliation and
+Read all never emit notification-open events or modify operational `opened_at`.
+Observed app returns and qualifying completed memories retain their existing
+measurement semantics. Foreground delivery refreshes the inbox quietly without
+claiming display, read or tap events.
+
 
 ## Mugsy completed-memory retention amendment — 2026-11-25
 

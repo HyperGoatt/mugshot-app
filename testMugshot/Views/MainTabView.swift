@@ -21,6 +21,7 @@ struct MainTabView: View {
     @StateObject private var mugsyReminders = MugsyReminderCoordinator.shared
     @State private var showsNotificationSettings = false
     @State private var activeMugsyIntent: MugsyNotificationIntent?
+    @State private var pendingInboxReminder: ActivityInboxReminder?
     @State private var mugsyWeeklyPresentation: MugsyWeeklyPresentation?
     @State private var resolvingMugsyIntent = false
     @StateObject private var nearbyReminderRouter = NearbyCafeReminderRouter.shared
@@ -430,6 +431,8 @@ struct MainTabView: View {
             NearbyCafeReminderCoordinator.shared.activate(accountID: owner)
             await mugsyReminders.activate(accountID: owner)
             guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
+            await NearbyInboxReceiptOutbox.shared.flush(accountID: owner)
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
             await NotificationGroupsCoordinator.shared.load(accountID: owner)
             guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
             await handlePendingMugsyIntent()
@@ -437,6 +440,8 @@ struct MainTabView: View {
             if owner != nil, (ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminders")
                 || ProcessInfo.processInfo.arguments.contains("--debug-open-notification-settings")) {
                 showsNotificationSettings = true
+            } else if owner != nil, ProcessInfo.processInfo.arguments.contains("--debug-open-activity") {
+                showsActivityCenter = true
             }
 #endif
         }
@@ -449,6 +454,7 @@ struct MainTabView: View {
                 activeMugsyIntent = nil; mugsyWeeklyPresentation = nil
             }
             if selectedReflectionReminderRoute?.accountID != owner { selectedReflectionReminderRoute = nil }
+            if pendingInboxReminder?.recipientID != owner { pendingInboxReminder = nil }
         }
         .onChange(of: authModel.status) { _, status in
             if case .signedOut = status {
@@ -459,7 +465,10 @@ struct MainTabView: View {
             Task { await mugsyReminders.setActivity(active: phase == .active, composing: tabCoordinator.selectedTab == .add) }
             if phase == .active {
                 Task {
-                    await NotificationGroupsCoordinator.shared.load(accountID: authModel.authenticatedUser?.id)
+                    let owner = authModel.authenticatedUser?.id
+                    await NearbyInboxReceiptOutbox.shared.flush(accountID: owner)
+                    guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
+                    await NotificationGroupsCoordinator.shared.load(accountID: owner)
                     await handlePendingMugsyIntent()
                 }
             }
@@ -485,6 +494,7 @@ struct MainTabView: View {
         }
         while !Task.isCancelled, authModel.authenticatedUser?.id == owner, scenePhase == .active {
             await mugsyReminders.setActivity(active: true, composing: tabCoordinator.selectedTab == .add)
+            await NearbyInboxReceiptOutbox.shared.flush(accountID: owner)
             do { try await Task.sleep(for: .seconds(60)) } catch { return }
         }
     }
@@ -538,7 +548,11 @@ struct MainTabView: View {
                 }
             )
         }
-        .sheet(isPresented: $showsActivityCenter) {
+        .sheet(isPresented: $showsActivityCenter, onDismiss: {
+            guard let reminder = pendingInboxReminder else { return }
+            pendingInboxReminder = nil
+            Task { await openActivityInboxReminder(reminder) }
+        }) {
             if let accountID = authModel.authenticatedUser?.id {
                 ActivityCenterView(
                     store: activityStore,
@@ -554,6 +568,11 @@ struct MainTabView: View {
                         withAnimation(DesignSystem.Motion.base) {
                             tabCoordinator.selectedTab = .map
                         }
+                    },
+                    onJournalRequested: { tabCoordinator.selectedTab = .journal },
+                    onReminderRequested: { reminder in
+                        pendingInboxReminder = reminder
+                        showsActivityCenter = false
                     }
                 )
                 .safeAreaInset(edge: .top) {
@@ -1058,7 +1077,31 @@ struct MainTabView: View {
         }
     }
 
-    private func openMugsyComposer(destination: MugsyNotificationIntent.Destination) async {
+    /// The inbox resolver already checked this owner and promised destination.
+    /// This entry never fabricates a push tap or records notification-open data.
+    private func openActivityInboxReminder(_ reminder: ActivityInboxReminder) async {
+        guard let owner = authModel.authenticatedUser?.id,
+              reminder.belongs(to: owner, key: reminder.inboxKey),
+              let client = try? SupabaseClientProvider.shared.client(), client.auth.currentUser?.id == owner else { return }
+        if reminder.source == .nearby {
+            tabCoordinator.selectedTab = .map
+            return
+        }
+        guard let destination = reminder.destination else { return }
+        switch destination {
+        case .weekly(let end):
+            tabCoordinator.selectedTab = .journal
+            mugsyWeeklyPresentation = .init(ownerID: owner, window: .init(endingAt: end))
+        case .memory(let memory):
+            tabCoordinator.selectedTab = .journal
+            selectedReflectionReminderRoute = .init(accountID: owner, occurrenceID: reminder.occurrenceID, destination: .memory(memory))
+        case .journal: tabCoordinator.selectedTab = .journal
+        case .activity: showsActivityCenter = true
+        case .log, .home, .repeatSip: await openMugsyComposer(destination: destination, source: .activityInbox)
+        }
+    }
+
+    private func openMugsyComposer(destination: MugsyNotificationIntent.Destination, source: SipComposerSource = .engagementNotification) async {
         guard let owner = authModel.authenticatedUser?.id else { return }
         let completion = V3PublishedCompletionStore(expirationInterval: .infinity).load(ownerUserID: owner)
         if destination != .repeatSip,
@@ -1068,14 +1111,14 @@ struct MainTabView: View {
                     && (destination != .home || ($0.context == .home && $0.visibility == .private))
             })
             .max(by: { $0.updatedAt < $1.updatedAt }) {
-            draft.launchContext.source = .engagementNotification
+            draft.launchContext.source = source
             composerDraft = draft
             composerSessionID = UUID()
             tabCoordinator.selectedTab = .add
             return
         }
         let target: SipSystemRoute.Destination = destination == .home ? .homeSip : destination == .repeatSip ? .repeatRecentSip : .cafeSip
-        await openComposer(for: SipSystemRoute(destination: target), source: .engagementNotification)
+        await openComposer(for: SipSystemRoute(destination: target), source: source)
     }
 
     private func handlePendingNearbyReminder() {
@@ -1246,7 +1289,7 @@ struct MainTabView: View {
             break
         }
 
-        guard source != .engagementNotification || authModel.authenticatedUser?.id == ownerID else { return }
+        guard (source != .engagementNotification && source != .activityInbox) || authModel.authenticatedUser?.id == ownerID else { return }
         guard var draft else {
             if systemRouteError == nil {
                 systemRouteError = route.destination == .brewSavedRecipe
@@ -1256,7 +1299,7 @@ struct MainTabView: View {
             systemRouter.consume(route)
             return
         }
-        if source == .engagementNotification { draft.launchContext.source = source }
+        if source == .engagementNotification || source == .activityInbox { draft.launchContext.source = source }
         draft.refreshRatingCriteria(from: dataManager.appData.ratingTemplate)
         composerDraft = draft
         composerSessionID = UUID()
