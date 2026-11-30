@@ -25,6 +25,30 @@ and its one real owner push are narrowly authorized by the user's explicit test
 request. [Current contracts](NOTIFICATION_SYSTEM.md#rich-mugsy-pushes-and-owner-preview--2026-11-30)
 carry the source, deployment and hardware handoff evidence.
 
+Deployment completed November 30: hosted migration **20261130184337**, source SQL
+SHA-256 `1fd7fa0fa4b433a7c29ada6d148f556a13b4ba30931b0ef88f46f5be9458e8b8`.
+The CLI-created file was renamed to the hosted version with identical bytes.
+Deployments are deliver-mugsy v3, deliver-reflections v10 and owner-preview v1.
+The first Mugsy upload was rejected for a stale absolute import-map path and left
+v2 active; explicitly supplying each relative deno.json path deployed successfully.
+The source-matched bundles have no credential values; secrets remain in the
+existing runtime/vault boundary. Preview readiness confirms both expected topics
+without returning topic/key/token values.
+
+Read-only preservation proof: control fingerprint `c57459c11a1cccc11ca916277ca5c5b2`,
+preference fingerprint `c55763b0fdc1cff96bb0eaae20d8bc4e`, 20 profiles, 133 visits and
+982 Activity events are unchanged. One owner request created one grant and one
+accepted diagnostic/real budget charge, with zero ordinary engagement acceptances
+and no unused valid grant. The worker response is HTTP 200/providerAccepted true;
+no automatic retry or second test was sent. The destination is the normal owned
+composer; the owner subsequently confirmed the artwork and Log a Sip tap destination.
+New RPCs are service-only, direct client grant access
+is denied and the sole security-advisor delta is the intentionally private
+RLS-with-no-policy grant table
+([advisory](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy)).
+No new anonymous-executable advisory appeared. Native/hardware scope and the owner's confirmed
+notification/tap acceptance are recorded in the notification contract.
+
 
 ## Activity inbox release amendment — 2026-11-30
 

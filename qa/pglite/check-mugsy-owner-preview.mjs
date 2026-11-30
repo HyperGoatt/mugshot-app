@@ -4,7 +4,7 @@ import { mock } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { createActivityInboxFixture, inboxMigration } from './activity-inbox-fixture.mjs'
 mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 30, 16) })
-export const richMigration = '20261130182037_mugsy_rich_owner_preview_v1.sql'
+export const richMigration = '20261130184337_mugsy_rich_owner_preview_v1.sql'
 const db = new PGlite()
 const ids = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const owner = ids(501), device = ids(601), grant = ids(701), occurrence = ids(801)

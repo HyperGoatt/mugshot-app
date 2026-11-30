@@ -19,6 +19,15 @@ provider acceptance and real phone display are distinct checks. The original
 December 2, 2:38 PM Eastern seven-day review remains the earliest observation
 gate, with no automatic launch or TestFlight authorization.
 
+The rich schema and workers are deployed, and **0.5.3 (26)** is installed and
+launched in place on the owner phone. One explicitly requested internal test was
+accepted by APNs with an accepted fenced receipt and Activity history. Its real
+budget charge is separate from zero ordinary engagement acceptances; SHADOW,
+preferences and the pilot allowlist are preserved. The owner confirmed the
+notification arrived, looked good and opened Log a Sip, as intended for this
+logging invitation. See the
+[native review and production evidence](design/mugsy-rich-push-2026-11-30/README.md).
+
 
 ## Activity history amendment — 2026-11-30
 

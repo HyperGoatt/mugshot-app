@@ -219,7 +219,49 @@ Deno.test("preview readiness exposes no token, recipient, grant or secret", asyn
   assert(
     response.status === 200 && !body.includes(secret) &&
       !body.includes(row.push_token) && !body.includes(grant) &&
-      !body.includes(row.recipient_id),
+      !body.includes(row.recipient_id) && !body.includes("co.mugshot.app"),
     "readiness leaked a private value",
   );
+  const readiness = JSON.parse(body);
+  assert(
+    readiness.sandboxTopicMatchesDev === true &&
+      readiness.productionTopicMatchesApp === true,
+    "correct topics not confirmed",
+  );
+});
+
+Deno.test("readiness reports mismatched or missing topic configuration without changing it", async () => {
+  const m = mock();
+  const mismatched = {
+    ...m.configuration,
+    apns: {
+      ...m.configuration.apns,
+      topics: {
+        sandbox: "old.sandbox.topic",
+        production: "old.production.topic",
+      },
+    },
+  };
+  const result = await (await ownerPreviewHandler(mismatched)(
+    new Request("https://preview.invalid"),
+  )).json();
+  assert(
+    result.configured === true && result.sandboxTopicMatchesDev === false &&
+      result.productionTopicMatchesApp === false,
+    "mismatch was hidden",
+  );
+  assert(
+    mismatched.apns.topics.sandbox === "old.sandbox.topic" &&
+      mismatched.apns.topics.production === "old.production.topic",
+    "readiness overrode configuration",
+  );
+  const missing = await (await ownerPreviewHandler(null)(
+    new Request("https://preview.invalid"),
+  )).json();
+  assert(
+    missing.configured === false && missing.sandboxTopicMatchesDev === false &&
+      missing.productionTopicMatchesApp === false,
+    "missing configuration was treated as a match",
+  );
+  assert(m.calls.length === 0, "readiness consumed a grant");
 });

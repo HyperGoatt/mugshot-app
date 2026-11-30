@@ -34,6 +34,10 @@ export function ownerPreviewHandler(
         oneShotGrantRequired: true,
         globalModeChange: false,
         configured: configuration !== null,
+        sandboxTopicMatchesDev: configuration?.apns.topics.sandbox ===
+          "co.mugshot.app.dev",
+        productionTopicMatchesApp: configuration?.apns.topics.production ===
+          "co.mugshot.app",
       });
     }
     if (request.method !== "POST") {

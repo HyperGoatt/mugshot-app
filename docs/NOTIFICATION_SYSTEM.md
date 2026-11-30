@@ -45,6 +45,32 @@ and pruned after 90 days. Global SHADOW and its original start remain separate
 from this explicitly requested internal test. Deployment, provider acceptance,
 hardware display and tap proof are recorded independently at handoff.
 
+Production migration `20261130184337_mugsy_rich_owner_preview_v1` and workers
+**deliver-mugsy v3**, **deliver-reflections v10** and **mugsy-owner-preview v1**
+are deployed. Read-only before/after checks preserve the control and preference
+fingerprints and canonical counts (20 profiles, 133 visits, 982 Activity events).
+The existing SHADOW start and empty pilot remain. The one accepted internal
+preview is the only real optional charge; ordinary engagement acceptance is zero.
+No valid unused preview grant remains, and anonymous preview POST returns 401.
+
+Signed **0.5.3 (26)** from native source `a810fb7` is installed and launched on
+the owner iPhone. All 52 app-support files are preserved (51 byte-identical,
+one semantically equivalent JSON rewrite). iOS permission and centered Activity
+were inspected through Mirroring. The real test's server HTTP response is 200
+with provider acceptance true; its accepted diagnostic and owned composer route
+appear in genuine Activity history. The operator left it unopened, then the owner
+confirmed the notification arrived, looked good, and tapping it opened **Log a Sip**.
+That is the intended destination for the tested second-memory invitation. Weekly
+Pour and anniversary themes retain their recap/memory destinations. This is real
+phone artwork/tap acceptance, without claiming every native presentation state.
+Mirroring was closed before owner review when they reported difficulty unlocking.
+
+[Native review and evidence](design/mugsy-rich-push-2026-11-30/README.md) distinguish
+31 passing native cases, 76 standalone creative checks, 94 disposable SQL checks,
+31 real PostgreSQL concurrency checks and 35 focused Deno tests. The full backend
+static command passes 14 checks with an optional parser skipped. No TestFlight
+archive/upload, normal engagement launch or retention-effectiveness claim occurred.
+
 
 ## Activity inbox amendment — 2026-11-30
 

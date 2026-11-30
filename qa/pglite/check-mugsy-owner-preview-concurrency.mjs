@@ -30,7 +30,7 @@ try{
  await a.query('drop schema if exists private cascade;drop schema if exists auth cascade;drop schema public cascade;create schema public;')
  const adapter={query:(...args)=>a.query(...args),exec:sql=>a.query(sql.replaceAll(/create role (anon|authenticated|service_role);/g,(_,r)=>`do $$begin if not exists(select 1 from pg_roles where rolname='${r}') then create role ${r};end if;end$$;`))}
  await createActivityInboxFixture(adapter)
- for(const file of [inboxMigration,'20261130182037_mugsy_rich_owner_preview_v1.sql']) await a.query(await fs.readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'))
+ for(const file of [inboxMigration,'20261130184337_mugsy_rich_owner_preview_v1.sql']) await a.query(await fs.readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'))
  await a.query("update private.mugsy_delivery_control set mode='shadow',shadow_started_at=now()-interval '5 days'")
  const controlBefore=await value(a,'select to_jsonb(c) as result from private.mugsy_delivery_control c')
  for(const client of [a,b,c])await actor(client)

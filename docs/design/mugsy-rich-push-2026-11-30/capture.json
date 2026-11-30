@@ -1,0 +1,21 @@
+{
+  "file": "centered-activity.png",
+  "sha256": "2376352a38554656e49a72419ea482131bbff7dc93a8b51641b2c2df21496693",
+  "width": 1206,
+  "height": 2622,
+  "captured_at_utc": "2026-11-30T18:52:21.293306+00:00",
+  "native_source_commit": "a810fb7",
+  "base_commit": "253c6ef901ee7c83d372032e3e6b1a3fc211c10f",
+  "platform": "iOS 27 Simulator",
+  "simulator_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+  "bundle_id": "co.mugshot.app",
+  "launch_arguments": [
+    "--ui-testing",
+    "--ui-testing-activity-inbox"
+  ],
+  "capture_method": "xcrun simctl io screenshot; unaltered original PNG",
+  "fixture": "ActivityInboxPreviewHost; fictional second memory, Avery comment, Weekly Pour and anniversary",
+  "native_result": "/tmp/mugshot-rich-push-native-v1.xcresult",
+  "native_test_evidence": "9 XCTest methods plus22 Swift Testing cases passed; no new UI XCTest run",
+  "hardware_evidence": "Separate signed0.5.3(26) in-place install/launch and APNs-accepted internal preview; this image is not a hardware capture."
+}
