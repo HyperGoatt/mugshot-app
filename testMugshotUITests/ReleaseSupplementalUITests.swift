@@ -93,7 +93,9 @@ final class ReleaseSupplementalUITests: XCTestCase {
     private func replaceText(_ text: String, in field: XCUIElement, app: XCUIApplication) {
         tapVisible(field, in: app)
         let length = (field.value as? String)?.count ?? 0
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length) + text)
+        if length > 0 { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length)) }
+        for character in text { field.typeText(String(character)) }
+        XCTAssertEqual(field.value as? String, text, "The complete authored text must reach the field before saving.")
     }
 
     @MainActor

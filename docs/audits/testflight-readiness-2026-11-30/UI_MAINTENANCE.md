@@ -119,3 +119,19 @@ Documentation impact: the five UI test repairs and native repairs have no
 product-contract change. The one source change affects only DEBUG design-QA
 presentation. The parent audit owns living release documentation/changelog
 updates and the final repository documentation check.
+
+## Later input-driver findings
+
+The `accessibility-edges.xcresult` run retained two synthetic batched-input
+failures. Map received `Mugs` after `typeText("Mugshot")`. The Elsewhere Journal
+retained the newly published private entry after relaunch, but its saved name
+was `Releaain matcha`, not the complete authored `Release train matcha` that the
+test expected. The hierarchy showed one Journal entry and the correct authored
+caption; this was not evidence of a lost save.
+
+The focused tests now send characters individually, matching the existing
+reliable typing pattern, and assert the entire field value before advancing.
+They do not retry or repair missing characters, weaken the expected string,
+change search/publication logic, or establish fast physical keyboard acceptance.
+The failed bundles remain evidence. Exact physical input and current rerun
+results belong in the final runtime record.

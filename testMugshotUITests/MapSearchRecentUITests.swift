@@ -59,7 +59,7 @@ final class MapSearchRecentUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 3))
         searchField.tap()
 
-        searchField.typeText("Mugshot")
+        for character in "Mugshot" { searchField.typeText(String(character)) }
         XCTAssertEqual(searchField.value as? String, "Mugshot")
         app.buttons["Clear search"].tap()
 
