@@ -104,3 +104,46 @@ December 2 at 2:38 PM Eastern; smart-copy review is earliest December 7 at
 2:53 PM Eastern. Neither automatically enables sending or prevents a compatible
 client from entering private TestFlight. Production APNs, processed-build upgrade
 and exact-build tester acceptance remain separate gates.
+
+## Final-static lifecycle fixture reconciliation
+
+The final static run retained in
+`.codex/testflight-readiness-2026-11-30/final-full-static.log` failed its
+hermetic lifecycle runner with P0001, **Friend activity wrapper lost independent
+consent or private delegation**. This is a test-fixture era mismatch: the runner
+isolates July lifecycle behavior and selected September definitions, while the
+shared SQL contract had begun requiring November's notification-group wrapper.
+It is not a reproduced product defect or a new production permission failure.
+
+The lifecycle SQL keeps its mapping, privacy, eligibility, idempotency, trigger,
+ownership and grant assertions. It inspects November's private mapping delegate
+when present and the original inline mapping otherwise. All 36 original
+exception assertions remain across the split contracts.
+
+The mandatory `notification_group_lifecycle_security.sql` now owns the
+current wrapper/delegate checks and composed preference behavior. The existing
+`check-notification-groups.mjs` always executes it against
+`createNotificationGroupsFixture` and the actual November migration.
+It requires sealed anonymous/authenticated access to both private functions,
+all eight lifecycle mappings, Friend activity OFF, Reminders-only transport,
+explicit social ON, unknown-kind denial, legacy category narrowing, and
+preservation of Reminders when social turns OFF. Missing current contracts
+fail; no current check is skipped because the old fixture lacks November.
+
+| Focused command | Actual result |
+| --- | --- |
+| `node qa/pglite/check-collaborative-activity-lifecycle.mjs` | Exit 0; lifecycle, transfer, deletion, privacy, idempotency and grants PASS. |
+| `node qa/pglite/check-notification-groups.mjs` | Exit 0; all 99 existing checks PASS, plus the mandatory composed lifecycle SQL contract PASS. |
+
+Focused logs are `lifecycle-fixture-era-green.log` and
+`notification-group-lifecycle-green.log` in the same ignored audit folder.
+The full-history hosted runner discovers the new SQL file, but no new hosted
+run or QA environment was created. The earlier 66/66 hosted result remains its
+dated evidence and is not relabeled as a run of this changed test inventory.
+The parent owns the complete backend rerun; the initial final-static failure
+and its separately continuing Swift compile remain distinct results.
+
+This amendment changes tests and verification evidence only. No app, production
+migration, backend policy, held feature, production data or delivery control was
+changed. This lane ran no Xcode, Supabase or live PostgreSQL operation and made
+no Git/index/push change.
