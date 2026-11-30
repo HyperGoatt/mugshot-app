@@ -53,3 +53,23 @@ required authored caption and reveals the audience before asserting its initial
 Private choice; no audience/default or caption-validation behavior changes.
 
 GREEN remains pending.
+
+## Subsequent framework findings
+
+At `727a3ec`, Home's earlier hit-area issue and Map's legend issue no longer
+failed. The saved Home surface then failed `.textClipped` on its `4 of 4`
+toolbar progress. That saved-attempt toolbar branch lacked the intrinsic-size
+modifier present in the ordinary composer branch. Add intrinsic sizing and
+modest padding to that exact saved branch without changing its spoken label.
+
+The Map/Feed audit reached Feed and found its small decorative sparkles Image
+exposed as an accessibility element. Hide that decoration. Its neighboring
+dismiss label was 28 points; place eight points of padding inside that label.
+The shared circular icon component also retained 36/38-point actionable labels;
+give that component a minimum 44-point label frame/content shape around the
+existing visual circle. Source review confirms these controls are actions.
+Recheck compact layouts because the shared minimum affects their layout.
+
+Retained bundle: `.codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult`.
+Home element screenshot: `accessibility-edges-attachments/5FFA2411-9F46-4D6B-B982-0D3F0C2BD936.png`.
+Feed element screenshot: `accessibility-edges-attachments/9972A13B-A690-415D-A7B4-A91706FAA157.png`.

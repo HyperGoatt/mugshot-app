@@ -225,6 +225,9 @@ struct LogASipV3ProductionView: View {
                         Text(homeProgressLabel)
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Color.mugshotSage)
+                            .fixedSize(horizontal: true, vertical: true)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
                             .accessibilityLabel(homeProgressAccessibilityLabel)
                             .accessibilityIdentifier("logASipV3.home.progress")
                     }

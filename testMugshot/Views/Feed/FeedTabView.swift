@@ -399,6 +399,7 @@ struct FeedTabView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.mugshotSage)
                 .padding(.top, 1)
+                .accessibilityHidden(true)
 
             Text("Your Mix blends friend activity, recent sips, your taste, and nearby cafes.")
                 .font(.system(size: 12, weight: .medium))
@@ -415,6 +416,8 @@ struct FeedTabView: View {
                     .foregroundColor(.secondaryText)
                     .frame(width: 28, height: 28)
                     .background(Color.foamWhite.opacity(0.72), in: Circle())
+                    .padding(8)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss Your Mix explanation")

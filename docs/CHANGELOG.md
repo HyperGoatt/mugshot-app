@@ -24,6 +24,9 @@ last_verified: 2026-11-30
   setup updates and History retain at least 44-point actionable height. Preserve
   individual audience-control identifiers instead of inheriting a card identifier.
   Failing framework checks and focused reruns are recorded in the audit.
+- Give Home's saved-step progress its intrinsic space, hide Feed's decorative
+  sparkles from accessibility, and provide 44-point hit areas for its dismiss
+  control and shared circular icon buttons while retaining their visual sizes.
 - Prepare 0.5.3 (28) across the app and three extensions; provision the new
   notification extension with the existing distribution certificate. Candidate
   hardware and TestFlight acceptance remain separate gates.
