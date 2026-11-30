@@ -39,3 +39,7 @@ verify_jwt = false
 
 [functions.deliver-mugsy]
 verify_jwt = false
+
+# Internal diagnostics require the existing worker secret and a one-use private grant.
+[functions.mugsy-owner-preview]
+verify_jwt = false

@@ -1,5 +1,8 @@
 # Compact Mugsy reminder themes — November 30
 
+> Current layout: [centered Activity and rich push review](../mugsy-rich-push-2026-11-30/README.md)
+> supersedes the top-aligned artwork shown here. Original captures remain unchanged.
+
 ![Native Activity preview](compact-reminder-themes.png)
 
 This unaltered native iOS 27 Simulator capture shows approved Celebration,

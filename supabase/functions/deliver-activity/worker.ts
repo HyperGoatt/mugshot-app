@@ -22,6 +22,8 @@ export interface PushDelivery {
   payload_kind?: "activity" | "reflection" | "mugsy";
   passive?: boolean;
   asset_id?: string;
+  artwork_version?: 1 | 2;
+  diagnostic?: boolean;
   template_id?: string;
   route_expires_at?: string;
   reminder_kind?: "on_this_day" | "weekly_reflection";
@@ -252,11 +254,18 @@ export function buildAPNSPayload(
         deep_link: delivery.deep_link,
         expires_at: delivery.route_expires_at,
         ...(delivery.asset_id ? { asset_id: delivery.asset_id } : {}),
+        ...(delivery.artwork_version
+          ? { artwork_version: delivery.artwork_version }
+          : {}),
         template_id: delivery.template_id,
+        ...(delivery.diagnostic ? { diagnostic: true } : {}),
       },
     };
   }
   if (delivery.payload_kind === "reflection") {
+    const hasArtwork = delivery.artwork_version === 2 && delivery.asset_id &&
+      delivery.route_expires_at;
+    if (hasArtwork) aps["mutable-content"] = 1;
     return {
       aps,
       mugshot_reflection: {
@@ -264,6 +273,14 @@ export function buildAPNSPayload(
         recipient_id: delivery.recipient_id,
         reminder_kind: delivery.reminder_kind,
         deep_link: delivery.deep_link,
+        ...(hasArtwork
+          ? {
+            version: 1,
+            artwork_version: 2,
+            asset_id: delivery.asset_id,
+            expires_at: delivery.route_expires_at,
+          }
+          : {}),
       },
     };
   }

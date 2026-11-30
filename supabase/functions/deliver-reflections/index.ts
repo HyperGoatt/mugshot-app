@@ -3,9 +3,13 @@ import {
   type AdminClient,
   type APNSConfiguration,
   constantTimeEqual,
-  type PushDelivery,
   sendAPNS,
 } from "../deliver-activity/worker.ts";
+import {
+  buildReflectionPush,
+  type ReflectionDeliveryRow,
+  type ReflectionRevalidation,
+} from "./worker.ts";
 
 const jsonHeaders = {
   "Content-Type": "application/json",
@@ -51,24 +55,6 @@ function configuration(): APNSConfiguration | null {
     topics: { sandbox: sandboxTopic, production: productionTopic },
     privateKeyPEM,
   };
-}
-
-interface ReflectionDeliveryRow {
-  delivery_id: string;
-  occurrence_id: string;
-  recipient_id: string;
-  device_record_id: string;
-  push_token: string;
-  environment: "sandbox" | "production";
-  title: string;
-  body: string;
-  deep_link: string;
-  reminder_kind: "on_this_day" | "weekly_reflection";
-  attempt_count: number;
-  claim_token: string;
-  lease_version: number;
-  collapse_id: string;
-  expires_at: string;
 }
 
 async function complete(
@@ -161,7 +147,7 @@ Deno.serve(async (request) => {
             p_lease_version: delivery.lease_version,
           },
         );
-        const eligibility = revalidation.data as { eligible?: unknown } | null;
+        const eligibility = revalidation.data as ReflectionRevalidation | null;
         if (revalidation.error || eligibility?.eligible !== true) {
           return {
             cancelled: true,
@@ -169,24 +155,7 @@ Deno.serve(async (request) => {
             receiptFailed: Boolean(revalidation.error),
           };
         }
-        const push: PushDelivery = {
-          delivery_id: delivery.delivery_id,
-          activity_event_id: delivery.occurrence_id,
-          recipient_id: delivery.recipient_id,
-          device_record_id: delivery.device_record_id,
-          push_token: delivery.push_token,
-          environment: delivery.environment,
-          title: delivery.title,
-          body: delivery.body,
-          deep_link: delivery.deep_link,
-          attempt_count: delivery.attempt_count,
-          claim_token: delivery.claim_token,
-          lease_version: delivery.lease_version,
-          payload_kind: "reflection",
-          reminder_kind: delivery.reminder_kind,
-          collapse_id: delivery.collapse_id,
-          expires_at: delivery.expires_at,
-        };
+        const push = buildReflectionPush(delivery, eligibility);
         const result = await sendAPNS(push, apns);
         const receipt = await complete(
           admin,

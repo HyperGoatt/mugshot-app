@@ -4,6 +4,74 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Rich Mugsy pushes and owner preview — 2026-11-30
+
+Activity vertically centers its 44-point Mugsy/profile artwork against the complete
+message height. The same Foundation family-to-asset policy now backs Activity,
+the native copy validator and the notification extension. The reviewed 32-template
+registry keeps its text, IDs, eligibility and routing; its artwork matches the
+current themed looks.
+
+New remote payloads retain route version 1 and add `artwork_version: 2`.
+The extension bundles eleven approved PNGs, including the prior Beans image for
+in-flight legacy payloads. Missing artwork markers retain the exact legacy
+mapping; unknown versions, template mismatches, paths, malformed/expired or
+ambiguous envelopes preserve the original text. The native thumbnail uses an
+alpha-derived square containing the complete character plus a small margin.
+The source PNG and expanded native attachment are unchanged. No sound/badge or
+Time Sensitive treatment is added. Apple controls the native collapsed/expanded
+layout; this does not replace the app icon or create custom animated banners.
+
+Existing legacy Weekly Pour and On This Day pushes gain the same notebook/heart
+artwork while keeping their reflection envelope and original routes. A fenced
+revalidation wrapper supplies the occurrence's authoritative 90-day route expiry.
+Against an older backend, enrichment quietly stays text-only.
+
+The user explicitly requested one real owner-phone test. A separate operator-only
+preview grant binds one internal account, exact registered installation/device,
+approved second-memory template, nonce hash, preference revision and short expiry.
+Only the existing worker secret plus that one-use grant can trigger it; callers
+cannot provide a recipient, token or message. Claim consumes the grant before
+APNs dispatch, charges the real shared optional budget, and rechecks ownership,
+permission evidence, pause, quiet hours, spacing and current activity. Explicit
+one-time test consent never enables ongoing Reminders. Provider ambiguity keeps
+the charge and cannot trigger a resend. Accepted diagnostics use the normal
+owner resolver and genuine Activity history, with no automatic publication.
+
+Diagnostic opportunities are excluded from ordinary claims, expired-lease
+recovery, copy rotation, fatigue/episode inference, normal sender-volume reporting
+and retention cohorts. The grant/nonce history is private, owner-deletion-aware
+and pruned after 90 days. Global SHADOW and its original start remain separate
+from this explicitly requested internal test. Deployment, provider acceptance,
+hardware display and tap proof are recorded independently at handoff.
+
+Production migration `20261130184337_mugsy_rich_owner_preview_v1` and workers
+**deliver-mugsy v3**, **deliver-reflections v10** and **mugsy-owner-preview v1**
+are deployed. Read-only before/after checks preserve the control and preference
+fingerprints and canonical counts (20 profiles, 133 visits, 982 Activity events).
+The existing SHADOW start and empty pilot remain. The one accepted internal
+preview is the only real optional charge; ordinary engagement acceptance is zero.
+No valid unused preview grant remains, and anonymous preview POST returns 401.
+
+Signed **0.5.3 (26)** from native source `a810fb7` is installed and launched on
+the owner iPhone. All 52 app-support files are preserved (51 byte-identical,
+one semantically equivalent JSON rewrite). iOS permission and centered Activity
+were inspected through Mirroring. The real test's server HTTP response is 200
+with provider acceptance true; its accepted diagnostic and owned composer route
+appear in genuine Activity history. The operator left it unopened, then the owner
+confirmed the notification arrived, looked good, and tapping it opened **Log a Sip**.
+That is the intended destination for the tested second-memory invitation. Weekly
+Pour and anniversary themes retain their recap/memory destinations. This is real
+phone artwork/tap acceptance, without claiming every native presentation state.
+Mirroring was closed before owner review when they reported difficulty unlocking.
+
+[Native review and evidence](design/mugsy-rich-push-2026-11-30/README.md) distinguish
+31 passing native cases, 76 standalone creative checks, 94 disposable SQL checks,
+31 real PostgreSQL concurrency checks and 35 focused Deno tests. The full backend
+static command passes 14 checks with an optional parser skipped. No TestFlight
+archive/upload, normal engagement launch or retention-effectiveness claim occurred.
+
+
 ## Activity inbox amendment — 2026-11-30
 
 The Feed bell opens one chronological Activity list containing social events and
@@ -28,8 +96,9 @@ activity settings remain the only notification switches.
 
 Unknown families use Helpful guide. A future system social digest can use Friends
 hello; current social summaries retain their underlying friend Activity rows.
-This is native inbox presentation; it does not change remote payloads, consent,
-delivery rules or push artwork templates. The current
+The initial build 25 change covered native inbox presentation. The rich-push
+amendment above now shares those looks with remote artwork while retaining consent
+and ordinary delivery rules. The current
 [compact native preview](design/activity-mugsy-themes-2026-11-30/README.md) records
 the themed presentation; the earlier gallery below retains the original layout
 and behavior-test evidence.

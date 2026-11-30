@@ -10,6 +10,7 @@ import {
   type MugsyDeliveryRow,
   runMugsyBatch,
 } from "./worker.ts";
+import registry from "../_shared/mugsy-copy-v1.json" with { type: "json" };
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
@@ -53,6 +54,85 @@ function admin(revalidate: boolean, receipt = true) {
   };
   return { client, calls };
 }
+Deno.test("all 32 notification variants use the same approved family artwork as Activity", () => {
+  const expected: Record<string, { pose: string; asset: string }> = {
+    first_memory: { pose: "helpfulGuide", asset: "MugsyPoseGuide" },
+    second_memory: { pose: "firstSipCelebration", asset: "MugsyPoseCelebrate" },
+    photo_memory: { pose: "cameraCompanion", asset: "MugsyPoseCamera" },
+    repeat_memory: { pose: "cozyRitual", asset: "MugsyPoseCozy" },
+    home_memory: { pose: "carefulBuilder", asset: "MugsyComingSoon" },
+    weekly_pour: { pose: "journalKeeper", asset: "MugsyPoseJournal" },
+    on_this_day: { pose: "heartKeeper", asset: "MugsyNoFavorites" },
+    return_memory: { pose: "welcomeWave", asset: "MugsyPoseWave" },
+  };
+  assert(registry.templates.length === 32, "reviewed library changed size");
+  for (const [family, artwork] of Object.entries(expected)) {
+    const templates = registry.templates.filter((template) =>
+      template.family === family
+    );
+    assert(templates.length === 4, `${family} lost a reviewed variant`);
+    for (const template of templates) {
+      assert(
+        template.pose === artwork.pose,
+        `${template.id} has the wrong Activity pose`,
+      );
+      assert(
+        template.asset === artwork.asset,
+        `${template.id} has the wrong Activity artwork`,
+      );
+      const selected = chooseMugsyCopy({
+        ...row,
+        kind: family,
+        used_template_ids: templates.filter((item) => item.id !== template.id)
+          .map((item) => item.id),
+      });
+      assert(
+        selected?.id === template.id && selected.asset === artwork.asset,
+        `${template.id} does not reach the APNs worker unchanged`,
+      );
+    }
+  }
+});
+
+Deno.test("artwork refresh preserves every reviewed copy and eligibility contract", async () => {
+  const copy = {
+    ...registry,
+    templates: registry.templates.map((
+      { pose: _pose, asset: _asset, ...template },
+    ) => template),
+  };
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(copy)),
+  );
+  const hash = Array.from(
+    new Uint8Array(digest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  assert(
+    hash === "add553ee1bdbd16200142dab43e5bd785d4903fbf90fd1a07c5e30580492ac5c",
+    "artwork-only update altered reviewed IDs, text, locale/version or eligibility",
+  );
+});
+
+Deno.test("new rich Mugsy sends identify artwork version without changing route protocol", async () => {
+  const mock = admin(true);
+  await runMugsyBatch(mock.client, configuration, 1, async (push) => {
+    const payload = buildAPNSPayload(push);
+    const envelope = payload.mugshot_mugsy as Record<string, unknown>;
+    assert(envelope.version === 1, "routing protocol changed");
+    assert(
+      envelope.artwork_version === 2,
+      "new artwork could be mistaken for old approved art",
+    );
+    assert(
+      envelope.asset_id === "MugsyPoseCelebrate",
+      "worker did not use new second-memory theme",
+    );
+    return { outcome: "succeeded" };
+  });
+});
+
 Deno.test("copy is reviewed, deterministic and skips exhausted 28-day pool", () => {
   const first = chooseMugsyCopy(row);
   assert(first?.family === "second_memory", "wrong family");
