@@ -10,7 +10,7 @@
     {
       "role": "system",
       "path": "testMugshot/Design/DesignSystem.swift",
-      "sha256": "5a14d1f764c716eb041cef26b931f9b841ab74d72b2a3c6c0dda0d725a8c4ee5"
+      "sha256": "82119ad9ea612fc5f6554af177ba26d4861548346f1d5f167685d1a177e1ff10"
     },
     {
       "role": "motion",
@@ -25,7 +25,7 @@
     {
       "role": "onboarding",
       "path": "testMugshot/Views/Onboarding/MugshotOnboardingView.swift",
-      "sha256": "1d2180d02487c52058cf5b05dd8b488fa8acf1310648f244a5c46db9b39ab542"
+      "sha256": "d1b0351f90b167131e8b03042eb3bd91b1a2047926c1462e33dd1710887ff58a"
     },
     {
       "role": "authentication",
