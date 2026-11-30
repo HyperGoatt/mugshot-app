@@ -89,6 +89,9 @@ final class ReleaseSupplementalUITests: XCTestCase {
 
     @MainActor
     private func dismissKeyboard(in app: XCUIApplication) {
+        // A connected hardware keyboard can leave an accessory-bar proxy in
+        // the tree without an onscreen keyboard obscuring the next field.
+        guard app.keyboards.firstMatch.exists else { return }
         let done = app.buttons.matching(NSPredicate(format: "label == %@", "Done"))
         XCTAssertTrue(done.firstMatch.waitForExistence(timeout: 3))
         guard let reachable = done.allElementsBoundByIndex.first(where: { $0.isHittable }) else {

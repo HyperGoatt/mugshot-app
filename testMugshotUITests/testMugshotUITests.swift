@@ -586,7 +586,10 @@ final class testMugshotUITests: XCTestCase {
         home.tap()
         let quickLog = v3Element("logASipV3.home.quickLog", in: app)
         XCTAssertTrue(quickLog.waitForExistence(timeout: 3))
-        tapAfterRevealing(quickLog, in: app)
+        // Quick log is a sibling below the primary action in the same pinned
+        // footer, not scrolling content obscured by that action.
+        XCTAssertTrue(quickLog.isHittable)
+        quickLog.tap()
         let drinkField = v3Element("logASipV3.drinkName", in: app)
         tapAfterRevealing(drinkField, in: app)
         typeTextReliably("Accessibility audit cortado", into: drinkField)
