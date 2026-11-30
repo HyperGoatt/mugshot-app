@@ -21,6 +21,7 @@ final class ReleaseSupplementalUITests: XCTestCase {
         tapVisible(element("logASipV3.photoFallback.missed", in: app), in: app)
         let drink = "Release train matcha"
         replaceText(drink, in: element("logASipV3.drinkName", in: app), app: app)
+        dismissKeyboard(in: app)
         replaceText("Train window", in: element("logASipV3.locationName", in: app), app: app)
         dismissKeyboard(in: app)
         tapPrimary(in: app)

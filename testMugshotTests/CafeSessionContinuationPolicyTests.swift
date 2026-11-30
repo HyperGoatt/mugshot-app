@@ -74,12 +74,17 @@ struct CafeSessionContinuationPolicyTests {
     }
 
     private func fixture(ownerID: UUID?) -> (CafeSessionContinuationRecord, SipDraft) {
+        // The durable store's ISO8601 contract has whole-second precision.
+        // Use one instant so strict round-trip equality tests content, not
+        // intentionally discarded fractions from several Date.now defaults.
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let cafe = Cafe(name: "Continuation cafe")
         var session = CafeSessionDraft(
-            ownerUserID: ownerID, cafeID: cafe.id, status: .complete,
-            primaryVisitID: UUID(), primarySipDraftID: UUID()
+            ownerUserID: ownerID, cafeID: cafe.id, startedAt: now, updatedAt: now,
+            status: .complete, primaryVisitID: UUID(), primarySipDraftID: UUID(),
+            experienceDraft: CafeExperienceDraft(updatedAt: now)
         )
-        var draft = SipDraft.additionalSip(in: &session, cafe: cafe, ownerUserID: ownerID)
+        var draft = SipDraft.additionalSip(in: &session, cafe: cafe, ownerUserID: ownerID, now: now)
         draft.drinkName = "Second espresso"
         draft.v3Step = .publish
         let summary = SipCompletionSnapshot(
@@ -90,7 +95,7 @@ struct CafeSessionContinuationPolicyTests {
         )
         return (CafeSessionContinuationRecord(
             ownerUserID: ownerID, session: session, cafe: cafe, summary: summary,
-            stage: .activeAdditionalSip, activeDraftID: draft.id, updatedAt: .now
+            stage: .activeAdditionalSip, activeDraftID: draft.id, updatedAt: now
         ), draft)
     }
 }

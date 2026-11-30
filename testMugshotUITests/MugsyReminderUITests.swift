@@ -64,8 +64,14 @@ final class MugsyReminderUITests: XCTestCase {
 
     @MainActor private func tapSwitch(_ element: XCUIElement) {
         // SwiftUI exposes a row-wide accessibility switch around the native
-        // UISwitch. Tap the trailing control, as a finger does, not its label.
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // UISwitch. On iPad, 90% of that row can still fall left of the control.
+        // Use a fixed inset from its trailing edge instead of scaling the inset.
+        XCTAssertTrue(element.isEnabled)
+        XCTAssertTrue(element.isHittable)
+        let frame = element.frame
+        element.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: max(frame.width / 2, frame.width - 20), dy: frame.height / 2
+        )).tap()
     }
 
     @MainActor private func expectSwitch(_ element: XCUIElement, value: String) {

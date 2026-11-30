@@ -5,6 +5,13 @@ status: in-progress
 
 # Native and UI test maintenance — 0.5.3 (28)
 
+**Follow-up recorded:** all five native maintenance failures passed in the later
+623-pass native run (one opt-in hosted skip). Guided Home/batch resume and exact
+Harborlight Undo also passed. Five UI cases still failed; their actual screens
+and the subsequent focused source fixes are preserved in
+[UI_RECOVERY_TDD.md](UI_RECOVERY_TDD.md). The initial pending states below retain
+the original checkpoint chronology; they are not the latest native outcome.
+
 **Current follow-up: PENDING GREEN.** The failed baseline bundles are preserved.
 Source inspection and corrected assertions do not establish runtime success.
 The parent audit owns every build and Simulator run; this lane made no device,

@@ -117,7 +117,13 @@ final class MugshotOnboardingUITests: XCTestCase {
         attachScreenshot(named: "Onboarding 8 - Maps share shortcut and first sip choice")
 
         app.buttons["mugshot.productTour.startFirstSip"].tap()
-        XCTAssertTrue(app.staticTexts["Start with the scene"].waitForExistence(timeout: 3))
+        let setupGuide = app.descendants(matching: .any)
+            .matching(identifier: "mugshot.firstSipGuide.setup").firstMatch
+        XCTAssertTrue(setupGuide.waitForExistence(timeout: 3))
+        XCTAssertTrue(setupGuide.staticTexts[
+            "Mugsy says: Start with the scene. Choose the scene, add the photos you love, then pick the cafe."
+        ].firstMatch.exists)
+        XCTAssertTrue(app.textFields["logASipV3.drinkName"].exists)
         XCTAssertFalse(app.staticTexts["8 OF 10 · A SHORTCUT YOU’LL LOVE"].exists)
         attachScreenshot(named: "First Sip 1 - Mugsy guided setup")
     }

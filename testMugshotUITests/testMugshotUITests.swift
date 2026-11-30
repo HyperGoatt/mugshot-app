@@ -445,7 +445,7 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch() throws {
-        let app = launch(reset: true)
+        let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
         let firstDrink = "Elsewhere cortado"
         let secondDrink = "Session sparkling espresso"
 
@@ -457,7 +457,7 @@ final class testMugshotUITests: XCTestCase {
         completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
 
         app.terminate()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-testing-reduce-motion"]
         app.launch()
         XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
@@ -579,7 +579,7 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testGuidedCoreStepsPassAccessibilityAudit() throws {
-        let app = launch(reset: true, extraArguments: ["--ui-testing-seed-photo"])
+        let app = launch(reset: true, extraArguments: ["--ui-testing-seed-photo", "--ui-testing-reduce-motion"])
         app.buttons["Add"].tap()
         let home = v3Element("logASipV3.context.home", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 3))
@@ -604,7 +604,7 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testPolishedTabSurfacesPassAccessibilityAudit() throws {
-        let app = launch(reset: true)
+        let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
 
         app.buttons["mugshot.tab.map"].tap()
         XCTAssertTrue(app.textFields["Search places"].waitForExistence(timeout: 3))
