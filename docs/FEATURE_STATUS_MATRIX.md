@@ -6,36 +6,37 @@ last_verified: 2026-11-30
 
 # Feature status matrix — candidate 0.5.3 (28)
 
-Current client checkpoint is `e2414bc`. Release remains **HOLD** for
-essential focused UI, iPad rerun, physical and Release/package evidence.
-The parent owns final source/package provenance and the final verdict.
+Latest app repair checkpoint is `68a81eb`, after Journal wrap `0c1c71`
+and earlier `4b30b64`.
+Draft [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) is pushed.
+Current state remains **HOLD** for latest consumer, changed-source Release
+and final physical evidence; the parent owns final provenance/verdict.
 
-| Area | Current evidence | Remaining boundary |
+| Area | Verified evidence | Remaining boundary |
 | --- | --- | --- |
-| Cafe backend | PR #125 owner-approved SQL deployed as `20261130220038`; canonical definition/authenticated probe and 26 protected fingerprints pass; access/Storage/delivery preserved | Verified repair does not establish every populated client/device flow |
-| Source/deployed history | Current 189/191; intentional extras unchanged | Initial 188/190 and pending repair state are retained historically |
-| Native baseline | 623/624 pass; one intentional skip separately executed and passed as hosted Home | Preserve baseline/rerun accounting |
-| Repair native | 11 test methods across two suites PASS, exercising 23 boundary examples including 13 parameterized mismatches | Do not call examples additional test methods or aggregate them blindly |
-| Current UI | Initial 35: 28 passed/seven failed; two maintenance cases closed; focused run active with Onboarding PASS | Elsewhere keyboard failure under triage; remaining focused totals pending |
-| Compact/tablet/older OS | Compact 5/5 and iOS 18.6 4/4 pass; iPad 4/5 with a test-only tap correction | iPad rerun pending; older-OS proof is 18.6, not exact 18.5 |
-| Composer/recovery | Scoped source fixes and native boundary evidence; fresh central Add preserved | Required affected UI and physical acceptance remain separate |
-| Feed/social/reactions/lists | Existing source and reaction glyph native GREEN `4d263d5` | Current rendered/device and exact-build social/safety gates remain bounded |
-| Journal/Home/Weekly Pour/taste | Reachable current surfaces and named prior/current passing cases retained | No held-stack integration or global hardware acceptance inferred |
-| Activity/Mugsy | Two independent switches and existing consent/attention contract; SHADOW unchanged | Essential signed-device and separate v2 APNs/observation acceptance |
-| Hosted safety/cleanup | 66/66 contracts, safe probes/native hosted Home, PostgreSQL 140 checks pass; QA deleted | Only main database branch remains; no active old disposable target |
-| Hardware/package | Durable 52-file app-support plus one preferences backup; no candidate install credited | Essential physical/Release/package checks incomplete |
-| TestFlight | Candidate 0.5.3 (28) separate from latest November 30 upload 0.5.3 (8) | No archive/export/upload/assignment or exact feedback closure |
-| Held stack | All 12 feature drafts and holds unchanged | Newer Home library/V4, Pocket Sip, optional assistant and premium polish excluded |
+| Primary UI | All 35 mapped cases have named passing evidence; seven initial failures closed | Runs/checkpoints differ; initial 28/7 remains a failed historical batch |
+| Native compatibility | Baseline 623/624 plus separate hosted skip execution; recovery 11 methods/23 examples; Build 8 six methods/12 examples PASS | No invented aggregate method/example total or actual-owner upgrade claim |
+| Map/Elsewhere | Map Recent 30.480 s and private Elsewhere input/default/save/relaunch 110.962 s PASS | Keyboard Done branch is conditional; physical/real-service proof remains separate |
+| Accessibility | GuidedCore 58.339 s and Map/Feed/Saved portions pass at `ff2efaa`; its Journal method has two TextClipped findings | Focused-final is overall FAILED; Journal wrap `0c1c71` is implemented; later anonymous compact Map/Journal findings remain under diagnosis |
+| Compact/tablet/older OS | Prior compact 5/5; compact-final at `0c1c71` six PASS/two FAIL; all five mapped iPad cases pass across runs; iOS 18.6 4/4 | Compact Feed and Saved tap-driver repairs `68a81eb` await consumer evidence; mixed iPad bundle is not globally green; 18.6 is not exact 18.5 |
+| P2 repairs | Map static group, Home hit/toolbar, Feed 44-point controls, Journal wrap and compact Feed explanation locally implemented | Consumer/native review is not final physical or spoken VoiceOver acceptance |
+| Static/initial Release | Fast 11/0/0 at `6898eef`; signed `e2414bc` four products/profiles, production APS, catalog/18 artwork, privacy and diagnostic exclusion PASS | Latest changed-source Release inspection pending |
+| Phone | Build 28 installed at `727a3ec`; initial durable backup 54 files | Post-install copy/launch/walkthrough blocked by Mac lock/CoreDevice loss; pending unlock; no final physical acceptance |
+| Backend | Authorized SQL `20261130220038`, source 189/deployed 191; 26 fingerprints/access/Storage/delivery preserved; safe hosted/concurrency proof and cleanup retained | SQL approval grants no distribution or Mugsy promotion |
+| TestFlight | Latest ASC upload remains 0.5.3 (8); candidate 28 is separate | No archive/export/upload/assignment or exact feedback closure |
+| Held stack | All 12 drafts and holds unchanged | Newer Home/V4, Pocket Sip, optional assistant and premium-polish integration excluded |
 
 [The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
-preserves 58 baseline reports and 33 supplemental observations, overlapping
-the reviewed live 60-card view. Missing identity/context stays explicit and
-no unique global report count is inferred.
+preserves 58 baseline reports and 33 observations overlapping the reviewed live
+60-card view; no unique global report count is inferred.
 
-Production authorization covered only the SQL repair. It grants no release or
-Mugsy promotion: original policy review remains earliest December 2 at
-2:38 PM Eastern and smart-copy v2 earliest December 7 at 2:53 PM Eastern,
-with SHADOW and an empty pilot preserved.
+Independent boundary review is clear through `0c1c71`, with no universal
+bug-free claim. Existing Postgrest deprecation and future Swift 6 actor-default
+warnings are nonblocking maintenance under current Swift 5.0 compilation;
+feature scope is frozen and no actor refactor is included.
+
+Mugsy remains SHADOW/empty pilot. Original review is earliest December 2,
+2:38 PM Eastern; smart-copy v2 earliest December 7, 2:53 PM Eastern.
 
 ## Retained dated feature evidence
 

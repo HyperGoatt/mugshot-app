@@ -6,46 +6,45 @@ last_verified: 2026-11-30
 
 # Current product status — candidate 0.5.3 (28)
 
-Current client checkpoint is `e2414bc`, based on `ad321bb` plus scoped
-hardening. The production cafe-summary repair is verified. Release state
-remains **HOLD** for essential focused UI, iPad, physical and Release/package
-evidence; the parent owns final provenance and the final verdict.
+Candidate 0.5.3 (28) is in draft
+[PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) on the pushed
+audit branch. Latest implemented app checkpoint is `68a81eb`, after the
+Journal wrap fix `0c1c71`; earlier app fixes `4b30b64`, Build 8 fixture
+correction `85ec040` and finished acceptance source `ff2efaa` retain distinct
+scopes. Release remains **HOLD**
+for affected consumer, final changed-source Release and physical evidence.
 
-PR [#125](https://github.com/HyperGoatt/mugshot-app/pull/125) merged as
-`7fbdb353e9ff4322556104eba1d49160428a3b51`. The owner approved only its SQL
-repair, deployed as `20261130220038`. The
-[receipt](audits/testflight-readiness-2026-11-30/RESOLVER_DEPLOYMENT_RECEIPT.json)
-records canonical definition equality, a successful bounded authenticated
-probe, all 26 protected fingerprints preserved, and unchanged access metadata,
-helpers, Storage visibility and delivery controls/counts. Current source is
-189 migrations and deployed history is 191; intentional extras are unchanged.
-Initial 188/190 and the prior pending repair were historical checkpoints.
-
-| Surface | Current evidence | Remaining boundary |
+| Surface | Verified result | Boundary / remaining work |
 | --- | --- | --- |
-| Native baseline | 623/624 passes, one intentional hosted skip; that Home case separately passed on QA | Keep initial failures/reruns and separate scopes visible |
-| Repair native | 11 methods in two suites pass, exercising 23 boundary examples including 13 parameterized mismatches | This is not 23 test methods or a new combined baseline total |
-| Focused UI | Initial 35: 28 passed/seven failed; GuidedHome and exact Saved Undo maintenance closures retained; current targeted run active | Onboarding now passes; Elsewhere keyboard failure is under triage; final focused totals not yet recorded |
-| Compatibility subsets | Compact phone 5/5 and iOS 18.6 smoke 4/4 pass; iPad 4/5 | iPad tap correction is test-only and awaits rerun; 18.6 is not exact 18.5 runtime proof |
-| Safe backend | Hosted 66/66, safe service probes and PostgreSQL 140 checks pass; QA branch deleted/absence verified | Isolated contracts do not establish every current client/device path |
-| Phone/package | Durable backup of 52 Application Support files and one preferences file; no candidate install credited | Essential signed-device and Release/package inspection incomplete |
-| TestFlight | November 30 ASC latest upload remains 0.5.3 (8), Testing in both existing groups | No candidate archive/export/upload/assignment or exact-build feedback closure |
+| Primary UI | All 35 mapped cases have PASS across named runs; all seven initial failures closed | Initial 28-pass/seven-fail run is retained; not one new all-green batch |
+| Native evidence | Baseline 623/624 with one intentional hosted skip separately passed on QA; recovery 11 methods/23 examples; Build 8 six methods/12 examples PASS | Distinguish methods, examples, fixtures and checkpoints |
+| Extra routes | Map Recent 30.480 s, Elsewhere 110.962 s, GuidedCore framework 58.339 s PASS | Elsewhere proves complete input/Private save/relaunch; Done assertion is conditional on an onscreen keyboard |
+| Latest focused-final | Nine methods PASS/one FAIL | Overall FAILED: Journal has two TextClipped findings; Map/Feed/Saved portions pass |
+| Accessibility repair | Map group, Home hit/toolbar, Feed 44-point controls and Journal wrap implemented | Compact-final at `0c1c71` failed two of eight methods; compact Feed repair and Saved tap-driver correction at `68a81eb` await consumer evidence; anonymous Map/Journal findings remain under diagnosis |
+| Tablet/older OS | All five mapped iPad cases have passing evidence across runs; iOS 18.6 4/4 | Mixed `build8-ipad` bundle failed on an earlier native fixture, later corrected; it is not globally green |
+| Static/initial Release | Fast 11/0/0 at `6898eef`; initial signed Release `e2414bc` passes four signatures/profiles, production APS, catalog/18 artwork, privacy/diagnostic checks | Final changed-source Release inspection pending |
+| Phone | Build 28 installed from `727a3ec`; initial durable backup has 54 files | Mac lock/CoreDevice loss blocks post-install copy, normal launch and walkthrough; unlock request pending |
+| Distribution | Latest November 30 ASC upload remains 0.5.3 (8), Testing in both existing groups | No candidate archive/export/upload/assignment or exact TestFlight closure |
 
-[The complete disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+The [disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
 preserves 58 baseline reports, 33 supplemental observations and all 12 held
-drafts. The live 60-card review overlaps those selections; no unique global
-report count is inferred. The held feature stack remains excluded.
+drafts. Those observations overlap the live 60-card view; no unique global
+report count or held-stack integration is inferred.
 
-Continuation/recovery source fixes have native evidence; their affected UI
-outcomes remain subject to the active run. Preserve intentional fresh central
-Add. The current Elsewhere keyboard failure requires triage and cannot be
-closed from existing Done source code or unrelated subset passes.
+The authorized PR #125 SQL repair is verified at `20261130220038`, with
+source 189/deployed 191, intentional extras unchanged, and all 26 protected
+fingerprints/access/Storage/delivery preserved. Hosted 66/66, safe probes,
+hosted Home and PostgreSQL 140 pass; QA is deleted.
 
-Settings remains exactly **Reminders** and **Friend activity**. Engagement stays
-SHADOW with an empty pilot: original policy review is earliest December 2,
-2:38 PM Eastern; smart-copy v2 has its own window, earliest December 7,
-2:53 PM Eastern. SQL repair approval and client installation do not promote
-sending or authorize distribution.
+Independent boundary review is clear through `0c1c71` within its scope.
+Existing deprecated Postgrest-initializer and future Swift 6 actor-default
+warnings are nonblocking maintenance; current `SWIFT_VERSION=5.0` compiles.
+Feature work is frozen, with no actor refactor or universal bug-free claim.
+
+Settings remains exactly **Reminders** and **Friend activity**. SHADOW and an
+empty pilot remain: original policy review earliest December 2, 2:38 PM
+Eastern; smart-copy v2 earliest December 7, 2:53 PM Eastern. Neither SQL
+approval, installation nor those dates authorize distribution or promotion.
 
 ## Retained dated implementation evidence
 

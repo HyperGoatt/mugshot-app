@@ -4,7 +4,7 @@
   "baseline_commit": "ad321bb5694da39660e6a88b5e324552637bc45d",
   "candidate_scope": "Harden current main for existing Mugshot Team and Alpha Friends; held stack excluded.",
   "status": "hold",
-  "evidence_boundary": "Current HOLD is for incomplete essential focused UI/iPad/physical/Release evidence, not a pending SQL deployment: approved resolver repair is verified at 20261130220038, source 189 / deployed 191. Native 11 methods exercise 23 examples; compact 5/5 and iOS 18.6 4/4 pass; Elsewhere keyboard triage and remaining UI continue.",
+  "evidence_boundary": "HOLD: all 35 primary mappings have PASS across named checkpoints. focused-final at ff2efaa is 9 PASS/1 FAIL; compact-final at 0c1c71 is 6 PASS/2 FAIL/8. Compact Feed repair and Saved test-driver correction are committed at 68a81eb; current affected-consumer evidence is pending. Phone build 28 source 727a3ec is installed but final physical acceptance is blocked; changed-source Release inspection is pending. Review and compiler-maintenance claims retain their stated scope.",
   "feedback_source": "docs/TESTFLIGHT_FEEDBACK_LEDGER.md",
   "counts": {
     "ledger_rows": 91,
@@ -29,8 +29,8 @@
       "id": "R02",
       "commitment": "Home V3 find/create, guided make or quick log, reflect, private save, improve, optional share",
       "disposition": "implemented_acceptance_pending",
-      "evidence": "Home V3 is implemented; disposable Home transport and separately executed opt-in hosted Home case pass. GuidedHome maintenance rerun closes its UI case, while five other UI failures remain under triage.",
-      "next_evidence": "Retain specific passing evidence and complete remaining current client/device gates without treating one guided case as every Home-method acceptance.",
+      "evidence": "All mapped primary Home cases have passing evidence, including HomeEvery, GuidedHome and criteria handoff. GuidedCore framework audit now passes 58.339 seconds at ff2efaa; old-schema Build 8 compatibility passes six methods/12 examples.",
+      "next_evidence": "Retain named checkpoint boundaries and finish affected compact, final package and physical evidence; synthetic UI remains separate from real service/device proof.",
       "gate": "candidate_simulator_and_device"
     },
     {
@@ -108,18 +108,18 @@
     {
       "id": "R12",
       "commitment": "Disposition every existing and newly discovered TestFlight report",
-      "disposition": "dispositions_recorded_runtime_and_identity_gates_remain",
-      "evidence": "58 baseline report rows and 33 supplemental observations are dispositioned; all 60 currently exposed live Screenshot Feedback cards were reviewed. These selections overlap; missing identities/context remain explicit and no report resolution changed.",
-      "next_evidence": "Complete missing identity/context and current runtime gates without inventing a unique global report total; accept exact replacement-TestFlight behavior before closure.",
+      "disposition": "dispositions_complete_local_primary_mapping_passes_final_gates_remain",
+      "evidence": "58 baseline reports and 33 supplemental observations retain dispositions; all 35 mapped primary UI cases have named passing evidence. The reviewed live 60 cards overlap those packages; no report resolution or unique global count is inferred.",
+      "next_evidence": "Keep original states/history; finish affected compact/package/physical gates and exact replacement-TestFlight acceptance.",
       "gate": "candidate_and_post_testflight"
     },
     {
       "id": "R13",
       "commitment": "Expressive reactions and legacy compatibility",
-      "disposition": "backend_authority_repair_production_verified",
-      "evidence": "The separate cafe-summary authority repair is merged as PR #125 and explicitly deployed as 20261130220038. Source 189/deployed 191 preserves the intentional extras; reaction compatibility evidence remains separate.",
-      "next_evidence": "Retain verified deployment/preservation evidence and finish remaining exact client/device paths; no additional production or TestFlight authorization is inferred.",
-      "gate": "candidate_read_only_backend"
+      "disposition": "neutral_like_presentation_native_regression_green",
+      "evidence": "Reaction RED checkpoint 8e542e1 reproduced the neutral Like heart/thumb mismatch. Shared presentation policy at 4d263d5 passes the actual neutral and all-selected-kind native assertions; Like/Love/Laugh/Yummy semantics and the coffee total icon are preserved.",
+      "next_evidence": "Accept rendered Feed/detail neutral and selected glyphs, people/count consistency and failure rollback on the exact candidate; physical and replacement-TestFlight report closure remain separate.",
+      "gate": "candidate_client_regression"
     },
     {
       "id": "R14",
@@ -140,9 +140,9 @@
     {
       "id": "R16",
       "commitment": "Durable publication, partial media acknowledgement and truthful retry",
-      "disposition": "source_fix_native_verified_ui_pending",
-      "evidence": "Continuation/recovery source fixes are implemented. Current native repair execution passes 11 methods in two suites, exercising 23 boundary examples including 13 parameterized mismatches; affected focused UI is still in progress.",
-      "next_evidence": "Record the continuation UI result and essential device acceptance without altering intentional fresh central Add.",
+      "disposition": "locally_verified_primary_routes_final_physical_pending",
+      "evidence": "All seven initial primary failures are closed by named reruns; CafePulse continuation passes 255.628 seconds and current Elsewhere private-save/relaunch passes 110.962 seconds. Native recovery boundaries and Build 8 data/media compatibility pass separately.",
+      "next_evidence": "Preserve fresh central Add and reuse passing checkpoints; finish latest-source physical and post-upload acceptance without claiming an actual owner-data upgrade comparison.",
       "gate": "candidate_contracts_and_runtime"
     },
     {
@@ -157,8 +157,8 @@
       "id": "R18",
       "commitment": "Map, cafe identity, personal ratings and Saved",
       "disposition": "deployed_repair_verified_remaining_runtime_gates",
-      "evidence": "Exact Saved Undo maintenance closes its case. PR #125 cafe-summary authority is deployed and verified; compact 5/5 and iOS 18.6 4/4 subsets pass, with remaining focused/tablet/device acceptance bounded separately.",
-      "next_evidence": "Reuse passing evidence; finish the remaining focused UI, iPad action rerun and exact connected-device/runtime gates.",
+      "evidence": "Cafe resolver deployment is verified. All mapped primary cases now have PASS evidence; Map Recent passes 30.480 seconds and all five mapped iPad UI cases have passing evidence across runs.",
+      "next_evidence": "Retain failed initial/mixed bundles; finish affected compact/framework and final physical/package checks.",
       "gate": "candidate_runtime"
     },
     {
@@ -212,33 +212,33 @@
     {
       "id": "R25",
       "commitment": "Accessibility, battery, keyboard, scrolling and reliability",
-      "disposition": "acceptance_pending",
-      "evidence": "Compact 5/5 fixture cases pass, including bounded XXXL/Reduce Motion; iPad 4/5 has one corrected test-action rerun pending; iOS 18.6 older-OS smoke 4/4 passes. Elsewhere keyboard remains under current triage.",
-      "next_evidence": "Do not infer spoken VoiceOver, hardware energy/thermal, exact 18.5 runtime or keyboard dismissal from those subset passes; complete applicable essential gates.",
+      "disposition": "local_accessibility_repairs_final_consumer_and_physical_pending",
+      "evidence": "All 35 mapped primary cases have named PASS. focused-final at ff2efaa is 9 PASS/1 FAIL with two Journal TextClipped findings; Journal wrap is implemented at 0c1c71. Later compact-final is 6 PASS/2 FAIL/8. Compact Feed source and Saved test-driver corrections at 68a81eb await consumer evidence; anonymous Map/Journal findings remain under diagnosis. Older iOS 18.6 4/4 is retained.",
+      "next_evidence": "Complete affected compact/framework consumers and remaining diagnosis, physical/Release evidence and bounded final review; keep two existing compiler-warning categories as separate maintenance.",
       "gate": "candidate_runtime_and_device"
     },
     {
       "id": "R26",
       "commitment": "Exact release source and distribution compatibility",
       "disposition": "audit_in_progress",
-      "evidence": "Candidate 0.5.3 (28) client checkpoint is e2414bc. PR #125 merged 7fbdb353e9ff4322556104eba1d49160428a3b51 and actual SQL version 20261130220038 is deployed; current source 189 / deployed 191 with intentional extras unchanged.",
-      "next_evidence": "Parent records final built/installed source and package after remaining focused, physical and Release checks.",
+      "evidence": "Latest implemented app checkpoint 68a81eb follows Journal wrap 0c1c71 and earlier 4b30b64. Source-derived fixture 85ec040, finished focused acceptance ff2efaa and static/provenance 6898eef remain distinct. Draft PR #126 exists on the pushed branch. Installed phone build 28 source 727a3ec and initial Release e2414bc are not final-source acceptance.",
+      "next_evidence": "Parent records current final pushed/built/installed source and fresh changed-source Release after remaining consumer/physical checks.",
       "gate": "candidate_package"
     },
     {
       "id": "R27",
       "commitment": "Current documentation and complete evidence ledger",
-      "disposition": "hold_essential_acceptance_pending",
-      "evidence": "Native baseline 623/624 plus separately passing hosted case, hosted 66/66 and PostgreSQL 140 are retained. Repair-native 11 methods/23 boundary examples pass; compact 5/5 and older-OS 4/4 pass; focused UI and iPad rerun remain incomplete.",
-      "next_evidence": "Keep HOLD until essential current UI/physical/Release and final documentation/provenance evidence is complete.",
+      "disposition": "hold_essential_latest_source_acceptance_pending",
+      "evidence": "All 35 primary mappings have named PASS. Native baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples are retained. focused-final 9 PASS/1 FAIL and compact-final 6 PASS/2 FAIL remain failed history. Latest compact source/driver corrections at 68a81eb require consumer evidence. No final physical/Release acceptance.",
+      "next_evidence": "Keep HOLD until essential latest-source consumer, physical, Release and final manifest/verdict gates close.",
       "gate": "pre_handoff"
     },
     {
       "id": "R28",
       "commitment": "Manual TestFlight handoff for current private groups",
-      "disposition": "hold_before_manual_release_gate",
-      "evidence": "Candidate 0.5.3 (28) remains undelivered. SQL-only production repair is accepted; recovered-phone backup is complete but no candidate install is credited. Latest November 30 ASC upload remains 0.5.3 (8).",
-      "next_evidence": "Complete essential candidate physical/Release/focused acceptance, then follow the separate manual TestFlight gate; SQL approval grants no archive/export/upload/assignment.",
+      "disposition": "hold_physical_and_final_release_evidence_pending",
+      "evidence": "Draft PR #126 is pushed. Candidate 0.5.3 (28) source 727a3ec installed, but post-install copy/normal launch/walkthrough is blocked by Mac lock and CoreDevice connection loss; initial 54-file durable backup is complete. No final physical acceptance or new TestFlight upload.",
+      "next_evidence": "Finish affected compact/Release evidence and unblock/verify final-source phone acceptance after the pending unlock request; then follow the manual TestFlight gate.",
       "gate": "pre_handoff_then_post_testflight"
     },
     {
@@ -1209,7 +1209,7 @@
       "resolution_gate": "Preserve live resolution state; capture exact report metadata and accept exact replacement-TestFlight behavior before any resolution.",
       "inventory_source": "Authenticated App Store Connect list/details observed by audit coordinator on 2026-11-30",
       "identity_status": "captured",
-      "release_classification": "Fix if reproduced; block only if reaction state/meaning is corrupted",
+      "release_classification": "Confirmed presentation defect repaired locally; block if actual reaction state/meaning is corrupted",
       "related_original_reports": [
         8,
         47
@@ -1227,11 +1227,11 @@
       "historical_owner": "New live inventory",
       "product_decision": "New composition obstruction; related to #48 keyboard/dock behavior, distinct from the tab-position symptom.",
       "historical_implemented": "Not assessed in original 58-row ledger",
-      "historical_local_evidence": "Done and interactive dismissal predate the historical report; current focused Elsewhere UI reports a keyboard failure under triage. No runtime closure is claimed.",
+      "historical_local_evidence": "Current Elsewhere full-route UI passes 110.962 seconds with complete input/private save/relaunch. Done dismissal is asserted only if an onscreen keyboard exists; physical acceptance is not inferred.",
       "historical_physical_evidence": "Not accepted by this audit",
       "testflight_status": "Live resolution state not captured; unchanged by audit",
-      "candidate_disposition": "current_elsewhere_keyboard_failure_under_triage",
-      "next_evidence": "Distinguish the current keyboard behavior from fixture/selector failure; verify actual dismissal and reachable next action without losing text, then retain exact TestFlight acceptance.",
+      "candidate_disposition": "elsewhere_route_pass_physical_keyboard_and_testflight_pending",
+      "next_evidence": "Retain the successful current composition route and conditional-keyboard boundary; complete physical keyboard/Done and exact replacement-TestFlight acceptance.",
       "resolution_gate": "Preserve live resolution state; capture exact report metadata and accept exact replacement-TestFlight behavior before any resolution.",
       "inventory_source": "Authenticated App Store Connect list/details observed by audit coordinator on 2026-11-30",
       "identity_status": "pending",
@@ -2234,16 +2234,28 @@
   "candidate": {
     "marketing_version": "0.5.3",
     "build": "28",
-    "source": "Client checkpoint e2414bc, from ad321bb5694da39660e6a88b5e324552637bc45d plus scoped fixes and the approved PR #125 SQL repair.",
-    "final_commit_provenance": "Parent-owned finalization pending",
-    "boundary": "Candidate numbering is not evidence of final signed-device acceptance or TestFlight distribution.",
-    "client_checkpoint": "e2414bc",
+    "source": "Latest implemented app checkpoint 68a81eb includes compact Feed repair after Journal wrap 0c1c71 and earlier 4b30b64 fixes. Build 8 fixture correction 85ec040 and finished focused-final source ff2efaa remain distinct evidence. Final source manifest is parent-owned.",
+    "app_source_checkpoint": "68a81eb",
+    "fixture_checkpoint": "85ec040",
+    "focused_acceptance_checkpoint": "ff2efaa",
+    "provenance_refresh_checkpoint": "6898eef",
+    "final_commit_provenance": "Parent final manifest and latest affected-consumer evidence pending",
+    "pull_request": {
+      "number": 126,
+      "url": "https://github.com/HyperGoatt/mugshot-app/pull/126",
+      "draft": true,
+      "branch": "codex/testflight-readiness-audit",
+      "branch_pushed": true,
+      "pushed_status": "Draft PR and branch exist remotely; final current-head push/checks remain parent-owned."
+    },
     "pending_acceptance": [
-      "Focused UI rerun including Elsewhere keyboard triage",
-      "iPad test-action rerun",
-      "Final connected-iPhone install/run/preservation and essential interaction",
-      "Release/signature/package inspection and parent final provenance"
-    ]
+      "Affected compact consumer evidence after compact-final 6 PASS/2 FAIL and the Feed/Saved-driver correction at 68a81eb",
+      "Final changed-source Release inspection",
+      "Final-source phone post-install copy, normal launch, interaction and preservation; pending Mac unlock/CoreDevice recovery"
+    ],
+    "boundary": "App, fixture, acceptance, initial Release and installed-phone checkpoints are distinct; build number alone does not establish final physical acceptance.",
+    "previous_accessibility_fix_checkpoint": "4b30b64",
+    "journal_wrap_checkpoint": "0c1c71"
   },
   "validation_snapshot": {
     "source": "Audit coordinator update; final source/acceptance verdict remains parent-owned",
@@ -2277,7 +2289,7 @@
         "account deletion"
       ],
       "probe_status": "pass",
-      "boundary": "Passed on the safe disposable QA environment, which is now deleted. These results do not prove the pending new resolver repair is deployed or every final signed-client path is accepted."
+      "boundary": "Passed on the safe disposable QA environment, which is now deleted. The approved production resolver repair is verified separately; generic hosted contracts do not establish every final signed-client path."
     },
     "postgresql_concurrency": {
       "checks_passed": 140,
@@ -2285,27 +2297,100 @@
       "boundary": "Dedicated concurrency checks; no claim of hardware or TestFlight acceptance."
     },
     "ui": {
-      "selected_primary": 35,
+      "mapped_primary": 35,
+      "mapped_cases_with_passing_evidence": 35,
       "initial_passed": 28,
       "initial_failed": 7,
-      "maintenance_rerun_closed": [
-        "GuidedHome",
-        "exactSavedUndo"
+      "status": "all_primary_cases_have_named_passing_evidence",
+      "initial_failure_closures": [
+        {
+          "label": "Onboarding",
+          "selector": "MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+          "bundle": "deterministic-acceptance.xcresult",
+          "seconds": 27.259,
+          "result": "pass",
+          "source_checkpoint": "e2414bc"
+        },
+        {
+          "label": "CafePulse continuation",
+          "selector": "testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+          "bundle": "deterministic-acceptance.xcresult",
+          "seconds": 255.628,
+          "result": "pass",
+          "source_checkpoint": "e2414bc"
+        },
+        {
+          "label": "Home every template",
+          "selector": "HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+          "bundle": "focused-recovery-green.xcresult",
+          "result": "pass",
+          "source_checkpoint": "64c1558",
+          "seconds": 168.901
+        },
+        {
+          "label": "Criteria handoff",
+          "selector": "LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+          "bundle": "focused-recovery-green.xcresult",
+          "seconds": 55.778,
+          "result": "pass",
+          "source_checkpoint": "64c1558"
+        },
+        {
+          "label": "Journal reminder",
+          "selector": "MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear",
+          "bundle": "focused-recovery-green.xcresult",
+          "seconds": 20.76,
+          "result": "pass",
+          "source_checkpoint": "64c1558"
+        },
+        {
+          "label": "Guided Home",
+          "selector": "HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+          "bundle": "native-ui-maintenance.xcresult",
+          "seconds": 83.947,
+          "result": "pass",
+          "source_checkpoint": "ff5fad9"
+        },
+        {
+          "label": "Exact Saved Undo",
+          "selector": "SavedCafeRedesignUITests/testSavedSearchCategoriesAndUndo",
+          "bundle": "native-ui-maintenance.xcresult",
+          "seconds": 35.828,
+          "result": "pass",
+          "source_checkpoint": "ff5fad9"
+        }
       ],
-      "status": "focused_repair_acceptance_in_progress",
-      "initial_failure_set_under_focused_rerun": 5,
-      "onboarding_focused_rerun": "pass",
-      "elsewhere_keyboard": "failure under triage",
-      "final_focused_ui_totals": "not available while the remaining run is active",
-      "boundary": "Retain the original 28/7 batch and named closures. Do not infer a globally green 35-case batch from partial reruns."
+      "boundary": "All 35 mapped primary cases have PASS evidence across named runs/checkpoints. The initial 28/7 batch remains failed; this is not one new globally green batch or real-service/physical acceptance."
     },
     "final_connected_iphone": {
-      "status": "connected_backup_complete_candidate_not_installed",
-      "application_support_files_backed_up": 52,
-      "preferences_files_backed_up": 1,
-      "boundary": "Durable backup is not candidate build 28 install, post-install preservation, interaction or device acceptance."
+      "status": "build28_installed_initial_source_postinstall_acceptance_blocked",
+      "installed_version": "0.5.3",
+      "installed_build": "28",
+      "installed_source": "727a3ec",
+      "initial_durable_backup_files": 54,
+      "initial_backup_status": "complete",
+      "post_install_copy_verified": false,
+      "normal_launch_verified": false,
+      "walkthrough_verified": false,
+      "blockers": [
+        "Mac locked",
+        "CoreDevice connection lost"
+      ],
+      "user_unlock_request": "pending",
+      "boundary": "Installation succeeded for 727a3ec; it is not final-source preservation/launch/interaction acceptance. Latest app changes and changed-source Release remain separate."
     },
-    "release_packaging": "pending",
+    "release_packaging": {
+      "status": "initial_signed_release_pass_changed_source_final_pending",
+      "initial_source": "e2414bc",
+      "signed_products_and_profiles_verified": 4,
+      "production_aps": "pass",
+      "copy_catalog": "pass",
+      "artwork_assets_verified": 18,
+      "privacy_inspection": "pass",
+      "diagnostic_flag_absence": "pass",
+      "final_changed_source_inspection": "pending",
+      "boundary": "Initial signed Release inspection is not the final changed-source package and performs no archive/export/upload/assignment."
+    },
     "testflight": "not performed; latest uploaded build remains 0.5.3 (8)",
     "hosted_home_opt_in": {
       "status": "pass",
@@ -2345,29 +2430,30 @@
       "parameterized_mismatch_examples": 13,
       "boundary": "These are 11 test methods exercising 23 boundary examples, not 23 test methods. Do not add them to a different suite total without the parent's exact result accounting."
     },
-    "deterministic_focused_ui": {
-      "selected": 5,
-      "status": "in_progress",
-      "observed_onboarding": "pass",
-      "elsewhere_keyboard": "failure under triage",
-      "log": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.log",
-      "unfinished_xcresult_inspected": false
-    },
     "compact": {
       "selected": 5,
       "passed": 5,
       "failed": 0,
       "status": "pass",
       "environment": "iPhone SE 3 / iOS 27, fixture-based acceptance",
-      "boundary": "Includes bounded XXXL/Reduce Motion evidence; does not establish physical APNs, spoken VoiceOver or the new Elsewhere keyboard outcome."
+      "boundary": "Prior 5/5 fixture evidence is retained. The later compact-final run failed 2/8 at 0c1c71; source/driver corrections at 68a81eb await affected-consumer evidence. No physical APNs, spoken VoiceOver or owner-device proof."
     },
     "ipad": {
-      "selected": 5,
-      "passed": 4,
-      "failed": 1,
-      "status": "test_action_corrected_rerun_pending",
-      "remaining": "Tap coordinate corrected in test only; rerun pending",
-      "boundary": "Do not count the repaired test action as a passing rerun or a reproduced product defect."
+      "mapped_ui_cases": 5,
+      "mapped_ui_cases_with_pass": 5,
+      "initial_passed": 4,
+      "initial_failed": 1,
+      "targeted_preferences": {
+        "method": "MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls",
+        "seconds": 24.615,
+        "result": "pass",
+        "artifact": "build8-ipad.xcresult"
+      },
+      "targeted_bundle_overall_result": "failed",
+      "targeted_bundle_native_workspace_fixture_failure": "Invalid private photo reference; retained as a fixture failure",
+      "latest_fixture_correction": "85ec040",
+      "latest_native_fixture_result": "All six methods/12 boundary examples pass in focused-final.xcresult",
+      "boundary": "All five mapped iPad UI cases have passing evidence across different checkpoints. Do not label build8-ipad.xcresult overall green."
     },
     "older_os": {
       "os": "iOS 18.6",
@@ -2376,7 +2462,128 @@
       "failed": 0,
       "status": "pass",
       "boundary": "Older-OS smoke is verified on 18.6; it is not an exact 18.5 runtime result."
-    }
+    },
+    "build8_compatibility": {
+      "suite": "BuildEightDataCompatibilityTests",
+      "status": "pass",
+      "methods": 6,
+      "boundary_examples": 12,
+      "fixture_checkpoint": "85ec040",
+      "accepted_in": "focused-final.xcresult",
+      "fixture_authority": "Handwritten source-derived build 8 schema fixtures from e07cb5f90e5cdf3313893f2947dc31a0135fd6b9",
+      "boundary": "Synthetic old-schema data/media compatibility, not an owner-phone post-install data comparison."
+    },
+    "focused_final": {
+      "source_checkpoint": "ff2efaa",
+      "artifact": "focused-final.xcresult",
+      "summary_artifact": "focused-final-summary.json",
+      "result": "Failed",
+      "method_total": 10,
+      "passed_methods": 9,
+      "failed_methods": 1,
+      "skipped_methods": 0,
+      "named_passes": [
+        {
+          "method": "MapSearchRecentUITests/testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground",
+          "seconds": 30.48
+        },
+        {
+          "method": "ReleaseSupplementalUITests/testElsewherePrivateSaveSurvivesRelaunchWithoutASettingScore",
+          "seconds": 110.962
+        },
+        {
+          "method": "testMugshotUITests/testGuidedCoreStepsPassAccessibilityAudit",
+          "seconds": 58.339
+        }
+      ],
+      "failed_method": "testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit",
+      "journal_text_clipped_findings": 2,
+      "passed_surfaces_within_failed_method": [
+        "Map",
+        "Feed",
+        "Saved"
+      ],
+      "boundary": "Nine passing methods and six native methods/12 examples are overlapping views of this run, not additive totals. Two Journal TextClipped findings make one method fail; the whole bundle is not green."
+    },
+    "framework_accessibility": {
+      "app_fix_source": "4b30b64",
+      "guided_core": "pass at 58.339 seconds",
+      "map": "pass",
+      "feed": "pass",
+      "saved": "pass",
+      "journal": {
+        "status": "Two focused-final TextClipped findings retained; wrap fix implemented at 0c1c71. Additional compact Map/Journal findings remain under diagnosis without assumed attribution.",
+        "finding_count": 2,
+        "implementation_source": "0c1c71"
+      },
+      "affected_compact_consumer_recheck": {
+        "source_checkpoint": "0c1c71",
+        "artifact": "compact-final.xcresult",
+        "selected": 8,
+        "passed": 6,
+        "failed": 2,
+        "skipped": 0,
+        "status": "failed",
+        "failed_methods": [
+          "Saved XXXL reachability",
+          "Polished tab framework audit"
+        ],
+        "classification": {
+          "Saved XXXL reachability": "Synthesized center tap landed on floating central Add; test driver corrected at 68a81eb without removing cafe detail/favorite assertions.",
+          "Polished tab framework audit": "Confirmed compact Feed explanation clipping repaired at 68a81eb; additional anonymous Map/Journal findings remain under diagnosis."
+        },
+        "latest_repair_checkpoint": "68a81eb",
+        "latest_repair_consumer_result": "pending",
+        "boundary": "Six passing methods do not make this bundle green. Retain earlier larger-phone passing audits separately; no spoken VoiceOver or physical acceptance follows."
+      },
+      "boundary": "Framework audits do not establish spoken VoiceOver or hardware acceptance; the earlier compact subset is retained separately.",
+      "latest_implemented_source": "68a81eb",
+      "feed_compact_repair": {
+        "implementation_source": "68a81eb",
+        "status": "locally_implemented_affected_consumer_evidence_pending",
+        "observation": "Compact Feed scope explanation visibly truncated beside the header actions.",
+        "correction": "Keep unchanged wording below the title/actions with full available width and intrinsic height."
+      }
+    },
+    "elsewhere": {
+      "status": "pass",
+      "seconds": 110.962,
+      "source": "ff2efaa",
+      "proved": [
+        "Complete authored input",
+        "Private default",
+        "Optional setting score",
+        "Saved private memory",
+        "Journal persistence after relaunch"
+      ],
+      "keyboard_boundary": "The helper asserts reachable Done and dismissal only when an onscreen keyboard exists; a hardware-keyboard run may skip that branch. Physical keyboard acceptance remains separate."
+    },
+    "static_fast": {
+      "source": "6898eef",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0,
+      "status": "pass",
+      "boundary": "Local fast checks after brand provenance refresh; final current-head CI/provenance remains parent-owned."
+    },
+    "independent_boundary_review": {
+      "through_source": "0c1c71",
+      "result": "clear within reviewed boundary",
+      "boundary": "Review is not universal bug-free certification or a substitute for current consumer, physical or Release evidence."
+    },
+    "compiler_warning_maintenance": [
+      {
+        "category": "Deprecated Postgrest initializer",
+        "status": "existing_nonblocking_maintenance",
+        "boundary": "Current Swift 5 target compiles; retain this as separate maintenance rather than silently expanding the release audit."
+      },
+      {
+        "category": "Future Swift 6 actor-isolated default parameter",
+        "status": "existing_nonblocking_maintenance",
+        "current_language_setting": "SWIFT_VERSION=5.0",
+        "boundary": "Current target compiles. Feature work is frozen; no actor refactor is included in this audit."
+      }
+    ]
   },
   "validation_history": [
     {
@@ -2432,6 +2639,207 @@
         "boundary": "Retain the initial 28/7 batch. Two named maintenance reruns close their cases; there is no new globally green 35-case batch or final runtime acceptance yet."
       },
       "boundary": "Retained prior HOLD evidence; superseded for resolver deployment and current focused acceptance."
+    },
+    {
+      "phase": "before_primary_ui_closure_and_focused_final",
+      "candidate": {
+        "marketing_version": "0.5.3",
+        "build": "28",
+        "source": "Client checkpoint e2414bc, from ad321bb5694da39660e6a88b5e324552637bc45d plus scoped fixes and the approved PR #125 SQL repair.",
+        "final_commit_provenance": "Parent-owned finalization pending",
+        "boundary": "Candidate numbering is not evidence of final signed-device acceptance or TestFlight distribution.",
+        "client_checkpoint": "e2414bc",
+        "pending_acceptance": [
+          "Focused UI rerun including Elsewhere keyboard triage",
+          "iPad test-action rerun",
+          "Final connected-iPhone install/run/preservation and essential interaction",
+          "Release/signature/package inspection and parent final provenance"
+        ]
+      },
+      "validation": {
+        "source": "Audit coordinator update; final source/acceptance verdict remains parent-owned",
+        "native_units": {
+          "status": "passed_with_intentional_skip",
+          "total": 624,
+          "passed": 623,
+          "failed": 0,
+          "skipped": 1,
+          "skip_boundary": "One opt-in hosted Home case is intentionally skipped in the native suite; the same hosted case separately executed and passed on disposable QA.",
+          "artifact": "native-ui-maintenance.xcresult",
+          "boundary": "623 native passes and one opt-in hosted skip are retained separately from new repair methods; do not invent a combined total or erase the first five maintenance failures.",
+          "scope": "Baseline suite plus completed maintenance evidence; current repair-specific execution is recorded separately."
+        },
+        "reaction_regression": {
+          "status": "pass",
+          "red_commit": "8e542e1",
+          "green_commit": "4d263d5",
+          "boundary": "Actual new reaction case passed in the native result; rendered UI/device and exact TestFlight acceptance remain separate."
+        },
+        "hosted_disposable_qa": {
+          "contracts_passed": 66,
+          "contracts_total": 66,
+          "status": "pass",
+          "transport_probes": [
+            "Auth",
+            "Storage",
+            "Home",
+            "People",
+            "export",
+            "account deletion"
+          ],
+          "probe_status": "pass",
+          "boundary": "Passed on the safe disposable QA environment, which is now deleted. These results do not prove the pending new resolver repair is deployed or every final signed-client path is accepted."
+        },
+        "postgresql_concurrency": {
+          "checks_passed": 140,
+          "status": "pass",
+          "boundary": "Dedicated concurrency checks; no claim of hardware or TestFlight acceptance."
+        },
+        "ui": {
+          "selected_primary": 35,
+          "initial_passed": 28,
+          "initial_failed": 7,
+          "maintenance_rerun_closed": [
+            "GuidedHome",
+            "exactSavedUndo"
+          ],
+          "status": "focused_repair_acceptance_in_progress",
+          "initial_failure_set_under_focused_rerun": 5,
+          "onboarding_focused_rerun": "pass",
+          "elsewhere_keyboard": "failure under triage",
+          "final_focused_ui_totals": "not available while the remaining run is active",
+          "boundary": "Retain the original 28/7 batch and named closures. Do not infer a globally green 35-case batch from partial reruns."
+        },
+        "final_connected_iphone": {
+          "status": "connected_backup_complete_candidate_not_installed",
+          "application_support_files_backed_up": 52,
+          "preferences_files_backed_up": 1,
+          "boundary": "Durable backup is not candidate build 28 install, post-install preservation, interaction or device acceptance."
+        },
+        "release_packaging": "pending",
+        "testflight": "not performed; latest uploaded build remains 0.5.3 (8)",
+        "hosted_home_opt_in": {
+          "status": "pass",
+          "environment": "disposable QA",
+          "boundary": "Executed separately; does not change the native suite's intentional skip count."
+        },
+        "qa_cleanup": {
+          "status": "deleted_and_absence_confirmed",
+          "confirmed_at_utc": "2026-11-30 21:14:26 UTC",
+          "confirmed_at_eastern": "2026-11-30 4:14:26 PM Eastern",
+          "remaining_database_branches": "main only",
+          "boundary": "This refers to Supabase database branches, not Git branches or held PRs."
+        },
+        "backend_live": {
+          "status": "production_repair_verified",
+          "approved_pr": 125,
+          "merge_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+          "deployed_migration": "20261130220038",
+          "source_migrations": 189,
+          "deployed_migrations": 191,
+          "canonical_definition_matches": true,
+          "authenticated_probe": "Empty-input authenticated invocation succeeds with zero rows",
+          "protected_relation_fingerprints_unchanged": 26,
+          "access_metadata_and_grants_preserved": true,
+          "helpers_unchanged": true,
+          "storage_visibility_unchanged": true,
+          "delivery_controls_and_counts_unchanged": true,
+          "receipt": "RESOLVER_DEPLOYMENT_RECEIPT.json",
+          "authorization_boundary": "Only the explicitly approved SQL repair was authorized; no TestFlight action or unrelated rollout change.",
+          "boundary": "Canonical authority repair and bounded authenticated probe are verified; final populated client/device and Release acceptance remain separate."
+        },
+        "repair_native_acceptance": {
+          "status": "pass",
+          "test_methods_passed": 11,
+          "suites": 2,
+          "boundary_examples_exercised": 23,
+          "parameterized_mismatch_examples": 13,
+          "boundary": "These are 11 test methods exercising 23 boundary examples, not 23 test methods. Do not add them to a different suite total without the parent's exact result accounting."
+        },
+        "deterministic_focused_ui": {
+          "selected": 5,
+          "status": "in_progress",
+          "observed_onboarding": "pass",
+          "elsewhere_keyboard": "failure under triage",
+          "log": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.log",
+          "unfinished_xcresult_inspected": false
+        },
+        "compact": {
+          "selected": 5,
+          "passed": 5,
+          "failed": 0,
+          "status": "pass",
+          "environment": "iPhone SE 3 / iOS 27, fixture-based acceptance",
+          "boundary": "Includes bounded XXXL/Reduce Motion evidence; does not establish physical APNs, spoken VoiceOver or the new Elsewhere keyboard outcome."
+        },
+        "ipad": {
+          "selected": 5,
+          "passed": 4,
+          "failed": 1,
+          "status": "test_action_corrected_rerun_pending",
+          "remaining": "Tap coordinate corrected in test only; rerun pending",
+          "boundary": "Do not count the repaired test action as a passing rerun or a reproduced product defect."
+        },
+        "older_os": {
+          "os": "iOS 18.6",
+          "selected": 4,
+          "passed": 4,
+          "failed": 0,
+          "status": "pass",
+          "boundary": "Older-OS smoke is verified on 18.6; it is not an exact 18.5 runtime result."
+        }
+      },
+      "boundary": "Retained prior focused UI/physical/Release state; superseded only by the named results below."
+    },
+    {
+      "phase": "before_journal_wrap_fix_0c1c71",
+      "app_source": "4b30b64",
+      "focused_final": {
+        "source_checkpoint": "ff2efaa",
+        "artifact": "focused-final.xcresult",
+        "summary_artifact": "focused-final-summary.json",
+        "result": "Failed",
+        "method_total": 10,
+        "passed_methods": 9,
+        "failed_methods": 1,
+        "skipped_methods": 0,
+        "named_passes": [
+          {
+            "method": "MapSearchRecentUITests/testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground",
+            "seconds": 30.48
+          },
+          {
+            "method": "ReleaseSupplementalUITests/testElsewherePrivateSaveSurvivesRelaunchWithoutASettingScore",
+            "seconds": 110.962
+          },
+          {
+            "method": "testMugshotUITests/testGuidedCoreStepsPassAccessibilityAudit",
+            "seconds": 58.339
+          }
+        ],
+        "failed_method": "testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit",
+        "journal_text_clipped_findings": 2,
+        "passed_surfaces_within_failed_method": [
+          "Map",
+          "Feed",
+          "Saved"
+        ],
+        "boundary": "Nine passing methods and six native methods/12 examples are overlapping views of this run, not additive totals. Two Journal TextClipped findings make one method fail; the whole bundle is not green."
+      },
+      "framework_accessibility": {
+        "app_fix_source": "4b30b64",
+        "guided_core": "pass at 58.339 seconds",
+        "map": "pass",
+        "feed": "pass",
+        "saved": "pass",
+        "journal": {
+          "status": "two TextClipped findings under triage before last polish fix",
+          "finding_count": 2
+        },
+        "affected_compact_consumer_recheck": "pending",
+        "boundary": "Framework audits do not establish spoken VoiceOver or hardware acceptance; the earlier compact subset is retained separately."
+      },
+      "boundary": "Retain failed focused-final and its named passing methods; the Journal wrap source fix is implemented later and requires affected consumer evidence."
     }
   ],
   "schema_inventory": {
@@ -2453,33 +2861,71 @@
   "current_release_state": {
     "status": "HOLD",
     "reasons": [
-      "Repair-focused UI remains in progress, with Elsewhere keyboard failure under triage",
-      "iPad test-action rerun remains pending",
-      "Final candidate connected-iPhone and Release/package acceptance remain incomplete"
+      "Compact-final at 0c1c71 finished 6 PASS/2 FAIL. Feed source and Saved test-driver corrections at 68a81eb require affected-consumer evidence; anonymous Map/Journal findings remain under diagnosis.",
+      "Final changed-source Release/signing/package inspection remains pending; initial e241 inspection is retained separately",
+      "Phone build 28 installed at 727a3ec but post-install copy/launch/walkthrough is blocked by Mac lock/CoreDevice connection loss; user unlock request pending"
     ],
     "final_verdict_owner": "Parent audit coordinator"
   },
   "audit_findings": [
     {
       "finding": "Resumed additional-cafe continuation action",
-      "status": "source_fix_native_verified_ui_acceptance_pending",
-      "source": "Current source repairs plus 11 methods exercising 23 boundary examples",
-      "boundary": "Preserve intentional fresh central Add; final affected UI outcome is not inferred from native evidence.",
-      "next": "Record the focused continuation UI outcome and relevant remaining client/device acceptance before closure."
+      "status": "locally_verified_by_named_continuation_ui",
+      "evidence": "CafePulse continuation 255.628 seconds PASS in deterministic-acceptance.xcresult, with separate native boundary evidence",
+      "boundary": "Fresh central Add remains intentional; no exact TestFlight or owner-device closure."
     },
     {
       "finding": "Deployed authenticated cafe-summary resolver authority",
       "status": "authorized_production_repair_verified",
-      "source": "Merged PR #125 and RESOLVER_DEPLOYMENT_RECEIPT.json",
-      "boundary": "Actual hosted version 20261130220038; 26 fingerprints/access metadata/storage/delivery preserved; only the SQL repair was authorized.",
-      "next": "Preserve this accepted deployment and complete the remaining exact client/device acceptance."
+      "evidence": "PR #125, actual migration 20261130220038 and preservation receipt",
+      "boundary": "Source 189 / deployed 191; SQL-only authorization grants no distribution or unrelated rollout."
     },
     {
-      "finding": "Elsewhere keyboard focused UI failure",
-      "status": "triage_in_progress",
-      "source": "Active deterministic focused UI run",
-      "boundary": "Do not call existing Done source code proof of runtime dismissal or assume a product/test cause before triage.",
-      "next": "Determine the failure cause, fix within scope if needed, and record an actual focused result."
+      "finding": "Elsewhere private composition",
+      "status": "locally_verified_save_and_relaunch",
+      "evidence": "110.962 seconds PASS at ff2efaa",
+      "boundary": "Private default, optional setting score, complete authored text and saved Journal reopen verified; keyboard Done branch is conditional on onscreen keyboard presence."
+    },
+    {
+      "finding": "Map legend static group semantics",
+      "severity": "P2 accessibility",
+      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "implementation_source": "727a3ec",
+      "consumer_evidence": "Map framework portion passes at ff2efaa; later compact-final reports 6 PASS/2 FAIL, with additional anonymous Map/Journal findings under diagnosis.",
+      "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+    },
+    {
+      "finding": "Home button hit area and toolbar progress",
+      "severity": "P2 accessibility",
+      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "implementation_source": "727a3ec / 4b30b64",
+      "consumer_evidence": "GuidedCore framework audit passes 58.339 seconds in ff2efaa; current consumer/physical boundary retained.",
+      "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+    },
+    {
+      "finding": "Feed decorative elements and icon/dismiss targets of 44 points",
+      "severity": "P2 accessibility",
+      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "implementation_source": "4b30b64",
+      "consumer_evidence": "Feed framework portion passes at ff2efaa; later compact explanation clipping is separately tracked after 6 PASS/2 FAIL compact-final.",
+      "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+    },
+    {
+      "finding": "Journal summary wrapping",
+      "severity": "P2 accessibility",
+      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "implementation_source": "0c1c71",
+      "consumer_evidence": "Two TextClipped findings retained in failed focused-final; local wrap fix 0c1c71 is implemented. The later compact-final failed its polished audit, with anonymous Map/Journal findings not yet attributed.",
+      "boundary": "Named passing fixture/framework checks retain their scope; affected current compact and physical evidence remain separate."
+    },
+    {
+      "finding": "Compact Feed scope explanation clipping",
+      "severity": "P2 accessibility",
+      "status": "locally_implemented_affected_consumer_and_physical_acceptance_pending",
+      "implementation_source": "68a81eb",
+      "evidence": "compact-final.xcresult at 0c1c71 failed the polished audit; the Feed element visibly truncated the unchanged explanation.",
+      "correction": "Place the complete explanation below the title/action row with full available width and intrinsic height.",
+      "boundary": "The same run has additional anonymous Map/Journal findings under diagnosis. Current consumer and physical evidence remain separate."
     }
   ]
 }
