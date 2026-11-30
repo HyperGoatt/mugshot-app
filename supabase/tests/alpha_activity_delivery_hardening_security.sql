@@ -32,8 +32,11 @@ declare
   revalidation_body text := pg_get_functiondef(
     'public.revalidate_activity_push_delivery_v2(uuid,uuid,bigint)'::regprocedure
   );
-  badge_revalidation_body text := pg_get_functiondef(
+  badge_attention_revalidation_body text := pg_get_functiondef(
     'public.revalidate_activity_push_delivery_v3(uuid,uuid,bigint)'::regprocedure
+  );
+  badge_revalidation_body text := pg_get_functiondef(
+    'private.mugsy_base_activity_revalidation_v3(uuid,uuid,bigint)'::regprocedure
   );
   badge_revalidation_base_body text := pg_get_functiondef(
     'public.revalidate_activity_push_delivery_before_copy(uuid,uuid,bigint)'::regprocedure
@@ -52,6 +55,9 @@ begin
      ) is null
      or to_regprocedure(
        'public.revalidate_activity_push_delivery_v3(uuid,uuid,bigint)'
+     ) is null
+     or to_regprocedure(
+       'private.mugsy_base_activity_revalidation_v3(uuid,uuid,bigint)'
      ) is null
      or to_regprocedure(
        'public.revalidate_activity_push_delivery_before_copy(uuid,uuid,bigint)'
@@ -126,6 +132,24 @@ begin
      or revalidation_body not ilike '%recipient_became_ineligible%'
      or revalidation_body not ilike '%status = ''cancelled''%' then
     raise exception 'the final pre-APNs eligibility fence is incomplete';
+  end if;
+
+  -- The public v3 entry point now adds shared-attention authorization around
+  -- the unchanged copy/badge chain. Check both delegation and its new denial
+  -- fence instead of expecting every inner safeguard in the outer body.
+  if badge_attention_revalidation_body not ilike '%private.mugsy_require_service()%'
+     or badge_attention_revalidation_body not ilike '%private.mugsy_base_activity_revalidation_v3(p_delivery_id,p_claim_token,p_lease_version)%'
+     or badge_attention_revalidation_body not ilike '%original->>''eligible''=''true''%'
+     or badge_attention_revalidation_body not ilike '%public.authorize_activity_attention_v1(p_delivery_id,p_claim_token,p_lease_version)%'
+     or badge_attention_revalidation_body not ilike '%attention->>''eligible'' is distinct from ''true''%'
+     or badge_attention_revalidation_body not ilike '%jsonb_build_object(''eligible'',false)%'
+     or has_function_privilege(
+       'anon', 'private.mugsy_base_activity_revalidation_v3(uuid,uuid,bigint)', 'EXECUTE'
+     )
+     or has_function_privilege(
+       'authenticated', 'private.mugsy_base_activity_revalidation_v3(uuid,uuid,bigint)', 'EXECUTE'
+     ) then
+    raise exception 'shared-attention wrapper lost service-only delegation or denial controls';
   end if;
 
   if badge_registration_body not ilike '%register_user_device_v2%'
