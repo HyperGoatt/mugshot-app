@@ -77,7 +77,12 @@ final class MugsyReminderUITests: XCTestCase {
         // Exercise the production tab shell and Journal, rather than the
         // isolated preferences preview, so a global overlay regression fails.
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card"]
+        // Seed completed local sips so the normal Journal document is taller
+        // than the viewport; a short empty journal can only rubber-band.
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card",
+            "--ui-testing-seed-adaptive-map"
+        ]
         app.launch()
         let feed = app.buttons["mugshot.tab.feed"]
         XCTAssertTrue(feed.waitForExistence(timeout: 15))

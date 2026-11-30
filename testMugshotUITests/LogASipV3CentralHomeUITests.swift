@@ -188,14 +188,14 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
 
         let bodyImportance = element("logASipV3.sip.criterion.body.importance", in: app)
         XCTAssertEqual(bodyImportance.value as? String, "More")
-        bodyImportance.tap()
+        tapAboveComposerFooter(bodyImportance, in: app)
         let normalImportance = element("logASipV3.importance.normal", in: app)
         XCTAssertTrue(normalImportance.waitForExistence(timeout: 2))
         normalImportance.tap()
         XCTAssertEqual(bodyImportance.value as? String, "Normal")
 
         XCTAssertEqual(bodyPin.value as? String, "Pinned")
-        bodyPin.tap()
+        tapAboveComposerFooter(bodyPin, in: app)
         XCTAssertEqual(bodyPin.value as? String, "Not pinned")
 
         let removePresentation = element("logASipV3.sip.criterion.presentation.remove", in: app)
