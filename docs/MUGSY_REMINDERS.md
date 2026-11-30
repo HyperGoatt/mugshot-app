@@ -4,6 +4,16 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Smart reminder expansion — November 30
+
+The [smart reminder contract](MUGSY_SMART_REMINDERS.md) describes the new
+500-message logging bank, sourced local-date occasions, matching per-template
+Mugsy artwork, capability-two compatibility and owner preview experience.
+The two-switch Settings surface, shared optional ceiling, **two logging/nearby
+reminders per rolling seven days**, inactivity sunset and shadow launch gate
+remain in force. Version-one copy and build-26 acceptance below are retained as
+dated evidence; they do not establish acceptance of version two.
+
 ## Rich push theme amendment — 2026-11-30
 
 The current Activity looks also apply to actual Mugsy and legacy reflection
@@ -255,10 +265,12 @@ Revalidate consent, revision, pause, ownership, device, quiet hours, completion,
 visibility and expiry immediately before transport. Only confirmed unregistered
 APNs tokens disable an installation; provider configuration failures do not.
 
-The canonical copy file is
+The legacy version-one copy file is
 [supabase/functions/_shared/mugsy-copy-v1.json](../supabase/functions/_shared/mugsy-copy-v1.json).
-The app bundles the same file. It contains 32 reviewed English messages across
-eight families; deterministic rotation avoids repeating a variant for 28 days. Factual grouped Activity status
+Its 32 English messages and 28-day rotation remain compatible with older clients.
+The [smart catalog](MUGSY_SMART_REMINDERS.md) adds 500 logging messages plus eight
+reflection messages for capability-two installations, with 90-day exact and
+30-day angle exclusion for logging; reflections retain 28-day rotation. Factual grouped Activity status
 copy is exempt, while its actual underlying Activity records remain deduplicated.
 Exhausted or invalid eligible copy means no send. Factual constraints protect
 repeat-order, Home, photo, recap and anniversary claims.
@@ -267,8 +279,8 @@ Explicit Home preference selects Home-specific return copy and a private Home
 composer destination. Photo/repeat families are reviewed and tested in the catalog
 but are not automatically selected until reliable eligibility facts exist.
 
-The Notification Service Extension attaches five allowlisted approved PNG assets
-from the native catalog. It performs no network fetch, accesses no personal
+The Notification Service Extension attaches allowlisted approved PNG assets
+from the native catalog, with versioned family and per-template validation. It performs no network fetch, accesses no personal
 photos and completes its handler once across expiry races. Plain text remains
 meaningful when enrichment fails. The development extension signs successfully with its own provisioning. The
 production extension profile remains a separate TestFlight release gate.

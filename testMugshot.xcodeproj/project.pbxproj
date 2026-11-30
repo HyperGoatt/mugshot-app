@@ -25,6 +25,17 @@
 		74E801082F00000000000108 /* MugsyNoFavorites.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801072F00000000000107 /* MugsyNoFavorites.png */; };
 		74E8010A2F0000000000010A /* MugsyPoseMap.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801092F00000000000109 /* MugsyPoseMap.png */; };
 		74E8010C2F0000000000010C /* MugsyNoFriends.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E8010B2F0000000000010B /* MugsyNoFriends.png */; };
+		74E802000000000000000002 /* MugsyNoWishlist.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000001 /* MugsyNoWishlist.png */; };
+		74E802000000000000000004 /* MugsyNoCafes.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000003 /* MugsyNoCafes.png */; };
+		74E802000000000000000006 /* MugsyPoseMatcha.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000005 /* MugsyPoseMatcha.png */; };
+		74E802000000000000000008 /* MugsyPosePourOver.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000007 /* MugsyPosePourOver.png */; };
+		74E80200000000000000000A /* MugsyPoseTakeaway.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000009 /* MugsyPoseTakeaway.png */; };
+		74E80200000000000000000C /* MugsyPoseTasting.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E80200000000000000000B /* MugsyPoseTasting.png */; };
+		74E80200000000000000000E /* MugsyPosePause.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E80200000000000000000D /* MugsyPosePause.png */; };
+		74E802000000000000000010 /* MugsyNotificationCopyCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74E80200000000000000000F /* MugsyNotificationCopyCatalog.swift */; };
+		74E802000000000000000012 /* mugsy-copy-v2.json in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000011 /* mugsy-copy-v2.json */; };
+		74E802000000000000000013 /* mugsy-copy-v2.json in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000011 /* mugsy-copy-v2.json */; };
+		74E802000000000000000015 /* mugsy-occasions-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 74E802000000000000000014 /* mugsy-occasions-v1.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -103,6 +114,16 @@
 		74E801072F00000000000107 /* MugsyNoFavorites.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoFavorites.imageset/MugsyNoFavorites.png; sourceTree = SOURCE_ROOT; };
 		74E801092F00000000000109 /* MugsyPoseMap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseMap.imageset/MugsyPoseMap.png; sourceTree = SOURCE_ROOT; };
 		74E8010B2F0000000000010B /* MugsyNoFriends.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoFriends.imageset/MugsyNoFriends.png; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000001 /* MugsyNoWishlist.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoWishlist.imageset/MugsyNoWishlist.png; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000003 /* MugsyNoCafes.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyNoCafes.imageset/MugsyNoCafes.png; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000005 /* MugsyPoseMatcha.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseMatcha.imageset/MugsyPoseMatcha.png; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000007 /* MugsyPosePourOver.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPosePourOver.imageset/MugsyPosePourOver.png; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000009 /* MugsyPoseTakeaway.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseTakeaway.imageset/MugsyPoseTakeaway.png; sourceTree = SOURCE_ROOT; };
+		74E80200000000000000000B /* MugsyPoseTasting.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPoseTasting.imageset/MugsyPoseTasting.png; sourceTree = SOURCE_ROOT; };
+		74E80200000000000000000D /* MugsyPosePause.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = testMugshot/Assets.xcassets/MugsyPosePause.imageset/MugsyPosePause.png; sourceTree = SOURCE_ROOT; };
+		74E80200000000000000000F /* MugsyNotificationCopyCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "testMugshot/Models/MugsyNotificationCopyCatalog.swift"; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000011 /* mugsy-copy-v2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "supabase/functions/_shared/mugsy-copy-v2.json"; sourceTree = SOURCE_ROOT; };
+		74E802000000000000000014 /* mugsy-occasions-v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "supabase/functions/_shared/mugsy-occasions-v1.json"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -264,6 +285,16 @@
 				74E801072F00000000000107 /* MugsyNoFavorites.png */,
 				74E801092F00000000000109 /* MugsyPoseMap.png */,
 				74E8010B2F0000000000010B /* MugsyNoFriends.png */,
+				74E802000000000000000001 /* MugsyNoWishlist.png */,
+				74E802000000000000000003 /* MugsyNoCafes.png */,
+				74E802000000000000000005 /* MugsyPoseMatcha.png */,
+				74E802000000000000000007 /* MugsyPosePourOver.png */,
+				74E802000000000000000009 /* MugsyPoseTakeaway.png */,
+				74E80200000000000000000B /* MugsyPoseTasting.png */,
+				74E80200000000000000000D /* MugsyPosePause.png */,
+				74E80200000000000000000F /* MugsyNotificationCopyCatalog.swift */,
+				74E802000000000000000011 /* mugsy-copy-v2.json */,
+				74E802000000000000000014 /* mugsy-occasions-v1.json */,
 			);
 			name = "Notification resources";
 			sourceTree = "<group>";
@@ -477,6 +508,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				74E800102F00000000000010 /* mugsy-copy-v1.json in Resources */,
+				74E802000000000000000012 /* mugsy-copy-v2.json in Resources */,
+				74E802000000000000000015 /* mugsy-occasions-v1.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -523,6 +556,14 @@
 				74E801082F00000000000108 /* MugsyNoFavorites.png in Resources */,
 				74E8010A2F0000000000010A /* MugsyPoseMap.png in Resources */,
 				74E8010C2F0000000000010C /* MugsyNoFriends.png in Resources */,
+				74E802000000000000000002 /* MugsyNoWishlist.png in Resources */,
+				74E802000000000000000004 /* MugsyNoCafes.png in Resources */,
+				74E802000000000000000006 /* MugsyPoseMatcha.png in Resources */,
+				74E802000000000000000008 /* MugsyPosePourOver.png in Resources */,
+				74E80200000000000000000A /* MugsyPoseTakeaway.png in Resources */,
+				74E80200000000000000000C /* MugsyPoseTasting.png in Resources */,
+				74E80200000000000000000E /* MugsyPosePause.png in Resources */,
+				74E802000000000000000013 /* mugsy-copy-v2.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -569,6 +610,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				74E800122F00000000000012 /* MugsyNotificationAttachmentPolicy.swift in Sources */,
+				74E802000000000000000010 /* MugsyNotificationCopyCatalog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -15,11 +15,16 @@ struct MugshotRootView: View {
     @State private var firstLaunchLandingTab: MugshotTab?
     @State private var startsCreatingAccount = true
     @State private var profileSetupGate: ProfileSetupGate = .checking
+#if DEBUG
+    @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
+#endif
     
     var body: some View {
         Group {
 #if DEBUG
-            if MugshotLaunchEnvironment.isUITesting,
+            if showsStandaloneMugsyStudio {
+                NavigationStack { MugsyReminderStudioView(onClose: { showsStandaloneMugsyStudio = false }) }
+            } else if MugshotLaunchEnvironment.isUITesting,
                ProcessInfo.processInfo.arguments.contains("--ui-testing-activity-inbox") {
                 ActivityInboxPreviewHost()
             } else if MugshotLaunchEnvironment.isUITesting,

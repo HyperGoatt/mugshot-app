@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Smart reminder deployment — November 30
+
+The [smart reminder contract](MUGSY_SMART_REMINDERS.md) defines the version-two
+catalog/calendar rollout. Apply the reviewed migration before the updated Mugsy
+worker, then verify private catalog counts, service/owner RPC ACLs, source hashes
+and unchanged consent/attention controls. Preserve the original November 25
+SHADOW clock and pilot allowlist. No migration or deployment promotes sending.
+Updated installations register capability two without changing preferences;
+older clients retain the reviewed version-one path. Record actual deployment
+and phone evidence separately from the earlier rich-push acceptance below.
+
 ## Rich push and one-use owner-preview amendment — 2026-11-30
 
 The rich-push candidate adds fenced legacy reflection route-expiry metadata and

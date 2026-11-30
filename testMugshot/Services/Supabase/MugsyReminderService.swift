@@ -65,8 +65,18 @@ final class MugsyReminderService: MugsyReminderServicing {
 
     func capability(deviceID: UUID) async throws {
         try verify()
-        let _: Bool = try await client.rpc("set_mugsy_device_capability_v1", params: CapabilityParameters(
-            p_device_id: deviceID, p_timezone_name: TimeZone.current.identifier, p_capability_version: 1)).setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+        let region = Locale.current.region?.identifier.uppercased()
+        let safeRegion = region.flatMap { $0.range(of: "^[A-Z]{2}$", options: .regularExpression) == nil ? nil : $0 }
+        do {
+            let _: Bool = try await client.rpc("set_mugsy_device_capability_v2", params: CapabilityV2Parameters(
+                p_device_id: deviceID, p_timezone_name: TimeZone.current.identifier, p_region_code: safeRegion))
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+        } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
+            try verify()
+            let _: Bool = try await client.rpc("set_mugsy_device_capability_v1", params: CapabilityParameters(
+                p_device_id: deviceID, p_timezone_name: TimeZone.current.identifier, p_capability_version: 1))
+                .setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
+        }
         try verify()
     }
 
@@ -115,6 +125,12 @@ final class MugsyReminderService: MugsyReminderServicing {
             p_device_id: NotificationDeviceCoordinator.shared.currentInstallationID, p_ready: ready)).setHeader(name: "x-mugshot-account-id", value: accountID.uuidString.lowercased()).execute().value
         try verify()
     }
+}
+
+private struct CapabilityV2Parameters: Encodable {
+    let p_device_id: UUID
+    let p_timezone_name: String
+    let p_region_code: String?
 }
 
 private struct PreferenceParameters: Encodable {

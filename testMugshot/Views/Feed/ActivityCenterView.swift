@@ -419,9 +419,7 @@ private struct ActivityEventRow: View {
     }
 
     private var reminderPose: MugsyCatalogPose {
-        let asset = event.reminder.flatMap {
-            MugsyNotificationAttachmentPolicy.assetIdentifier(forFamily: $0.family)
-        }
+        let asset = event.reminder?.artworkAsset()
         return MugsyCatalogPose.allCases.first { $0.assetName == asset } ?? .helpfulGuide
     }
 

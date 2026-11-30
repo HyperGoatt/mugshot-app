@@ -4,6 +4,22 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Smart Mugsy reminder bank and occasion selection
+
+- Add 500 authored logging reminders and retain eight reflection messages in a
+  versioned shared catalog, with matching approved Mugsy poses and per-message
+  novelty metadata. Keep the legacy catalog compatible.
+- Add ten sourced occasions with region/date eligibility and end-of-local-day
+  expiry. Occasion copy replaces an eligible logging invitation and shares the
+  two-per-rolling-week logging/nearby ceiling and existing inactivity sunset.
+- Add capability-two registration, server copy allowlisting, persisted selection,
+  longer logging-copy/angle cooldowns and safe native enrichment fallback.
+- Provide a development-only bank/calendar Studio for review on Simulator and the
+  owner's iPhone. Keep the existing two notification switches and shadow gate.
+- [Current contracts and evidence](MUGSY_SMART_REMINDERS.md) separate source,
+  disposable verification, deployment, installation and owner acceptance.
+
+
 ## 2026-11-30 — Centered Mugsy and rich themed pushes
 
 - Center Activity artwork against the complete message height and share its

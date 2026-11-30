@@ -7,6 +7,26 @@ import CoreGraphics
 enum MugsyNotificationAttachmentPolicy {
     /// Activity and version-two push artwork share the same family vocabulary.
     /// A family mapping alone does not authorize a remote attachment template.
+    private static let poseAssets: [String: String] = [
+        "welcomeWave": "MugsyPoseWave",
+        "wishlistKeeper": "MugsyNoWishlist",
+        "heartKeeper": "MugsyNoFavorites",
+        "cafeScout": "MugsyNoCafes",
+        "friendsHello": "MugsyNoFriends",
+        "carefulBuilder": "MugsyComingSoon",
+        "cameraCompanion": "MugsyPoseCamera",
+        "journalKeeper": "MugsyPoseJournal",
+        "cozyRitual": "MugsyPoseCozy",
+        "firstSipCelebration": "MugsyPoseCelebrate",
+        "mapExplorer": "MugsyPoseMap",
+        "beanKeeper": "MugsyPoseBeans",
+        "matchaMaker": "MugsyPoseMatcha",
+        "pourOverBarista": "MugsyPosePourOver",
+        "takeawayCompanion": "MugsyPoseTakeaway",
+        "tasteExplorer": "MugsyPoseTasting",
+        "helpfulGuide": "MugsyPoseGuide",
+        "quietPause": "MugsyPosePause",
+    ]
     private static let familyAssets = [
         "first_memory": "MugsyPoseGuide", "second_memory": "MugsyPoseCelebrate",
         "photo_memory": "MugsyPoseCamera", "repeat_memory": "MugsyPoseCozy",
@@ -20,11 +40,13 @@ enum MugsyNotificationAttachmentPolicy {
         "home_memory": "MugsyPoseBeans", "weekly_pour": "MugsyPoseJournal",
         "on_this_day": "MugsyPoseJournal", "return_memory": "MugsyPoseWave"
     ]
-    static let allowedAssets = Set(familyAssets.values).union(legacyFamilyAssets.values)
+    static let allowedAssets = Set(poseAssets.values)
 
     static func assetIdentifier(forFamily family: String) -> String? { familyAssets[family] }
+    static func assetIdentifier(forPose pose: String) -> String? { poseAssets[pose] }
 
-    static func assetIdentifier(userInfo: [AnyHashable: Any], now: Date = .now) -> String? {
+    static func assetIdentifier(userInfo: [AnyHashable: Any], now: Date = .now,
+                                catalog: MugsyNotificationCopyCatalog? = nil) -> String? {
         // Ambiguous mixed envelopes keep the complete original text.
         let mugsy = userInfo["mugshot_mugsy"]
         let reflection = userInfo["mugshot_reflection"]
@@ -36,6 +58,18 @@ enum MugsyNotificationAttachmentPolicy {
               let expires = payload["expires_at"] as? String,
               let expiry = date(from: expires), expiry > now,
               let assetID = payload["asset_id"] as? String, allowedAssets.contains(assetID) else { return nil }
+        if isVersion(payload["artwork_version"], equalTo: 3) {
+            guard isVersion(payload["copy_version"], equalTo: 2),
+                  let id = payload["template_id"] as? String,
+                  let bank = catalog ?? MugsyNotificationCopyCatalog.load(version: 2), bank.version == 2,
+                  let template = bank.template(id: id), template.asset == assetID else { return nil }
+            if reflection != nil {
+                let expected = payload["reminder_kind"] as? String == "weekly_reflection" ? "weekly_pour"
+                    : payload["reminder_kind"] as? String == "on_this_day" ? "on_this_day" : ""
+                guard template.family.rawValue == expected else { return nil }
+            }
+            return assetID
+        }
         if reflection != nil {
             guard isVersion(payload["artwork_version"], equalTo: 2),
                   let kind = payload["reminder_kind"] as? String else { return nil }
@@ -91,16 +125,23 @@ enum MugsyNotificationAttachmentPolicy {
 
     private static let artworkBounds: [String: CGRect] = [
         "MugsyPoseWave": CGRect(x: 0.212121, y: 0.300638, width: 0.597289, height: 0.535885),
-        "MugsyPoseJournal": CGRect(x: 0.284689, y: 0.301435, width: 0.527911, height: 0.533493),
-        "MugsyPoseCamera": CGRect(x: 0.282297, y: 0.299841, width: 0.530303, height: 0.535088),
-        "MugsyPoseCozy": CGRect(x: 0.278309, y: 0.169059, width: 0.53429, height: 0.665869),
-        "MugsyPoseBeans": CGRect(x: 0.283094, y: 0.300638, width: 0.522329, height: 0.535885),
-        "MugsyPoseGuide": CGRect(x: 0.282297, y: 0.299841, width: 0.527911, height: 0.535088),
-        "MugsyPoseCelebrate": CGRect(x: 0.246411, y: 0.302233, width: 0.566188, height: 0.524721),
-        "MugsyComingSoon": CGRect(x: 0.283892, y: 0.200159, width: 0.527113, height: 0.637161),
+        "MugsyNoWishlist": CGRect(x: 0.284689, y: 0.300638, width: 0.527113, height: 0.533493),
         "MugsyNoFavorites": CGRect(x: 0.285486, y: 0.302233, width: 0.527911, height: 0.531898),
+        "MugsyNoCafes": CGRect(x: 0.283094, y: 0.176236, width: 0.529506, height: 0.658692),
+        "MugsyNoFriends": CGRect(x: 0.283094, y: 0.301435, width: 0.528708, height: 0.535088),
+        "MugsyComingSoon": CGRect(x: 0.283892, y: 0.200159, width: 0.527113, height: 0.637161),
+        "MugsyPoseCamera": CGRect(x: 0.282297, y: 0.299841, width: 0.530303, height: 0.535088),
+        "MugsyPoseJournal": CGRect(x: 0.284689, y: 0.301435, width: 0.527911, height: 0.533493),
+        "MugsyPoseCozy": CGRect(x: 0.278309, y: 0.169059, width: 0.53429, height: 0.665869),
+        "MugsyPoseCelebrate": CGRect(x: 0.246411, y: 0.302233, width: 0.566188, height: 0.524721),
         "MugsyPoseMap": CGRect(x: 0.283892, y: 0.300638, width: 0.529506, height: 0.535088),
-        "MugsyNoFriends": CGRect(x: 0.283094, y: 0.301435, width: 0.528708, height: 0.535088)
+        "MugsyPoseBeans": CGRect(x: 0.283094, y: 0.300638, width: 0.522329, height: 0.535885),
+        "MugsyPoseMatcha": CGRect(x: 0.284689, y: 0.301435, width: 0.527911, height: 0.533493),
+        "MugsyPosePourOver": CGRect(x: 0.271132, y: 0.300638, width: 0.541467, height: 0.535088),
+        "MugsyPoseTakeaway": CGRect(x: 0.284689, y: 0.302233, width: 0.527113, height: 0.532695),
+        "MugsyPoseTasting": CGRect(x: 0.283892, y: 0.301435, width: 0.528708, height: 0.53429),
+        "MugsyPoseGuide": CGRect(x: 0.282297, y: 0.299841, width: 0.527911, height: 0.535088),
+        "MugsyPosePause": CGRect(x: 0.282297, y: 0.301435, width: 0.530303, height: 0.531898),
     ]
 
     private static func date(from value: String) -> Date? {

@@ -117,6 +117,34 @@ struct MugsyReminderTests {
             "expires_at": now.addingTimeInterval(3600).ISO8601Format()]]
     }
 
+    @Test func capabilityTwoUsesOwnerBoundRegionContractWithoutChangingConsent() async throws {
+        let (client, session) = try await makeClient()
+        defer { session.invalidateAndCancel() }
+        try await MugsyReminderService(client: client, accountID: owner).capability(deviceID: UUID())
+        let request = try #require(MugsyWireProtocol.requests.last { $0.url?.path.hasSuffix("set_mugsy_device_capability_v2") == true })
+        #expect(request.value(forHTTPHeaderField: "x-mugshot-account-id") == owner.uuidString.lowercased())
+        let body = try #require(JSONSerialization.jsonObject(with: Self.body(of: request)) as? [String: Any])
+        #expect(body["p_device_id"] is String)
+        #expect(body["p_timezone_name"] is String)
+        #expect(body["p_mugsy_enabled"] == nil)
+        #expect(!MugsyWireProtocol.requests.contains { $0.url?.path.hasSuffix("set_mugsy_preferences_v1") == true })
+    }
+
+    @Test func missingCapabilityTwoFallsBackToLegacyVersionOne() async throws {
+        let (client, session) = try await makeClient()
+        defer { session.invalidateAndCancel() }
+        MugsyWireProtocol.setV2Missing()
+        try await MugsyReminderService(client: client, accountID: owner).capability(deviceID: UUID())
+        let requests = MugsyWireProtocol.requests.filter { $0.url?.path.contains("set_mugsy_device_capability") == true }
+        #expect(requests.count == 2)
+        #expect(requests.first?.url?.path.hasSuffix("set_mugsy_device_capability_v2") == true)
+        let fallback = try #require(requests.last)
+        #expect(fallback.url?.path.hasSuffix("set_mugsy_device_capability_v1") == true)
+        let body = try #require(JSONSerialization.jsonObject(with: Self.body(of: fallback)) as? [String: Any])
+        #expect(body["p_capability_version"] as? Int == 1)
+        #expect(fallback.value(forHTTPHeaderField: "x-mugshot-account-id") == owner.uuidString.lowercased())
+    }
+
     private func makeClient() async throws -> (SupabaseClient, URLSession) {
         MugsyWireProtocol.reset()
         let configuration = URLSessionConfiguration.ephemeral
@@ -155,25 +183,34 @@ private final class MugsyWireStorage: AuthLocalStorage, @unchecked Sendable {
 private final class MugsyWireProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     private static var recorded: [URLRequest] = []
+    private static var v2Missing = false
     static var requests: [URLRequest] { lock.lock(); defer { lock.unlock() }; return recorded }
-    static func reset() { lock.lock(); defer { lock.unlock() }; recorded = [] }
+    static func reset() { lock.lock(); defer { lock.unlock() }; recorded = []; v2Missing = false }
+    static func setV2Missing() { lock.lock(); defer { lock.unlock() }; v2Missing = true }
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "mugsy-wire.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.lock.lock(); Self.recorded.append(request); Self.lock.unlock()
         let text: String
+        var status = 200
         if request.url!.path.contains("/auth/") {
             text = """
             {"access_token":"synthetic-token","refresh_token":"synthetic-refresh","token_type":"bearer","expires_in":3600,"expires_at":\(Date.now.timeIntervalSince1970 + 3600),"user":{"id":"00000000-0000-4000-8000-000000008101","aud":"authenticated","role":"authenticated","email":"mugsy@example.invalid","app_metadata":{"provider":"email"},"user_metadata":{},"created_at":"2026-11-01T00:00:00Z","updated_at":"2026-11-01T00:00:00Z","identities":[]}}
             """
         } else if request.url!.path.hasSuffix("get_mugsy_notification_intent_v1") {
             text = "null"
+        } else if request.url!.path.hasSuffix("set_mugsy_device_capability_v2") {
+            Self.lock.lock(); let missing = Self.v2Missing; Self.lock.unlock()
+            if missing { status = 404; text = "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.set_mugsy_device_capability_v2\"}" }
+            else { text = "true" }
+        } else if request.url!.path.hasSuffix("set_mugsy_device_capability_v1") {
+            text = "true"
         } else {
             text = """
             {"mugsy_enabled":true,"pace":"standard","preferred_minute":660,"window_start_minute":540,"window_end_minute":1140,"timezone_name":"America/New_York","paused_until":null,"paused_indefinitely":false,"revision":8,"consent_version":1,"holdout":false,"delivery_mode":"shadow"}
             """
         }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200,
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status,
             httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(text.utf8)); client?.urlProtocolDidFinishLoading(self)
     }
