@@ -534,6 +534,16 @@
         "testMugshotUITests/testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit"
       ],
       "state": "PENDING"
+    },
+    {
+      "id": "elsewhere_save",
+      "target": "Primary iPhone Simulator / iOS27, inert local shell fixture",
+      "selectors": [
+        "testMugshotUITests/ReleaseSupplementalUITests/testElsewherePrivateSaveSurvivesRelaunchWithoutASettingScore"
+      ],
+      "boundary": "production_shell_fixture",
+      "purpose": "Required sip score, optional setting score, deliberate photo fallback, initial Private audience and Journal persistence after relaunch",
+      "state": "PENDING"
     }
   ],
   "excluded": [
