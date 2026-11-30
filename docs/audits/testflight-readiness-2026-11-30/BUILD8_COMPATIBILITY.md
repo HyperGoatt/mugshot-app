@@ -5,12 +5,12 @@ Historical audit evidence, 2026-11-30. Current verification authority is
 [the runtime matrix](RUNTIME_MATRIX.md). It does not establish an actual
 TestFlight upgrade or physical acceptance.
 
-Status: **Five methods passed; corrected workspace fixture awaits rerun**.
-The parent runner owns compilation and execution of
-`BuildEightDataCompatibilityTests`. The first native run compiled and passed
-five methods, including all seven old-phase arguments. The workspace method
-failed on an invalid synthetic photo filename, as recorded below; this is a
-fixture error, not a confirmed product RED.
+Status: **PASS for bounded source-derived fixtures**. At `ff2efaa`, the parent
+compiled and ran all six methods / twelve examples successfully on iOS 27 in
+`focused-final.xcresult`. The first iPad run's five method passes and invalid
+synthetic workspace filename failure remain below as fixture history; they are
+not a confirmed product RED. These passes establish local format compatibility,
+not a genuine distributed TestFlight upgrade.
 This adds verification of existing persistence behavior; it changes no product,
 data ownership, backend, privacy, or distribution contract. Living-document
 verification status is maintained by the parent audit.
@@ -57,12 +57,12 @@ fixed arguments.
 
 | Test | Guarantee | Result |
 | --- | --- | --- |
-| `scopedJournalPreservesPrivateVisitSessionAndPhotoAfterReload` | A scoped build 8 journal keeps private note/audience, Saved membership, IDs, session relationship and photo bytes through a current write and new store instance; guest and a second account cannot read its records/media | PASS, initial native run |
-| `scopedHomeDraftDecodesEveryBuildEightPhaseAndKeepsItsPrivateMedia(phase:)` | All seven old phase values restore exactly; Home bag/baseline relationship and private note/audience survive current write/reload; new fields use safe defaults; a copied owner-A bundle in owner-B's directory is rejected | PASS, 7 arguments |
-| `scopedV2OutboxPreservesAmbiguityFinalizationAndIndependentRetryReceipts` | Original FIFO IDs, stable media plan, ambiguous finalization and finalized receipt remain; old missing upload acknowledgements default nil; current retry acknowledgement and independent tag/attachment receipts survive stale saves and process reload; published media cannot be discarded | PASS, initial native run |
-| `foreignOwnerV2OutboxIsRejectedWithoutRewritingItsBuildEightBytes` | Copying a build 8 owner-A envelope under owner-B's key fails closed and preserves the original recovery bytes | PASS, initial native run |
-| `coffeeWorkspacePreservesOldVersionsSessionsAndPrivateAttemptsAcrossRewrite` | Old `.coffee` versions, custom field, recipe IDs, numeric dates, private reflection/media, publication draft, inferred preparation phases and ready time survive a current private-note edit and reload; absent new fields default safely; other account/guest sees no records | Initial fixture error; corrected fixture PENDING rerun |
-| `homeLibraryKeepsBuildEightISO8601InventoryEquipmentAndPhotoOwnership` | Old inventory/equipment/recent snapshot values and private photo references load unchanged through a new store instance; other-account/guest inventory and other-account media stay empty | PASS, initial native run |
+| `scopedJournalPreservesPrivateVisitSessionAndPhotoAfterReload` | A scoped build 8 journal keeps private note/audience, Saved membership, IDs, session relationship and photo bytes through a current write and new store instance; guest and a second account cannot read its records/media | PASS — focused-final, ff2efaa |
+| `scopedHomeDraftDecodesEveryBuildEightPhaseAndKeepsItsPrivateMedia(phase:)` | All seven old phase values restore exactly; Home bag/baseline relationship and private note/audience survive current write/reload; new fields use safe defaults; a copied owner-A bundle in owner-B's directory is rejected | PASS — focused-final, all 7 arguments |
+| `scopedV2OutboxPreservesAmbiguityFinalizationAndIndependentRetryReceipts` | Original FIFO IDs, stable media plan, ambiguous finalization and finalized receipt remain; old missing upload acknowledgements default nil; current retry acknowledgement and independent tag/attachment receipts survive stale saves and process reload; published media cannot be discarded | PASS — focused-final, ff2efaa |
+| `foreignOwnerV2OutboxIsRejectedWithoutRewritingItsBuildEightBytes` | Copying a build 8 owner-A envelope under owner-B's key fails closed and preserves the original recovery bytes | PASS — focused-final, ff2efaa |
+| `coffeeWorkspacePreservesOldVersionsSessionsAndPrivateAttemptsAcrossRewrite` | Old `.coffee` versions, custom field, recipe IDs, numeric dates, private reflection/media, publication draft, inferred preparation phases and ready time survive a current private-note edit and reload; absent new fields default safely; other account/guest sees no records | PASS — focused-final after fixture correction; initial error retained below |
+| `homeLibraryKeepsBuildEightISO8601InventoryEquipmentAndPhotoOwnership` | Old inventory/equipment/recent snapshot values and private photo references load unchanged through a new store instance; other-account/guest inventory and other-account media stay empty | PASS — focused-final, ff2efaa |
 
 The native selector is
 `testMugshotTests/BuildEightDataCompatibilityTests`. These are local fixtures;
@@ -81,14 +81,27 @@ methods: five passed, and the workspace method caught
 
 The original workspace fixture incorrectly used `build8-make.jpg`.
 `git show e07cb5f:testMugshot/Services/Supabase/HomeRecipeMediaService.swift`
-confirms that build 8 already
-required exactly 77 characters: a 36-character UUID, `-`, another UUID, `.jpg`.
+confirms that build 8 already required exactly 77 characters: a 36-character UUID, `-`, another UUID, `.jpg`.
 Its `HomeRecipeWorkspaceStore.savePhoto` generated
 `"\(attemptID)-\(UUID()).jpg"`. The validator is unchanged in current source.
 The fixture now uses this original two-UUID convention, provides distinct
 saved-attempt and draft media, and retains exact media-byte and owner-denial
 assertions. No application validator or assertion was weakened. The corrected
-workspace case has not yet been rerun in this report.
+workspace case was pending at that checkpoint. It subsequently passed in the
+completed rerun below.
+
+### Completed native rerun
+
+Source `ff2efaa664bf1fc56d43d35e03a79b302ed74734`, iPhone 17 Pro Simulator / iOS 27.0:
+`focused-final.log` reports **six tests in one suite passed**. Its old-phase test
+has seven arguments, so this is **six methods / twelve examples**, not eighteen
+independent tests. The sibling source receipt and summary are retained in
+`.codex/testflight-readiness-2026-11-30/`, alongside `focused-final.xcresult`.
+The complete mixed bundle remained failed: nine method passes, one failed Journal
+accessibility method (15 example passes / one fail in the device array). That
+unrelated UI failure does not change this suite's successful outcome. The earlier
+`build8-ipad.xcresult` also passed the independent iPad toggle UI case in 24.615 s;
+its original fixture error remains recorded above.
 
 ## Evidence boundary
 

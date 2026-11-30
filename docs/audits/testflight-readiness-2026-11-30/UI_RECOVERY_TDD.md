@@ -3,9 +3,14 @@ document_type: historical
 status: in-progress
 ---
 
-# Focused UI recovery RED checkpoint
+# Focused UI recovery RED and completed GREEN evidence
 
-**RED established by actual Simulator execution; fix and GREEN pending.**
+**Current recovery state: GREEN across named checkpoints.** The original UI
+REDs, mixed failures and interruptions below are preserved as historical evidence.
+The reviewed source fix is `0709934`; all 11 focused native methods / 23 examples
+passed at `e2414bc`, and each of the seven originally failed primary UI selectors
+has a later passing rerun. This is cumulative fixture coverage, not one newly
+passing 35-case batch or physical/TestFlight acceptance.
 The parent-owned result
 `.codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult`
 executed 631 cases: 623 native passes, one opt-in hosted skip, two UI passes and
@@ -61,7 +66,8 @@ and this evidence report; it contains no production fix. No new native RED was
 claimed from the intentionally unimplemented APIs at that checkpoint.
 
 The parent approved the following narrow source changes after inspecting the
-failure evidence. They are implemented, awaiting source review and GREEN:
+failure evidence. They were implemented at this checkpoint and later reviewed,
+committed as `0709934`, and verified by the named GREEN results below:
 
 - `HomeAttemptCaptureRoute` carries a new make's initial snapshot in the actual
   navigation value. Its stable identity uses only attempt ID and captured local
@@ -77,13 +83,15 @@ failure evidence. They are implemented, awaiting source review and GREEN:
 - The tour speech bubble no longer assigns one accessibility label to all its
   children. Visible copy, child headings and specific button labels remain.
 
-The native suites contain **23 cases**: 17 continuation-policy cases and six Home
-route cases. Their execution is parent-owned and still PENDING. No additional
-full-suite run or coverage percentage is inferred from these specifications.
+The native suites specify **23 examples**: 17 continuation-policy boundaries
+and six Home route boundaries. They execute as **11 methods in two suites**;
+one method supplies thirteen mismatch arguments. Execution was still PENDING at
+this specification checkpoint and later passed in the deterministic run below.
+No app-wide coverage percentage is inferred.
 
 Scoped source review, `git diff --check` and the repository documentation check
-passed during preparation. Production changes remain uncommitted until the
-parent reviews the exact diff and records runtime GREEN.
+passed during preparation. At this checkpoint production changes were uncommitted;
+the parent subsequently reviewed and committed them as `0709934`.
 
 ## iPad switch action-delivery follow-up
 
@@ -105,7 +113,10 @@ constant across phone and iPad widths, and requires enabled/hittable state befor
 delivery. All initial states, independent changes, retained Friend activity state
 and absence of advanced controls remain required. The same helper is used for
 the existing retry case; its failure/retry assertions remain intact. No
-production preference code changes. The iPad rerun remains **PENDING GREEN**.
+production preference code changes. The iPad rerun was PENDING at this checkpoint;
+it later passed **24.615 s** at `a3f3f24` in `build8-ipad.xcresult`. That bundle
+still failed the separate initial Build 8 filename fixture. The initial four
+passes plus this targeted pass cover five distinct iPad selectors across runs.
 
 ## Mixed focused follow-up and normal-motion boundary
 
@@ -122,7 +133,7 @@ four reported failures and zero skips. The recorded outcomes include:
   durable store encodes dates with whole-second ISO8601 precision. The fixture
   now supplies one whole-second instant to the session, its experience, the
   additional draft and the record. Full record equality remains required.
-  No production persistence change is made; rerun is PENDING.
+  No production persistence change was made. Its rerun was PENDING at this checkpoint and later passed at `e2414bc`.
 - The tour reached every real tab stop and the first-sip composer. Its final
   assertion expected the standalone visible title, although the current first-
   sip guide exposes a combined utterance. Actual hierarchy
@@ -130,7 +141,7 @@ four reported failures and zero skips. The recorded outcomes include:
   `mugshot.firstSipGuide.setup` and **Mugsy says: Start with the scene. Choose the
   scene, add the photos you love, then pick the cafe.** The test now asserts that
   exact utterance within the stable guide and the real drink-name field; product
-  copy remains unchanged. The final tour rerun is PENDING.
+  copy remains unchanged. The final tour rerun was PENDING at this checkpoint and later passed 27.259 s at `e2414bc`.
 - Elsewhere action delivery is a separate parent-owned test repair.
 - Cafe Session was interrupted after approximately 559 seconds. XCTest reported
   repeated 60-second **App animations complete notification not received**
@@ -145,9 +156,56 @@ legacy continuously animated Passport component has no current call site.
 No visible unbounded animation or measured CPU/render stall was established on
 the recorded Cafe path, so this lane proposes no production motion change.
 
-The parent will rerun Cafe Session state/recovery with the existing Reduce
-Motion fixture flag. That can establish behavior; it does not establish normal-
+The parent later reran Cafe Session state/recovery with the existing Reduce
+Motion fixture flag: PASS, 255.628 s at `e2414bc`. This establishes behavior; it
+does not establish normal-
 motion performance or physical-device acceptance. Retain this interrupted
 normal-motion observation as an automation/quiescence limitation until separately
 measured. The two framework accessibility audits were still pending at the point
 of interruption and must not inherit a pass from another case.
+
+## Completed GREEN checkpoints and retained supplemental failures
+
+All result bundles below are under
+`.codex/testflight-readiness-2026-11-30/`; source receipts, summaries and logs stay
+beside them. Do not sum reruns as distinct product coverage.
+
+| Guarantee | Passing source and bundle | Actual completed outcome |
+| --- | --- | --- |
+| Exact continuation owner/cafe/session/draft matching, guest/fresh-Add boundaries; scoped Home snapshot/durable precedence | `e2414bc`, `deterministic-acceptance.xcresult` | 11 native methods / 23 examples in two suites PASS; whole mixed run 13 PASS / 3 FAIL / 16 methods |
+| Direct recipe Log a make | `64c1558`, `focused-recovery-green.xcresult` | Home every-template PASS 168.901 s; containing result remains failed/partial |
+| Criteria popover, pin/remove and Cafe handoff | `64c1558`, same mixed result | PASS 55.778 s |
+| Inline Journal reminder scroll and headers | `64c1558`, same mixed result | PASS 20.760 s |
+| Full DEBUG design tour and first-sip guide | `e2414bc`, deterministic result | PASS 27.259 s; Release onboarding remains disabled |
+| Explicit second-sip Resume, publication and continued-session action | `e2414bc`, deterministic result | PASS 255.628 s under Reduce Motion; normal-motion quiescence remains unaccepted |
+| Guided preparation/batch resume and exact Saved Undo | `ff5fad9`, `native-ui-maintenance.xcresult` | PASS 83.947 s and 35.828 s; containing result still has five UI failures |
+| iPad independent toggle action delivery | `a3f3f24`, `build8-ipad.xcresult` | PASS 24.615 s; unrelated Build 8 fixture failure retained |
+| Unavailable reminder preferences, Saved sip-to-cafe return, one-sip Weekly Pour | `727a3ec`, `accessibility-edges.xcresult` | PASS 11.103 s / 22.877 s / 9.054 s; whole batch 3 PASS / 4 FAIL / 7 |
+| Map Recent text and return, exact Private Elsewhere publication/relaunch | `ff2efaa`, `focused-final.xcresult` | PASS 30.480 s / 110.962 s after preserving full text assertions and repairing bulk synthetic input delivery |
+| Home setup, reflection and saved framework audits | `ff2efaa`, focused-final result | PASS 58.339 s across all three surfaces |
+| Build 8 source-derived formats | `ff2efaa`, focused-final result | Six methods / twelve examples PASS; initial invalid filename fixture failure is preserved in BUILD8_COMPATIBILITY.md |
+
+Additional actual defects were resolved with the framework audits still enabled:
+Map's static legend became a coherent static accessibility node; the Feed's
+exposed decorative icon was hidden and its dismiss action received a full hit
+region; the Home saved actions' hit regions and the first toolbar branch's
+intrinsic progress sizing were repaired. Audience-card identifiers no longer
+mask the individual selectors. Test-only corrections distinguish an absent
+software keyboard from a hardware accessory bar, tap the pinned Quick log
+sibling directly, and verify complete input before continuing. None establishes
+physical keyboard or spoken VoiceOver acceptance.
+
+The completed `focused-final.xcresult` at `ff2efaa` passed Map, Feed and Saved
+subaudits, then failed the polished audit at Journal with **two text-clipped
+issues in one failed method**. One exact node is the profile summary constrained
+to one line; the second is anonymous. Its whole result is nine method passes /
+one fail, zero skips (15 example passes / one fail in the device array). The
+Journal wrapping fix is implemented at `0c1c71`. Its completed eight-case
+`compact-final` run recorded six PASS / two FAIL, zero skips: Saved XXXL
+reachability failed at line 137, and the polished audit reported text clipping on
+Map (line 618), Feed (line 637) and Journal (line 649 twice). These are two failed
+methods, not five. Exact current element triage remains separate; no current-
+source compact GREEN is claimed. The 28 baseline primary passes plus
+seven named rerun passes close all 35 primary selectors cumulatively; supplemental
+accessibility and final package/physical acceptance remain separate. Keep the
+release HOLD until those final required gates are complete.
