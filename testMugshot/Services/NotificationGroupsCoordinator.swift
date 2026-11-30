@@ -186,6 +186,14 @@ final class NotificationGroupsCoordinator: ObservableObject {
         return await set(group: intent.group, enabled: intent.enabled)
     }
 
+    /// An existing account may already have an enabled group before this
+    /// installation has asked iOS. This explicit action changes no app consent.
+    func requestSystemPermission() async {
+        guard let owner = accountID, backendAvailable, !isLoading, !isSaving,
+              preferences.anyPushEnabled else { return }
+        await requestPermission(owner)
+    }
+
     private func isCurrent(_ owner: UUID, _ expected: UUID) -> Bool {
         accountID == owner && generation == expected
     }

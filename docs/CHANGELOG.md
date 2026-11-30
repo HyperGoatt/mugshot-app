@@ -8,7 +8,9 @@ last_verified: 2026-11-30
 
 - Replace the advanced notification screens with Reminders and Friend activity
   inline in existing Settings. Keep timing, the three-per-week optional ceiling,
-  quiet hours, fatigue protection and owner-bound destinations automatic.
+  quiet hours, fatigue protection and owner-bound destinations automatic. The
+  Activity education link opens these same controls instead of a separate OS-only
+  setup flow.
 - Add atomic owner-bound group reads/writes with revision checks and idempotent
   requests. One group never changes the other; Friend activity OFF preserves
   Reminders. Only an explicit Reminders ON action opts into the whole bundle.

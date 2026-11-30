@@ -21,6 +21,21 @@ struct NotificationGroupsCoordinatorTests {
         #expect(fixture.effects.reconciliations.first?.0 == owner)
     }
 
+    @Test func explicitSystemPermissionRequiresAnEnabledGroupAndNeverChangesConsent() async {
+        let owner = UUID(), service = NotificationGroupsTestService()
+        let fixture = makeHarness(service: service)
+        await fixture.coordinator.load(accountID: owner)
+        await fixture.coordinator.requestSystemPermission()
+        #expect(fixture.effects.permissions.isEmpty)
+        service.preferences = .init(friendActivityEnabled: true, anyPushEnabled: true, revision: 1)
+        await fixture.coordinator.load(accountID: owner)
+        #expect(fixture.effects.permissions.isEmpty)
+        await fixture.coordinator.requestSystemPermission()
+        #expect(fixture.effects.permissions == [owner])
+        #expect(service.mutations.isEmpty)
+        #expect(!fixture.coordinator.preferences.remindersEnabled)
+    }
+
     @Test func disablingFriendActivityPreservesRemindersAndRemotePush() async {
         let owner = UUID(), service = NotificationGroupsTestService()
         service.preferences = .init(remindersEnabled: true, friendActivityEnabled: true,

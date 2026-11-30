@@ -44,9 +44,11 @@ struct ActivityCenterView: View {
     var onExploreMapRequested: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var authModel: AppAuthModel
     @State private var path: [ActivityDeepLinkDestination] = []
     @State private var routeSource: ActivityOpenSource = .activityBell
     @State private var dismissedPushEducation = false
+    @State private var showsNotificationSettings = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -80,9 +82,16 @@ struct ActivityCenterView: View {
         }
         .onChange(of: accountID) { _, _ in
             path = []
+            showsNotificationSettings = false
         }
         .onChange(of: router.pendingRoute?.id) { _, _ in
             handlePendingRoute()
+        }
+        .sheet(isPresented: $showsNotificationSettings) {
+            if authModel.authenticatedUser?.id == accountID {
+                SettingsView(dataManager: dataManager, scrollToNotifications: true)
+                    .environmentObject(authModel)
+            }
         }
         .alert("Activity needs another try", isPresented: Binding(
             get: { store.actionError != nil },
@@ -201,20 +210,18 @@ struct ActivityCenterView: View {
             Label("Keep up with your coffee people", systemImage: "bell.badge.fill")
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(.espressoBrown)
-            Text("Mugshot can give you a quiet heads-up for friend posts, tags, invitations, and conversations. In-app Activity always stays available.")
+            Text("Choose Reminders and Friend activity in Settings. In-app Activity always stays available.")
                 .font(.system(size: 13))
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button("Enable") {
-                    Task {
-                        _ = await notificationCoordinator.requestAuthorization(
-                            source: .activityCenter
-                        )
-                    }
+                Button("Notification settings") {
+                    guard authModel.authenticatedUser?.id == accountID else { return }
+                    showsNotificationSettings = true
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.mugshotSage)
+                .accessibilityIdentifier("activity.notificationSettings")
 
                 Button("Not now") {
                     dismissedPushEducation = true

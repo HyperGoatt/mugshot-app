@@ -42,7 +42,16 @@ struct NotificationControlsView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14).padding(.bottom, 8)
             }
-            if previewAccountID == nil, device.permissionState == .denied {
+            if previewAccountID == nil, device.permissionState == .notRequested,
+               hasOwner, coordinator.preferences.anyPushEnabled {
+                Button("Allow notifications on this iPhone") {
+                    Task { await coordinator.requestSystemPermission() }
+                }
+                .font(.caption).foregroundStyle(Color.mugshotSageText)
+                .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
+                .padding(.horizontal, 14).padding(.bottom, 4)
+                .disabled(!canChange)
+            } else if previewAccountID == nil, device.permissionState == .denied {
                 Button {
                     guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                     UIApplication.shared.open(url)

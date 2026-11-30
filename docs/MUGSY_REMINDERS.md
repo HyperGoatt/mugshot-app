@@ -55,7 +55,11 @@ This Day consent does not grant Mugsy logging consent. An explicit Reminders ON
 action opts into the whole reminder bundle; Reminders OFF disables that bundle.
 Friend activity ON authorizes only the social group. iOS notification permission
 is requested only through an explicit enable action when required, and declining
-it does not remove in-app Journal or Activity access.
+it does not remove in-app Journal or Activity access. The existing Activity
+education card opens these same Settings controls; it cannot grant OS permission
+while leaving the app-level Friend activity choice off. When an existing group
+is already ON and this installation has never requested iOS permission, Settings
+shows a single contextual Allow action; it changes no app-level consent.
 
 Nearby discovery retains its existing location and on-device opt-in boundary.
 The Reminders group gates optional Nearby delivery, but enabling it never turns
