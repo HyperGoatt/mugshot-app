@@ -37,6 +37,7 @@ final class ReleaseSupplementalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
 
         let privateAudience = element("logASipV3.visibility.audience.private", in: app)
+        revealVisible(privateAudience, in: app)
         XCTAssertTrue(privateAudience.waitForExistence(timeout: 3))
         XCTAssertTrue(privateAudience.isSelected, "Elsewhere must start Private without audience promotion.")
         tapPrimary(in: app)
@@ -69,11 +70,17 @@ final class ReleaseSupplementalUITests: XCTestCase {
 
     @MainActor
     private func tapVisible(_ target: XCUIElement, in app: XCUIApplication) {
+        revealVisible(target, in: app)
+        target.tap()
+    }
+
+    @MainActor
+    private func revealVisible(_ target: XCUIElement, in app: XCUIApplication) {
         let footer = element("logASipV3.primaryAction", in: app)
         for _ in 0..<12 {
             let covered = target.exists && footer.exists
                 && target.identifier != footer.identifier && target.frame.maxY > footer.frame.minY - 8
-            if target.exists && target.isHittable && !covered { target.tap(); return }
+            if target.exists && target.isHittable && !covered { return }
             if target.exists && target.frame.minY < 115 { app.swipeDown() }
             else { app.swipeUp() }
         }
