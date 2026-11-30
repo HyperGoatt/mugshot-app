@@ -13,8 +13,12 @@ The route binds its account scope, rejects another account and prefers the
 matching durable draft once autosave exists. It removes a reproduced
 **Draft unavailable** screen without creating empty persisted draft envelopes.
 Guided preparation, recipe versions, private media and Home RPCs retain their
-existing contracts. Focused native and UI GREEN for this route remains pending
-in the [readiness evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md).
+existing contracts. Its six native route tests and the six-template UI logging
+journey pass in isolated iOS 27 fixtures. Guided Home and batch Resume also pass;
+the [readiness evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md)
+retains the initial failures and exact checkpoints. Source-derived build-8
+workspace, draft, inventory and media compatibility also pass locally. These
+results do not establish physical or TestFlight acceptance.
 
 The audit's real Home service probes and native hosted integration passed on the
 identified disposable compatible schema, and that branch was deleted. This does

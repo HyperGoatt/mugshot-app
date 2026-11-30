@@ -18,7 +18,8 @@ last_verified: 2026-11-30
   for Preparation recipes, explicit draft Resume and reachable Saved Undo.
 - Repair direct recipe logging's missing transient destination, restore only the
   matching Cafe Session when explicitly resuming an additional sip, and preserve
-  individual tour accessibility labels. Focused runtime GREEN remains pending.
+  individual tour accessibility labels. Focused native boundaries and affected
+  iOS 27 journeys pass; physical and TestFlight acceptance remain separate.
 - Represent each Map rating legend entry as one static accessibility element.
   Put Home completion button hit areas inside their labels so Save as recipe,
   setup updates and History retain at least 44-point actionable height. Preserve

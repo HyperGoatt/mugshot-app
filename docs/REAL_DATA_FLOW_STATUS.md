@@ -11,8 +11,10 @@ container-local export size checks and diagnostic-log maintenance, plus elapsed
 time reason `35F9.1` for DEBUG in-app timing diagnostics. Release compiles the
 diagnostic recorders to no-ops. Existing app/app-group UserDefaults reasons stay
 declared. These declarations reflect current API use; they add no permissions,
-tracking or collection fields. Signed Release packaging must confirm the
-updated manifest is embedded. [Apple's required-reason definitions](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons).
+tracking or collection fields. Signed Release inspection at checkpoint `e2414bc`
+confirmed the embedded manifest matches source; final changed-source package
+provenance is tracked in the [audit](audits/testflight-readiness-2026-11-30/README.md).
+[Apple's required-reason definitions](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons).
 
 ## Direct Home logging and explicit Cafe Session Resume — November 30, 2026
 
@@ -26,9 +28,11 @@ Explicit Resume now restores a Cafe Session only when the durable active
 additional-sip record matches the current account, draft, cafe, reference,
 secondary role and session membership. Prior attachment is cleared before
 matching. Fresh central Add remains a new draft. The UI run reproduced lost
-continuation after a successful resumed publication; 23 focused native policy
-cases and the affected UI paths are awaiting GREEN execution.
-[RED and implementation evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md).
+continuation after a successful resumed publication. Eleven focused native
+methods exercising 23 boundary examples pass. The direct six-template logging
+journey and explicit additional-sip Resume/publication/relaunch journey also
+pass in isolated iOS 27 fixtures. Physical and TestFlight acceptance remain
+separate. [RED/GREEN evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md).
 
 ## Place-share import account boundary — November 30, 2026
 
