@@ -1,5 +1,9 @@
 # Activity inbox — native review, November 30
 
+> Presentation update: the [compact themed Mugsy rows](../activity-mugsy-themes-2026-11-30/README.md)
+> supersede the original avatar sizing and visible author subline below. These
+> original captures and behavior-test results remain historical evidence.
+
 Five unaltered iOS 27 Simulator screenshots show the production Activity screen
 with Mugsy reminders beside friend activity, unavailable-reminder recovery, and
 the Feed refresh component during loading and after completion.

@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Compact themed Mugsy reminders
+
+- Give reminder families distinct approved Mugsy looks in Activity, including
+  celebration, journal, heart, guide, cozy, camera, builder, wave and map poses.
+- Match the social avatar's 44-point slot using complete alpha-registered artwork,
+  and remove the visible author subline to keep reminder rows compact. Preserve
+  source context for VoiceOver and existing catalog framing elsewhere.
+- Add a fictional anniversary to the native Activity preview. No notification
+  delivery, preference, destination or backend contract changes.
+- Verify the [native themed preview](design/activity-mugsy-themes-2026-11-30/README.md),
+  Debug compiles and fast static checks. Install/launch development **0.5.3 (25)**
+  on the owner's iPhone in place; all 52 app-support files remain byte-identical.
+
+
 ## 2026-11-30 — Activity reminder inbox and Mugsy refresh
 
 - Include real Mugsy and legacy reflection notifications in the existing bell's

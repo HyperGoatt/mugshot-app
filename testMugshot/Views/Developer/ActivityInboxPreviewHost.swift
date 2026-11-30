@@ -71,11 +71,15 @@ private final class ActivityInboxPreviewBackend {
             deepLink: "mugshot://mugsy/weekly?end=2026-11-29T23:00:00Z", expiresAt: expiry, family: "weekly_pour", weekEnd: week, memoryID: nil, inboxKey: "weekly:fixture")
         let logging = ActivityInboxReminder(source: .mugsy, occurrenceID: UUID(uuidString: "00000000-0000-4000-8000-00000000b504")!, recipientID: Self.owner,
             deepLink: "mugshot://mugsy/log", expiresAt: expiry, family: "second_memory", weekEnd: nil, memoryID: nil, inboxKey: "mugsy:fixture")
+        let anniversary = ActivityInboxReminder(source: .reflection, occurrenceID: UUID(uuidString: "00000000-0000-4000-8000-00000000b505")!, recipientID: Self.owner,
+            deepLink: "mugshot://mugsy/memory/00000000-0000-4000-8000-00000000b506", expiresAt: expiry, family: "on_this_day", weekEnd: nil,
+            memoryID: UUID(uuidString: "00000000-0000-4000-8000-00000000b506"), inboxKey: "anniversary:fixture")
         rows = [Self.reminder(logging, title: "The sequel could be good", body: "Had a sip worth keeping? There’s room for the next chapter.", time: "2026-11-30T15:00:00Z"),
             MugshotActivityEvent(id: UUID(uuidString: "00000000-0000-4000-8000-00000000b502")!, kind: .comment, actorUserID: UUID(), actorDisplayName: "Avery", actorUsername: "avery", actorAvatarURL: nil,
                 title: "Avery left a comment", body: "That looks like a lovely little moment.", visitID: nil, commentID: nil, cafeListID: nil, friendRequestID: nil,
                 deepLink: "mugshot://activity", canOpenVisit: false, canRemoveTag: false, createdAt: "2026-11-30T14:00:00Z", readAt: nil),
-            Self.reminder(weekly, title: "Your week, freshly brewed", body: "Mugsy gathered the moments you kept. Your Weekly Pour is ready.", time: "2026-11-29T23:00:01Z")]
+            Self.reminder(weekly, title: "Your week, freshly brewed", body: "Mugsy gathered the moments you kept. Your Weekly Pour is ready.", time: "2026-11-29T23:00:01Z"),
+            Self.reminder(anniversary, title: "A little time travel", body: "A memory from this day is waiting in your journal.", time: "2026-11-29T15:00:00Z")]
     }
     func events() -> [MugshotActivityEvent] { rows }
     func counts() -> ActivityInboxUnread {

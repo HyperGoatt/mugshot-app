@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity reminder themes — 2026-11-30
+
+Activity selects an approved static catalog pose by reminder family, including
+a notebook for Weekly Pour, heart for On This Day, celebration for the next
+memory and a wave for returning. The [notification theme mapping](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30)
+is deterministic. Both Mugsy and social avatars use 44-point slots. Activity opts
+into complete alpha-registered artwork filling that slot; other catalog consumers
+retain their existing 84% occupancy. No source PNG, identity shape or palette
+changes. The visible author subline is removed; the row's VoiceOver label keeps
+Mugsy's source context.
+
+
 ## Feed refresh correction — 2026-11-30
 
 Feed uses a single geometry-driven Mugsy refresh presentation rather than a

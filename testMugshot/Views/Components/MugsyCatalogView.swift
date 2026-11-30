@@ -13,6 +13,9 @@ enum MugsyCatalogRendering: String, CaseIterable, Identifiable {
 struct MugsyCatalogView: View {
     let pose: MugsyCatalogPose
     var rendering: MugsyCatalogRendering = .native
+    /// Compact avatar slots already reserve their complete image bounds.
+    /// Keep the full alpha-registered character visible without catalog margins.
+    var fillsArtworkFrame = false
 
     var body: some View {
         Group {
@@ -22,7 +25,8 @@ struct MugsyCatalogView: View {
             case .artwork:
                 GeometryReader { proxy in
                     let bounds = pose.artworkBounds
-                    let side = min(proxy.size.width / bounds.width, proxy.size.height / bounds.height) * 0.84
+                    let occupancy: CGFloat = fillsArtworkFrame ? 1 : 0.84
+                    let side = min(proxy.size.width / bounds.width, proxy.size.height / bounds.height) * occupancy
                     Image(pose.assetName)
                         .resizable()
                         .interpolation(.high)
