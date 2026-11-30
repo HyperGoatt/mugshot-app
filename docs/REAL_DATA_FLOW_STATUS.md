@@ -4,6 +4,16 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Native privacy-manifest reconciliation — November 30, 2026
+
+The app manifest now declares file metadata reason `C617.1` for existing
+container-local export size checks and diagnostic-log maintenance, plus elapsed
+time reason `35F9.1` for DEBUG in-app timing diagnostics. Release compiles the
+diagnostic recorders to no-ops. Existing app/app-group UserDefaults reasons stay
+declared. These declarations reflect current API use; they add no permissions,
+tracking or collection fields. Signed Release packaging must confirm the
+updated manifest is embedded. [Apple's required-reason definitions](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons).
+
 ## Direct Home logging and explicit Cafe Session Resume — November 30, 2026
 
 A new Home make now carries its frozen initial attempt inside the navigation

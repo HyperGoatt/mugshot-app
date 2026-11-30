@@ -76,11 +76,21 @@ with caller permissions, while the canonical source runs as a definer with
 explicit catalog and visit visibility predicates. Authenticated callers cannot
 access its sealed private helper. A narrowly scoped, read-only authenticated
 empty-name invocation reproduced **42501: permission denied for schema private**
-without requesting user data. The client catches this optional enrichment error,
-but the deployed contract is incompatible. A concrete forward repair and focused
-regression evidence are being prepared in the security/release record. **Do not
-mark backend compatibility or private TestFlight GO until this finding has an
-explicit disposition and the production-repair authorization gate is resolved.**
+without requesting user data. The client catches this optional enrichment error.
+PR #125's forward repair passed 37 focused checks and required CI, then merged.
+After the owner's explicit approval for only this SQL repair, it was applied as
+**20261130220038** with identical reviewed bytes. The actual function now matches
+the canonical QA definition, and the authenticated empty-input probe succeeds.
+All 26 protected-relation fingerprints, complete owner/ACL metadata, helper
+denials, storage visibility and Mugsy controls are unchanged. Production is now
+at **191 migrations**; source is **189**, retaining exactly the two intentional
+held-work additions as deployed-only history. [Exact receipt](RESOLVER_DEPLOYMENT_RECEIPT.json).
+
+The authenticated-definer advisory count increases from 237 to 238 for this
+intended public facade. Anonymous-executable count stays 30 and the resolver's
+anonymous execute privilege stays false. Keep the explicit viewer filters and
+sealed helpers; do not widen grants merely to hide an advisory.
+[Advisor explanation](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
 
 Stored migration-statement hashes also differ between historical and canonical
 replay representations. The audit does not claim byte-identical migration

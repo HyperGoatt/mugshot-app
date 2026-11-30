@@ -22,21 +22,26 @@ last_verified: 2026-11-30
 - Prepare 0.5.3 (28) across the app and three extensions; provision the new
   notification extension with the existing distribution certificate. Candidate
   hardware and TestFlight acceptance remain separate gates.
+- Declare approved native file-metadata and elapsed-time API reasons used by
+  existing export and DEBUG diagnostics. Tracking and collection fields retain
+  their existing definitions; signed-package verification remains required.
 - Track exact candidate verification and the manual distribution boundary in the
-  [release audit](audits/testflight-readiness-2026-11-30/README.md). Production
-  remains read-only and Mugsy engagement delivery remains SHADOW.
+  [release audit](audits/testflight-readiness-2026-11-30/README.md). Routine
+  production diagnosis remains read-only; the separately approved repair below
+  is recorded explicitly. Mugsy engagement delivery remains SHADOW.
 
-## 2026-11-30 — Cafe summary authority repair prepared
+## 2026-11-30 — Cafe summary authority repair deployed
 
 - Reproduce the production cafe-summary RPC's authenticated 42501 failure with
   a read-only empty-input invocation and a focused hermetic RED contract.
-- Prepare one forward function repair restoring the canonical trusted authority,
+- Apply the separately approved forward repair `20261130220038`, restoring trusted authority,
   catalog admission and both viewer filters. Preserve the public RPC, owner,
   existing grants, private-helper denial and stored data.
-- Verify 37 focused visibility, aggregate, denial and preservation checks.
-  [The deployment proposal](audits/cafe-summary-authority-2026-11-30/README.md)
-  remains held for review and separate explicit production authorization; no
-  backend deployment or iOS/TestFlight acceptance is claimed.
+- Verify 37 focused checks, required CI, canonical live definition, successful
+  authenticated permission probe and unchanged fingerprints for 26 protected
+  relations. [The deployment record](audits/cafe-summary-authority-2026-11-30/README.md)
+  preserves the initial proposal and authorization; iOS/TestFlight acceptance
+  remains separate.
 
 ## 2026-11-30 — Smart Mugsy reminder bank and occasion selection
 

@@ -6,8 +6,9 @@ last_verified: 2026-11-30
 
 ## Current-main audit compatibility — November 30, 2026
 
-The readiness audit reconciles **188 source migrations with 190 deployed
-migrations**. The two intentional deployed additions belong to held work:
+The initial readiness inventory was **188 source migrations / 190 deployed**.
+After the separately approved resolver repair below, it is **189 / 191**.
+The two intentional deployed additions belong to held work:
 `20261102160000_optional_coffee_assistance` and
 `20261105183000_home_workspace_deletion_controls`. Keep their source PRs held;
 this audit neither merges them nor removes deployed additive contracts. Current
@@ -20,32 +21,36 @@ The approved temporary data-free branch replayed the compatible 190-migration
 schema with inert QA configuration and inactive delivery schedules. All 66 hosted
 SQL contracts passed after repairing three stale test expectations, and repeated
 synthetic fixture setup passed. Auth/API/Storage/Home/People/export/deletion probes
-passed. The native Home integration check and immediate branch cleanup are tracked
-in the [audit evidence](audits/testflight-readiness-2026-11-30/README.md); do not
-infer cleanup or native acceptance until that receipt is recorded. Production
-diagnosis is read-only. Any necessary production repair needs its own concrete
-deployment review and authorization.
+passed. The native Home integration case separately passed; the QA branch was
+deleted and absence confirmed at 21:14:26 UTC. [Audit evidence and cleanup](audits/testflight-readiness-2026-11-30/README.md)
+retain exact boundaries. Routine production diagnosis is read-only. Necessary
+production repairs require their own concrete review and authorization.
 
-## Cafe summary authority repair proposal — 2026-11-30
+## Cafe summary authority repair deployed — 2026-11-30
 
-A read-only authenticated invocation confirms production
-`resolve_cafe_summary` fails with PostgreSQL 42501: its invoker definition
-directly calls a sealed private helper. Forward migration
-`20261130211840_restore_cafe_summary_authority` restores the canonical
+A read-only authenticated invocation reproduced a production
+`resolve_cafe_summary` failure with PostgreSQL 42501: its invoker definition
+called a sealed private helper. PR #125 passed 37 focused checks and required CI,
+then merged. The owner explicitly approved only its SQL repair. Hosted migration
+`20261130220038_restore_cafe_summary_authority` restores the canonical
 SECURITY DEFINER definition, empty search path, catalog admission and both
-explicit visit-visibility predicates. CREATE OR REPLACE preserves its owner
-and existing ACL, including the service-role grant. Private-helper grants,
-RLS, stored content, workers and delivery controls remain unchanged.
+explicit visit-visibility predicates. Its reviewed SQL SHA-256 is
+`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`;
+the original source timestamp 20261130211840 was renamed to the hosted version
+with identical bytes. A completed physical backup from 10:53:35 UTC and a fresh
+read-only preservation snapshot preceded application.
 
-The repair has focused hermetic RED/GREEN evidence and is **prepared, not
-deployed**. [The standalone audit and deployment proposal](audits/cafe-summary-authority-2026-11-30/README.md)
-records the exact caller failure, tests and separate production-authorization
-gate. Before application, verify the current definition/owner/ACL, completed
-database backup and protected-data snapshot; apply only the reviewed forward
-migration and require read-only post-apply caller/ACL/data proof. The initial
-188-source/190-hosted history superset includes separately deployed held-stack
-extras. Preserve those records; raw migration counts do not justify history
-rewrites or unrelated deployments.
+The live definition MD5 `d410d4142c092676193ead561db25153` matches canonical QA;
+the authenticated empty-input probe succeeds. Complete owner/ACL metadata,
+private-helper denial, storage visibility, all 26 protected-relation fingerprints
+and Mugsy controls are unchanged. Security, performance and health issue checks
+are complete. The authenticated-definer advisory adds this intended facade
+(237 to 238); anonymous-executable count stays 30.
+[Remediation context](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+[Exact deployment receipt](audits/testflight-readiness-2026-11-30/RESOLVER_DEPLOYMENT_RECEIPT.json)
+and [retained proposal](audits/cafe-summary-authority-2026-11-30/README.md) separate
+this server acceptance from client/device/TestFlight acceptance. Preserve held
+history extras; raw counts do not authorize unrelated deployments.
 
 ## Smart reminder deployment — November 30
 

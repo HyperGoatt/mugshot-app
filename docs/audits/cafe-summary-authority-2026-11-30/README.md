@@ -6,6 +6,22 @@ date: 2026-11-30
 
 # Cafe summary authority repair proposal
 
+**Deployment amendment — November 30, 2026:** PR #125 merged as
+`7fbdb353e9ff4322556104eba1d49160428a3b51` after current-base checks and review.
+The owner explicitly approved only its SQL repair. It was applied as hosted
+migration **20261130220038**, with the reviewed SQL bytes unchanged (SHA-256
+`94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`).
+The source filename now follows that hosted timestamp. The authenticated
+empty-input probe succeeds; the function matches the canonical QA definition,
+and all 26 protected-data fingerprints, complete owner/ACL metadata, sealed
+helpers, storage visibility and Mugsy controls are unchanged. A completed
+physical database backup from 10:53:35 UTC was verified before application.
+[Deployment receipt](../testflight-readiness-2026-11-30/RESOLVER_DEPLOYMENT_RECEIPT.json)
+records the evidence. The earlier proposal below is retained as chronology;
+its original source timestamp was 20261130211840. This server acceptance does
+not accept the iPhone candidate or authorize TestFlight actions. Use the
+[current release workflow](../../SUPABASE_RELEASE_WORKFLOW.md) for operations.
+
 This focused branch starts from verified current main `ad321bb5694da39660e6a88b5e324552637bc45d`. It restores the public cafe-summary RPC's existing intended authority after confirmed deployed-function drift. It includes no iOS changes or held feature branches. **Prepared and locally tested; production deployment is not authorized or performed.**
 
 ## Confirmed failure and impact
@@ -26,7 +42,7 @@ The owning July migration defines SECURITY DEFINER and explicit viewer predicate
 
 ## Exact repair and preserved boundaries
 
-[The forward migration](../../../supabase/migrations/20261130211840_restore_cafe_summary_authority.sql) contains one transactional CREATE OR REPLACE of the canonical QA-tested function definition:
+[The forward migration](../../../supabase/migrations/20261130220038_restore_cafe_summary_authority.sql) contains one transactional CREATE OR REPLACE of the canonical QA-tested function definition:
 
 Reviewed SQL SHA-256: `94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61`.
 

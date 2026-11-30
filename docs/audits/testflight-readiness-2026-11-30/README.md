@@ -45,7 +45,7 @@ export, upload or assignment has occurred.
 | PostgreSQL concurrency | PASS | Five separate local suites, 140 checks; clusters stopped and removed |
 | Consolidated iOS 27 journeys | In progress | Initial 35: 28 pass / 7 fail; first focused rerun: two UI pass / five UI fail. Actual route/accessibility defects and test-action gaps remain explicitly distinguished |
 | Compact iPhone layout | PASS, bounded fixture evidence | Five cases on iPhone SE 3 / iOS 27, including accessibility XXXL and Reduce Motion |
-| Deployed cafe-summary compatibility | Repair merged; production approval pending | Read-only 42501 reproduced. PR #125 restores the canonical function; 37 focused checks and required CI pass. No deployment yet |
+| Deployed cafe-summary compatibility | Production repair verified | Explicitly authorized PR #125 applied as 20261130220038; canonical definition, authenticated probe and all 26 protected-data fingerprints pass |
 | Signing preparation | Profiles ready; package inspection pending | Exact notification App Store profile installed with existing distribution certificate; app/three extensions set to 0.5.3 (28) |
 | Candidate physical acceptance | Backup complete; install/run pending | 52 app-support files, preferences and app-group preferences backed up and hashed; current installed build 27 is not credited as build-28 acceptance |
 | TestFlight | Not performed | Owner's manual distribution gate remains separate |
@@ -57,8 +57,9 @@ an explicit disposition. Exact-build feedback closure remains a later gate.
 
 PR #125 merged as `7fbdb353e9ff4322556104eba1d49160428a3b51` after exact-head
 checks and resolved-conversation inspection. It is a focused server repair,
-separate from the 12 held feature drafts. Its production application requires
-the separately requested owner authorization. Final candidate provenance and
+separate from the 12 held feature drafts. Its production application followed
+the owner's separate explicit authorization and is recorded in the
+[deployment receipt](RESOLVER_DEPLOYMENT_RECEIPT.json). Final candidate provenance and
 the final GO/HOLD handoff will be recorded after the remaining gates.
 
 Local logs, xcresult bundles, private QA credentials and device backups stay in

@@ -13,5 +13,5 @@
   "quoted_compute_usd_per_hour": 0.01344,
   "other_usage_charges_possible": true,
   "invoice_total_verified": false,
-  "production_mutated_by_audit": false
+  "production_mutations_before_qa_cleanup": false
 }
