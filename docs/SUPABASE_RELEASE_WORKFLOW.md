@@ -1,8 +1,25 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Notification group amendment — 2026-11-30
+
+Owner-authorized migration `20261130145939_notification_groups_v1` provides the
+minimal Reminders / Friend activity controls. Deployment follows 99 disposable
+SQL checks, 32 real-connection concurrency checks and independent consent/ACL
+review. Its source follows the hosted timestamp with identical reviewed bytes.
+Read-only before/after comparison preserved existing member choices and all
+rollout controls. New legacy preference rows default OFF, while stored choices
+and explicit consent remain intact. The owner RPCs deny anonymous callers and
+bind authenticated account headers; private state has no direct client policies.
+See [current contracts and evidence](MUGSY_REMINDERS.md).
+
+The backend remains in SHADOW from November 25 at 19:38:23 UTC. Simplifying the
+settings does not restart the observation clock or authorize engagement sending.
+Seven days, hardware acceptance and an explicit pilot/live decision still apply.
+No archive, export, upload or TestFlight assignment was performed.
 
 ## Mugsy reminders release gates — 2026-11-25
 

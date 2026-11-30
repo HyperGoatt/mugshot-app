@@ -112,6 +112,8 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     private let center = UNUserNotificationCenter.current()
     private let defaults = UserDefaults.standard
     private var accountID: UUID?
+    private var reminderGroupEnabled = false
+    private var reminderGroupGeneration = UUID()
     private var lastDailyKey: String { "MugshotNearbyReminders.lastDaily.v2.\(accountID?.uuidString ?? "guest")" }
     private var lastCafeKey: String { "MugshotNearbyReminders.lastByCafe.v2.\(accountID?.uuidString ?? "guest")" }
     private var ownerEnabledKey: String { "MugshotNearbyReminders.enabled.v2.\(accountID?.uuidString ?? "guest")" }
@@ -141,6 +143,8 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     func activate(accountID owner: UUID?) {
         guard accountID != owner else { return }
         stopMonitoring()
+        reminderGroupEnabled = false
+        reminderGroupGeneration = UUID()
         accountID = owner
         inFlightCafeIDs.removeAll()
         isEnabled = owner != nil && defaults.bool(forKey: ownerEnabledKey)
@@ -160,11 +164,46 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
         if isEnabled { configure(cafes: latestCafes) }
     }
 
+    /// Suspending the parent group retains the earlier Nearby/location opt-in.
+    /// Re-enabling this group never requests location permission.
+    func setReminderGroupEnabled(_ enabled: Bool) {
+        guard accountID != nil else { return }
+        guard reminderGroupEnabled != enabled else { return }
+        reminderGroupEnabled = enabled
+        reminderGroupGeneration = UUID()
+        if enabled {
+            if isEnabled, manager.authorizationStatus == .authorizedAlways {
+                configure(cafes: latestCafes)
+            }
+            return
+        }
+        stopMonitoring()
+        inFlightCafeIDs.removeAll()
+        let owner = accountID
+        let generation = reminderGroupGeneration
+        Task {
+            let pending = await center.pendingNotificationRequests()
+            guard accountID == owner, reminderGroupGeneration == generation, !reminderGroupEnabled else { return }
+            center.removePendingNotificationRequests(withIdentifiers: pending.filter {
+                $0.identifier.hasPrefix("mugsy-nearby-")
+                    && ($0.content.userInfo[NearbyCafeNotificationRoute.accountIDKey] as? String).flatMap(UUID.init(uuidString:)) == owner
+            }.map(\.identifier))
+            let delivered = await center.deliveredNotifications()
+            guard accountID == owner, reminderGroupGeneration == generation, !reminderGroupEnabled else { return }
+            center.removeDeliveredNotifications(withIdentifiers: delivered.filter {
+                $0.request.identifier.hasPrefix("mugsy-nearby-")
+                    && ($0.request.content.userInfo[NearbyCafeNotificationRoute.accountIDKey] as? String).flatMap(UUID.init(uuidString:)) == owner
+            }.map { $0.request.identifier })
+        }
+    }
+
     func removeAll(accountID owner: UUID) {
         Self.eraseAccountPreferences(accountID: owner, defaults: defaults)
         if accountID == owner {
             stopMonitoring()
             accountID = nil
+            reminderGroupEnabled = false
+            reminderGroupGeneration = UUID()
             isEnabled = false
             latestCafes = []
             inFlightCafeIDs.removeAll()
@@ -193,7 +232,7 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     }
 
     func requestEnable(cafes: [Cafe]) async -> Bool {
-        guard let owner = accountID else { return false }
+        guard let owner = accountID, reminderGroupEnabled else { return false }
         let allowed = await NotificationDeviceCoordinator.shared.requestAuthorization(
             source: .nearbyReminder
         )
@@ -236,7 +275,7 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
 
     func refresh(cafes: [Cafe]) {
         latestCafes = cafes
-        guard isEnabled, manager.authorizationStatus == .authorizedAlways else {
+        guard isEnabled, reminderGroupEnabled, manager.authorizationStatus == .authorizedAlways else {
             stopMonitoring()
             return
         }
@@ -244,6 +283,7 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     }
 
     private func configure(cafes: [Cafe]) {
+        guard reminderGroupEnabled else { stopMonitoring(); return }
         let desiredRegions = NearbyReminderPolicy.regions(
             cafes: cafes,
             currentLocation: manager.location
@@ -307,17 +347,19 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
     }
 
     private func deliverIfAllowed(cafeID: UUID) {
-        guard let owner = accountID, isEnabled, !inFlightCafeIDs.contains(cafeID) else { return }
+        guard let owner = accountID, isEnabled, reminderGroupEnabled, !inFlightCafeIDs.contains(cafeID) else { return }
         let now = Date()
         guard NearbyReminderPolicy.canDeliver(cafeID: cafeID, now: now,
             lastDailyDelivery: defaults.object(forKey: lastDailyKey) as? Date,
             lastDeliveryByCafe: storedCafeCooldowns()),
             DataManager.shared.getCafe(id: cafeID) != nil else { return }
         inFlightCafeIDs.insert(cafeID)
+        let generation = reminderGroupGeneration
         Task { @MainActor in
             defer { inFlightCafeIDs.remove(cafeID) }
             guard let permit = await MugsyReminderCoordinator.shared.requestNearbyPermit(),
                   let permitID = permit.permitID, accountID == owner, isEnabled,
+                  reminderGroupEnabled, reminderGroupGeneration == generation,
                   let expiry = permit.expiresAt, expiry > Date() else { return }
             let content = UNMutableNotificationContent()
             content.title = "A saved cafe is nearby"
@@ -328,7 +370,11 @@ final class NearbyCafeReminderCoordinator: NSObject, ObservableObject {
             do {
                 try await center.add(UNNotificationRequest(identifier: "mugsy-nearby-\(permitID.uuidString.lowercased())",
                     content: content, trigger: nil))
-                guard accountID == owner else { return }
+                guard accountID == owner, reminderGroupEnabled, reminderGroupGeneration == generation else {
+                    center.removePendingNotificationRequests(withIdentifiers: ["mugsy-nearby-\(permitID.uuidString.lowercased())"])
+                    center.removeDeliveredNotifications(withIdentifiers: ["mugsy-nearby-\(permitID.uuidString.lowercased())"])
+                    return
+                }
                 defaults.set(now, forKey: lastDailyKey)
                 var updated = storedCafeCooldowns(); updated[cafeID] = now; storeCafeCooldowns(updated)
                 BatteryDiagnostics.nearbyNotificationDelivered()
@@ -359,7 +405,7 @@ extension NearbyCafeReminderCoordinator: @preconcurrency CLLocationManagerDelega
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorizationStatus = manager.authorizationStatus
         BatteryDiagnostics.locationAuthorizationChanged(manager.authorizationStatus)
-        guard isEnabled else { return }
+        guard isEnabled, reminderGroupEnabled else { return }
         if manager.authorizationStatus == .authorizedWhenInUse, pendingAlwaysRequest {
             pendingAlwaysRequest = false
             manager.requestAlwaysAuthorization()
@@ -374,7 +420,7 @@ extension NearbyCafeReminderCoordinator: @preconcurrency CLLocationManagerDelega
     }
 
     func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        guard isEnabled,
+        guard isEnabled, reminderGroupEnabled,
               region.identifier.hasPrefix("mugshot-nearby-"),
               let cafeID = UUID(uuidString: String(region.identifier.dropFirst("mugshot-nearby-".count))) else {
             return
@@ -384,7 +430,7 @@ extension NearbyCafeReminderCoordinator: @preconcurrency CLLocationManagerDelega
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard isEnabled else { return }
+        guard isEnabled, reminderGroupEnabled else { return }
         BatteryDiagnostics.nearbyWake(
             kind: "significant_change",
             regionCount: monitoredCafeCount

@@ -1,5 +1,10 @@
 # Mugsy reminder native review — 2026-11-25
 
+> Superseded interface — November 30: the owner selected exactly two switches,
+> Reminders and Friend activity, inline in existing Settings. These nine captures
+> preserve the November 25 advanced controls and Journal placement. They are not
+> screenshots of the new interface. See the [current settings contract](../../MUGSY_REMINDERS.md#current-settings-contract--november-30).
+
 Historical native evidence for the [current implementation](../../MUGSY_REMINDERS.md).
 
 Unaltered iOS 27 Simulator screenshots are exported from focused XCTest results.

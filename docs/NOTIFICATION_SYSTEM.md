@@ -1,8 +1,33 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Two-switch settings amendment — 2026-11-30
+
+The current owner-selected UI is exactly two switches inline in existing
+Settings: **Reminders** (Mugsy, Weekly Pour, On This Day) and **Friend activity**.
+The [current group contract](MUGSY_REMINDERS.md#current-settings-contract--november-30)
+supersedes the earlier hub, detail screens, manual pace, timing and pause controls.
+The shared optional budget, quiet hours, fatigue policy and secure routing remain
+in effect automatically. A Friend activity change cannot disable Reminders.
+Legacy reflection consent never automatically opts someone into Mugsy logging;
+explicitly enabling Reminders authorizes the bundle. Nearby still needs its prior
+location opt-in and an attention permit, with no automatic location enrollment.
+
+Owner-bound `get_notification_groups_v1` / `set_notification_group_v1` provide an
+atomic, revision-checked and idempotent group boundary. Production migration
+`20261130145939_notification_groups_v1` installed these interfaces November 30.
+Existing member choices were preserved; new legacy-read rows default push OFF
+so registration cannot silently enable Friend activity. The backend remains
+SHADOW, begun November 25 at 19:38:23 UTC, with an empty pilot allowlist and zero
+live Mugsy charges. Current native/hardware evidence is recorded in the runbook.
+Production sending and TestFlight remain separate gates.
+
+The earlier Save/Light/relaunch acceptance remains evidence for the prior UI.
+The automated pause runner remained blocked by Apple LocalAuthentication even
+after unlock on November 30; unlocking alone is not the outstanding solution.
 
 ## Mugsy shared attention amendment — 2026-11-25
 
@@ -10,8 +35,12 @@ The new separately consented Mugsy implementation, coordinated optional budgets,
 completion signals, precise routes, reviewed copy and static-art extension are
 specified in [Mugsy reminders](MUGSY_REMINDERS.md). That record supersedes older
 source descriptions for this candidate and distinguishes deployment/acceptance.
-New sending remains off until its release gates pass. Existing production social
-and reflection schedules remain as inventoried; source presence is not a launch.
+The owner authorized the backend rollout and seven-day shadow period on November
+25. The Mugsy schema and worker v2 are deployed. SHADOW started at 19:38:23 UTC
+(2:38 PM Eastern), with authenticated zero-send and automatic cron proof in
+[Mugsy reminders](MUGSY_REMINDERS.md#backend-rollout--november-25). New sending
+remains disabled. Existing production social and reflection schedules remain as
+inventoried; schema deployment is not notification receipt or launch acceptance.
 The legacy notify-friends-on-new-visit handler was verified deployed as no-delivery
 HTTP 410 version 22 on November 25, superseding the older retirement-pending note.
 

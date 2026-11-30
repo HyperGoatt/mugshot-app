@@ -93,6 +93,9 @@ enum SettingsDestination: CaseIterable {
 
 struct SettingsView: View {
     @ObservedObject var dataManager: DataManager
+    var scrollToNotifications = false
+    var notificationCoordinator: NotificationGroupsCoordinator = .shared
+    var notificationAccountID: UUID? = nil
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var showDeleteConfirmation = false
@@ -115,6 +118,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
@@ -123,6 +127,7 @@ struct SettingsView: View {
                         phase6SettingsHub
                     } else {
                         preferencesSection
+                        notificationsSection
                         helpLegalSection
                         accountSection
                     }
@@ -145,6 +150,12 @@ struct SettingsView: View {
                 .padding(20)
             }
             .background(Color.creamWhite)
+            .onAppear {
+                if scrollToNotifications {
+                    DispatchQueue.main.async { proxy.scrollTo("notification-settings-section", anchor: .top) }
+                }
+            }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -259,15 +270,7 @@ struct SettingsView: View {
                 }
             }
 
-            settingsGroup("Notifications and Recaps") {
-                NavigationLink { NotificationSettingsView() } label: {
-                    settingsRow("Activity and Push", systemImage: "bell.badge.fill")
-                }
-                Divider().padding(.leading, 60)
-                NavigationLink { ReflectionPreferencesView() } label: {
-                    settingsRow("Reflections and Recaps", systemImage: "calendar.badge.clock")
-                }
-            }
+            notificationsSection
 
             settingsGroup("Data Export, Backup, and Account Deletion") {
                 NavigationLink {
@@ -384,17 +387,15 @@ struct SettingsView: View {
             } label: {
                 settingsRow("Coffee Preferences", systemImage: "slider.horizontal.3")
             }
-
-            if reflectionsEnabled, authModel.authenticatedUser != nil {
-                Divider().padding(.leading, 60)
-                NavigationLink {
-                    ReflectionPreferencesView()
-                } label: {
-                    settingsRow("Reflections and Recaps", systemImage: "calendar.badge.clock")
-                }
-            }
         }
         .cardStyle()
+    }
+
+    private var notificationsSection: some View {
+        settingsGroup("Notifications") {
+            NotificationControlsView(coordinator: notificationCoordinator, accountID: notificationAccountID)
+        }
+        .id("notification-settings-section")
     }
 
     private var distanceUnitPreferenceBinding: Binding<DistanceUnitPreference> {

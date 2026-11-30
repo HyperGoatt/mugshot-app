@@ -1,8 +1,42 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## 2026-11-30 — Two notification switches in Settings
+
+- Replace the advanced notification screens with Reminders and Friend activity
+  inline in existing Settings. Keep timing, the three-per-week optional ceiling,
+  quiet hours, fatigue protection and owner-bound destinations automatic. The
+  Activity education link opens these same controls instead of a separate OS-only
+  setup flow.
+- Add atomic owner-bound group reads/writes with revision checks and idempotent
+  requests. One group never changes the other; Friend activity OFF preserves
+  Reminders. Only an explicit Reminders ON action opts into the whole bundle.
+- Deploy the group RPCs as `20261130145939_notification_groups_v1`; preserve
+  existing member choices and the original SHADOW clock. Fresh legacy reads
+  default push OFF so startup cannot silently opt people into Friend activity.
+- Preserve legacy reflection consent without automatically enabling Mugsy logging.
+  Nearby keeps its existing location opt-in and shared-permit requirement.
+- Preserve the nine November 25 native captures as superseded historical evidence.
+  Correct the hardware blocker: Apple LocalAuthentication still blocked the
+  pause runner after unlock; manual Save/Light/relaunch evidence remains valid.
+- [Current contracts and rollout boundaries](MUGSY_REMINDERS.md) distinguish this
+  implemented controls, deployed RPCs and hardware acceptance. The existing
+  backend remains in SHADOW; this change does not authorize pilot/live sending.
+
+## 2026-11-25 — Mugsy backend rollout
+
+- Deploy the reviewed Mugsy schema under its actual production migration version,
+  retaining byte-identical SQL and matching both disposable fixtures.
+- Start the seven-day shadow window November 25 at 2:38 PM Eastern; the first
+  authenticated execution and automatic five-minute tick return zero sends.
+  The earliest review is December 2 at 2:38 PM Eastern, with no automatic launch.
+- Fix hosted named-key resolution before enabling the shadow worker, reusing the
+  existing key helper while preserving the explicit delivery-key preference.
+- Record [deployment checks and observation gates](MUGSY_REMINDERS.md#backend-rollout--november-25).
+  New engagement delivery and TestFlight remain separate explicit gates.
 
 ## 2026-11-25 — Mugsy reminders and shared attention policy
 

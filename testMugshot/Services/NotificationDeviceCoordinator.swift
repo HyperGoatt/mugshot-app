@@ -32,6 +32,7 @@ final class NotificationDeviceCoordinator: ObservableObject {
     private var activationID = UUID()
     private var deviceService: (any ActivityDeviceServicing)?
     private var serverPushEnabled = false
+    private var pushPreferenceRevision = UUID()
     private var token: String?
     private var ownershipUncertain = false
 
@@ -72,6 +73,7 @@ final class NotificationDeviceCoordinator: ObservableObject {
 
     func activate(accountID newAccountID: UUID?) async {
         let currentActivationID = UUID()
+        let initialPushPreferenceRevision = pushPreferenceRevision
         activationID = currentActivationID
         accountID = newAccountID
         deviceService = nil
@@ -117,7 +119,11 @@ final class NotificationDeviceCoordinator: ObservableObject {
                   accountID == newAccountID else { return }
             deviceService = service
             backendState = .available(schemaRelease: capabilities.schemaRelease)
-            serverPushEnabled = preferences.pushEnabled
+            // A group save may finish while this startup snapshot is in
+            // flight. Reconcile the newer confirmed choice once ready.
+            if pushPreferenceRevision == initialPushPreferenceRevision {
+                serverPushEnabled = preferences.pushEnabled
+            }
             await reconcileRegistration(
                 expectedAccountID: newAccountID,
                 expectedActivationID: currentActivationID
@@ -209,6 +215,7 @@ final class NotificationDeviceCoordinator: ObservableObject {
 
     func applyPushPreference(enabled: Bool, accountID expectedAccountID: UUID) async {
         guard accountID == expectedAccountID else { return }
+        pushPreferenceRevision = UUID()
         serverPushEnabled = enabled
         if enabled {
             await reconcileRegistration(
@@ -342,6 +349,11 @@ final class NotificationDeviceCoordinator: ObservableObject {
             setOwnershipUncertain(false)
             registrationState = .registered
             await refreshMugsyDeliveryCapability()
+            guard activationID == activeActivationID, accountID == activeAccountID else { return }
+            if MugsyReminderCoordinator.shared.accountID == activeAccountID {
+                await MugsyReminderCoordinator.shared.flushPendingSignals()
+            }
+            guard activationID == activeActivationID, accountID == activeAccountID else { return }
             captureRegistration(.registered)
         } catch {
             guard activationID == activeActivationID,
