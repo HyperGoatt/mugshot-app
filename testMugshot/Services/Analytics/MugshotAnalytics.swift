@@ -362,6 +362,7 @@ struct MugshotSipAnalyticsSnapshot: Equatable {
         case .appShortcut: "app_shortcut"
         case .camera: "camera"
         case .engagementNotification: "engagement_notification"
+        case .activityInbox: "activity_inbox"
         }
     }
 

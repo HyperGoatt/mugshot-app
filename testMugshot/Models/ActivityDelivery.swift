@@ -2,6 +2,7 @@ import Foundation
 @preconcurrency import UserNotifications
 
 enum MugshotActivityKind: String, Codable, CaseIterable {
+    case mugsyReminder = "mugsy_reminder"
     case friendPost = "friend_post"
     case tag
     case collaborativeListInvitation = "collaborative_list_invitation"
@@ -22,6 +23,7 @@ enum MugshotActivityKind: String, Codable, CaseIterable {
 
     var systemImage: String {
         switch self {
+        case .mugsyReminder: "bell.fill"
         case .friendPost: "cup.and.saucer.fill"
         case .tag, .commentMention: "at"
         case .collaborativeListInvitation,
@@ -46,7 +48,7 @@ enum MugshotActivityKind: String, Codable, CaseIterable {
 struct MugshotActivityEvent: Decodable, Identifiable, Equatable {
     let id: UUID
     let kind: MugshotActivityKind
-    let actorUserID: UUID
+    let actorUserID: UUID?
     let actorDisplayName: String?
     let actorUsername: String
     let actorAvatarURL: String?
@@ -61,6 +63,11 @@ struct MugshotActivityEvent: Decodable, Identifiable, Equatable {
     let canRemoveTag: Bool
     let createdAt: String
     var readAt: String?
+    var notificationKey: String? = nil
+    var reminder: ActivityInboxReminder? = nil
+
+    var inboxKey: String { notificationKey ?? "activity:\(id.uuidString.lowercased())" }
+    var isReminder: Bool { kind == .mugsyReminder }
 
     enum CodingKeys: String, CodingKey {
         case id = "event_id"
@@ -80,9 +87,12 @@ struct MugshotActivityEvent: Decodable, Identifiable, Equatable {
         case canRemoveTag = "can_remove_tag"
         case createdAt = "created_at"
         case readAt = "read_at"
+        case notificationKey = "inbox_key"
+        case reminder = "reminder_metadata"
     }
 
     var displayName: String {
+        if isReminder { return "Mugsy" }
         let trimmed = actorDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed?.isEmpty == false ? trimmed! : "@\(actorUsername)"
     }
@@ -96,6 +106,30 @@ struct MugshotActivityEvent: Decodable, Identifiable, Equatable {
     var destination: ActivityDeepLinkDestination? {
         guard let url = URL(string: deepLink) else { return nil }
         return ActivityDeepLinkDestination.resolve(url)
+    }
+}
+
+extension MugshotActivityEvent {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(MugshotActivityKind.self, forKey: .kind)
+        let actor = try c.decodeIfPresent(UUID.self, forKey: .actorUserID)
+        let username = try c.decode(String.self, forKey: .actorUsername)
+        let reminder = try c.decodeIfPresent(ActivityInboxReminder.self, forKey: .reminder)
+        let key = try c.decodeIfPresent(String.self, forKey: .notificationKey)
+        guard kind == .mugsyReminder ? (actor == nil && reminder != nil && key == reminder?.inboxKey)
+            : (actor != nil && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && reminder == nil) else {
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Invalid activity actor or reminder binding")
+        }
+        self.init(id: try c.decode(UUID.self, forKey: .id), kind: kind, actorUserID: actor,
+            actorDisplayName: try c.decodeIfPresent(String.self, forKey: .actorDisplayName), actorUsername: username,
+            actorAvatarURL: try c.decodeIfPresent(String.self, forKey: .actorAvatarURL),
+            title: try c.decode(String.self, forKey: .title), body: try c.decode(String.self, forKey: .body),
+            visitID: try c.decodeIfPresent(UUID.self, forKey: .visitID), commentID: try c.decodeIfPresent(UUID.self, forKey: .commentID),
+            cafeListID: try c.decodeIfPresent(UUID.self, forKey: .cafeListID), friendRequestID: try c.decodeIfPresent(UUID.self, forKey: .friendRequestID),
+            deepLink: try c.decode(String.self, forKey: .deepLink), canOpenVisit: try c.decode(Bool.self, forKey: .canOpenVisit),
+            canRemoveTag: try c.decode(Bool.self, forKey: .canRemoveTag), createdAt: try c.decode(String.self, forKey: .createdAt),
+            readAt: try c.decodeIfPresent(String.self, forKey: .readAt), notificationKey: key, reminder: reminder)
     }
 }
 

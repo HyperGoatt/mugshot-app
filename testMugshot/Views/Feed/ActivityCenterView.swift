@@ -42,6 +42,18 @@ struct ActivityCenterView: View {
     let accountID: UUID
     var onLogSipRequested: (() -> Void)? = nil
     var onExploreMapRequested: (() -> Void)? = nil
+    var onJournalRequested: (() -> Void)? = nil
+    var onReminderRequested: ((ActivityInboxReminder) -> Void)? = nil
+#if DEBUG
+    var previewAccountID: UUID? = nil
+#endif
+
+    private var currentOwner: UUID? {
+#if DEBUG
+        if MugshotLaunchEnvironment.isUITesting, let previewAccountID { return previewAccountID }
+#endif
+        return authModel.authenticatedUser?.id
+    }
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authModel: AppAuthModel
@@ -49,6 +61,8 @@ struct ActivityCenterView: View {
     @State private var routeSource: ActivityOpenSource = .activityBell
     @State private var dismissedPushEducation = false
     @State private var showsNotificationSettings = false
+    @State private var openingReminderKey: String?
+    @State private var reminderUnavailable = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -58,7 +72,7 @@ struct ActivityCenterView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        if store.unreadCount > 0 {
+                        if store.hasUnread {
                             Button("Read all") { Task { await store.markAllRead() } }
                                 .font(.system(size: 13, weight: .semibold))
                         }
@@ -83,21 +97,26 @@ struct ActivityCenterView: View {
         .onChange(of: accountID) { _, _ in
             path = []
             showsNotificationSettings = false
+            openingReminderKey = nil
+            reminderUnavailable = false
         }
         .onChange(of: router.pendingRoute?.id) { _, _ in
             handlePendingRoute()
         }
         .sheet(isPresented: $showsNotificationSettings) {
-            if authModel.authenticatedUser?.id == accountID {
+            if currentOwner == accountID {
                 SettingsView(dataManager: dataManager, scrollToNotifications: true)
                     .environmentObject(authModel)
             }
         }
-        .alert("Activity needs another try", isPresented: Binding(
+        .alert(reminderUnavailable ? "This reminder isn’t available" : "Activity needs another try", isPresented: Binding(
             get: { store.actionError != nil },
-            set: { if !$0 { store.clearActionError() } }
+            set: { if !$0 { reminderUnavailable = false; store.clearActionError() } }
         )) {
-            Button("OK", role: .cancel) { store.clearActionError() }
+            if reminderUnavailable, onJournalRequested != nil {
+                Button("Open Journal") { leaveActivity(then: onJournalRequested) }
+            }
+            Button("OK", role: .cancel) { reminderUnavailable = false; store.clearActionError() }
         } message: {
             Text(store.actionError ?? "Please try again.")
         }
@@ -134,7 +153,7 @@ struct ActivityCenterView: View {
                         MugsyEmptyStateView(
                             placement: .friendsEmpty,
                             title: "All quiet for now",
-                            message: "Friend posts, tags, invitations, likes, comments, and requests will collect here.",
+                            message: "Friend updates, Mugsy reminders and memories worth revisiting will collect here.",
                             primaryAction: MugsyEmptyStateAction(
                                 "Log a Sip",
                                 systemImage: "plus.circle.fill",
@@ -160,8 +179,8 @@ struct ActivityCenterView: View {
                         if shouldShowPushEducation {
                             pushEducationCard
                         }
-                        ForEach(store.events) { event in
-                            ActivityEventRow(event: event) {
+                        ForEach(store.events, id: \.inboxKey) { event in
+                            ActivityEventRow(event: event, isOpening: openingReminderKey == event.inboxKey) {
                                 open(event)
                             } onRemoveTag: {
                                 Task { await store.removePrivateTag(event) }
@@ -216,7 +235,7 @@ struct ActivityCenterView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button("Notification settings") {
-                    guard authModel.authenticatedUser?.id == accountID else { return }
+                    guard currentOwner == accountID else { return }
                     showsNotificationSettings = true
                 }
                 .buttonStyle(.borderedProminent)
@@ -243,12 +262,26 @@ struct ActivityCenterView: View {
     }
 
     private func open(_ event: MugshotActivityEvent) {
+        if event.isReminder {
+            guard openingReminderKey == nil else { return }
+            openingReminderKey = event.inboxKey
+            let expectedOwner = accountID
+            Task { @MainActor in
+                defer { if accountID == expectedOwner { openingReminderKey = nil } }
+                await store.markRead(event)
+                guard let destination = await store.resolveReminder(event),
+                      accountID == expectedOwner, currentOwner == expectedOwner else {
+                    if accountID == expectedOwner { reminderUnavailable = true }
+                    return
+                }
+                onReminderRequested?(destination)
+            }
+            return
+        }
         Task { await store.markRead(event) }
         guard let destination = event.destination, destination != .center else { return }
         routeSource = .activityBell
-        MugshotAnalytics.shared.capture(
-            .activityRouteResult(.accepted, source: .activityBell)
-        )
+        MugshotAnalytics.shared.capture(.activityRouteResult(.accepted, source: .activityBell))
         path.append(destination)
     }
 
@@ -307,6 +340,7 @@ struct ActivityCenterView: View {
 
 private struct ActivityEventRow: View {
     let event: MugshotActivityEvent
+    var isOpening = false
     let onOpen: () -> Void
     let onRemoveTag: () -> Void
 
@@ -314,39 +348,44 @@ private struct ActivityEventRow: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 12) {
-                    ZStack(alignment: .bottomTrailing) {
-                        MugshotAvatar(
-                            name: event.displayName,
-                            size: 44,
-                            imageURL: event.actorAvatarURL
-                        )
-                        Image(systemName: event.kind.systemImage)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 19, height: 19)
-                            .background(Color.mugshotSage, in: Circle())
-                            .overlay(Circle().stroke(Color.foamWhite, lineWidth: 2))
+                    if event.isReminder {
+                        Image(reminderAsset)
+                            .resizable().scaledToFit().frame(width: 48, height: 48)
+                            .accessibilityHidden(true)
+                    } else {
+                        ZStack(alignment: .bottomTrailing) {
+                            MugshotAvatar(name: event.displayName, size: 44, imageURL: event.actorAvatarURL)
+                            Image(systemName: event.kind.systemImage)
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white)
+                                .frame(width: 19, height: 19).background(Color.mugshotSageText, in: Circle())
+                                .overlay(Circle().stroke(Color.foamWhite, lineWidth: 2))
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(event.title)
-                                .font(.system(size: 15, weight: event.isRead ? .semibold : .bold))
+                                .font(.subheadline.weight(event.isRead ? .semibold : .bold))
                                 .foregroundColor(.espressoBrown)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             Text(relativeTime)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.caption2.weight(.medium))
                                 .foregroundColor(.tertiaryText)
                         }
+                        if event.isReminder {
+                            Text("From Mugsy").font(.caption2.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                        }
                         Text(event.body)
-                            .font(.system(size: 13))
+                            .font(.footnote)
                             .foregroundColor(.secondaryText)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if !event.isRead {
+                    if isOpening {
+                        ProgressView().controlSize(.small).accessibilityLabel("Opening reminder")
+                    } else if !event.isRead {
                         Circle()
                             .fill(Color.mugshotSage)
                             .frame(width: 8, height: 8)
@@ -358,7 +397,8 @@ private struct ActivityEventRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityHint(event.destination == .center ? "" : "Opens this activity")
+            .accessibilityHint(event.isReminder ? "Opens this reminder" : event.destination == .center ? "" : "Opens this activity")
+            .accessibilityIdentifier("activity.row.\(event.inboxKey)")
 
             if event.kind == .tag, event.canRemoveTag {
                 Button("Remove tag", role: .destructive, action: onRemoveTag)
@@ -378,6 +418,17 @@ private struct ActivityEventRow: View {
         .overlay {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
                 .stroke(Color.mugshotLine, lineWidth: 1)
+        }
+    }
+
+    private var reminderAsset: String {
+        switch event.reminder?.family {
+        case "first_memory", "return_memory": "MugsyPoseWave"
+        case "home_memory": "MugsyPoseBeans"
+        case "photo_memory": "MugsyPoseCamera"
+        case "repeat_memory": "MugsyPoseCozy"
+        case "nearby": "MugsyPoseMap"
+        default: "MugsyPoseJournal"
         }
     }
 

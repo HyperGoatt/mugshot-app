@@ -500,6 +500,51 @@ final class NotificationDeviceCoordinator: ObservableObject {
     }
 }
 
+/// A foreground reminder updates the inbox without opening its destination or
+/// recording a read/tap. Parse before crossing actors so raw push dictionaries
+/// never become shared state. A present but invalid reminder stays quiet and
+/// cannot fall through to a second envelope's social presentation path.
+enum NotificationForegroundInboxUpdate: Equatable, Sendable {
+    case unrelated
+    case invalidReminder
+    case reminder(UUID)
+
+    static func resolve(userInfo: [AnyHashable: Any], now: Date = .now) -> Self {
+        if userInfo["mugshot_mugsy"] != nil {
+            guard let intent = MugsyNotificationIntent.resolve(userInfo: userInfo, now: now) else {
+                return .invalidReminder
+            }
+            return .reminder(intent.accountID)
+        }
+        if userInfo["mugshot_reflection"] != nil {
+            guard let reflection = ReflectionPushRouteEnvelope.resolve(userInfo: userInfo) else {
+                return .invalidReminder
+            }
+            return .reminder(reflection.accountID)
+        }
+        return .unrelated
+    }
+
+    /// `true` consumes this notification's foreground presentation, including
+    /// rejected owners or a failed refresh. The account-bound bridge performs
+    /// its own owner check again at the actual refresh boundary.
+    @MainActor
+    func refreshIfHandled(
+        acceptsAccount: @MainActor (UUID) -> Bool,
+        refresh: @MainActor (UUID) async -> Bool
+    ) async -> Bool {
+        switch self {
+        case .unrelated:
+            return false
+        case .invalidReminder:
+            return true
+        case let .reminder(accountID):
+            if acceptsAccount(accountID) { _ = await refresh(accountID) }
+            return true
+        }
+    }
+}
+
 final class MugshotNotificationAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
@@ -567,12 +612,13 @@ final class MugshotNotificationAppDelegate: NSObject, UIApplicationDelegate, UNU
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        if notification.request.content.userInfo["mugshot_mugsy"] != nil { return [] }
-        if let reflection = ReflectionPushRouteEnvelope.resolve(
+        let quietUpdate = NotificationForegroundInboxUpdate.resolve(
             userInfo: notification.request.content.userInfo
-        ), await MainActor.run(body: {
-            NotificationDeviceCoordinator.shared.acceptsPush(for: reflection.accountID)
-        }) {
+        )
+        if await quietUpdate.refreshIfHandled(
+            acceptsAccount: { NotificationDeviceCoordinator.shared.acceptsPush(for: $0) },
+            refresh: { await AccountBoundActivityUpdateSignal.shared.refresh(accountID: $0) }
+        ) {
             return []
         }
         if NearbyCafeNotificationRoute.resolve(

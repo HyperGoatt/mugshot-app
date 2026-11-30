@@ -4,6 +4,23 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity history amendment — 2026-11-30
+
+Mugsy logging nudges, Weekly Pour, On This Day and confirmed Nearby enqueue
+receipts now participate in the existing bell Activity hub alongside social
+updates. One list preserves the two-switch Settings contract. The
+[notification system contract](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30)
+owns provenance, deduplication, read receipts and owner-bound destinations.
+Only real accepted reminder history is eligible; shadow decisions are not
+presented as sent notifications. Opening the hub or marking all read does not
+change `opened_at` or fabricate push-open analytics. An actual composer entry
+from this hub is bounded as `activity_inbox`, distinct from a push tap.
+
+Existing shadow timing, consent, shared attention limits and launch gates remain.
+The Activity feature adds no delivery worker, new schedule or broadcast sender.
+Implementation and local verification precede the deployment/phone handoff below.
+
+
 # Mugsy reminders
 
 ## Purpose and release boundary

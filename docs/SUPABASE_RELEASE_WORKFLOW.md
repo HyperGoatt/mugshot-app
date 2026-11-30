@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity inbox release amendment — 2026-11-30
+
+The Activity inbox candidate adds owner-scoped list, unread, read, destination and
+Nearby enqueue acknowledgement interfaces, private read receipts and a reviewed
+copy-registry snapshot. Existing sender controls and the SHADOW start remain
+unchanged. Validate against disposable SQL and real PostgreSQL concurrency
+contracts before deploying the source-matched migration. Routine production
+inspection remains read-only; deployment is distinct from notification receipt,
+physical acceptance and TestFlight. Current contracts are in
+[Notification system](NOTIFICATION_SYSTEM.md#activity-inbox-amendment--2026-11-30).
+
+
 ## Notification group amendment — 2026-11-30
 
 Owner-authorized migration `20261130145939_notification_groups_v1` provides the

@@ -4,6 +4,21 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Activity reminder inbox and Mugsy refresh
+
+- Include real Mugsy and legacy reflection notifications in the existing bell's
+  chronological Activity list, with approved artwork, stable deduplication,
+  independent read receipts and precise authorized destinations. Preserve the
+  two notification switches and original shadow rollout.
+- Correct the legacy read-count mismatch, stale bell reopen, read/refresh races,
+  account round trips, pagination ties and quiet foreground inbox updates.
+- Replace competing refresh presentations with one reserved Mugsy sequence,
+  explicit success/cancellation states and static Reduce Motion poses.
+- Keep inbox/composer attribution separate from push taps. Source, local tests,
+  deployed schema and physical phone evidence remain separately recorded in
+  [Notification system](NOTIFICATION_SYSTEM.md) and [Mugsy reminders](MUGSY_REMINDERS.md).
+
+
 ## 2026-11-30 — Two notification switches in Settings
 
 - Replace the advanced notification screens with Reminders and Friend activity

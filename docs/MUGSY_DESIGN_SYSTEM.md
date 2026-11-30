@@ -1,8 +1,25 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-24
+last_verified: 2026-11-30
 ---
+
+## Feed refresh correction — 2026-11-30
+
+Feed uses a single geometry-driven Mugsy refresh presentation rather than a
+second system refresh spinner. The 112-point trigger matches its clipped reserved
+region below the scope control, keeping the first post clear during release and
+rebound. Pull progress fills the cup, loading holds a focused full-cup pose, and
+success briefly settles into a delighted full-cup pose before closing the region.
+Failure and cancellation do not celebrate success. A gesture arms its haptic at
+most once; scope, account identity, background and disappearance cancel stale work.
+An explicit Refresh feed accessibility action supports non-drag interaction.
+
+Reduce Motion shows discrete static canonical poses without pour drops, spatial
+tilt, lift or bounce. The immutable Mugsy identity and palette are unchanged.
+Pure state contracts pass; native visual and device acceptance remain separate
+from these source guarantees.
+
 
 # Canonical Mugsy Design System
 

@@ -5,6 +5,8 @@ struct FeedRefreshPreviewHost: View {
     @State private var selectedRoute: FeedPostRoute?
     @State private var selectedCafeRoute: CanonicalCafeRoute?
     @State private var selectedScope: FeedScope = .friends
+    @State private var refreshCount = 0
+    @State private var refreshFailed = false
     @StateObject private var dataManager = DataManager()
 
     private let visits = FeedRefreshPreviewFixtures.visits
@@ -29,7 +31,11 @@ struct FeedRefreshPreviewHost: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
 
-                ScrollView {
+                MugshotPullRefreshScrollView(
+                    indicatorTopInset: 8,
+                    refreshIdentity: selectedScope.displayName,
+                    refresh: refreshFixture
+                ) { refreshReservation in
                     LazyVStack(spacing: 12) {
                         ForEach(visits) { visit in
                             RemoteFeedVisitCard(
@@ -52,11 +58,19 @@ struct FeedRefreshPreviewHost: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 8 + refreshReservation)
                     .padding(.bottom, 36)
                 }
+                .clipped()
             }
             .background(Color.creamWhite)
+            .overlay(alignment: .bottomTrailing) {
+                Text(refreshFailed ? "Preview refresh failed" : "Preview refreshes: \(refreshCount)")
+                    .font(.caption).foregroundStyle(Color.roastBrown)
+                    .padding(8).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(8).allowsHitTesting(false)
+                    .accessibilityIdentifier("feed.refresh.fixture.result")
+            }
             .navigationDestination(item: $selectedRoute) { route in
                 FeedRefreshPreviewDetail(route: route)
                     .id(route.id)
@@ -71,6 +85,20 @@ struct FeedRefreshPreviewHost: View {
             }
         }
         .preferredColorScheme(.light)
+    }
+
+    @MainActor
+    private func refreshFixture() async -> MugshotRefreshOutcome {
+        let arguments = ProcessInfo.processInfo.arguments
+        let delay = arguments.first { $0.hasPrefix("--feed-refresh-delay-ms=") }
+            .flatMap { Int($0.dropFirst("--feed-refresh-delay-ms=".count)) } ?? 1_500
+        do { try await Task.sleep(for: .milliseconds(min(max(delay, 0), 10_000))) }
+        catch { return .cancelled }
+        guard !Task.isCancelled else { return .cancelled }
+        refreshFailed = arguments.contains("--feed-refresh-result=failure")
+        if refreshFailed { return .failure }
+        refreshCount += 1
+        return .success
     }
 }
 

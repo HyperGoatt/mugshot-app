@@ -17,6 +17,7 @@ enum SipComposerSource: String, Codable, CaseIterable {
     case appShortcut
     case camera
     case engagementNotification = "engagement_notification"
+    case activityInbox = "activity_inbox"
 }
 
 struct SipComposerLaunchContext: Codable, Equatable {

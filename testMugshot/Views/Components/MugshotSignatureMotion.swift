@@ -58,49 +58,80 @@ struct MugshotSipProgressMug: View {
 struct MugshotPullRefreshIndicator: View {
     let progress: CGFloat
     var isRefreshing = false
+    var isComplete = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mugshotReduceMotionOverride) private var reduceMotionOverride
 
     private var normalizedProgress: CGFloat { MugshotMotion.normalized(progress) }
+    private var effectiveReduceMotion: Bool { reduceMotionOverride ?? reduceMotion }
     private var isVisible: Bool {
-        MugsyRefreshPresentation.shouldRender(
+        isComplete || MugsyRefreshPresentation.shouldRender(
             progress: normalizedProgress,
             isRefreshing: isRefreshing
         )
     }
     private var revealProgress: CGFloat {
-        isRefreshing ? 1 : MugshotMotion.normalized((normalizedProgress - 0.025) / 0.16)
+        isRefreshing || isComplete ? 1 : MugshotMotion.normalized((normalizedProgress - 0.025) / 0.16)
+    }
+    private var action: MugsyActionState {
+        if isComplete { return .success }
+        if isRefreshing { return .refreshing }
+        return .pulling(progress: MugshotPullRefreshState.semanticProgress(
+            normalizedProgress, reduceMotion: effectiveReduceMotion))
+    }
+    private var configuration: MugsyModelConfiguration {
+        // Success keeps the full cup from loading rather than briefly
+        // returning to the model's default empty liquid state.
+        isComplete ? MugsyActionState.refreshing.applying(to: .init()) : .init()
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             if isVisible {
-                MugshotCoffeePourStream(
-                    progress: normalizedProgress,
-                    isRefreshing: isRefreshing
-                )
+                if !effectiveReduceMotion {
+                    MugshotCoffeePourStream(
+                        progress: normalizedProgress,
+                        isRefreshing: isRefreshing || isComplete
+                    )
+                }
 
-                MugsyAnimatedView(
-                    action: isRefreshing ? .refreshing : .pulling(progress: normalizedProgress),
-                    isPaused: !isRefreshing
-                )
+                Group {
+                    if effectiveReduceMotion {
+                        // A still canonical pose communicates the same coffee
+                        // states without falling drops, tilt, lift, or bounce.
+                        MugsyModelView(configuration: action.applying(to: configuration))
+                    } else {
+                        MugsyAnimatedView(configuration: configuration, action: action,
+                            isPaused: !isRefreshing && !isComplete)
+                            .transaction { transaction in
+                                if !isRefreshing && !isComplete {
+                                    transaction.animation = nil
+                                    transaction.disablesAnimations = true
+                                }
+                            }
+                    }
+                }
                 .frame(width: 96, height: 108)
                 .offset(y: 34)
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: 144, alignment: .top)
-        .scaleEffect((reduceMotionOverride ?? reduceMotion) ? 1 : 0.92 + revealProgress * 0.08, anchor: .top)
-        .opacity(isVisible ? revealProgress : 0)
-        .animation(.easeOut(duration: 0.14), value: isVisible)
+        .scaleEffect(MugshotPullRefreshState.indicatorHeight / 144, anchor: .top)
+        .frame(height: MugshotPullRefreshState.indicatorHeight, alignment: .top)
+        .scaleEffect(effectiveReduceMotion ? 1 : 0.92 + revealProgress * 0.08, anchor: .top)
+        .opacity(isVisible ? (effectiveReduceMotion ? 1 : revealProgress) : 0)
+        .animation(effectiveReduceMotion ? nil : .easeOut(duration: 0.14), value: isVisible)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            MugsyRefreshPresentation.accessibilityLabel(
+            isComplete ? "Sips refreshed" : MugsyRefreshPresentation.accessibilityLabel(
                 progress: normalizedProgress,
                 isRefreshing: isRefreshing
             )
         )
+        .accessibilityHidden(!isVisible)
+        .accessibilityIdentifier("feed.refresh.indicator")
     }
 
 }

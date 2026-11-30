@@ -4,6 +4,51 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Activity inbox amendment — 2026-11-30
+
+The Feed bell opens one chronological Activity list containing social events and
+real reminder history. Mugsy rows use approved static artwork. Existing Reminders
+and Friend activity settings remain the only notification switches.
+
+`list_activity_inbox_v1` merges owner-visible Activity, genuinely APNs-accepted
+Mugsy logging/reflection messages, deduplicated sent legacy reflections, and
+Nearby notifications acknowledged after successful local OS enqueue. Shadow,
+candidate, processing, failed and unknown provider decisions are excluded. A
+Nearby budget permit alone never creates an inbox entry. A minimal owner-bound
+outbox retains successful OS enqueue acknowledgements across transient failures
+and app restarts without resending the notification. Delayed acknowledgements
+carry the original grant-window enqueue timestamp and are bounded to 90 days. Social digests do not
+duplicate their underlying Activity. Weekly rows retain their exact original
+168-hour window; changing preferences stops future delivery without erasing
+real history.
+
+`get_activity_inbox_unread_v1` separates total unread inbox items from social
+unread counts. The in-app bell reflects genuine unread inbox items; only
+authoritative social unread contributes to the app icon badge.
+`mark_activity_inbox_read_v1` stores owner-bound reminder read receipts and returns
+remaining social unread. Legacy `mark_activity_read_v1` returns rows updated;
+the compatibility client now re-reads the actual remaining count instead of
+showing an incorrect bell badge. Reading/listing never records a notification tap.
+`get_activity_inbox_destination_v1` revalidates the owner and target before opening.
+
+The native store refreshes when the same person reopens the bell, fences stale
+reads/refreshes across account changes and read acknowledgements, serializes
+writes, and deduplicates pagination by logical inbox key. Foreground reminder
+receipts refresh this owner inbox quietly. The four-part cursor includes timestamp,
+source UUID and logical key to retain cross-source ties. New calls pin the expected
+owner header. The older compatibility RPC transport freezes the verified bearer
+so shared SDK session changes cannot retarget a read or mutation to another
+account. Malformed or unavailable targets offer a useful Journal destination.
+
+Source and disposable verification are implemented. The local SQL checks pass
+128 cases plus 29 real PostgreSQL concurrency cases. Eight native suites pass
+80 tests, including ownership, read races, foreground handling and durable
+Nearby retries. The Activity UI journeys pass; the two refresh presentation
+checks are repeated after correcting the scroll identifier scope. Deployed schema,
+final native visual review and phone evidence are recorded at handoff. This amendment does not promote SHADOW,
+start sending new Mugsy pushes, or authorize TestFlight.
+
+
 ## Two-switch settings amendment — 2026-11-30
 
 The current owner-selected UI is exactly two switches inline in existing
