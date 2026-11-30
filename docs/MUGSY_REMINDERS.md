@@ -79,10 +79,23 @@ A retry reuses its request UUID and payload rather than duplicating a change.
 A group write cannot enable delivery mode, bypass the shadow gate, alter the
 other group's choices or grant system/location permission.
 
-This November 30 UI/RPC amendment is being implemented in source. Its new RPCs
-have not yet been deployed or accepted on hardware. Final build, deployment and
-verification evidence will be recorded separately; the dated November 25 results
-below establish the earlier advanced controls only.
+The November 30 UI/RPC amendment is implemented in source. Production migration
+`20261130145939_notification_groups_v1.sql` installed the group interfaces at
+14:59 UTC. The deployed SQL is byte-identical to reviewed source (`df6d33b`),
+SHA-256 `260077ae5e0e24e975646a4614d808fa964b6d6b48ea54de09cf7ce022847a79`.
+The source filename follows the actual hosted migration version; no migration
+history was rewritten. Phone-build acceptance is recorded separately below.
+
+The backfill preserved all existing Activity category choices, reflection rows,
+prior Mugsy consent and rollout-control fields. It initialized 18 group rows:
+18 existing Friend activity choices ON, one existing reflection-backed Reminders
+choice ON, and zero Mugsy logging opt-ins. Fresh legacy preference rows default
+push OFF, preventing startup read order from silently authorizing Friend activity.
+The owner facade is authenticated-only; anonymous HTTP invocation returns 401,
+private tables have no direct client access, and stale revisions/owner mismatch
+are denied by disposable contracts. Advisors report the two intentional
+owner-checked authenticated SECURITY DEFINER facades and private RLS tables with
+no client policies; there are no new anonymous grants.
 
 A read-only November 30 recheck confirms SHADOW still dates from
 **2026-11-25 19:38:23 UTC**, with an empty pilot allowlist and zero live Mugsy
@@ -94,6 +107,8 @@ Respect dismissal and show at most one reminder card per foreground session.
 Cards appear inline in Journal and scroll with its content, keeping Feed clear.
 The nine [November 25 native captures](design/mugsy-reminders-2026-11-25/index.html)
 remain historical evidence and are not screenshots of these two-switch controls.
+The [November 30 native review](design/notification-settings-2026-11-30/index.html)
+shows the current inline controls and records fictional-service provenance.
 
 ## Attention policy
 
@@ -233,6 +248,24 @@ reproducible duplicate/route defect. Pause expansion after two matching pilot
 complaints, route failures above 1% after 100 taps, or opt-outs two percentage
 points above control after each arm reaches 100 observed accounts. Small samples
 remain count-based feedback, not fabricated rate precision.
+
+## November 30 verification and phone handoff
+
+- 99 disposable PostgreSQL group checks and 32 real-connection concurrency checks
+  passed, including both first-launch startup orders, independent consent,
+  effective master OR, legacy OFF enforcement, idempotency, ownership and cached
+  Nearby permit revocation. Existing Mugsy (115) and reflection contracts pass.
+- 15 native group/service checks passed for owner headers, target-only payloads,
+  failure/read-back/retry, stale account completions, CAS and explicit permission.
+- Five Simulator UI journeys pass across the focused v2/v3 runs: independent
+  switches, failed-save retry, unavailable backend, accessibility XXXL/Reduce
+  Motion and actual Journal/Feed placement. XCTest now taps the native trailing
+  switch rather than the inert label center. The earlier failed test attempts
+  are retained; they are not treated as passing evidence.
+- Existing 12 device-registration tests passed before the additional startup
+  snapshot race regression. Final source-build and hardware results follow.
+- Production consent/control comparison and privilege checks passed; new-row
+  push default is false. SHADOW start and all rollout controls are unchanged.
 
 ## November 25 verification and acceptance record
 

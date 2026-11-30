@@ -149,8 +149,6 @@ struct MapTabView: View {
     @State private var selectedWalkingMinutes: Int?
     @State private var forYouListPresentation: ForYouListPresentation?
     @State private var hasPendingAreaSearch = false
-    @State private var showsNearbyReminderEducation = false
-    @State private var nearbyReminderError: String?
     @State private var isPresentingPendingSavedCafe = false
     
     // The deterministic fixture remains city-scale for adaptive-map UI tests.
@@ -489,34 +487,6 @@ struct MapTabView: View {
                 )
                 .accessibilityIdentifier("map.cafeDetail.sheet")
             }
-        }
-        .alert("Remember this cafe when you are nearby?", isPresented: $showsNearbyReminderEducation) {
-            Button("Not now", role: .cancel) {
-                UserDefaults.standard.set(
-                    true,
-                    forKey: NearbyCafeReminderCoordinator.educationDismissedKey
-                )
-            }
-            Button("Continue") {
-                Task {
-                    let enabled = await NearbyCafeReminderCoordinator.shared.requestEnable(
-                        cafes: dataManager.appData.cafes
-                    )
-                    if !enabled {
-                        nearbyReminderError = "Nearby reminders need notification and Always Location permission. You can change both in iOS Settings."
-                    }
-                }
-            }
-        } message: {
-            Text("Mugshot can send one tasteful reminder when a cafe you deliberately saved is nearby. It asks for notifications first, then Always Location, and you can turn it off anytime.")
-        }
-        .alert("Nearby reminders are off", isPresented: Binding(
-            get: { nearbyReminderError != nil },
-            set: { if !$0 { nearbyReminderError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(nearbyReminderError ?? "Please try again.")
         }
     }
 
@@ -1017,9 +987,6 @@ struct MapTabView: View {
 
         appleCafeDiscovery.refreshLocalState(knownCafes: dataManager.appData.cafes)
         rebuildForYouRecommendations()
-        if targetValue {
-            offerNearbyReminderEducationIfUseful(for: cafe)
-        }
         MugshotAnalytics.shared.capture(.discovery(
             action: .cafeSaved,
             source: .forYou,
@@ -1078,16 +1045,6 @@ struct MapTabView: View {
                 rankingVersion: recommendation.rankingVersion
             )
         }
-    }
-
-    private func offerNearbyReminderEducationIfUseful(for cafe: Cafe) {
-        guard DiscoveryFeatureFlags.isEnabled(.nearbyReminders),
-              cafe.location != nil,
-              !NearbyCafeReminderCoordinator.shared.isEnabled,
-              !UserDefaults.standard.bool(
-                forKey: NearbyCafeReminderCoordinator.educationDismissedKey
-              ) else { return }
-        showsNearbyReminderEducation = true
     }
 
     private var localAccountScope: LocalAccountScope {

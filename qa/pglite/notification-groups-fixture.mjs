@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import { createMugsyFixture } from './mugsy-attention-fixture.mjs'
 
-export const groupMigration = '20261130143355_notification_groups_v1.sql'
+export const groupMigration = '20261130145939_notification_groups_v1.sql'
 export async function createNotificationGroupsFixture(db) {
   await createMugsyFixture(db)
   await db.exec(`

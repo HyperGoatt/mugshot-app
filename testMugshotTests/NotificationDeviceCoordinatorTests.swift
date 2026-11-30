@@ -143,6 +143,44 @@ struct NotificationDeviceCoordinatorTests {
         #expect(harness.badge.counts.isEmpty)
     }
 
+    @Test func confirmedPushOnWinsOverAnEarlierActivationSnapshot() async throws {
+        let harness = try CoordinatorHarness(
+            permission: .authorized,
+            preferences: .alphaDefaults.withPushEnabled(false)
+        )
+        harness.service.suspendPreferences = true
+        let activation = Task { @MainActor in
+            await harness.coordinator.activate(accountID: harness.accountID)
+        }
+        while !harness.service.preferencesStarted { await Task.yield() }
+
+        await harness.coordinator.applyPushPreference(enabled: true, accountID: harness.accountID)
+        #expect(harness.remote.registerCount == 0)
+        harness.service.releasePreferences()
+        await activation.value
+
+        #expect(harness.service.claims.count == 1)
+        #expect(harness.remote.registerCount == 1)
+        #expect(harness.coordinator.registrationState == .registering)
+    }
+
+    @Test func confirmedPushOffWinsOverAnEarlierActivationSnapshot() async throws {
+        let harness = try CoordinatorHarness(permission: .authorized)
+        harness.service.suspendPreferences = true
+        let activation = Task { @MainActor in
+            await harness.coordinator.activate(accountID: harness.accountID)
+        }
+        while !harness.service.preferencesStarted { await Task.yield() }
+
+        await harness.coordinator.applyPushPreference(enabled: false, accountID: harness.accountID)
+        harness.service.releasePreferences()
+        await activation.value
+
+        #expect(harness.service.claims.isEmpty)
+        #expect(harness.remote.registerCount == 0)
+        #expect(harness.remote.unregisterCount > 0)
+    }
+
     @Test func offlineSignOutClearsLocalDeliveryAndBadge() async throws {
         let harness = try CoordinatorHarness(permission: .authorized)
         harness.service.unregisterError = CoordinatorTestError.offline
@@ -307,6 +345,9 @@ private final class ActivityDeviceServiceFake: ActivityDeviceServicing {
     var suspendCapabilities = false
     var capabilitiesStarted = false
     private var capabilityContinuation: CheckedContinuation<Void, Never>?
+    var suspendPreferences = false
+    var preferencesStarted = false
+    private var preferencesContinuation: CheckedContinuation<Void, Never>?
 
     init(
         capabilities: BackendCapabilitiesV1 = .ready(),
@@ -334,7 +375,20 @@ private final class ActivityDeviceServiceFake: ActivityDeviceServicing {
     }
 
     func preferences() async throws -> ActivityNotificationPreferences {
-        preferencesValue
+        let snapshot = preferencesValue
+        preferencesStarted = true
+        if suspendPreferences {
+            await withCheckedContinuation { continuation in
+                preferencesContinuation = continuation
+            }
+        }
+        return snapshot
+    }
+
+    func releasePreferences() {
+        suspendPreferences = false
+        preferencesContinuation?.resume()
+        preferencesContinuation = nil
     }
 
     func claimDeviceInstallation(

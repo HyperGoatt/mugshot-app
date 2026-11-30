@@ -19,7 +19,7 @@ struct MainTabView: View {
     @StateObject private var activityRouter = ActivityDeepLinkRouter.shared
     @StateObject private var reflectionReminderRouter = ReflectionReminderRouter.shared
     @StateObject private var mugsyReminders = MugsyReminderCoordinator.shared
-    @State private var showsMugsyPreferences = false
+    @State private var showsNotificationSettings = false
     @State private var activeMugsyIntent: MugsyNotificationIntent?
     @State private var mugsyWeeklyPresentation: MugsyWeeklyPresentation?
     @State private var resolvingMugsyIntent = false
@@ -136,7 +136,7 @@ struct MainTabView: View {
                     }
                 }
                 if let activeMugsyIntent {
-                    MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsMugsyPreferences = true },
+                    MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsNotificationSettings = true },
                         onClose: { self.activeMugsyIntent = nil })
                 }
                 if let sessionMessage {
@@ -399,14 +399,14 @@ struct MainTabView: View {
             && tabCoordinator.selectedTab == .journal
             && authModel.authenticatedUser?.id == mugsyReminders.accountID
             && !showsSignedInOnboarding && productTourStep == nil && !showsGuestIntroduction
-            && !showsActivityCenter && !showsMugsyPreferences && activeMugsyIntent == nil
+            && !showsActivityCenter && !showsNotificationSettings && activeMugsyIntent == nil
     }
 
     private var mugsyJournalCard: MugsyReminderCard? {
         guard shouldShowMugsyCard else { return nil }
         return MugsyReminderCard(invitation: mugsyReminders.showsInvitation, onOpen: {
             if mugsyReminders.showsInvitation {
-                mugsyReminders.dismissInvitation(); showsMugsyPreferences = true
+                mugsyReminders.dismissInvitation(); showsNotificationSettings = true
             } else {
                 mugsyReminders.dismissCard()
                 Task { await openMugsyComposer(destination: .log) }
@@ -429,10 +429,14 @@ struct MainTabView: View {
             let owner = authModel.authenticatedUser?.id
             NearbyCafeReminderCoordinator.shared.activate(accountID: owner)
             await mugsyReminders.activate(accountID: owner)
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
+            await NotificationGroupsCoordinator.shared.load(accountID: owner)
+            guard !Task.isCancelled, authModel.authenticatedUser?.id == owner else { return }
             await handlePendingMugsyIntent()
 #if DEBUG
-            if owner != nil, ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminders") {
-                showsMugsyPreferences = true
+            if owner != nil, (ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminders")
+                || ProcessInfo.processInfo.arguments.contains("--debug-open-notification-settings")) {
+                showsNotificationSettings = true
             }
 #endif
         }
@@ -453,7 +457,12 @@ struct MainTabView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             Task { await mugsyReminders.setActivity(active: phase == .active, composing: tabCoordinator.selectedTab == .add) }
-            if phase == .active { Task { await handlePendingMugsyIntent() } }
+            if phase == .active {
+                Task {
+                    await NotificationGroupsCoordinator.shared.load(accountID: authModel.authenticatedUser?.id)
+                    await handlePendingMugsyIntent()
+                }
+            }
         }
         .onChange(of: tabCoordinator.selectedTab) { _, tab in
             Task { await mugsyReminders.setActivity(active: scenePhase == .active, composing: tab == .add) }
@@ -482,18 +491,16 @@ struct MainTabView: View {
 
     private var presentedScene: some View {
         mugsyLifecycleScene
-        .sheet(isPresented: $showsMugsyPreferences) {
-            NavigationStack {
-                MugsyReminderPreferencesView()
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showsMugsyPreferences = false } } }
-            }.environmentObject(authModel)
+        .sheet(isPresented: $showsNotificationSettings) {
+            SettingsView(dataManager: dataManager, scrollToNotifications: true)
+                .environmentObject(authModel)
         }
         .sheet(item: $mugsyWeeklyPresentation) { presentation in
             WeeklyPourFeatureView(ownerID: presentation.ownerID, initialWindow: presentation.window)
                 .safeAreaInset(edge: .top) {
                     if let activeMugsyIntent {
                         MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: {
-                            mugsyWeeklyPresentation = nil; showsMugsyPreferences = true
+                            mugsyWeeklyPresentation = nil; showsNotificationSettings = true
                         }, onClose: { self.activeMugsyIntent = nil })
                     }
                 }
@@ -552,7 +559,7 @@ struct MainTabView: View {
                 .safeAreaInset(edge: .top) {
                     if let activeMugsyIntent, activeMugsyIntent.destination == .activity {
                         MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: {
-                            showsActivityCenter = false; showsMugsyPreferences = true
+                            showsActivityCenter = false; showsNotificationSettings = true
                         }, onClose: { self.activeMugsyIntent = nil })
                     }
                 }
@@ -665,7 +672,7 @@ struct MainTabView: View {
             .safeAreaInset(edge: .top) {
                 if let activeMugsyIntent, activeMugsyIntent.occurrenceID == route.occurrenceID {
                     MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: {
-                        selectedReflectionReminderRoute = nil; showsMugsyPreferences = true
+                        selectedReflectionReminderRoute = nil; showsNotificationSettings = true
                     }, onClose: { self.activeMugsyIntent = nil })
                 }
             }

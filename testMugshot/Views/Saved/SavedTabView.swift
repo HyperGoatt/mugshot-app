@@ -671,9 +671,6 @@ struct CafeDetailView: View {
     @State private var privateNoteDraft: String
     @State private var isSavingPrivateNote = false
     @State private var privateNoteStatus: String?
-    @ObservedObject private var nearbyReminders = NearbyCafeReminderCoordinator.shared
-    @State private var showsNearbyReminderEducation = false
-    @State private var nearbyReminderError: String?
 
     init(
         cafe: Cafe,
@@ -772,34 +769,6 @@ struct CafeDetailView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Mugshot does not yet send cafe data reports. No report was submitted.")
-            }
-            .alert("Remember this cafe when you are nearby?", isPresented: $showsNearbyReminderEducation) {
-                Button("Not now", role: .cancel) {
-                    UserDefaults.standard.set(
-                        true,
-                        forKey: NearbyCafeReminderCoordinator.educationDismissedKey
-                    )
-                }
-                Button("Continue") {
-                    Task {
-                        let enabled = await nearbyReminders.requestEnable(
-                            cafes: dataManager.appData.cafes
-                        )
-                        if !enabled {
-                            nearbyReminderError = "Nearby reminders need notification and Always Location permission. You can change both in iOS Settings."
-                        }
-                    }
-                }
-            } message: {
-                Text("Mugshot can send one tasteful reminder when a cafe you deliberately saved is nearby. It asks for notifications first, then Always Location, and you can turn it off anytime.")
-            }
-            .alert("Nearby reminders are off", isPresented: Binding(
-                get: { nearbyReminderError != nil },
-                set: { if !$0 { nearbyReminderError = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(nearbyReminderError ?? "Please try again.")
             }
             .navigationDestination(
                 isPresented: Binding(
@@ -1912,24 +1881,10 @@ struct CafeDetailView: View {
     }
 
     private func toggleWantToTry() {
-        let shouldOfferReminder = !currentCafe.wantToTry
         updateCafeState(
             isFavorite: currentCafe.isFavorite,
             wantToTry: !currentCafe.wantToTry
         )
-        if shouldOfferReminder {
-            offerNearbyReminderEducationIfUseful()
-        }
-    }
-
-    private func offerNearbyReminderEducationIfUseful() {
-        guard DiscoveryFeatureFlags.isEnabled(.nearbyReminders),
-              currentCafe.location != nil,
-              !nearbyReminders.isEnabled,
-              !UserDefaults.standard.bool(
-                forKey: NearbyCafeReminderCoordinator.educationDismissedKey
-              ) else { return }
-        showsNearbyReminderEducation = true
     }
 
     private func updateCafeState(isFavorite: Bool, wantToTry: Bool) {

@@ -3,74 +3,74 @@ import XCTest
 final class MugsyReminderUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    @MainActor func testConsentPaceSaveAndPauseStayExplicit() {
+    @MainActor func testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls() {
         let app = launch()
-        let consent = app.switches["mugsy.settings.consent"]
-        XCTAssertTrue(consent.waitForExistence(timeout: 15))
-        XCTAssertEqual(consent.value as? String, "0")
-        capture(app, "01-mugsy-preferences")
-        consent.tap()
-        let pace = app.descendants(matching: .any).matching(identifier: "mugsy.settings.pace").firstMatch
-        XCTAssertTrue(pace.exists)
-        pace.tap()
-        app.buttons["Light"].tap()
-        app.buttons["mugsy.settings.save"].tap()
-        let confirmation = app.staticTexts["Your reminder preferences are saved."]
-        scrollTo(confirmation, in: app)
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 4))
-        capture(app, "02-mugsy-light-saved")
-        let pause = app.buttons["mugsy.settings.pause7"]
-        scrollTo(pause, in: app)
-        pause.tap()
-        // Choosing a pause changes a draft; the explicit Save commits it.
-        app.buttons["mugsy.settings.save"].tap()
-        let resume = app.buttons["mugsy.settings.resume"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 4))
-        capture(app, "03-mugsy-paused")
-        resume.tap()
-        app.buttons["mugsy.settings.save"].tap()
-        XCTAssertFalse(app.staticTexts["Paused until you choose to resume"].exists)
+        let reminders = app.switches["notifications.reminders"]
+        let friends = app.switches["notifications.friendActivity"]
+        XCTAssertTrue(reminders.waitForExistence(timeout: 15))
+        XCTAssertTrue(friends.exists)
+        XCTAssertEqual(reminders.value as? String, "0")
+        XCTAssertEqual(friends.value as? String, "0")
+        XCTAssertFalse(app.buttons["mugsy.settings.save"].exists)
+        XCTAssertFalse(app.buttons["mugsy.settings.pause7"].exists)
+        XCTAssertFalse(app.staticTexts["Preferred time"].exists)
+        XCTAssertFalse(app.staticTexts["Pace"].exists)
+        capture(app, "10-two-notification-toggles")
+        tapSwitch(reminders)
+        expectSwitch(reminders, value: "1")
+        XCTAssertEqual(friends.value as? String, "0")
+        tapSwitch(friends)
+        expectSwitch(friends, value: "1")
+        tapSwitch(reminders)
+        expectSwitch(reminders, value: "0")
+        XCTAssertEqual(friends.value as? String, "1")
+        capture(app, "11-independent-friend-activity")
     }
 
-    @MainActor func testUnavailableBackendHasTruthfulPreviewAndDisabledSave() {
-        let app = launch(state: "unavailable")
-        let consent = app.switches["mugsy.settings.consent"]
-        XCTAssertTrue(consent.waitForExistence(timeout: 15))
-        XCTAssertFalse(consent.isEnabled)
-        XCTAssertFalse(app.buttons["mugsy.settings.save"].isEnabled)
-        let message = app.staticTexts["Mugsy’s push reminders aren’t available yet. Your journal and in-app reminders still work."]
-        scrollTo(message, in: app)
-        XCTAssertTrue(message.exists)
-        XCTAssertFalse(app.staticTexts["Your reminder preferences are saved."].exists)
-        capture(app, "04-mugsy-unavailable")
-    }
-
-    @MainActor func testFailedSavePreservesChoicesAndOffersRetry() {
+    @MainActor func testFailedToggleShowsConfirmedChoiceAndRetries() {
         let app = launch(state: "save-failure")
-        let consent = app.switches["mugsy.settings.consent"]
-        XCTAssertTrue(consent.waitForExistence(timeout: 15))
-        consent.tap()
-        app.buttons["mugsy.settings.save"].tap()
-        let message = app.staticTexts["Mugshot couldn’t confirm that change. Your last saved preferences still apply. Try again when connected."]
-        scrollTo(message, in: app)
-        XCTAssertTrue(message.exists)
-        XCTAssertFalse(app.staticTexts["Your reminder preferences are saved."].exists)
-        capture(app, "05-mugsy-save-retry")
-        app.buttons["mugsy.settings.save"].tap()
-        XCTAssertTrue(app.staticTexts["Your reminder preferences are saved."].waitForExistence(timeout: 4))
+        let reminders = app.switches["notifications.reminders"]
+        XCTAssertTrue(reminders.waitForExistence(timeout: 15))
+        tapSwitch(reminders)
+        let retry = app.buttons["notifications.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        XCTAssertEqual(reminders.value as? String, "0")
+        capture(app, "12-notification-toggle-retry")
+        retry.tap()
+        expectSwitch(reminders, value: "1")
+        XCTAssertEqual(app.switches["notifications.friendActivity"].value as? String, "0")
     }
 
-    @MainActor func testLargeTextAndReduceMotionKeepSettingsReachable() {
+    @MainActor func testUnavailableBackendKeepsBothChoicesDisabled() {
+        let app = launch(state: "unavailable")
+        let reminders = app.switches["notifications.reminders"]
+        XCTAssertTrue(reminders.waitForExistence(timeout: 15))
+        XCTAssertFalse(reminders.isEnabled)
+        XCTAssertFalse(app.switches["notifications.friendActivity"].isEnabled)
+        XCTAssertTrue(app.buttons["notifications.retry"].exists)
+    }
+
+    @MainActor func testLargeTextKeepsBothChoicesReachable() {
         let app = launch(extra: ["--ui-testing-accessibility-xxxl", "--ui-testing-reduce-motion"])
-        XCTAssertTrue(app.buttons["mugsy.settings.save"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["mugsy.settings.save"].isHittable)
-        capture(app, "06-mugsy-large-text")
-        let consent = app.switches["mugsy.settings.consent"]
-        scrollTo(consent, in: app)
-        XCTAssertTrue(consent.isHittable)
-        let pause = app.buttons["mugsy.settings.pauseIndefinitely"]
-        scrollTo(pause, in: app)
-        XCTAssertTrue(pause.isHittable)
+        let reminders = app.switches["notifications.reminders"]
+        XCTAssertTrue(reminders.waitForExistence(timeout: 15))
+        scrollTo(reminders, in: app)
+        XCTAssertTrue(reminders.isHittable)
+        let friends = app.switches["notifications.friendActivity"]
+        scrollTo(friends, in: app)
+        XCTAssertTrue(friends.isHittable)
+        capture(app, "13-notifications-large-text")
+    }
+
+    @MainActor private func tapSwitch(_ element: XCUIElement) {
+        // SwiftUI exposes a row-wide accessibility switch around the native
+        // UISwitch. Tap the trailing control, as a finger does, not its label.
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+    }
+
+    @MainActor private func expectSwitch(_ element: XCUIElement, value: String) {
+        let match = NSPredicate(format: "value == %@ AND enabled == true", value)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: match, object: element)], timeout: 10), .completed)
     }
 
     @MainActor func testJournalReminderFlowsWithContentAndLeavesHeadersClear() {

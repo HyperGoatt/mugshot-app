@@ -12,13 +12,16 @@ last_verified: 2026-11-30
 - Add atomic owner-bound group reads/writes with revision checks and idempotent
   requests. One group never changes the other; Friend activity OFF preserves
   Reminders. Only an explicit Reminders ON action opts into the whole bundle.
+- Deploy the group RPCs as `20261130145939_notification_groups_v1`; preserve
+  existing member choices and the original SHADOW clock. Fresh legacy reads
+  default push OFF so startup cannot silently opt people into Friend activity.
 - Preserve legacy reflection consent without automatically enabling Mugsy logging.
   Nearby keeps its existing location opt-in and shared-permit requirement.
 - Preserve the nine November 25 native captures as superseded historical evidence.
   Correct the hardware blocker: Apple LocalAuthentication still blocked the
   pause runner after unlock; manual Save/Light/relaunch evidence remains valid.
 - [Current contracts and rollout boundaries](MUGSY_REMINDERS.md) distinguish this
-  source amendment from new RPC deployment and hardware acceptance. The existing
+  implemented controls, deployed RPCs and hardware acceptance. The existing
   backend remains in SHADOW; this change does not authorize pilot/live sending.
 
 ## 2026-11-25 — Mugsy backend rollout

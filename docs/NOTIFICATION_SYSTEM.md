@@ -17,10 +17,12 @@ explicitly enabling Reminders authorizes the bundle. Nearby still needs its prio
 location opt-in and an attention permit, with no automatic location enrollment.
 
 Owner-bound `get_notification_groups_v1` / `set_notification_group_v1` provide an
-atomic, revision-checked and idempotent group boundary. This new source amendment
-is not yet a new RPC deployment or hardware acceptance record. The November 30
-read-only recheck confirms the previous backend is still SHADOW, begun November
-25 at 19:38:23 UTC, with an empty pilot allowlist and zero live Mugsy charges.
+atomic, revision-checked and idempotent group boundary. Production migration
+`20261130145939_notification_groups_v1` installed these interfaces November 30.
+Existing member choices were preserved; new legacy-read rows default push OFF
+so registration cannot silently enable Friend activity. The backend remains
+SHADOW, begun November 25 at 19:38:23 UTC, with an empty pilot allowlist and zero
+live Mugsy charges. Current native/hardware evidence is recorded in the runbook.
 Production sending and TestFlight remain separate gates.
 
 The earlier Save/Light/relaunch acceptance remains evidence for the prior UI.
