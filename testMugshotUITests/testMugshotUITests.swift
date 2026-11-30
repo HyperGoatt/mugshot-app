@@ -453,21 +453,43 @@ final class testMugshotUITests: XCTestCase {
         publishV3(in: app)
         let pourAnother = app.buttons["Pour another one"]
         XCTAssertTrue(pourAnother.exists)
+        tapAfterRevealing(pourAnother, in: app, maximumSwipes: 16)
+        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
 
         app.terminate()
         app.launchArguments = ["--ui-testing"]
         app.launch()
         XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Log a Sip"].waitForExistence(timeout: 3))
+        XCTAssertFalse(
+            app.buttons["Pour another one"].exists,
+            "Central Add must start fresh instead of reviving a completed cafe session."
+        )
+        XCTAssertEqual(
+            v3Element("logASipV3.cafe.selector", in: app).value as? String,
+            "Choose a cafe"
+        )
+        let resumeDraft = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resumeDraft.waitForExistence(timeout: 2))
+        resumeDraft.tap()
+        XCTAssertTrue(
+            app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 3),
+            "Explicit Resume should restore the unfinished additional sip's last step."
+        )
+        XCTAssertEqual(
+            v3Element("logASipV3.caption", in: app).value as? String,
+            "Cafe memory: \(secondDrink)"
+        )
+        publishV3(in: app)
         XCTAssertTrue(
             app.buttons["Pour another one"].waitForExistence(timeout: 3),
-            "The completed cafe-session handoff should survive process termination."
+            "An explicitly resumed additional sip must retain its cafe-session continuation."
         )
-        tapAfterRevealing(app.buttons["Pour another one"], in: app, maximumSwipes: 16)
-        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
-        publishV3(in: app)
         finishSuccessfulV3Sip(in: app)
+        app.buttons["Journal"].tap()
         XCTAssertTrue(app.staticTexts[firstDrink].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts[secondDrink].waitForExistence(timeout: 4))
     }
 
     @MainActor

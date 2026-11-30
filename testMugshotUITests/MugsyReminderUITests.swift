@@ -103,8 +103,11 @@ final class MugsyReminderUITests: XCTestCase {
         let originalCardY = card.frame.minY
         capture(app, "08-journal-reminder-inline")
 
-        let journalScroll = app.scrollViews.firstMatch
+        let journalScroll = app.scrollViews.containing(
+            .any, identifier: "mugsy.journal.card"
+        ).firstMatch
         XCTAssertTrue(journalScroll.exists)
+        XCTAssertTrue(journalScroll.isHittable)
         journalScroll.swipeUp()
         XCTAssertTrue(!card.exists || card.frame.minY < originalCardY - 8,
             "The reminder must scroll with Journal content, rather than stay in a fixed overlay.")

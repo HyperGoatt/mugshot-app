@@ -166,6 +166,17 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
+        // Central Add starts fresh. Explicitly resume the seeded parity draft;
+        // photo seeding may also leave another resumable draft in this fixture.
+        let resume = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 3))
+        resume.tap()
+        let parityDraft = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Resume Iced Orange Creamsicle, saved ")
+        ).firstMatch
+        if parityDraft.waitForExistence(timeout: 2) {
+            parityDraft.tap()
+        }
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
 
         let bodyPin = element("logASipV3.sip.criterion.body.pin", in: app)
@@ -173,7 +184,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         let bodyRating = element("logASipV3.sip.criterion.body.rating", in: app)
         XCTAssertTrue(bodyRating.exists)
         XCTAssertTrue(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
-        XCTAssertTrue(element("logASipV3.sip.criterion.orange-balance.rating", in: app).exists)
+        XCTAssertTrue(element("logASipV3.sip.criterion.flavor-balance.rating", in: app).exists)
 
         let bodyImportance = element("logASipV3.sip.criterion.body.importance", in: app)
         XCTAssertEqual(bodyImportance.value as? String, "More")
@@ -194,7 +205,13 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(confirmRemoval.waitForExistence(timeout: 2))
         confirmRemoval.tap()
         XCTAssertFalse(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
-        XCTAssertTrue(app.staticTexts["30 ideas"].exists)
+        let sipIdeas = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "[0-9]+ ideas")
+        ).firstMatch
+        XCTAssertTrue(sipIdeas.waitForExistence(timeout: 3))
+        let sipIdeaCount = Int(sipIdeas.label.split(separator: " ").first.map(String.init) ?? "")
+        XCTAssertTrue((12...18).contains(sipIdeaCount ?? 0),
+            "Sip ideas must use the current preparation-specific suggestion set.")
         attachScreenshot(named: "criteria-parity-sip", app: app)
 
         tapPrimaryAction(in: app)

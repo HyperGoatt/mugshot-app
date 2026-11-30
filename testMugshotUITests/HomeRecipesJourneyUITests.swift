@@ -7,9 +7,9 @@ final class HomeRecipesJourneyUITests: XCTestCase {
     @MainActor
     func testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback() throws {
         let examples: [(String, String, String?)] = [
-            ("Espresso", "coffee", "Espresso"),
-            ("Pour over", "coffee", "Pour-over"),
-            ("Cold brew", "coffee", "Cold brew"),
+            ("Espresso", "preparation", "Espresso"),
+            ("Pour over", "preparation", "Pour-over"),
+            ("Cold brew", "preparation", "Cold brew"),
             ("Syrup", "component", nil),
             ("Latte", "drink", nil),
             ("Custom", "custom", nil)
@@ -37,8 +37,7 @@ final class HomeRecipesJourneyUITests: XCTestCase {
             nameField.tap()
             nameField.typeText("QA \(run) \(name)")
             if let method {
-                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Method")).firstMatch.tap()
-                app.buttons[method].firstMatch.tap()
+                chooseMethod(method, in: app)
             }
             app.buttons["home.recipe.save"].tap()
             let log = app.buttons["Log a make"].firstMatch
@@ -68,7 +67,7 @@ final class HomeRecipesJourneyUITests: XCTestCase {
         openRecipes(in: app)
 
         app.navigationBars.buttons["New recipe"].tap()
-        app.buttons["home.recipe.template.coffee"].tap()
+        app.buttons["home.recipe.template.preparation"].tap()
         enter("QA \(run) Guided pour-over", in: app.textFields["home.recipe.name"])
         chooseMethod("Pour-over", in: app)
         reveal(app.buttons["home.recipe.save"], in: app)
@@ -90,7 +89,7 @@ final class HomeRecipesJourneyUITests: XCTestCase {
         app.launch()
         openRecipes(in: app)
         app.navigationBars.buttons["New recipe"].tap()
-        app.buttons["home.recipe.template.coffee"].tap()
+        app.buttons["home.recipe.template.preparation"].tap()
         let batchName = "QA \(run) Overnight cold brew"
         enter(batchName, in: app.textFields["home.recipe.name"])
         chooseMethod("Cold brew", in: app)

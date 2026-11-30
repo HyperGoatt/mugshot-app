@@ -76,14 +76,31 @@ final class SavedCafeRedesignUITests: XCTestCase {
 
         let favorites = element("saved.category.Favorites", in: app)
         favorites.tap()
-        let firstFavorited = app.buttons["Favorited"].firstMatch
-        XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
-        firstFavorited.tap()
+        // Scope the mutation to one known cafe, and finish search editing before
+        // using the bottom Undo bar. An existing element can still be covered
+        // by the keyboard and cannot establish that an Undo tap was delivered.
+        search.tap()
+        search.typeText("Harborlight\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3),
+            "Submitting Saved search must leave the cafe actions and Undo reachable.")
+        let harborlight = app.buttons["saved.cafe.card.00000000-0000-4000-8010-000000000101"]
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 3))
+        XCTAssertTrue(harborlight.label.contains("Harborlight Coffee Roasters"))
+        XCTAssertTrue(harborlight.label.contains(", Favorite"))
+        let favorited = app.buttons.matching(NSPredicate(format: "label == %@", "Favorited"))
+        XCTAssertEqual(favorited.count, 1, "The search must isolate Harborlight before changing its state.")
+        XCTAssertTrue(favorited.firstMatch.isHittable)
+        favorited.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Removed from Favorites"].waitForExistence(timeout: 3))
         let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertTrue(undo.isHittable, "Undo must be reachable before attempting the action.")
         undo.tap()
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        let restoredFavorite = NSPredicate(format: "label CONTAINS %@", ", Favorite")
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 3))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: restoredFavorite, object: harborlight
+        )], timeout: 3), .completed, "Undo must restore Harborlight itself.")
 
         app.terminate()
         app.launchArguments = [
@@ -91,8 +108,9 @@ final class SavedCafeRedesignUITests: XCTestCase {
             "--saved-audit-scenario=populated"
         ]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 5))
+        XCTAssertTrue(harborlight.label.contains(", Favorite"),
+            "Harborlight's restored favorite state must survive relaunch.")
     }
 
     @MainActor
