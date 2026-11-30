@@ -93,5 +93,22 @@ final class MugsySmartReminderTests: XCTestCase {
     private func bankData() throws -> Data {
         try Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "mugsy-copy-v2", withExtension: "json")))
     }
+
+    func testCustomBundleLoadsRemainUncachedAndRejectChangedInvalidData() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MugsyCatalog-" + UUID().uuidString + ".bundle")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let info: [String: String] = ["CFBundleIdentifier": "test.mugsy." + UUID().uuidString,
+            "CFBundleName": "MugsyCatalogFixture", "CFBundlePackageType": "BNDL"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: directory.appendingPathComponent("Info.plist"))
+        let file = directory.appendingPathComponent("mugsy-copy-v2.json")
+        try bankData().write(to: file)
+        let bundle = try XCTUnwrap(Bundle(url: directory))
+        XCTAssertEqual(MugsyNotificationCopyCatalog.load(version: 2, bundle: bundle)?.templates.count, 508)
+        try Data("{\"version\":99}".utf8).write(to: file)
+        XCTAssertNil(MugsyNotificationCopyCatalog.load(version: 2, bundle: bundle))
+        XCTAssertNil(MugsyNotificationCopyCatalog.load(version: 99, bundle: bundle))
+    }
     private func loadBank() throws -> MugsyNotificationCopyCatalog { try .init(data: bankData()) }
 }

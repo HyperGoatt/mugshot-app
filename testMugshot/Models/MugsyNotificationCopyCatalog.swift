@@ -48,6 +48,11 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
         "no_memory", "one_memory", "photo_interest", "repeat_available",
         "home_interest", "eligible_week", "return_eligible", "eligible_anniversary"
     ]
+    // Bundled resources are immutable for this process. Each bank is read and
+    // validated once, including a fail-closed nil result; custom fixture
+    // bundles and init(data:) intentionally retain uncached validation.
+    private static let mainVersionOne = read(version: 1, bundle: .main)
+    private static let mainVersionTwo = read(version: 2, bundle: .main)
 
     init(data: Data) throws {
         self = try JSONDecoder().decode(Self.self, from: data)
@@ -55,6 +60,17 @@ struct MugsyNotificationCopyCatalog: Codable, Sendable {
     }
 
     static func load(version: Int = 1, bundle: Bundle = .main) -> Self? {
+        if bundle.bundleURL == Bundle.main.bundleURL {
+            switch version {
+            case 1: return mainVersionOne
+            case 2: return mainVersionTwo
+            default: return nil
+            }
+        }
+        return read(version: version, bundle: bundle)
+    }
+
+    private static func read(version: Int, bundle: Bundle) -> Self? {
         guard [1, 2].contains(version),
               let url = bundle.url(forResource: "mugsy-copy-v\(version)", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
