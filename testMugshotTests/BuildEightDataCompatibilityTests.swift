@@ -199,8 +199,12 @@ struct BuildEightDataCompatibilityTests {
         let root = resources.directory.appendingPathComponent("MugshotHomeRecipes")
         let ownerDirectory = root.appendingPathComponent("users/\(BuildEightFixture.ownerText)")
         try resources.write(BuildEightFixture.workspace, to: ownerDirectory.appendingPathComponent("workspace-v1.json"))
-        let imageURL = ownerDirectory.appendingPathComponent("build8-make.jpg")
+        let photoName = BuildEightFixture.workspacePhotoName(for: BuildEightFixture.attempt)
+        let draftPhotoName = BuildEightFixture.workspacePhotoName(for: BuildEightFixture.visit)
+        let imageURL = ownerDirectory.appendingPathComponent(photoName)
         let imageBytes = try resources.writeImage(to: imageURL)
+        let draftImageURL = ownerDirectory.appendingPathComponent(draftPhotoName)
+        let draftImageBytes = try resources.writeImage(to: draftImageURL)
         let store = HomeRecipeWorkspaceStore(root: root, completionRecorder: { _, _, _ in }, removalRecorder: { _, _ in })
         store.activate(.user(BuildEightFixture.owner))
         #expect(store.errorMessage == nil)
@@ -218,12 +222,13 @@ struct BuildEightDataCompatibilityTests {
         #expect(original.sessions.first?.readyAt == Date(timeIntervalSinceReferenceDate: 58_600))
         let saved = try #require(original.attempts.first)
         #expect(saved.id == BuildEightFixture.attempt && saved.publicationDraftID == BuildEightFixture.draft)
-        #expect(saved.privateNote == "Private build 8 reflection" && saved.photoNames == ["build8-make.jpg"])
+        #expect(saved.privateNote == "Private build 8 reflection" && saved.photoNames == [photoName])
+        #expect(original.referencedPhotoNames == [photoName, draftPhotoName])
         #expect(saved.manualRating == nil && saved.ratingCriteria.isEmpty && saved.sensorySnapshot == nil)
         #expect(saved.actuals.customFields.isEmpty && saved.publicationStatus == nil)
         #expect(saved.rating == 4.5 && saved.actuals.output == 300)
         #expect(original.savedReferences?.first?.versionID == BuildEightFixture.version)
-        #expect(try store.exportPhoto(name: "build8-make.jpg", ownerID: BuildEightFixture.owner) == imageBytes)
+        #expect(try store.exportPhoto(name: photoName, ownerID: BuildEightFixture.owner) == imageBytes)
 
         var draft = try #require(original.attemptDrafts.first)
         draft.nextTimeNote = "New private note after upgrade"
@@ -234,7 +239,7 @@ struct BuildEightDataCompatibilityTests {
         store.activate(.user(BuildEightFixture.otherOwner))
         #expect(store.workspace.recipes.isEmpty && store.workspace.attempts.isEmpty)
         #expect(throws: (any Error).self) {
-            try store.exportPhoto(name: "build8-make.jpg", ownerID: BuildEightFixture.otherOwner)
+            try store.exportPhoto(name: photoName, ownerID: BuildEightFixture.otherOwner)
         }
         store.activate(.guest)
         #expect(store.workspace.attemptDrafts.isEmpty && store.workspace.sessions.isEmpty)
@@ -242,6 +247,7 @@ struct BuildEightDataCompatibilityTests {
         relaunched.activate(.user(BuildEightFixture.owner))
         #expect(relaunched.workspace == rewritten)
         #expect(try Data(contentsOf: imageURL) == imageBytes)
+        #expect(try Data(contentsOf: draftImageURL) == draftImageBytes)
     }
 
     @Test func homeLibraryKeepsBuildEightISO8601InventoryEquipmentAndPhotoOwnership() throws {
@@ -331,6 +337,12 @@ private enum BuildEightFixture {
     static var draftText: String { draft.uuidString.lowercased() }
     static var bagText: String { bag.uuidString.lowercased() }
 
+    // Build 8 savePhoto emitted <attempt UUID>-<photo UUID>.jpg. Its media
+    // validator already required this 77-character, two-UUID filename.
+    static func workspacePhotoName(for attemptID: UUID) -> String {
+        "\(attemptID.uuidString.lowercased())-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.jpg"
+    }
+
     // Build 8: DataManager.swift keys; AppData/User/Cafe/Visit/CafeExperienceModels
     // Codable fields. JSONEncoder's default Date format is seconds since 2001.
     static var journal: String { """
@@ -418,7 +430,7 @@ private enum BuildEightFixture {
         {"id":"\(id)","createdAt":300,"name":"Build 8 private make","recipe":{"recipeID":"\(recipe)","versionID":"\(version)"},
           "targets":\(recipeContent(method: "cold_brew")),"preparation":\(recipeContent(method: "cold_brew")),
           "actuals":{"dose":20,"output":300,"grind":"12","dilution":"1:1"},"rating":4.5,"reaction":"Balanced",
-          "privateNote":"Private build 8 reflection","nextTimeNote":"Try a little finer","makeAgain":"with_a_tweak","photoNames":["build8-make.jpg"]\(savedFields)}
+          "privateNote":"Private build 8 reflection","nextTimeNote":"Try a little finer","makeAgain":"with_a_tweak","photoNames":["\(id.lowercased())-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.jpg"]\(savedFields)}
         """
     }
 

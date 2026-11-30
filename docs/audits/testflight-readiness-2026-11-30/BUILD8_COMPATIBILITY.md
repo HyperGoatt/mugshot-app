@@ -5,8 +5,12 @@ Historical audit evidence, 2026-11-30. Current verification authority is
 [the runtime matrix](RUNTIME_MATRIX.md). It does not establish an actual
 TestFlight upgrade or physical acceptance.
 
-Status: **PENDING native execution**. The parent runner owns compilation and
-execution of `BuildEightDataCompatibilityTests`. No new PASS or RED is claimed.
+Status: **Five methods passed; corrected workspace fixture awaits rerun**.
+The parent runner owns compilation and execution of
+`BuildEightDataCompatibilityTests`. The first native run compiled and passed
+five methods, including all seven old-phase arguments. The workspace method
+failed on an invalid synthetic photo filename, as recorded below; this is a
+fixture error, not a confirmed product RED.
 This adds verification of existing persistence behavior; it changes no product,
 data ownership, backend, privacy, or distribution contract. Living-document
 verification status is maintained by the parent audit.
@@ -31,7 +35,7 @@ The source comparison used `git show <revision>:<path>` and
 | Composer draft | `Models/SipDraft.swift` and `Services/SipDraftStore.swift` | `MugshotSipDraft/v2/users/<owner>/<draft>/draft.json`, sibling JPEG, account `active-draft-id`; ISO8601 dates; old private `v3Home...` keys |
 | Home workbench phases | `Models/SipDraft.swift:72` | Fixed raw values `workbench`, `brew`, `actuals`, `capture`, `sip`, `recipe`, `publish`; the test deliberately does not enumerate current cases |
 | Pending publication | `Services/PendingVisitSubmissionStore.swift`, `Services/Supabase/VisitPhotoUploadService.swift` | Build 8 already uses the version 2 envelope and `MugshotPendingVisitSubmission.v2.<owner>` key; numeric dates; phase integers 1/2; `v2/users/<owner>/<visit>/photo-0.jpg`; stable owner/visit/object UUID Storage path |
-| Home workspace | `Models/HomeRecipeWorkspace.swift:1,308,338,378,410`, `Services/HomeRecipeWorkspaceStore.swift` | `MugshotHomeRecipes/users/<owner>/workspace-v1.json`; numeric dates; `.coffee` versions and old method raw values; old custom fields, saved private attempt, draft, publication draft ID, active and finished preparations |
+| Home workspace | `Models/HomeRecipeWorkspace.swift:1,308,338,378,410`, `Services/HomeRecipeWorkspaceStore.swift`, `Services/Supabase/HomeRecipeMediaService.swift:10` | `MugshotHomeRecipes/users/<owner>/workspace-v1.json`; numeric dates; `.coffee` versions and old method raw values; old custom fields, saved private attempt, draft, publication draft ID, active and finished preparations; 77-character `<attempt UUID>-<photo UUID>.jpg` filenames |
 | Home inventory | `Models/HomeWorkbenchModels.swift`, `Services/HomeLibraryStore.swift` | `MugshotHomeLibrary/users/<owner>/library-v1.json`; ISO8601 dates; owner-bound bag, equipment and recent setup; local bag photo and private remote path |
 
 The selected journal models, DataManager, LocalAccountScope, PhotoCache and
@@ -45,7 +49,7 @@ sensory snapshot, custom actuals, publication status and preparation phase
 fields. Assertions cover their intended current defaults while preserving
 the original persisted values.
 
-## Native guarantees awaiting execution
+## Native guarantees and initial results
 
 Source: [BuildEightDataCompatibilityTests.swift](../../../testMugshotTests/BuildEightDataCompatibilityTests.swift).
 Six methods produce twelve invocations because the old-phase method has seven
@@ -53,18 +57,38 @@ fixed arguments.
 
 | Test | Guarantee | Result |
 | --- | --- | --- |
-| `scopedJournalPreservesPrivateVisitSessionAndPhotoAfterReload` | A scoped build 8 journal keeps private note/audience, Saved membership, IDs, session relationship and photo bytes through a current write and new store instance; guest and a second account cannot read its records/media | PENDING |
-| `scopedHomeDraftDecodesEveryBuildEightPhaseAndKeepsItsPrivateMedia(phase:)` | All seven old phase values restore exactly; Home bag/baseline relationship and private note/audience survive current write/reload; new fields use safe defaults; a copied owner-A bundle in owner-B's directory is rejected | PENDING, 7 arguments |
-| `scopedV2OutboxPreservesAmbiguityFinalizationAndIndependentRetryReceipts` | Original FIFO IDs, stable media plan, ambiguous finalization and finalized receipt remain; old missing upload acknowledgements default nil; current retry acknowledgement and independent tag/attachment receipts survive stale saves and process reload; published media cannot be discarded | PENDING |
-| `foreignOwnerV2OutboxIsRejectedWithoutRewritingItsBuildEightBytes` | Copying a build 8 owner-A envelope under owner-B's key fails closed and preserves the original recovery bytes | PENDING |
-| `coffeeWorkspacePreservesOldVersionsSessionsAndPrivateAttemptsAcrossRewrite` | Old `.coffee` versions, custom field, recipe IDs, numeric dates, private reflection/media, publication draft, inferred preparation phases and ready time survive a current private-note edit and reload; absent new fields default safely; other account/guest sees no records | PENDING |
-| `homeLibraryKeepsBuildEightISO8601InventoryEquipmentAndPhotoOwnership` | Old inventory/equipment/recent snapshot values and private photo references load unchanged through a new store instance; other-account/guest inventory and other-account media stay empty | PENDING |
+| `scopedJournalPreservesPrivateVisitSessionAndPhotoAfterReload` | A scoped build 8 journal keeps private note/audience, Saved membership, IDs, session relationship and photo bytes through a current write and new store instance; guest and a second account cannot read its records/media | PASS, initial native run |
+| `scopedHomeDraftDecodesEveryBuildEightPhaseAndKeepsItsPrivateMedia(phase:)` | All seven old phase values restore exactly; Home bag/baseline relationship and private note/audience survive current write/reload; new fields use safe defaults; a copied owner-A bundle in owner-B's directory is rejected | PASS, 7 arguments |
+| `scopedV2OutboxPreservesAmbiguityFinalizationAndIndependentRetryReceipts` | Original FIFO IDs, stable media plan, ambiguous finalization and finalized receipt remain; old missing upload acknowledgements default nil; current retry acknowledgement and independent tag/attachment receipts survive stale saves and process reload; published media cannot be discarded | PASS, initial native run |
+| `foreignOwnerV2OutboxIsRejectedWithoutRewritingItsBuildEightBytes` | Copying a build 8 owner-A envelope under owner-B's key fails closed and preserves the original recovery bytes | PASS, initial native run |
+| `coffeeWorkspacePreservesOldVersionsSessionsAndPrivateAttemptsAcrossRewrite` | Old `.coffee` versions, custom field, recipe IDs, numeric dates, private reflection/media, publication draft, inferred preparation phases and ready time survive a current private-note edit and reload; absent new fields default safely; other account/guest sees no records | Initial fixture error; corrected fixture PENDING rerun |
+| `homeLibraryKeepsBuildEightISO8601InventoryEquipmentAndPhotoOwnership` | Old inventory/equipment/recent snapshot values and private photo references load unchanged through a new store instance; other-account/guest inventory and other-account media stay empty | PASS, initial native run |
 
-The pending native selector is
+The native selector is
 `testMugshotTests/BuildEightDataCompatibilityTests`. These are local fixtures;
 they neither authenticate nor synchronize any backend. All defaults and media
 are confined to temporary test resources with cleanup. The Home workspace
 store receives no-op completion/removal recorders and no sync operation runs.
+
+### Initial native execution and fixture correction
+
+The parent ran the suite on the audit iPad Simulator using source
+`a3f3f240aae2d006383f3f7f6670e32065c69ef8`. Local evidence is
+`.codex/testflight-readiness-2026-11-30/build8-ipad.xcresult`, its sibling
+`build8-ipad.log` and `build8-ipad-source.json`. Swift Testing reported six
+methods: five passed, and the workspace method caught
+`invalid("Invalid private photo reference.")`. The seven phase arguments passed.
+
+The original workspace fixture incorrectly used `build8-make.jpg`.
+`git show e07cb5f:testMugshot/Services/Supabase/HomeRecipeMediaService.swift`
+confirms that build 8 already
+required exactly 77 characters: a 36-character UUID, `-`, another UUID, `.jpg`.
+Its `HomeRecipeWorkspaceStore.savePhoto` generated
+`"\(attemptID)-\(UUID()).jpg"`. The validator is unchanged in current source.
+The fixture now uses this original two-UUID convention, provides distinct
+saved-attempt and draft media, and retains exact media-byte and owner-denial
+assertions. No application validator or assertion was weakened. The corrected
+workspace case has not yet been rerun in this report.
 
 ## Evidence boundary
 
