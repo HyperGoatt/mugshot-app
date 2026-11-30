@@ -252,6 +252,8 @@ struct MugshotIconButton: View {
                     x: DesignSystem.subtleShadow.x,
                     y: DesignSystem.subtleShadow.y
                 )
+                .frame(width: max(size, 44), height: max(size, 44))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(systemName)

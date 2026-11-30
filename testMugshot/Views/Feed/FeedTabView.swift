@@ -202,43 +202,46 @@ struct FeedTabView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                MugshotScreenHeader(
-                    "Feed",
-                    subtitle: feedSubtitle,
-                    subtitleLineLimit: 2,
-                    subtitleMinimumScaleFactor: 0.86,
-                    subtitleLayoutHeight: 28,
-                    subtitleLineSpacing: -2
-                ) {
-                    HStack(spacing: 8) {
-                        ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
-                            onActivityRequested?()
-                        }
-                        MugshotIconButton(systemName: "person.2.fill", size: 36) {
-                            peopleHubSource = .feed
-                            isPeopleHubPresented = true
-                        }
-                        .accessibilityLabel("People, requests, and friends")
-                        MugsySipCountPill(value: canonicalSipCount)
-                        MugshotIconButton(
-                            systemName: "magnifyingglass",
-                            size: 36,
-                            isActive: isFeedSearchPresented
-                        ) {
-                            withAnimation(DesignSystem.Motion.fast) {
-                                isFeedSearchPresented.toggle()
+                VStack(alignment: .leading, spacing: 0) {
+                    MugshotScreenHeader("Feed") {
+                        HStack(spacing: 8) {
+                            ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
+                                onActivityRequested?()
                             }
-                            if isFeedSearchPresented {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    isFeedSearchFocused = true
+                            MugshotIconButton(systemName: "person.2.fill", size: 36) {
+                                peopleHubSource = .feed
+                                isPeopleHubPresented = true
+                            }
+                            .accessibilityLabel("People, requests, and friends")
+                            MugsySipCountPill(value: canonicalSipCount)
+                            MugshotIconButton(
+                                systemName: "magnifyingglass",
+                                size: 36,
+                                isActive: isFeedSearchPresented
+                            ) {
+                                withAnimation(DesignSystem.Motion.fast) {
+                                    isFeedSearchPresented.toggle()
                                 }
-                            } else {
-                                feedSearchQuery = ""
+                                if isFeedSearchPresented {
+                                    Task { @MainActor in
+                                        await Task.yield()
+                                        isFeedSearchFocused = true
+                                    }
+                                } else {
+                                    feedSearchQuery = ""
+                                }
                             }
+                            .accessibilityLabel("Search feed")
                         }
-                        .accessibilityLabel("Search feed")
                     }
+
+                    Text(feedSubtitle)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.tertiaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, DesignSystem.Space.md)
+                        .padding(.bottom, DesignSystem.Space.xs)
                 }
 
                 if isFeedSearchPresented {
@@ -399,6 +402,7 @@ struct FeedTabView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.mugshotSage)
                 .padding(.top, 1)
+                .accessibilityHidden(true)
 
             Text("Your Mix blends friend activity, recent sips, your taste, and nearby cafes.")
                 .font(.system(size: 12, weight: .medium))
@@ -415,6 +419,8 @@ struct FeedTabView: View {
                     .foregroundColor(.secondaryText)
                     .frame(width: 28, height: 28)
                     .background(Color.foamWhite.opacity(0.72), in: Circle())
+                    .padding(8)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss Your Mix explanation")
@@ -1192,7 +1198,7 @@ struct RemoteFeedVisitCard: View {
             } label: {
                 socialActionLabel(
                     value: visit.socialState.likeCount,
-                    systemImage: visit.socialState.viewerReaction?.systemImage ?? "heart",
+                    systemImage: PostReactionKind.controlSystemImage(for: visit.socialState.viewerReaction),
                     isActive: visit.socialState.currentUserHasLiked
                 )
             } primaryAction: {
@@ -1457,7 +1463,11 @@ struct VisitCard: View {
                     )
                 }
             }) {
-                localSocialLabel(value: visit.likeCount, systemImage: isLiked ? "heart.fill" : "heart", isActive: isLiked)
+                localSocialLabel(
+                    value: visit.likeCount,
+                    systemImage: PostReactionKind.controlSystemImage(for: isLiked ? .like : nil),
+                    isActive: isLiked
+                )
             }
             .buttonStyle(.plain)
 
@@ -1927,7 +1937,7 @@ struct VisitDetailView: View {
                         SipActionButton(
                         title: isLiked ? "Liked" : "Like",
                         value: "\(visit.likeCount)",
-                        systemImage: isLiked ? "heart.fill" : "heart",
+                        systemImage: PostReactionKind.controlSystemImage(for: isLiked ? .like : nil),
                         isActive: isLiked,
                         isEnabled: dataManager.appData.currentUser != nil
                     ) {

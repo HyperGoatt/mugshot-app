@@ -225,6 +225,9 @@ struct LogASipV3ProductionView: View {
                         Text(homeProgressLabel)
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Color.mugshotSage)
+                            .fixedSize(horizontal: true, vertical: true)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
                             .accessibilityLabel(homeProgressAccessibilityLabel)
                             .accessibilityIdentifier("logASipV3.home.progress")
                     }
@@ -1457,28 +1460,37 @@ private struct LogASipV3HomeSavedSurface: View {
                         .buttonStyle(SecondaryButtonStyle())
 
                         if attempt.recipe == nil {
-                            Button("Save as recipe", systemImage: "book.pages") {
+                            Button {
                                 showsSaveAsRecipeConfirmation = true
+                            } label: {
+                                Label("Save as recipe", systemImage: "book.pages")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44)
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.mugshotSage)
                             .font(.system(size: 14, weight: .bold))
                         } else if hasRecipeChange {
-                            Button("Save today's setup?", systemImage: "point.3.connected.trianglepath.dotted") {
+                            Button {
                                 MugshotAnalytics.shared.capture(.homeWorkbench(action: .recipeUpdateOffered))
                                 showsRecipeChoice = true
+                            } label: {
+                                Label("Save today's setup?", systemImage: "point.3.connected.trianglepath.dotted")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44)
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.mugshotSage)
                             .font(.system(size: 14, weight: .bold))
                         }
 
-                        Button(relatedAttempts.isEmpty ? "History" : "Compare attempts") {
+                        Button {
                             showsHistory = true
+                        } label: {
+                            Text(relatedAttempts.isEmpty ? "History" : "Compare attempts")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.mugshotSage)
                         .font(.system(size: 14, weight: .bold))
@@ -3037,7 +3049,6 @@ private struct LogASipV3PublishSurface: View {
             }
             .cardStyle(radius: DesignSystem.Radius.card, shadow: DesignSystem.subtleShadow)
             .padding(.horizontal, DesignSystem.Space.md)
-            .accessibilityIdentifier("logASipV3.publish.audienceControls")
 
             Label("Your journal stays yours.", systemImage: "lock.fill")
                 .font(.system(size: 11, weight: .semibold))

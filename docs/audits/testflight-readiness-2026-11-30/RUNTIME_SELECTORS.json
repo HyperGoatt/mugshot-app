@@ -1,0 +1,1466 @@
+{
+  "candidate": {
+    "marketing_version": "0.5.3",
+    "build": "28",
+    "source_scope": "current main plus readiness hardening; held draft stack excluded",
+    "manifest": "CANDIDATE_MANIFEST.json"
+  },
+  "state": "HOLD",
+  "scheme": "MugshotTests",
+  "execution_owner": "parent audit",
+  "primary": {
+    "platform": "iOS Simulator",
+    "os": "27.x",
+    "count": 35,
+    "selectors": [
+      "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchMarketingOnboardingShowsAllEightApprovedScreens",
+      "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchSkipJumpsToAccountChoice",
+      "testMugshotUITests/MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+      "testMugshotUITests/testMugshotUITests/testRepeatedTabSwitchingKeepsJournalInteractive",
+      "testMugshotUITests/testMugshotUITests/testPlainTextSearchAndDrinkNameRemainResponsive",
+      "testMugshotUITests/testMugshotUITests/testJournalAccountMenuOpensSettings",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testCentralAddHomeOpensSetupFirstInsideComposer",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testHomeQuickLogSavesAnUnratedPrivateSipInTwoInputSurfaces",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testPopulatedSetupKeepsOneWideAddPhotosControlAndAccessibleRemoval",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testNormalAddSelectsSavedCafeWithoutLosingSetup",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+      "testMugshotUITests/testMugshotUITests/testSavedCafeEntryPointPreselectsCafeAndReopensSip",
+      "testMugshotUITests/testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+      "testMugshotUITests/testMugshotUITests/testPublishedRecoveryBannerIsTruthfulAndDismissible",
+      "testMugshotUITests/testMugshotUITests/testEditorialPourDisclosuresAndSafeVisitContext",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testCompleteDrinkLinksAndPreparesAReusableComponent",
+      "testMugshotUITests/WeeklyPourUITests/testCompleteStoryCaptionArchiveAndPrivateSharePreview",
+      "testMugshotUITests/WeeklyPourUITests/testQuietWeekHasImmediateExitAndJournalInvitation",
+      "testMugshotUITests/WeeklyPourUITests/testPhotoFreeAndUnratedWeeksRemainHonest",
+      "testMugshotUITests/WeeklyPourUITests/testAllPrivateShareStartsEmptyUntilExplicitInclusion",
+      "testMugshotUITests/SavedCafeRedesignUITests/testSavedDetailAndMapHandoff",
+      "testMugshotUITests/SavedCafeRedesignUITests/testSavedSearchCategoriesAndUndo",
+      "testMugshotUITests/MapSearchRecentUITests/testLogASipRecentSelectsCafeInOneTapWithoutLosingSetup",
+      "testMugshotUITests/DiscoveryMapUITests/testForYouCardListAndScopeSelectorKeepMapAsTheDiscoveryHome",
+      "testMugshotUITests/AdaptiveMapClusteringUITests/testAdaptiveMapKeepsPinsVisibleAndRevealsRatingsWhenClose",
+      "testMugshotUITests/ActivityInboxUITests/testBellOpensMixedActivityAndReadAllNeverOpensAReminder",
+      "testMugshotUITests/ActivityInboxUITests/testWeeklyReminderOpensItsOriginalWeek",
+      "testMugshotUITests/ActivityInboxUITests/testUnavailableReminderExplainsAndOffersJournal",
+      "testMugshotUITests/MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls",
+      "testMugshotUITests/MugsyReminderUITests/testFailedToggleShowsConfirmedChoiceAndRetries",
+      "testMugshotUITests/MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear",
+      "testMugshotUITests/MugshotPullRefreshUITests/testPullShowsOneMugsyLoadingRegionThenFinishes",
+      "testMugshotUITests/MugshotPullRefreshUITests/testFailedRefreshPreservesFeedAndDoesNotCelebrate"
+    ],
+    "cases": [
+      {
+        "id": "UI01",
+        "area": "A1",
+        "selector": "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchMarketingOnboardingShowsAllEightApprovedScreens",
+        "source": "testMugshotUITests/MugshotOnboardingUITests.swift",
+        "purpose": "Eight-screen first-launch education and account choice",
+        "boundary": "debug_design_preview_component",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "release_boundary": "Explicit DEBUG design-QA launch path; not evidence that Release presents this onboarding. requiresSignedInOnboarding remains false in Release.",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI02",
+        "area": "A1",
+        "selector": "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchSkipJumpsToAccountChoice",
+        "source": "testMugshotUITests/MugshotOnboardingUITests.swift",
+        "purpose": "First-launch skip reaches account choice",
+        "boundary": "debug_design_preview_component",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "release_boundary": "Explicit DEBUG design-QA launch path; not evidence that Release presents this onboarding. requiresSignedInOnboarding remains false in Release.",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI03",
+        "area": "A1",
+        "selector": "testMugshotUITests/MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+        "source": "testMugshotUITests/MugshotOnboardingUITests.swift",
+        "purpose": "Personalization, core tour, Maps-share shortcut and guided composer entry",
+        "boundary": "debug_design_preview_shell",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "release_boundary": "Explicit DEBUG design-QA launch path; not evidence that Release presents this onboarding. requiresSignedInOnboarding remains false in Release.",
+        "passing_source": "e2414bc",
+        "duration_seconds": 27.259,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI04",
+        "area": "A8",
+        "selector": "testMugshotUITests/testMugshotUITests/testRepeatedTabSwitchingKeepsJournalInteractive",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Repeated shell/tab transitions and Settings entry",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI05",
+        "area": "A8",
+        "selector": "testMugshotUITests/testMugshotUITests/testPlainTextSearchAndDrinkNameRemainResponsive",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Map keyboard, composer typing and repeated Return input",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI06",
+        "area": "A1",
+        "selector": "testMugshotUITests/testMugshotUITests/testJournalAccountMenuOpensSettings",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Profile menu and Settings navigation",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI07",
+        "area": "A2",
+        "selector": "testMugshotUITests/LogASipV3CentralHomeUITests/testCentralAddHomeOpensSetupFirstInsideComposer",
+        "source": "testMugshotUITests/LogASipV3CentralHomeUITests.swift",
+        "purpose": "Central Home entry and visible quick-log choice",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI08",
+        "area": "A3",
+        "selector": "testMugshotUITests/LogASipV3CentralHomeUITests/testHomeQuickLogSavesAnUnratedPrivateSipInTwoInputSurfaces",
+        "source": "testMugshotUITests/LogASipV3CentralHomeUITests.swift",
+        "purpose": "Unrated/photo-free private Home save",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI09",
+        "area": "A2",
+        "selector": "testMugshotUITests/LogASipV3CentralHomeUITests/testPopulatedSetupKeepsOneWideAddPhotosControlAndAccessibleRemoval",
+        "source": "testMugshotUITests/LogASipV3CentralHomeUITests.swift",
+        "purpose": "Seeded photo control uniqueness, accessible removal",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI10",
+        "area": "A2",
+        "selector": "testMugshotUITests/LogASipV3CentralHomeUITests/testNormalAddSelectsSavedCafeWithoutLosingSetup",
+        "source": "testMugshotUITests/LogASipV3CentralHomeUITests.swift",
+        "purpose": "Cafe selection preserves drink name and seeded photo",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI11",
+        "area": "A2",
+        "selector": "testMugshotUITests/LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+        "source": "testMugshotUITests/LogASipV3CentralHomeUITests.swift",
+        "purpose": "Criterion pin/importance/removal and Sip-to-Cafe transition",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "64c1558",
+        "duration_seconds": 55.778,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI12",
+        "area": "A2",
+        "selector": "testMugshotUITests/testMugshotUITests/testSavedCafeEntryPointPreselectsCafeAndReopensSip",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Local fixture Cafe publication, Feed/Journal reopen and cafe link",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI13",
+        "area": "A2",
+        "selector": "testMugshotUITests/testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Cafe session continuation after app termination",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "e2414bc",
+        "duration_seconds": 255.628,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI14",
+        "area": "A2",
+        "selector": "testMugshotUITests/testMugshotUITests/testPublishedRecoveryBannerIsTruthfulAndDismissible",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Already-published recovery copy, review and dismissal",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI15",
+        "area": "A4",
+        "selector": "testMugshotUITests/testMugshotUITests/testEditorialPourDisclosuresAndSafeVisitContext",
+        "source": "testMugshotUITests/testMugshotUITests.swift",
+        "purpose": "Sip-detail disclosures and withheld precise place context",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI16",
+        "area": "A3",
+        "selector": "testMugshotUITests/HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+        "source": "testMugshotUITests/HomeRecipesJourneyUITests.swift",
+        "purpose": "Six recipe templates and repeated private saves/relaunches",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "64c1558",
+        "duration_seconds": 168.901,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI17",
+        "area": "A3",
+        "selector": "testMugshotUITests/HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+        "source": "testMugshotUITests/HomeRecipesJourneyUITests.swift",
+        "purpose": "Guided pour-over targets and long-batch resume",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "ff5fad9",
+        "duration_seconds": 83.947,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI18",
+        "area": "A3",
+        "selector": "testMugshotUITests/HomeRecipesJourneyUITests/testCompleteDrinkLinksAndPreparesAReusableComponent",
+        "source": "testMugshotUITests/HomeRecipesJourneyUITests.swift",
+        "purpose": "Versioned component linkage and private complete-drink save",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI19",
+        "area": "A3",
+        "selector": "testMugshotUITests/WeeklyPourUITests/testCompleteStoryCaptionArchiveAndPrivateSharePreview",
+        "source": "testMugshotUITests/WeeklyPourUITests.swift",
+        "purpose": "Weekly story, caption, archive and explicit private inclusion",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI20",
+        "area": "A3",
+        "selector": "testMugshotUITests/WeeklyPourUITests/testQuietWeekHasImmediateExitAndJournalInvitation",
+        "source": "testMugshotUITests/WeeklyPourUITests.swift",
+        "purpose": "Quiet-week escape and Journal invitation",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI21",
+        "area": "A3",
+        "selector": "testMugshotUITests/WeeklyPourUITests/testPhotoFreeAndUnratedWeeksRemainHonest",
+        "source": "testMugshotUITests/WeeklyPourUITests.swift",
+        "purpose": "No-photo/unrated stories avoid invented highlights",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI22",
+        "area": "A7",
+        "selector": "testMugshotUITests/WeeklyPourUITests/testAllPrivateShareStartsEmptyUntilExplicitInclusion",
+        "source": "testMugshotUITests/WeeklyPourUITests.swift",
+        "purpose": "Private-only weekly share remains disabled until opt-in",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI23",
+        "area": "A5",
+        "selector": "testMugshotUITests/SavedCafeRedesignUITests/testSavedDetailAndMapHandoff",
+        "source": "testMugshotUITests/SavedCafeRedesignUITests.swift",
+        "purpose": "Saved detail and Show on Map handoff",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI24",
+        "area": "A5",
+        "selector": "testMugshotUITests/SavedCafeRedesignUITests/testSavedSearchCategoriesAndUndo",
+        "source": "testMugshotUITests/SavedCafeRedesignUITests.swift",
+        "purpose": "Saved filters, local search, undo and persistence",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "ff5fad9",
+        "duration_seconds": 35.828,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI25",
+        "area": "A5",
+        "selector": "testMugshotUITests/MapSearchRecentUITests/testLogASipRecentSelectsCafeInOneTapWithoutLosingSetup",
+        "source": "testMugshotUITests/MapSearchRecentUITests.swift",
+        "purpose": "Recent cafe selection preserves composer work",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI26",
+        "area": "A5",
+        "selector": "testMugshotUITests/DiscoveryMapUITests/testForYouCardListAndScopeSelectorKeepMapAsTheDiscoveryHome",
+        "source": "testMugshotUITests/DiscoveryMapUITests.swift",
+        "purpose": "Map discovery scopes, recommendation list and return",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI27",
+        "area": "A5",
+        "selector": "testMugshotUITests/AdaptiveMapClusteringUITests/testAdaptiveMapKeepsPinsVisibleAndRevealsRatingsWhenClose",
+        "source": "testMugshotUITests/AdaptiveMapClusteringUITests.swift",
+        "purpose": "Pin identity/detail and rating visibility across zoom",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI28",
+        "area": "A6",
+        "selector": "testMugshotUITests/ActivityInboxUITests/testBellOpensMixedActivityAndReadAllNeverOpensAReminder",
+        "source": "testMugshotUITests/ActivityInboxUITests.swift",
+        "purpose": "Mixed inbox and read-all without fabricated reminder open",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI29",
+        "area": "A6",
+        "selector": "testMugshotUITests/ActivityInboxUITests/testWeeklyReminderOpensItsOriginalWeek",
+        "source": "testMugshotUITests/ActivityInboxUITests.swift",
+        "purpose": "Reminder preserves original weekly interval",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI30",
+        "area": "A6",
+        "selector": "testMugshotUITests/ActivityInboxUITests/testUnavailableReminderExplainsAndOffersJournal",
+        "source": "testMugshotUITests/ActivityInboxUITests.swift",
+        "purpose": "Unavailable reminder explains and offers Journal",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI31",
+        "area": "A6",
+        "selector": "testMugshotUITests/MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls",
+        "source": "testMugshotUITests/MugsyReminderUITests.swift",
+        "purpose": "Independent Reminders/Friend activity choices",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI32",
+        "area": "A6",
+        "selector": "testMugshotUITests/MugsyReminderUITests/testFailedToggleShowsConfirmedChoiceAndRetries",
+        "source": "testMugshotUITests/MugsyReminderUITests.swift",
+        "purpose": "Confirmed preference state, failure and retry",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI33",
+        "area": "A6",
+        "selector": "testMugshotUITests/MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear",
+        "source": "testMugshotUITests/MugsyReminderUITests.swift",
+        "purpose": "Inline Journal card scrolls and leaves Feed headers clear",
+        "boundary": "production_shell_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "baseline_result": "FAIL",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "passing_source": "64c1558",
+        "duration_seconds": 20.76,
+        "evidence_kind": "targeted rerun; containing batch may remain failed"
+      },
+      {
+        "id": "UI34",
+        "area": "A8",
+        "selector": "testMugshotUITests/MugshotPullRefreshUITests/testPullShowsOneMugsyLoadingRegionThenFinishes",
+        "source": "testMugshotUITests/MugshotPullRefreshUITests.swift",
+        "purpose": "Single loading region and completed refresh",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      },
+      {
+        "id": "UI35",
+        "area": "A8",
+        "selector": "testMugshotUITests/MugshotPullRefreshUITests/testFailedRefreshPreservesFeedAndDoesNotCelebrate",
+        "source": "testMugshotUITests/MugshotPullRefreshUITests.swift",
+        "purpose": "Failed refresh preserves Feed without false completion",
+        "boundary": "isolated_preview_fixture",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "baseline_result": "PASS",
+        "baseline_bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+        "evidence_kind": "retained baseline pass; reused after impact review"
+      }
+    ],
+    "baseline_execution": {
+      "state": "FAILED",
+      "total": 35,
+      "passed": 28,
+      "failed": 7,
+      "skipped": 0,
+      "bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+      "summary": ".codex/testflight-readiness-2026-11-30/primary-ui-summary.json",
+      "attachments": ".codex/testflight-readiness-2026-11-30/primary-ui-attachments/manifest.json",
+      "device": "iPhone 17 Pro Simulator / iOS 27.0 / 06F691BA-A449-4352-B4AC-0572FD84C755",
+      "candidate_acceptance": "Historical failed baseline preserved.35/35 distinct primary selectors have cumulative passing evidence across baseline and named reruns; no fresh all 35 GREEN batch is claimed. Final release gates remain HOLD."
+    },
+    "cumulative_execution": {
+      "state": "PASS_CUMULATIVE_CHECKPOINTS",
+      "distinct_selectors": 35,
+      "baseline_passes_reused": 28,
+      "failed_baseline_selectors_later_passed": 7,
+      "fresh_full_35_case_batch": false,
+      "rerun_ids": [
+        "UI03",
+        "UI11",
+        "UI13",
+        "UI16",
+        "UI17",
+        "UI24",
+        "UI33"
+      ],
+      "boundary": "Passes cover local or injected fixtures only, with DEBUG design-preview limits for UI01\u2013UI03."
+    }
+  },
+  "supplemental": [
+    {
+      "id": "compact_large_text",
+      "target": "Smallest available supported iPhone on iOS 27; accessibility XXXL/Reduce Motion are set by the cases",
+      "selectors": [
+        "testMugshotUITests/SavedCafeRedesignUITests/testAccessibilityXXXLReflowsSavedAndDetail",
+        "testMugshotUITests/WeeklyPourUITests/testLargestTextReduceMotionKeepsNavigationReachable",
+        "testMugshotUITests/MugsyReminderUITests/testLargeTextKeepsBothChoicesReachable",
+        "testMugshotUITests/MugshotPullRefreshUITests/testReducedMotionRefreshFinishesAndLeavesTheHeaderClear",
+        "testMugshotUITests/LogASipV3CentralHomeUITests/testNormalAddSelectsSavedCafeWithoutLosingSetup"
+      ],
+      "state": "FAILED_LATEST_CHECKPOINT",
+      "boundary": "Original five cases passed on iPhone SE 3/iOS 27 from source ff5fad9. Final-source 0c1c71 eight-case batch completed 6 PASS / 2 FAIL; old layout PASS is not credited as current-source GREEN. Follow-up68a81eb closed Saved XXXL and Map/Feed/Saved framework stages; one anonymous Journal diagnostic remains, so the two-method bundle is still FAILED.",
+      "latest_execution": {
+        "source": "0c1c71",
+        "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-final-source.json",
+        "summary": ".codex/testflight-readiness-2026-11-30/compact-final-summary.json",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+        "selectors": 8,
+        "state": "FAILED",
+        "passed": 6,
+        "failed": 2,
+        "skipped": 0,
+        "boundary": "Original five older-source compact passes are preserved separately; current-source result is not GREEN.",
+        "executed_selectors": [
+          "testMugshotUITests/testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit",
+          "testMugshotUITests/testMugshotUITests/testJournalAccountMenuOpensSettings",
+          "testMugshotUITests/testMugshotUITests/testRepeatedTabSwitchingKeepsJournalInteractive",
+          "testMugshotUITests/SavedCafeRedesignUITests/testAccessibilityXXXLReflowsSavedAndDetail",
+          "testMugshotUITests/WeeklyPourUITests/testLargestTextReduceMotionKeepsNavigationReachable",
+          "testMugshotUITests/MugsyReminderUITests/testLargeTextKeepsBothChoicesReachable",
+          "testMugshotUITests/MugshotPullRefreshUITests/testReducedMotionRefreshFinishesAndLeavesTheHeaderClear",
+          "testMugshotUITests/LogASipV3CentralHomeUITests/testNormalAddSelectsSavedCafeWithoutLosingSetup"
+        ]
+      },
+      "retained_initial_execution": {
+        "source": "ff5fad9",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/layout-compact_large_text.xcresult",
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0
+      },
+      "source": "0c1c71",
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+      "passed": 6,
+      "failed": 2,
+      "skipped": 0,
+      "followup_execution": {
+        "source": "68a81eb",
+        "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-two-source.json",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-two.xcresult",
+        "summary": ".codex/testflight-readiness-2026-11-30/compact-two-summary.json",
+        "methods": 2,
+        "passed": 1,
+        "failed": 1,
+        "skipped": 0,
+        "saved_xxxl_seconds": 23.26,
+        "framework_stages_passed": [
+          "Map",
+          "Feed",
+          "Saved"
+        ],
+        "remaining_finding": {
+          "surface": "Journal",
+          "category": "textClipped",
+          "associated_element": null,
+          "state": "unattributed_diagnostic",
+          "next_action": "Isolated Journal/layout and physical large-text/VoiceOver verification; do not invent another product fix."
+        }
+      }
+    },
+    {
+      "id": "ipad",
+      "target": "Supported iPad on iOS/iPadOS 27; verify popover/export and orientation manually as well",
+      "selectors": [
+        "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchMarketingOnboardingShowsAllEightApprovedScreens",
+        "testMugshotUITests/LogASipV3CentralHomeUITests/testHomeQuickLogSavesAnUnratedPrivateSipInTwoInputSurfaces",
+        "testMugshotUITests/WeeklyPourUITests/testCompleteStoryCaptionArchiveAndPrivateSharePreview",
+        "testMugshotUITests/SavedCafeRedesignUITests/testSavedDetailAndMapHandoff",
+        "testMugshotUITests/MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls"
+      ],
+      "state": "PASS_CUMULATIVE_CHECKPOINTS",
+      "initial": {
+        "source": "ff5fad9",
+        "bundle": ".codex/testflight-readiness-2026-11-30/layout-ipad.xcresult",
+        "passed": 4,
+        "failed": 1,
+        "skipped": 0
+      },
+      "targeted_rerun": {
+        "source": "a3f3f24",
+        "bundle": ".codex/testflight-readiness-2026-11-30/build8-ipad.xcresult",
+        "selector": "testMugshotUITests/MugsyReminderUITests/testTwoInlineTogglesSaveIndependentlyWithoutAdvancedControls",
+        "state": "PASS",
+        "duration_seconds": 24.615
+      },
+      "boundary": "5 distinct iPad selectors passed across checkpoints; initial overall bundle remains failed. Native export/orientation and physical iPad remain separate."
+    },
+    {
+      "id": "minimum_os",
+      "target": "Minimum supported iOS 18.5 runtime when installed; otherwise record availability blocker and disclose gap",
+      "selectors": [
+        "testMugshotUITests/MugshotOnboardingUITests/testFirstLaunchSkipJumpsToAccountChoice",
+        "testMugshotUITests/LogASipV3CentralHomeUITests/testHomeQuickLogSavesAnUnratedPrivateSipInTwoInputSurfaces",
+        "testMugshotUITests/SavedCafeRedesignUITests/testSavedDetailAndMapHandoff",
+        "testMugshotUITests/ActivityInboxUITests/testUnavailableReminderExplainsAndOffersJournal"
+      ],
+      "state": "FLOOR_RUNTIME_UNAVAILABLE",
+      "actual_runtime": "iOS 18.6",
+      "source": "ff5fad9",
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/layout-minimum_os.xcresult",
+      "actual_passed": 4,
+      "actual_failed": 0,
+      "actual_skipped": 0,
+      "boundary": "Supported floor is 18.5 and that runtime is not installed. 18.6 passes are older-OS smoke, not literal floor acceptance."
+    },
+    {
+      "id": "additional_component_edges",
+      "target": "Reuse primary iOS 27 candidate only where a gap/failure justifies it",
+      "selectors": [
+        "testMugshotUITests/WeeklyPourUITests/testOneSipHasAShorterStory",
+        "testMugshotUITests/MugsyReminderUITests/testUnavailableBackendKeepsBothChoicesDisabled",
+        "testMugshotUITests/MapSearchRecentUITests/testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground",
+        "testMugshotUITests/SavedCafeRedesignUITests/testSipCafeLinkReturnsToTheCafeDetail",
+        "testMugshotUITests/testMugshotUITests/testGuidedCoreStepsPassAccessibilityAudit",
+        "testMugshotUITests/testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit"
+      ],
+      "state": "PARTIAL_COMPACT_ACCESSIBILITY_OPEN",
+      "case_results": [
+        {
+          "selector": "testMugshotUITests/WeeklyPourUITests/testOneSipHasAShorterStory",
+          "state": "PASS",
+          "bundle": ".codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult",
+          "source": "727a3ec",
+          "duration_seconds": 9.054
+        },
+        {
+          "selector": "testMugshotUITests/MugsyReminderUITests/testUnavailableBackendKeepsBothChoicesDisabled",
+          "state": "PASS",
+          "bundle": ".codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult",
+          "source": "727a3ec",
+          "duration_seconds": 11.103
+        },
+        {
+          "selector": "testMugshotUITests/MapSearchRecentUITests/testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground",
+          "state": "PASS",
+          "bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+          "source": "ff2efaa",
+          "duration_seconds": 30.48
+        },
+        {
+          "selector": "testMugshotUITests/SavedCafeRedesignUITests/testSipCafeLinkReturnsToTheCafeDetail",
+          "state": "PASS",
+          "bundle": ".codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult",
+          "source": "727a3ec",
+          "duration_seconds": 22.877
+        },
+        {
+          "selector": "testMugshotUITests/testMugshotUITests/testGuidedCoreStepsPassAccessibilityAudit",
+          "state": "PASS",
+          "bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+          "source": "ff2efaa",
+          "duration_seconds": 58.339,
+          "surfaces": [
+            "Home setup",
+            "Home reflection",
+            "Home saved"
+          ]
+        },
+        {
+          "selector": "testMugshotUITests/testMugshotUITests/testPolishedTabSurfacesPassAccessibilityAudit",
+          "state": "FAIL",
+          "bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+          "source": "0c1c71",
+          "failure": "Compact polished method reports textClipped at Map 618,Feed 637,Journal 649 twice; counted as one failed method. Element triage pending.",
+          "earlier_execution": {
+            "source": "ff2efaa",
+            "bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+            "passed_subaudits": [
+              "Map",
+              "Feed",
+              "Saved"
+            ],
+            "failure": "Journal 2 text-clipped issues; one exact profile summary and one anonymous node. Wrap fix0c1c71 awaiting completed run."
+          }
+        }
+      ]
+    },
+    {
+      "id": "elsewhere_save",
+      "target": "Primary iPhone Simulator / iOS 27, inert local shell fixture",
+      "selectors": [
+        "testMugshotUITests/ReleaseSupplementalUITests/testElsewherePrivateSaveSurvivesRelaunchWithoutASettingScore"
+      ],
+      "boundary": "Exact authored drink, optional setting score, selected Private audience and persisted Journal entry pass. Hardware-keyboard absence guard does not prove visible Done-toolbar behavior.",
+      "purpose": "Required sip score, optional setting score, deliberate photo fallback, initial Private audience and Journal persistence after relaunch",
+      "state": "PASS",
+      "source": "ff2efaa",
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+      "duration_seconds": 110.962
+    }
+  ],
+  "excluded": [
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testSignedOutShellKeepsDiscoveryOpenAndRequestsAuthAfterGuestDraft",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testV3HomeSipCompletesUnderTwoMinutes",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testEveryoneAudienceAndExplicitDraftRestoration",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testHomeReflectionFriendsSaveReopensWithScores",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testFeedSipUsesImmersivePourPushAndOwnerSurfaces",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testPhotoDraftSurvivesFailedSaveRelaunchAndRetry",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITests/testAuthenticationInterruptionKeepsPrivateDraftUntilRelaunch",
+      "reason": "unconditional XCTSkip; not acceptance evidence"
+    },
+    {
+      "selector": "testMugshotUITests/testMugshotUITestsLaunchTests/testLaunch",
+      "reason": "No --ui-testing flag and no functional assertion; separate normal-launch check needs inert build configuration"
+    },
+    {
+      "selector": "testMugshotUITests/MugsyLiveBackendAcceptanceUITests/testOwnerHasTwoInlineNotificationChoices",
+      "reason": "Explicit hardware-only authorization; skips Simulator and is read-only"
+    }
+  ],
+  "safety": {
+    "fixture_runtime": "Every primary UI selector launches with --ui-testing; this bypasses auth restore and production analytics initialization. Isolated previews use injected fictional services; normal shell cases use seeded local state.",
+    "build_boundary": "Use a separately configured signed Debug Simulator candidate with an inert backend and empty MUGSHOT_POSTHOG_PROJECT_TOKEN in the generated Info.plist. Do not assume launchEnvironment disables the analytics Info.plist configuration or configures the ordinary test host.",
+    "hosted_boundary": "Real Auth/API/Storage and mutating contracts belong only to the identified disposable QA branch with inactive schedules. Never use the linked production project."
+  },
+  "unit_coverage": {
+    "A1": [
+      {
+        "case": "testMugshotTests/MugshotOnboardingTests/firstLaunchEducationCoversCoreTabsFriendsAndGoogleMapsBeforeAuthentication()",
+        "run_suite": "testMugshotTests/MugshotOnboardingTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugshotOnboardingTests/productTourVisitsEveryCoreDestinationAndShareShortcutBeforeFirstSip()",
+        "run_suite": "testMugshotTests/MugshotOnboardingTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AccountScopedLocalStateTests/laterAuthenticationAttemptInvalidatesEveryEarlierCompletion()",
+        "run_suite": "testMugshotTests/AccountScopedLocalStateTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AuthSessionIdentityTests/successfulSignInRetainsTheSameCurrentIdentity()",
+        "run_suite": "testMugshotTests/AuthSessionIdentityTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A2": [
+      {
+        "case": "testMugshotTests/LogASipV3DomainTests/elsewhereRoundTripsThroughTheBackendContextValue()",
+        "run_suite": "testMugshotTests/LogASipV3DomainTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/LogASipV3DomainTests/changingV3ContextClearsPlaceSpecificEvidence()",
+        "run_suite": "testMugshotTests/LogASipV3DomainTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/PendingVisitRecoveryTests/interruptedPhotoBatchResumesOnlyUnfinishedObjectsAfterReload()",
+        "run_suite": "testMugshotTests/PendingVisitRecoveryTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/PendingVisitOutboxTests/recordsAndMediaRemainAccountScopedEvenForTheSameVisitID()",
+        "run_suite": "testMugshotTests/PendingVisitOutboxTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AutomaticSipRecoveryCoordinatorTests/repeatedLifecycleTriggersRemainSingleFlight()",
+        "run_suite": "testMugshotTests/AutomaticSipRecoveryCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A3": [
+      {
+        "case": "testMugshotTests/HomeRecipeWorkspaceTests/inFlightAccountSwitchCannotApplyOldWorkspaceOrPhoto()",
+        "run_suite": "testMugshotTests/HomeRecipeWorkspaceTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/HomeRecipeWorkspaceTests/allTemplatesAndBatchServingsSurviveOwnerScopedExportAndReload()",
+        "run_suite": "testMugshotTests/HomeRecipeWorkspaceTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/WeeklyPourDataSourceTests/privateHomeProjectionRequiresADurableSaveAndExcludesPublishedAttempts()",
+        "run_suite": "testMugshotTests/WeeklyPourDataSourceTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/WeeklyPourDataSourceTests/failedLaterPageFailsTheWeekRatherThanReturningAPartialStory()",
+        "run_suite": "testMugshotTests/WeeklyPourDataSourceTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A4": [
+      {
+        "case": "testMugshotTests/PeopleDiscoveryTests/suggestionReasonsExplainVisibleSignals()",
+        "run_suite": "testMugshotTests/PeopleDiscoveryTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/CollaborativeCafeListTests/accountScopeRejectsAResponseAfterTheSessionChanges()",
+        "run_suite": "testMugshotTests/CollaborativeCafeListTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/SocialSafetyStoreTests/accountSwitchDuringReportCannotFinalizeTheOldReceipt()",
+        "run_suite": "testMugshotTests/SocialSafetyStoreTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/SipDetailPresentationTests/neutralLikeControlUsesThumbAndPreservesExplicitReactionGlyphs()",
+        "run_suite": "testMugshotTests/SipDetailPresentationTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A5": [
+      {
+        "case": "testMugshotTests/CafeExperienceDomainTests/sipAndCafeRatingsRemainIndependent()",
+        "run_suite": "testMugshotTests/CafeExperienceDomainTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/CafeExperienceDomainTests/cafeSessionContinuationSurvivesRelaunchAndExpires()",
+        "run_suite": "testMugshotTests/CafeExperienceDomainTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AccountScopedLocalStateTests/personalMapSnapshotNeverCrossesAccountOrGuestScopes()",
+        "run_suite": "testMugshotTests/AccountScopedLocalStateTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A6": [
+      {
+        "case": "testMugshotTests/ActivityInboxStoreTests/anOldReadCannotMutateTheSameOwnerAfterAnAccountRoundTrip()",
+        "run_suite": "testMugshotTests/ActivityInboxStoreTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/NotificationGroupsCoordinatorTests/unknownWriteRetainsIdempotencyKeyAndOriginalTimezoneForRetry()",
+        "run_suite": "testMugshotTests/NotificationGroupsCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/NotificationGroupsCoordinatorTests/disablingFriendActivityPreservesRemindersAndRemotePush()",
+        "run_suite": "testMugshotTests/NotificationGroupsCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/NotificationForegroundInboxTests/accountChangeAtTheRefreshBoundaryCannotRefreshTheNewOwner()",
+        "run_suite": "testMugshotTests/NotificationForegroundInboxTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugsySmartReminderTests/testAllV2AttachmentsRequireExactReviewedTemplateAndAsset",
+        "run_suite": "testMugshotTests/MugsySmartReminderTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A7": [
+      {
+        "case": "testMugshotTests/PendingPlaceImportCoordinatorTests/lateAccountAResponseCannotMutateAccountBOrAcknowledgeItsImport()",
+        "run_suite": "testMugshotTests/PendingPlaceImportCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/PendingPlaceImportCoordinatorTests/aGuestCommandFreezesItsFirstAuthenticatedOwnerBeforeWaiting()",
+        "run_suite": "testMugshotTests/PendingPlaceImportCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugshotShareTests/safeShareContentHasNoPrivateDataSurface()",
+        "run_suite": "testMugshotTests/MugshotShareTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugshotShareTests/publicLinkRouteAcceptsOnlyConfiguredCanonicalAndCustomRoutes()",
+        "run_suite": "testMugshotTests/MugshotShareTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/testMugshotTests/widgetAndShortcutDeepLinksUseOneKnownRouteContract()",
+        "run_suite": "testMugshotTests/testMugshotTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AccountDataLifecycleTests/exportAccountSwitchRemovesTheInFlightTemporaryPackage()",
+        "run_suite": "testMugshotTests/AccountDataLifecycleTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AccountDataLifecycleTests/lostDeletionResponsePersistsCapabilityAndRelaunchRecoveryCompletes()",
+        "run_suite": "testMugshotTests/AccountDataLifecycleTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugshotAnalyticsTests/discoveryTelemetryOmitsCafeIdentifiersAndPreservesStructuralAttribution()",
+        "run_suite": "testMugshotTests/MugshotAnalyticsTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ],
+    "A8": [
+      {
+        "case": "testMugshotTests/BatteryLifecycleTests/continuousLocationRequiresExplicitBalancedOwnership()",
+        "run_suite": "testMugshotTests/BatteryLifecycleTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/AutomaticSipRecoveryCoordinatorTests/homeWorkspaceRecoveryRunsOncePerTrigger()",
+        "run_suite": "testMugshotTests/AutomaticSipRecoveryCoordinatorTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/ProtectedImageStoreTests/coalescesPixelsButRenewsAuthorizationAndClearsDeniedAccess()",
+        "run_suite": "testMugshotTests/ProtectedImageStoreTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      },
+      {
+        "case": "testMugshotTests/MugshotPullRefreshTests/onlySuccessfulCurrentCycleGetsACompletionPose()",
+        "run_suite": "testMugshotTests/MugshotPullRefreshTests",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "passing_source": "ff5fad9",
+        "boundary": "Named pass matched in retained full-native log; not a new suite invocation."
+      }
+    ]
+  },
+  "native_hosted_probe": {
+    "selector": "testMugshotTests/HomeRecipeHostedIntegrationTests/testNativeWorkspaceMediaAndConflictRecoveryAgainstIsolatedBackend",
+    "requirements": [
+      "explicit MUGSHOT_QA_PROJECT_REF pointing to the disposable branch",
+      "QA-only MUGSHOT_QA_EMAIL and MUGSHOT_QA_PASSWORD supplied privately",
+      "inert/disabled production analytics"
+    ],
+    "state": "PASS",
+    "skip_is_not_pass": true,
+    "result_bundle": ".codex/testflight-readiness-2026-11-30/native-home-info-runtime.xcresult",
+    "duration_seconds": 2.909,
+    "boundary": "Explicit isolated QA native SDK run. Default unconfigured hosted skip remains historical; production and physical Auth are not established."
+  },
+  "native_test_maintenance": {
+    "baseline_bundle": ".codex/testflight-readiness-2026-11-30/native-unit-coverage.xcresult",
+    "baseline": {
+      "total": 624,
+      "passed": 618,
+      "failed": 5,
+      "skipped": 1,
+      "state": "FAILED"
+    },
+    "focused_suite_selectors": [
+      "testMugshotTests/AuthSessionIdentityTests",
+      "testMugshotTests/HomeWorkbenchTests",
+      "testMugshotTests/ProfileEditorialAtlasTests",
+      "testMugshotTests/testMugshotTests"
+    ],
+    "cases": [
+      {
+        "id": "INFRA-002",
+        "case": "AuthSessionIdentityTests/successfulSignInRetainsTheSameCurrentIdentity()",
+        "baseline_failure": "Current SDK identity was nil after synthetic successful sign-in; unsigned host Keychain dependency",
+        "repair": "Inject isolated locked in-memory AuthLocalStorage; retain identity and stored-session assertions",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult"
+      },
+      {
+        "id": "INFRA-003",
+        "case": "HomeWorkbenchTests/homeDraftRestoresItsExactWorkbenchStage()",
+        "baseline_failure": "Expected progress 2; current V3 actuals/Make phase maps to setup segment 1",
+        "repair": "Keep exact .actuals/decision round-trip assertions; align progress with documented current V3 numbering",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult"
+      },
+      {
+        "id": "INFRA-004a",
+        "case": "ProfileEditorialAtlasTests/profileShareContentUsesOnlyProfilePublishedRowsAndPublicDisplayFields()",
+        "baseline_failure": "Old link metadata invitation title",
+        "repair": "Assert current app-derived brand title; keep private-field exclusions and published-row/photo constraints",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult"
+      },
+      {
+        "id": "INFRA-004b",
+        "case": "ProfileEditorialAtlasTests/profileSharePackageIncludesArtworkMarketingCopyAndCanonicalLink()",
+        "baseline_failure": "Old link metadata invitation title",
+        "repair": "Assert current app-derived brand title; keep artwork/message/canonical-link checks",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult"
+      },
+      {
+        "id": "INFRA-005",
+        "case": "testMugshotTests/mapPinsMergeCompletedLogsWithActiveSavedCafes()",
+        "baseline_failure": "Expected legacy Sip source for personal Map; current source uses completed-Mugshot average",
+        "repair": "Assert personal .mugshot source; retain average/count/active-Saved/no-score and inactive-filtering checks",
+        "state": "PASS",
+        "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult"
+      }
+    ],
+    "production_behavior_changed": false,
+    "static_checks": "Preparation syntax/whitespace checks passed; the actual native-ui-maintenance execution later resolved all five native fixture failures.",
+    "followup": {
+      "state": "PASS",
+      "native_passed": 623,
+      "native_skipped": 1,
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+      "source": "ff5fad9",
+      "boundary": "623 native passes and 1 intentional hosted skip; overall631-case run still failed 5 UI cases. Later repair boundaries are recorded separately."
+    }
+  },
+  "ui_test_maintenance": {
+    "report": "docs/audits/testflight-readiness-2026-11-30/UI_MAINTENANCE.md",
+    "state": "PASS_CUMULATIVE_CHECKPOINTS",
+    "focused_selectors": [
+      "testMugshotUITests/MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+      "testMugshotUITests/SavedCafeRedesignUITests/testSavedSearchCategoriesAndUndo",
+      "testMugshotUITests/MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear"
+    ],
+    "separate_contract_selector": "testMugshotUITests/testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+    "production_change": "MainTabView DEBUG design-preview handoff and child accessibility semantics repaired; Release onboarding requirement remains false.",
+    "review": "Narrow source and test repairs reviewed and committed; seven original primary failures now have named passing reruns.",
+    "saved_reachability": "Exact Harborlight search/category/Undo and relaunch assertions passed 35.828s in native-ui-maintenance; original failure retained.",
+    "followup": {
+      "state": "FAILED",
+      "passed_ui": [
+        "UI17",
+        "UI24"
+      ],
+      "failed_ui": [
+        "UI03",
+        "UI11",
+        "UI13",
+        "UI16",
+        "UI33"
+      ],
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+      "source": "ff5fad9",
+      "ui_executed": 7,
+      "ui_passed": 2,
+      "ui_failed": 5,
+      "ui_skipped": 0
+    },
+    "completed_rerun_ids": [
+      "UI03",
+      "UI11",
+      "UI13",
+      "UI16",
+      "UI17",
+      "UI24",
+      "UI33"
+    ]
+  },
+  "ui_recovery": {
+    "state": "GREEN_CUMULATIVE_CHECKPOINTS",
+    "red_checkpoint": "f57787b",
+    "red_bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+    "report": "docs/audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md",
+    "native_suite_selectors": [
+      "testMugshotTests/CafeSessionContinuationPolicyTests",
+      "testMugshotTests/HomeAttemptCaptureRouteTests"
+    ],
+    "native_expected_cases": 23,
+    "failed_case_selectors": [
+      "testMugshotUITests/MugshotOnboardingUITests/testCaptureEverySipOnboardingToursTheRealAppAndStartsGuidedSip",
+      "testMugshotUITests/LogASipV3CentralHomeUITests/testCompactCriteriaInteractionsAndSipToCafeHandoff",
+      "testMugshotUITests/testMugshotUITests/testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testEveryTemplateSavesIndependentlyAndLogsWithoutRequiredFeedback",
+      "testMugshotUITests/MugsyReminderUITests/testJournalReminderFlowsWithContentAndLeavesHeadersClear"
+    ],
+    "home_route_regression_selectors": [
+      "testMugshotUITests/HomeRecipesJourneyUITests/testGuidedPourOverAndColdBrewBatchResume",
+      "testMugshotUITests/HomeRecipesJourneyUITests/testCompleteDrinkLinksAndPreparesAReusableComponent"
+    ],
+    "review_patch": ".codex/testflight-readiness-2026-11-30/ui-recovery-source.patch",
+    "boundary": "Exact Home route/account and Cafe Session continuation/mismatch boundaries passed. The containing deterministic batch still failed 3 separate UI cases. No normal-motion hardware or TestFlight acceptance.",
+    "source_fix": "0709934",
+    "native_method_count": 11,
+    "native_example_count": 23,
+    "native_result_bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+    "native_passing_source": "e2414bc",
+    "named_ui_reruns": [
+      {
+        "id": "UI03",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+        "source": "e2414bc",
+        "duration_seconds": 27.259
+      },
+      {
+        "id": "UI11",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "source": "64c1558",
+        "duration_seconds": 55.778
+      },
+      {
+        "id": "UI13",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+        "source": "e2414bc",
+        "duration_seconds": 255.628
+      },
+      {
+        "id": "UI16",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "source": "64c1558",
+        "duration_seconds": 168.901
+      },
+      {
+        "id": "UI17",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "source": "ff5fad9",
+        "duration_seconds": 83.947
+      },
+      {
+        "id": "UI24",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+        "source": "ff5fad9",
+        "duration_seconds": 35.828
+      },
+      {
+        "id": "UI33",
+        "state": "PASS",
+        "bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+        "source": "64c1558",
+        "duration_seconds": 20.76
+      }
+    ]
+  },
+  "release_gate": {
+    "state": "HOLD",
+    "reason": "Required physical preservation/normal launch/walkthrough is blocked by Mac lock/CoreDevice loss. Compact Journal has one unattributed TextClipped diagnostic; current-source compact bundle is not GREEN.",
+    "source_checkpoint": "68a81ebda94cd00d670361ceace7780978853bbc",
+    "ci_boundary": "Parent observed draft PR #126 Static checks GREEN at the earlier 6898 checkpoint, with no reviews/conversations; this is not final-source runtime or package acceptance."
+  },
+  "build8_compatibility": {
+    "selector": "testMugshotTests/BuildEightDataCompatibilityTests",
+    "state": "PASS",
+    "methods": 6,
+    "examples": 12,
+    "source": "ff2efaa",
+    "result_bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+    "report": "docs/audits/testflight-readiness-2026-11-30/BUILD8_COMPATIBILITY.md",
+    "initial_fixture_failure": {
+      "bundle": ".codex/testflight-readiness-2026-11-30/build8-ipad.xcresult",
+      "source": "a3f3f24",
+      "passed_methods": 5,
+      "failed_methods": 1,
+      "reason": "Synthetic workspace name build8-make.jpg violated both old and current77-character UUID photo policy; corrected fixture only."
+    },
+    "boundary": "Source-derived safe fixture compatibility, not an actual distributed TestFlight upgrade."
+  },
+  "completed_checkpoints": [
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/primary-ui.xcresult",
+      "passed": 28,
+      "failed": 7,
+      "skipped": 0,
+      "summary_test_count": 35,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/native-ui-maintenance.xcresult",
+      "source": "ff5fad9",
+      "passed": 625,
+      "failed": 5,
+      "skipped": 1,
+      "native_passed": 623,
+      "ui_passed": 2,
+      "summary_test_count": 631,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/focused-recovery-green.xcresult",
+      "source": "64c1558",
+      "passed": 62,
+      "failed": 4,
+      "skipped": 0,
+      "state": "FAILED_PARTIAL",
+      "note": "Includes interrupted CafePulse and fixture ISO8601 precision failure; filename is not a GREEN result.",
+      "summary_test_count": 66,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/deterministic-acceptance.xcresult",
+      "source": "e2414bc",
+      "passed": 13,
+      "failed": 3,
+      "skipped": 0,
+      "note": "All11 native repair methods/23 examples and tour+CafePulse passed;3 unrelated UI failures preserved.",
+      "summary_test_count": 16,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/accessibility-edges.xcresult",
+      "source": "727a3ec",
+      "passed": 3,
+      "failed": 4,
+      "skipped": 0,
+      "summary_test_count": 7,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/focused-final.xcresult",
+      "source": "ff2efaa",
+      "passed": 9,
+      "failed": 1,
+      "skipped": 0,
+      "device_examples_passed": 15,
+      "device_examples_failed": 1,
+      "note": "Six Build8 methods/12 examples pass; one polished audit method fails2 Journal clipping issues, not2 extra failed methods.",
+      "summary_test_count": 10,
+      "count_view": "xcresult top-level summary; parameter examples are separately named where available"
+    },
+    {
+      "bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+      "source": "0c1c71",
+      "summary_test_count": 8,
+      "passed": 6,
+      "failed": 2,
+      "skipped": 0,
+      "count_view": "XCTest method count",
+      "failure_locations": [
+        "SavedCafeRedesignUITests.swift:137",
+        "testMugshotUITests.swift:618 Map textClipped",
+        "testMugshotUITests.swift:637 Feed textClipped",
+        "testMugshotUITests.swift:649 Journal textClipped twice"
+      ]
+    },
+    {
+      "source": "0c1c71",
+      "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-final-source.json",
+      "summary": ".codex/testflight-readiness-2026-11-30/compact-final-summary.json",
+      "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-final.xcresult",
+      "selectors": 8,
+      "state": "FAILED",
+      "passed": 6,
+      "failed": 2,
+      "skipped": 0,
+      "boundary": "Original five older-source compact passes are preserved separately; current-source result is not GREEN."
+    }
+  ],
+  "physical_gate": {
+    "state": "BLOCKED",
+    "installed_version": "0.5.3(28)",
+    "installed_source": "727a3ec",
+    "boundary": "54 durable files backed up before in-place installation. Post-install comparison, normal launch and walkthrough NOT verified. Mac unlock request pending; no final-source physical acceptance.",
+    "latest_verified_debug_source": "a43efc5",
+    "latest_verified_debug_installed": false
+  },
+  "package_gate": {
+    "state": "PASS",
+    "earlier_release_source": "e2414bc",
+    "earlier_release_build": "PASS",
+    "earlier_profile_resource_checks_passed": 4,
+    "boundary": "Final Release compile/signatures/profiles/entitlements/privacy/catalog/18 artwork and known DEBUG-entry exclusion PASS; no archive/export/upload or production APNs delivery acceptance.",
+    "final_release_source": "68a81ebda94cd00d670361ceace7780978853bbc",
+    "final_release_build": "PASS",
+    "signed_products_and_profiles_verified": 4,
+    "receipt": "RELEASE_PACKAGE.json"
+  },
+  "latest_completed_checkpoint": {
+    "source": "68a81eb",
+    "source_receipt": ".codex/testflight-readiness-2026-11-30/compact-two-source.json",
+    "summary": ".codex/testflight-readiness-2026-11-30/compact-two-summary.json",
+    "result_bundle": ".codex/testflight-readiness-2026-11-30/compact-two.xcresult",
+    "selectors": 2,
+    "state": "FAILED",
+    "passed": 1,
+    "failed": 1,
+    "skipped": 0,
+    "boundary": "Saved XXXL and Map/Feed/Saved audit stages PASS; one anonymous Journal TextClipped issue remains, no associated element. Prior mixed results retained."
+  },
+  "implementation_checkpoint": "68a81eb"
+}

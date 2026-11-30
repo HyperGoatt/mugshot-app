@@ -1,8 +1,68 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+# Current product status — candidate 0.5.3 (28)
+
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+[Draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) remains
+**HOLD** for one anonymous Journal acceptance diagnostic and final physical
+acceptance. The [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+records app, build, installed-phone and validation source boundaries.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+
+| Surface | Verified result | Boundary / remaining work |
+| --- | --- | --- |
+| Primary UI | All 35 mapped cases have cumulative PASS across named runs; all seven initial failures closed | Initial 28-pass/seven-fail run remains failed; no fresh all-35 GREEN batch |
+| Native evidence | Baseline 623/624 with one intentional hosted skip separately passed on QA; recovery 11 methods/23 examples; Build 8 six methods/12 examples PASS | Distinguish methods, examples, fixtures and checkpoints |
+| Extra routes | Map Recent 30.480 s, Elsewhere private-save/relaunch 110.962 s and GuidedCore framework 58.339 s PASS | Elsewhere Done assertion is conditional on an onscreen keyboard; physical keyboard acceptance is separate |
+| Current compact | At `68a81eb`: Saved XXXL 23.260 s PASS; Map/Feed/Saved audit stages PASS | Bundle is one PASS/one FAIL/two, zero skips: Journal has one anonymous TextClipped issue with no associated element; overall compact is not GREEN |
+| Journal triage | P2 hypothesis/acceptance gate, owned by Codex | Identify at largest text/VoiceOver after unlock; no attributed product defect is established; earlier anonymous Map issue did not recur |
+| Tablet/older OS | All five mapped iPad cases pass across named runs; iOS 18.6 4/4 | Mixed iPad bundle remains historically failed on a corrected native fixture; 18.6 is not exact 18.5 proof |
+| Full-static | At `a43efc5`: 16 PASS/zero FAIL/one optional pglast skip | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Release package | BUILD/PACKAGE PASS at `68a81eb`: all four valid signatures/App Store profiles, 0.5.3 (28), production APS, expected groups/links/privacy/source/catalog/18 artwork and known DEBUG entry-flag exclusion | Build only; no archive, export, upload or physical/APNs acceptance |
+| Latest Debug phone package | BUILD/PACKAGE PASS at `a43efc5`, same app tree `e2ef636968ec8cab1a0c504a61f9101c7abedb8c` | Not installed |
+| Actual installed phone | Build 28 from `727a3ec`; initial durable backup 54 files | No post-install copy/normal launch/walkthrough credited; Mac remains locked and user unlock is pending |
+| Distribution | Latest November 30 ASC upload remains 0.5.3 (8), Testing in both existing groups | No candidate archive/export/upload/assignment or exact TestFlight report closure |
+
+The [disposition ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves 58 baseline reports, 33 overlapping observations, 38 roadmap rows and
+all 12 held drafts. The reviewed live 60-card view overlaps these selections;
+no unique global report count or held-stack integration is inferred. Earlier
+failed focused-final and compact-final bundles remain historical evidence.
+
+The authorized PR #125 SQL repair remains verified at `20261130220038`, with
+source 189/deployed 191, intentional extras unchanged, and all 26 protected
+fingerprints/access/Storage/delivery preserved. Hosted 66/66, safe probes,
+hosted Home and PostgreSQL 140 pass; disposable QA is deleted.
+
+Independent boundary review is clear through `68a81eb` within its scope.
+Existing deprecated Postgrest-initializer and future Swift 6 actor-default
+warnings are nonblocking maintenance under `SWIFT_VERSION=5.0`. Feature work
+is frozen; no actor refactor or universal bug-free claim is included.
+
+Settings remains exactly **Reminders** and **Friend activity**. SHADOW and
+empty pilot remain: original review earliest December 2, 2:38 PM Eastern;
+smart-copy v2 earliest December 7, 2:53 PM Eastern. SQL approval and package
+passes do not authorize distribution or notification promotion.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
+
+## Retained dated implementation evidence
+
+> The sections below preserve prior checkpoints and their original wording.
+> Their build numbers, migration counts, settings descriptions, numbered
+> verification labels and "current" claims describe the recorded date, not the
+> November 30 candidate. Use the release audit above and current feature
+> runbooks for active gates; do not promote a historical pass to stronger
+> deployment, hardware or TestFlight acceptance.
 
 ## Mugsy reminders — 2026-11-25 candidate
 

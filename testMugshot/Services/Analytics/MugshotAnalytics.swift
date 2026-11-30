@@ -904,7 +904,7 @@ enum MugshotAnalyticsEvent: Equatable {
                     "outcome": .string(Self.allowlisted(outcome, allowed: ["success", "failed"]))
                 ]
             )
-        case .discovery(let action, let source, let surface, let rankingVersion, let cafeID):
+        case .discovery(let action, let source, let surface, let rankingVersion, _):
             var properties: [String: MugshotAnalyticsPropertyValue] = [
                 "source": .string(source.rawValue),
                 "surface": .string(surface.rawValue)
@@ -912,9 +912,8 @@ enum MugshotAnalyticsEvent: Equatable {
             if let rankingVersion {
                 properties["ranking_version"] = .string(rankingVersion)
             }
-            if let cafeID {
-                properties["cafe_id"] = .string(cafeID.uuidString.lowercased())
-            }
+            // Place identifiers belong to the owner-bound discovery contract,
+            // never to product analytics, including existing caller arguments.
             return payload(action.rawValue, properties)
         case .share(
             let action,

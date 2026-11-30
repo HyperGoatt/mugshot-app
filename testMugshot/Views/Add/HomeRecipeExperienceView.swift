@@ -1,8 +1,38 @@
 import PhotosUI
 import SwiftUI
 
+/// Carries a new make until autosave exists, without copying another account's
+/// transient state or making recipe/attempt content part of navigation identity.
+struct HomeAttemptCaptureRoute: Hashable {
+    let attemptID: UUID
+    let scope: LocalAccountScope
+    let initialAttempt: HomeAttemptRecord?
+
+    init(attemptID: UUID, scope: LocalAccountScope, initialAttempt: HomeAttemptRecord? = nil) {
+        self.attemptID = attemptID
+        self.scope = scope
+        self.initialAttempt = initialAttempt
+    }
+
+    func resolvedAttempt(in workspace: HomeRecipeWorkspace, activeScope: LocalAccountScope) -> HomeAttemptRecord? {
+        guard activeScope == scope else { return nil }
+        if let saved = workspace.attemptDrafts.first(where: { $0.id == attemptID }) { return saved }
+        guard initialAttempt?.id == attemptID else { return nil }
+        return initialAttempt
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.attemptID == rhs.attemptID && lhs.scope == rhs.scope
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(attemptID)
+        hasher.combine(scope)
+    }
+}
+
 private enum HomeRecipeRoute: Hashable {
-    case recipe(UUID), attempt(UUID), preparation(UUID), log(UUID)
+    case recipe(UUID), attempt(UUID), preparation(UUID), log(HomeAttemptCaptureRoute)
 }
 
 private enum HomeRecipeEditorSheet: Identifiable {
@@ -38,7 +68,6 @@ struct HomeRecipeExperienceView: View {
     @State private var editorSheet: HomeRecipeEditorSheet?
     @State private var openedInitial = false
     @State private var sharedRecipe: HomeLinkedRecipeSheet?
-    @State private var transientAttempts: [UUID: HomeAttemptRecord] = [:]
 
     init(ownerID: UUID?, initialAttempt: HomeAttemptRecord? = nil, initialSessionID: UUID? = nil,
          initialRecipeID: UUID? = nil,
@@ -124,7 +153,7 @@ struct HomeRecipeExperienceView: View {
                             else if let previous = store.workspace.attempts.first(where: { $0.id == id }) {
                                 let fresh = HomeAttemptRecord(name: previous.name, recipe: previous.recipe,
                                     targets: previous.targets, preparation: setup ?? previous.preparation)
-                                perform { try store.saveAttemptDraft(fresh); path.append(.log(fresh.id)) }
+                                perform { try store.saveAttemptDraft(fresh); path.append(logRoute(fresh.id)) }
                             }
                         },
                         onServing: { batch in
@@ -132,27 +161,24 @@ struct HomeRecipeExperienceView: View {
                                 targets: batch.targets, preparation: batch.preparation, batchID: batch.batchID ?? batch.id,
                                 batchSourceAttemptID: batch.id)
                             serving.actuals = HomeAttemptActuals()
-                            perform { try store.saveAttemptDraft(serving); path.append(.log(serving.id)) }
+                            perform { try store.saveAttemptDraft(serving); path.append(logRoute(serving.id)) }
                         },
                         onSaveRecipe: { editorSheet = .edit(HomeRecipeEditorDraft(content: $0)) }, onShare: share)
                 case .preparation(let id):
                     HomePreparationScreen(store: store, sessionID: id) { attempt in
-                        perform { try store.saveAttemptDraft(attempt); path.append(.log(attempt.id)) }
+                        perform { try store.saveAttemptDraft(attempt); path.append(logRoute(attempt.id)) }
                     } onDiscard: {
                         if let attemptID = store.workspace.sessions.first(where: { $0.id == id })?.attempt.id {
                             perform { try store.discardAttemptDraft(id: attemptID); path.removeLast() }
                         }
                     } onKeep: { path.removeLast() }
-                case .log(let id):
-                    if let attempt = store.workspace.attemptDrafts.first(where: { $0.id == id }) ?? transientAttempts[id] {
+                case .log(let destination):
+                    if let attempt = destination.resolvedAttempt(in: store.workspace, activeScope: store.scope) {
                         HomeQuickLogScreen(store: store, initial: attempt, onSaved: { savedID in
-                            transientAttempts[savedID] = nil
                             path.removeLast(); path.append(.attempt(savedID))
                         }, onDiscard: {
-                            transientAttempts[id] = nil
-                            perform { try store.discardAttemptDraft(id: id); path.removeLast() }
+                            perform { try store.discardAttemptDraft(id: destination.attemptID); path.removeLast() }
                         }, onKeep: {
-                            transientAttempts[id] = nil
                             path.removeLast()
                         })
                     } else { ContentUnavailableView("Draft unavailable", systemImage: "doc") }
@@ -181,7 +207,7 @@ struct HomeRecipeExperienceView: View {
                 openedInitial = true
                 if let session = store.workspace.sessions.first(where: { $0.id == initialSessionID }),
                    session.currentPhase == .awaitingReflection {
-                    path.append(.log(session.attempt.id))
+                    path.append(logRoute(session.attempt.id))
                 } else { path.append(.preparation(initialSessionID)) }
             }
             if !openedInitial, let initialRecipeID,
@@ -195,10 +221,9 @@ struct HomeRecipeExperienceView: View {
                 else {
                     let restored = store.workspace.attemptDrafts.first { $0.id == initialAttempt.id } ?? initialAttempt
                     if restored.hasMeaningfulDraftContent {
-                        perform { try store.saveAttemptDraft(restored); path.append(.log(restored.id)) }
+                        perform { try store.saveAttemptDraft(restored); path.append(logRoute(restored.id)) }
                     } else {
-                        transientAttempts[restored.id] = restored
-                        path.append(.log(restored.id))
+                        path.append(logRoute(restored.id, initialAttempt: restored))
                     }
                 }
             }
@@ -275,7 +300,7 @@ struct HomeRecipeExperienceView: View {
         if !meaningfulAttemptDrafts.isEmpty || !meaningfulRecipeDrafts.isEmpty {
             Section("Pick up where you left off") {
                 ForEach(meaningfulAttemptDrafts) { draft in
-                    Button(draft.name.isEmpty ? "Unfinished make" : draft.name) { path.append(.log(draft.id)) }
+                    Button(draft.name.isEmpty ? "Unfinished make" : draft.name) { path.append(logRoute(draft.id)) }
                 }
                 ForEach(meaningfulRecipeDrafts) { draft in
                     Button(draft.content.name.isEmpty ? "Unfinished recipe" : draft.content.name) { editorSheet = .edit(draft) }
@@ -432,8 +457,12 @@ struct HomeRecipeExperienceView: View {
 
     private func startLog(_ recipe: HomeRecipeRecord?, setup: HomeRecipeContent? = nil) {
         let attempt = HomeAttemptRecord.fresh(from: recipe, setup: setup)
-        transientAttempts[attempt.id] = attempt
-        path.append(.log(attempt.id))
+        path.append(logRoute(attempt.id, initialAttempt: attempt))
+    }
+    private func logRoute(_ attemptID: UUID, initialAttempt: HomeAttemptRecord? = nil) -> HomeRecipeRoute {
+        .log(HomeAttemptCaptureRoute(
+            attemptID: attemptID, scope: .forUserID(ownerID), initialAttempt: initialAttempt
+        ))
     }
     private func startMaking(_ recipe: HomeRecipeRecord) {
         let session = HomePreparationSession(attempt: .fresh(from: recipe), phase: .preparing)

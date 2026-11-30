@@ -191,7 +191,9 @@ struct HomeWorkbenchTests {
 
         #expect(restored.homeWorkbenchPhase == .actuals)
         #expect(restored.homeRecipeDecision == .createNewVersion)
-        #expect(restored.homeWorkbenchPhase.progressStep == 2)
+        // Home Sip V3 keeps Make/actuals under Setup; Capture begins step 2.
+        // The durable legacy phase still restores exactly as .actuals above.
+        #expect(restored.homeWorkbenchPhase.progressStep == 1)
     }
 
     @Test func creatingRecipeVersionPreservesTheSourceAndFreezesANewVersion() {

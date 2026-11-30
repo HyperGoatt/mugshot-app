@@ -193,6 +193,14 @@ try {
   eq(await value("select has_table_privilege('authenticated','private.notification_group_preferences','SELECT') as result"), false)
   eq(await value("select has_function_privilege('authenticated','private.activity_kind_push_enabled(uuid,text)','EXECUTE') as result"), false)
   await user(''); await rejects(() => get(), '28000')
+  // The shared lifecycle contract also runs against a July/September fixture.
+  // This mandatory current contract belongs with November's actual group wrapper.
+  // Bind the fixture's auth adapter to the same synthetic actor the SQL selects.
+  const lifecycleActor = await value('select id::text as result from public.users where private.is_live_account_as(id) order by id limit 1')
+  assert(lifecycleActor, 'notification-group lifecycle contract requires a live fixture actor')
+  await user(lifecycleActor)
+  await db.exec(await fs.readFile(new URL('../../supabase/tests/notification_group_lifecycle_security.sql', import.meta.url), 'utf8'))
+  console.log('Notification-group lifecycle SQL: sealed delegation, independent consent and legacy narrowing passed.')
   console.log(`Notification groups: ${checks} checks passed (independent consent, master OR, legacy compatibility and cached permits).`)
 } catch (error) { console.error(error.message); if (error.where) console.error(error.where); process.exitCode = 1 }
 finally { await db.close(); mock.timers.reset() }

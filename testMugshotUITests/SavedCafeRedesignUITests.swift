@@ -76,14 +76,31 @@ final class SavedCafeRedesignUITests: XCTestCase {
 
         let favorites = element("saved.category.Favorites", in: app)
         favorites.tap()
-        let firstFavorited = app.buttons["Favorited"].firstMatch
-        XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
-        firstFavorited.tap()
+        // Scope the mutation to one known cafe, and finish search editing before
+        // using the bottom Undo bar. An existing element can still be covered
+        // by the keyboard and cannot establish that an Undo tap was delivered.
+        search.tap()
+        search.typeText("Harborlight\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3),
+            "Submitting Saved search must leave the cafe actions and Undo reachable.")
+        let harborlight = app.buttons["saved.cafe.card.00000000-0000-4000-8010-000000000101"]
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 3))
+        XCTAssertTrue(harborlight.label.contains("Harborlight Coffee Roasters"))
+        XCTAssertTrue(harborlight.label.contains(", Favorite"))
+        let favorited = app.buttons.matching(NSPredicate(format: "label == %@", "Favorited"))
+        XCTAssertEqual(favorited.count, 1, "The search must isolate Harborlight before changing its state.")
+        XCTAssertTrue(favorited.firstMatch.isHittable)
+        favorited.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Removed from Favorites"].waitForExistence(timeout: 3))
         let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertTrue(undo.isHittable, "Undo must be reachable before attempting the action.")
         undo.tap()
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        let restoredFavorite = NSPredicate(format: "label CONTAINS %@", ", Favorite")
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 3))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: restoredFavorite, object: harborlight
+        )], timeout: 3), .completed, "Undo must restore Harborlight itself.")
 
         app.terminate()
         app.launchArguments = [
@@ -91,8 +108,9 @@ final class SavedCafeRedesignUITests: XCTestCase {
             "--saved-audit-scenario=populated"
         ]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(harborlight.waitForExistence(timeout: 5))
+        XCTAssertTrue(harborlight.label.contains(", Favorite"),
+            "Harborlight's restored favorite state must survive relaunch.")
     }
 
     @MainActor
@@ -115,7 +133,7 @@ final class SavedCafeRedesignUITests: XCTestCase {
             NSPredicate(format: "label BEGINSWITH %@", "Harborlight Coffee Roasters")
         ).firstMatch
         XCTAssertTrue(harborlightCard.waitForExistence(timeout: 3))
-        harborlightCard.tap()
+        tapCardPhotoAboveTabBar(harborlightCard, in: app)
         XCTAssertTrue(element("cafe.detail.sheet", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Favorite"].exists || app.buttons["Favorited"].exists)
         attachScreenshot(named: "implementation-detail-accessibility-xxxl")
@@ -157,6 +175,29 @@ final class SavedCafeRedesignUITests: XCTestCase {
         XCTAssertTrue(cafeDetail.waitForExistence(timeout: 4))
         XCTAssertFalse(sipDetail.exists)
         XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].exists)
+    }
+
+    @MainActor
+    private func tapCardPhotoAboveTabBar(_ card: XCUIElement, in app: XCUIApplication) {
+        let scroll = app.scrollViews["saved.cafeLibrary.scroll"].firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 3))
+        let tabs = ["map", "feed", "add", "saved", "journal"].map {
+            app.buttons["mugshot.tab.\($0)"]
+        }
+        for _ in 0..<8 {
+            let barTop = tabs.filter(\.exists).map { $0.frame.minY }.min() ?? app.frame.maxY
+            let photoPoint = CGPoint(x: card.frame.minX + 36, y: card.frame.minY + 36)
+            if card.exists && card.isHittable,
+               photoPoint.y > scroll.frame.minY + 24,
+               photoPoint.y < barTop - 16 {
+                card.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: 36, dy: 36)).tap()
+                return
+            }
+            if card.exists && photoPoint.y <= scroll.frame.minY + 24 { scroll.swipeDown() }
+            else { scroll.swipeUp() }
+        }
+        XCTFail("The cafe photo must be visible above the floating tab bar before opening details.")
     }
 
     @MainActor

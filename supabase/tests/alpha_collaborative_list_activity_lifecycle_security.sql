@@ -33,6 +33,16 @@ begin
   select pg_get_functiondef(
     'private.activity_kind_push_enabled(uuid,text)'::regprocedure
   ) into definition;
+  -- July/August keep the category mapping inline. Full-history QA inspects
+  -- the same mapping through November's private delegate; its mandatory
+  -- consent/ACL/composition checks live in notification_group_lifecycle_security.sql.
+  if to_regprocedure(
+    'private.notification_groups_base_activity_kind_push_enabled(uuid,text)'
+  ) is not null then
+    select pg_get_functiondef(
+      'private.notification_groups_base_activity_kind_push_enabled(uuid,text)'::regprocedure
+    ) into definition;
+  end if;
   foreach lifecycle_kind in array array[
     'collaborative_list_invitation_accepted',
     'collaborative_list_invitation_declined',
@@ -268,6 +278,7 @@ begin
     where privilege.routine_schema = 'private'
       and privilege.routine_name in (
         'activity_kind_push_enabled',
+        'notification_groups_base_activity_kind_push_enabled',
         'activity_event_is_visible',
         'create_cafe_list_lifecycle_activity_v1',
         'activity_from_cafe_list_member_lifecycle_v1',

@@ -64,8 +64,14 @@ final class MugsyReminderUITests: XCTestCase {
 
     @MainActor private func tapSwitch(_ element: XCUIElement) {
         // SwiftUI exposes a row-wide accessibility switch around the native
-        // UISwitch. Tap the trailing control, as a finger does, not its label.
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // UISwitch. On iPad, 90% of that row can still fall left of the control.
+        // Use a fixed inset from its trailing edge instead of scaling the inset.
+        XCTAssertTrue(element.isEnabled)
+        XCTAssertTrue(element.isHittable)
+        let frame = element.frame
+        element.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: max(frame.width / 2, frame.width - 20), dy: frame.height / 2
+        )).tap()
     }
 
     @MainActor private func expectSwitch(_ element: XCUIElement, value: String) {
@@ -77,7 +83,12 @@ final class MugsyReminderUITests: XCTestCase {
         // Exercise the production tab shell and Journal, rather than the
         // isolated preferences preview, so a global overlay regression fails.
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card"]
+        // Seed completed local sips so the normal Journal document is taller
+        // than the viewport; a short empty journal can only rubber-band.
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card",
+            "--ui-testing-seed-adaptive-map"
+        ]
         app.launch()
         let feed = app.buttons["mugshot.tab.feed"]
         XCTAssertTrue(feed.waitForExistence(timeout: 15))
@@ -103,8 +114,11 @@ final class MugsyReminderUITests: XCTestCase {
         let originalCardY = card.frame.minY
         capture(app, "08-journal-reminder-inline")
 
-        let journalScroll = app.scrollViews.firstMatch
+        let journalScroll = app.scrollViews.containing(
+            .any, identifier: "mugsy.journal.card"
+        ).firstMatch
         XCTAssertTrue(journalScroll.exists)
+        XCTAssertTrue(journalScroll.isHittable)
         journalScroll.swipeUp()
         XCTAssertTrue(!card.exists || card.frame.minY < originalCardY - 8,
             "The reminder must scroll with Journal content, rather than stay in a fixed overlay.")

@@ -403,7 +403,8 @@ struct JournalTabView: View {
                     Text(profileSummaryLine)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
                 }
 
                 Spacer(minLength: 8)

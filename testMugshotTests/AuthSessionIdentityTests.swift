@@ -5,7 +5,9 @@ import Testing
 
 struct AuthSessionIdentityTests {
     @MainActor @Test func successfulSignInRetainsTheSameCurrentIdentity() async throws {
-        let storage = KeychainLocalStorage(service: "co.mugshot.synthetic-auth-regression")
+        // Exercise SDK session persistence without depending on the unsigned
+        // test host's Keychain entitlement. Production storage is unchanged.
+        let storage = SyntheticAuthMemoryStorage()
         let key = "identity-\(UUID().uuidString)"
         defer { try? storage.remove(key: key) }
         let configuration = URLSessionConfiguration.ephemeral
@@ -25,6 +27,29 @@ struct AuthSessionIdentityTests {
         #expect(user.id == UUID(uuidString: "00000000-0000-4000-8000-000000009999"))
         #expect(service.currentUserID == user.id)
         #expect(try storage.retrieve(key: key) != nil)
+    }
+}
+
+private final class SyntheticAuthMemoryStorage: AuthLocalStorage, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Data] = [:]
+
+    func store(key: String, value: Data) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        values[key] = value
+    }
+
+    func retrieve(key: String) throws -> Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return values[key]
+    }
+
+    func remove(key: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        values[key] = nil
     }
 }
 

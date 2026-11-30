@@ -865,7 +865,6 @@ struct MugshotProductTourOverlay: View {
                 .stroke(Color.mugshotLine, lineWidth: 1)
         }
         .shadow(color: Color.espressoBrown.opacity(0.18), radius: 16, y: 7)
-        .accessibilityLabel("Mugsy says: \(step.message)")
     }
 }
 

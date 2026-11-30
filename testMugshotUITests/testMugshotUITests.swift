@@ -445,7 +445,7 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch() throws {
-        let app = launch(reset: true)
+        let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
         let firstDrink = "Elsewhere cortado"
         let secondDrink = "Session sparkling espresso"
 
@@ -453,21 +453,43 @@ final class testMugshotUITests: XCTestCase {
         publishV3(in: app)
         let pourAnother = app.buttons["Pour another one"]
         XCTAssertTrue(pourAnother.exists)
+        tapAfterRevealing(pourAnother, in: app, maximumSwipes: 16)
+        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
 
         app.terminate()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-testing-reduce-motion"]
         app.launch()
         XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Log a Sip"].waitForExistence(timeout: 3))
+        XCTAssertFalse(
+            app.buttons["Pour another one"].exists,
+            "Central Add must start fresh instead of reviving a completed cafe session."
+        )
+        XCTAssertEqual(
+            v3Element("logASipV3.cafe.selector", in: app).value as? String,
+            "Choose a cafe"
+        )
+        let resumeDraft = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resumeDraft.waitForExistence(timeout: 2))
+        resumeDraft.tap()
+        XCTAssertTrue(
+            app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 3),
+            "Explicit Resume should restore the unfinished additional sip's last step."
+        )
+        XCTAssertEqual(
+            v3Element("logASipV3.caption", in: app).value as? String,
+            "Cafe memory: \(secondDrink)"
+        )
+        publishV3(in: app)
         XCTAssertTrue(
             app.buttons["Pour another one"].waitForExistence(timeout: 3),
-            "The completed cafe-session handoff should survive process termination."
+            "An explicitly resumed additional sip must retain its cafe-session continuation."
         )
-        tapAfterRevealing(app.buttons["Pour another one"], in: app, maximumSwipes: 16)
-        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
-        publishV3(in: app)
         finishSuccessfulV3Sip(in: app)
+        app.buttons["Journal"].tap()
         XCTAssertTrue(app.staticTexts[firstDrink].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts[secondDrink].waitForExistence(timeout: 4))
     }
 
     @MainActor
@@ -557,34 +579,39 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testGuidedCoreStepsPassAccessibilityAudit() throws {
-        let app = launch(reset: true, extraArguments: ["--ui-testing-seed-photo"])
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        let app = launch(reset: true, extraArguments: ["--ui-testing-seed-photo", "--ui-testing-reduce-motion"])
         app.buttons["Add"].tap()
         let home = v3Element("logASipV3.context.home", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 3))
         home.tap()
-        XCTAssertTrue(v3Element("logASipV3.drinkName", in: app).exists)
+        let quickLog = v3Element("logASipV3.home.quickLog", in: app)
+        XCTAssertTrue(quickLog.waitForExistence(timeout: 3))
+        // Quick log is a sibling below the primary action in the same pinned
+        // footer, not scrolling content obscured by that action.
+        XCTAssertTrue(quickLog.isHittable)
+        quickLog.tap()
+        let drinkField = v3Element("logASipV3.drinkName", in: app)
+        tapAfterRevealing(drinkField, in: app)
+        typeTextReliably("Accessibility audit cortado", into: drinkField)
+        dismissKeyboard(in: app)
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
 
-        let drinkField = v3Element("logASipV3.drinkName", in: app)
-        drinkField.tap()
-        typeTextReliably("Accessibility audit cortado", into: drinkField)
-        if !app.staticTexts["How was the sip?"].waitForExistence(timeout: 1) {
-            tapV3PrimaryAction(in: app)
-        }
+        tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 3))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
 
-        let sipScore = v3Element("logASipV3.sipScore", in: app)
-        tapAfterRevealing(sipScore, in: app)
-        sipScore.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)).tap()
         tapV3PrimaryAction(in: app)
-        XCTAssertTrue(app.staticTexts["Would you make it again?"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 4))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
     }
 
     @MainActor
     func testPolishedTabSurfacesPassAccessibilityAudit() throws {
-        let app = launch(reset: true)
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
 
         app.buttons["mugshot.tab.map"].tap()
         XCTAssertTrue(app.textFields["Search places"].waitForExistence(timeout: 3))

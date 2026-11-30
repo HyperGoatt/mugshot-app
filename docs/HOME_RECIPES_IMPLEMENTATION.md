@@ -1,12 +1,37 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-18
+last_verified: 2026-11-30
 ---
 
 # Native Home and Recipes implementation
 
-## Release state
+## Current-main audit amendment — November 30, 2026
+
+Direct **Log a make** carries a frozen initial attempt in its navigation route.
+The route binds its account scope, rejects another account and prefers the
+matching durable draft once autosave exists. It removes a reproduced
+**Draft unavailable** screen without creating empty persisted draft envelopes.
+Guided preparation, recipe versions, private media and Home RPCs retain their
+existing contracts. Its six native route tests and the six-template UI logging
+journey pass in isolated iOS 27 fixtures. Guided Home and batch Resume also pass;
+the [readiness evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md)
+retains the initial failures and exact checkpoints. Source-derived build-8
+workspace, draft, inventory and media compatibility also pass locally. These
+results do not establish physical or TestFlight acceptance.
+
+The audit's real Home service probes and native hosted integration passed on the
+identified disposable compatible schema, and that branch was deleted. This does
+not establish physical or TestFlight acceptance of build 28. The initial backend
+inventory was 188 source / 190 deployed migrations, including two intentional
+held-work additions. Use the [current release workflow](SUPABASE_RELEASE_WORKFLOW.md)
+for the separately reviewed cafe-summary repair and effective production state.
+
+## Home activation record — September 16–18, 2026
+
+The following records the Home contract's original production activation. Its
+migration reference is not the current whole-backend head or a new TestFlight
+acceptance claim.
 
 The approved Home and Recipes plan is implemented in native source and
 production-configured. Production is aligned to migration

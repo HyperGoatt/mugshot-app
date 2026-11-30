@@ -687,6 +687,28 @@ struct CafeSessionContinuationRecord: Codable, Equatable {
     var stage: CafeSessionContinuationStage
     var activeDraftID: UUID?
     var updatedAt: Date
+
+    func activeAdditionalSipSession(for draft: SipDraft, ownerUserID activeOwnerID: UUID?) -> CafeSessionDraft? {
+        guard stage == .activeAdditionalSip,
+              ownerUserID == activeOwnerID,
+              session.ownerUserID == activeOwnerID,
+              draft.ownerUserID == activeOwnerID,
+              draft.context == .cafe,
+              activeDraftID == draft.id,
+              draft.cafeSessionSipRole == .secondary,
+              session.sipDraftIDs.contains(draft.id),
+              let reference = draft.cafeSessionReference,
+              reference.id == session.id,
+              reference.ownerUserID == activeOwnerID,
+              reference.cafeID == session.cafeID,
+              let draftCafe = draft.cafe else { return nil }
+
+        let cafeIDs = Set([cafe.id, cafe.remoteCafeId].compactMap { $0 })
+        let draftCafeIDs = Set([draftCafe.id, draftCafe.remoteCafeId].compactMap { $0 })
+        guard cafeIDs.contains(session.cafeID),
+              !cafeIDs.isDisjoint(with: draftCafeIDs) else { return nil }
+        return session
+    }
 }
 
 struct SipCompletionSnapshot: Codable, Equatable {

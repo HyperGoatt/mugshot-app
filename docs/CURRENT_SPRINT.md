@@ -1,8 +1,60 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-18
+last_verified: 2026-11-30
 ---
+
+# Current sprint — finish candidate 0.5.3 (28) acceptance
+
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+[Draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) remains
+**HOLD**. The [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+separates exact app, validation, package and installed-phone sources.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+
+| Workstream | Closed / verified | Remaining gate |
+| --- | --- | --- |
+| Primary/native | All 35 primary mappings have named cumulative PASS; baseline 623/624 plus separate hosted pass, recovery 11 methods/23 examples and Build 8 six methods/12 examples retain scope | Preserve failed runs and distinguish examples from methods |
+| Current compact | Saved XXXL 23.260 s and Map/Feed/Saved stages PASS at `68a81eb`; previous anonymous Map issue did not recur | Compact-two remains one PASS/one FAIL/two, zero skips; one anonymous Journal TextClipped diagnostic has no associated element |
+| Journal triage — Codex | P2 hypothesis/acceptance gate; product cause is not attributed | Identify the affected text at largest text/VoiceOver after unlock; retain failure and named source boundaries |
+| Local validation/packages | Full-static 16/0/1 optional pglast skip at `a43efc5`; current-source Release BUILD/PACKAGE PASS; latest signed Debug phone BUILD/PACKAGE PASS | Neither package is physical acceptance; no archive/export/upload |
+| Phone | Actual installed build 28 remains `727a3ec`; initial durable backup has 54 files | Latest `a43efc5` Debug candidate is not installed; no post-install copy/normal launch/walkthrough credited; Mac locked, user unlock pending |
+| Repository | PR #126 remains DRAFT/HOLD | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Backend | User-approved SQL PR #125 deployed/verified; source 189/deployed 191 and preservation checks pass; QA deleted | No additional server or distribution authorization is inferred |
+| Handoff | Existing groups unchanged; latest ASC upload remains build 8 | Close essential acceptance before separately authorized manual TestFlight action; retain merge requirements |
+
+The final Release inspection verifies all four valid signatures/App Store
+profiles, version/build, production APS, expected groups/links/privacy/source,
+catalog/18 artwork and exclusion of known DEBUG entry flags. The Debug build
+at `a43efc5` uses the same current app tree; it is built and packaged, not
+installed. Package evidence and physical owner-data acceptance stay distinct.
+
+Map static-group, Home hit/toolbar, Feed 44-point controls/compact explanation
+and Journal summary wrapping have local repairs. Independent review is clear
+through `68a81eb`; the remaining anonymous Journal finding is not assigned to
+those earlier defects. Existing Postgrest deprecation and future Swift 6
+actor-default warnings remain nonblocking maintenance; Swift 5.0 compiles,
+feature work is frozen and no actor refactor is in this sprint.
+
+[The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves all 58 baseline reports, 33 overlapping observations, 38 roadmap
+rows and 12 held drafts. SHADOW/empty pilot remains; original review is
+earliest December 2 at 2:38 PM Eastern and smart-copy v2 December 7 at
+2:53 PM Eastern. Local passes do not resolve exact TestFlight reports.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
+
+## Retained prior sprint and acceptance evidence
+
+> The dated amendments, tracker and numbered verification labels below are
+> historical evidence. Their older builds, settings and deployment claims do
+> not define the November 30 sprint. The current ledger and risk-based
+> [verification policy](VERIFICATION_POLICY.md) define active work.
 
 Current source amendment (2026-09-18): Home Sip V3 keeps central Add > Log a Sip
 > Home in the production composer and opens setup-first, with a visible two-

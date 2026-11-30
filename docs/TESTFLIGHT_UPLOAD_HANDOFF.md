@@ -1,13 +1,114 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-16
+last_verified: 2026-11-30
 ---
 
 # TestFlight Upload Handoff
 
 Use this format for every Mugshot TestFlight archive, upload, or testing-group
 handoff.
+
+## Current candidate — November 30, 2026
+
+The current-main hardening candidate keeps marketing version **0.5.3** and uses
+build **28** across the app, widget, share and notification extensions. Signed-in
+App Store Connect inspection found build **8** as the latest distributed build;
+the connected phone initially reported development build **27**. The audit
+subsequently installed an earlier build-28 development checkpoint in place, but
+its post-install preservation, normal launch and interaction are unaccepted.
+The latest verified Debug package is not installed. Build 28 is not uploaded or
+physically accepted. The new notification extension now has its
+matching App Store provisioning profile, using the existing distribution
+certificate. Final signed Release source `68a81eb` passes all four package/profile
+checks, privacy, expected entitlements, catalog and 18 artwork checks. Final
+full-static at `a43efc5` passes 16/0/1. Required iPhone acceptance and one anonymous
+Journal accessibility diagnostic remain open in the
+[candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+and [dated audit](audits/testflight-readiness-2026-11-30/README.md).
+
+The client changes remain in [draft PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+Main includes the approved server repair and its merged deployment-record
+follow-up PR #127; merge the client PR after acceptance before using main for a
+later archive. No new production action was performed by that follow-up.
+
+**Current verdict: HOLD while required validation is incomplete.** Do not archive,
+export, upload or assign this candidate during the audit. Preserve the 12 held
+draft PRs and their acceptance holds. The existing groups remain Mugshot Team and
+Alpha Friends. TestFlight distribution does not enable Mugsy engagement delivery;
+SHADOW and both independent rollout reviews remain in effect.
+
+### What to Test — candidate 0.5.3 (28), draft
+
+> Home logging is ready to try: save a quick private sip, log a make from a
+> recipe, then close and reopen Mugshot and check Journal. At a cafe, pour another
+> sip, leave it unfinished, reopen the app and explicitly Resume it; both saved
+> memories should stay together. Try an Elsewhere sip without a setting score.
+>
+> Check Map search, Saved, Feed reactions and Activity. Like should use a
+> thumbs-up. Try Weekly Pour with quiet weeks, photos and private sips; private
+> counts should enter a shared summary only when you deliberately include them.
+> Try interrupted uploads, retries, denied photo/location permissions, large text,
+> VoiceOver and keyboard Done/Return. Reminder and Friend activity choices should
+> save independently and explain failures.
+>
+> Save a place from Apple Maps and switch accounts: each account should see only
+> its own saved places, notes and photos. Private and Friends content must respect
+> its audience, blocking must remove access, and revoked links must stop opening
+> content. New Mugsy engagement messages remain off during their separate rollout
+> review. Please include 0.5.3 (28), your device and the steps with feedback.
+
+Final handoff must identify the built source commit, merged PRs, checks, remaining
+limits and exact upload instructions. After an owner-authorized manual upload,
+verify processing, any external beta review and actual group assignment. Smoke
+test Mugshot Team before Alpha Friends; then separately accept the build-8
+upgrade, production APNs and affected feedback reports. Do not close those
+reports from local fixtures alone.
+
+### Build-specific manual upload sequence, after GO
+
+1. Recheck the candidate manifest, synchronized `main`, and App Store Connect's
+   version/build inventory. Build 28 was selected from the audit's signed-in
+   inspection and local development build 27; it has not been uploaded or
+   reserved. If 0.5.3 (28) is now present, choose the next unused build, synchronize
+   all four targets and recheck the packaged versions before uploading.
+2. Open `testMugshot.xcodeproj`, select the shared **MugshotTests** scheme and a
+   generic physical iOS destination. The scheme's Archive action uses Release.
+   Verify the app and three extensions remain 0.5.3 (28), use their exact App
+   Store profiles and have the expected distribution identity. Verify Xcode's
+   Apple-account authentication when the owner starts the manual upload.
+3. Only after the local gates pass and the owner chooses to release, archive and
+   use Organizer's **Distribute App → App Store Connect** upload route. Keep the
+   build eligible for Alpha Friends external testing; Apple's **TestFlight
+   Internal Only** route restricts it to internal groups.
+   [Apple's internal-testing restriction](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
+4. Wait for processing, paste the exact What to Test above, inspect compliance
+   prompts and smoke-test through Mugshot Team first. Then complete any required
+   TestFlight beta review and assign Alpha Friends. Processing and group
+   assignment are separate states.
+   [Apple's TestFlight workflow](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
+5. Accept the actual build-8 upgrade, production APNs, extension artwork/text
+   fallback and affected feedback reports on that processed build. Until then,
+   keep those report closures pending.
+
+### Forward fix and rollback boundary
+
+For a blocker found after upload, hold expansion to Alpha Friends and prepare a
+verified higher build number. Preserve tester data and the available backup;
+safe downgrade to build 8 has not been established. The SQL repair in PR #125
+retains old-client contracts; reverting it to the defective invoker definition
+would restore the verified permission failure. No automatic database rollback,
+tester removal, build expiration or app uninstall is authorized by this audit.
+
+Mugsy retains independent review gates: original policy review earliest
+**December 2, 2026 at 2:38 PM Eastern**, and smart-copy catalog review earliest
+**December 7, 2026 at 2:53 PM Eastern**. Neither time automatically enables
+sending or substitutes for either review.
+
+## Historical build-8 distribution record — September 16, 2026
+
+The following preserves the build-8 release evidence and published tester copy.
+Its source, runtime and device results do not accept the current candidate.
 
 TestFlight 0.5.3 (8) is the current beta. The exact `main` source at `e07cb5f`
 passed its focused iOS 27 Simulator journeys, signed connected-iPhone build,

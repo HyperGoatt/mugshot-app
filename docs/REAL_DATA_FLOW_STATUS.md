@@ -1,8 +1,55 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Native privacy-manifest reconciliation — November 30, 2026
+
+The app manifest now declares file metadata reason `C617.1` for existing
+container-local export size checks and diagnostic-log maintenance, plus elapsed
+time reason `35F9.1` for DEBUG in-app timing diagnostics. Release compiles the
+diagnostic recorders to no-ops. Existing app/app-group UserDefaults reasons stay
+declared. These declarations reflect current API use; they add no permissions,
+tracking or collection fields. Final signed Release inspection at `68a81eb`
+confirms the embedded manifest matches source. Exact package provenance and the
+remaining physical/TestFlight boundaries are tracked in the
+[audit](audits/testflight-readiness-2026-11-30/README.md).
+[Apple's required-reason definitions](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons).
+
+## Direct Home logging and explicit Cafe Session Resume — November 30, 2026
+
+A new Home make now carries its frozen initial attempt inside the navigation
+value, bound to the captured local account scope. A matching durable draft takes
+precedence after autosave; a scope change rejects both candidates. This avoids
+the reproduced **Draft unavailable** route while retaining empty starts without
+persisting empty envelopes. It changes no stored Home format or RPC contract.
+
+Explicit Resume now restores a Cafe Session only when the durable active
+additional-sip record matches the current account, draft, cafe, reference,
+secondary role and session membership. Prior attachment is cleared before
+matching. Fresh central Add remains a new draft. The UI run reproduced lost
+continuation after a successful resumed publication. Eleven focused native
+methods exercising 23 boundary examples pass. The direct six-template logging
+journey and explicit additional-sip Resume/publication/relaunch journey also
+pass in isolated iOS 27 fixtures. Physical and TestFlight acceptance remain
+separate. [RED/GREEN evidence](audits/testflight-readiness-2026-11-30/UI_RECOVERY_TDD.md).
+
+## Place-share import account boundary — November 30, 2026
+
+Each queued place import now belongs to one account activation. Account changes
+invalidate presentation and pending work, including an A-to-B-to-A round trip.
+The coordinator checks the activation after every awaited stage and freezes a
+verified bearer for cafe state, discovery interaction and list writes. A late
+response cannot populate the next account's cache or acknowledge the old promise.
+Guest imports remain local; the first authenticated attempt durably claims its
+owner before networking. Failed requests retain their stable command for retry.
+
+The suspended-response regression reproduced the previous cross-account cache
+write. The actual-source harness and all 13 native coordinator cases pass. This
+changes no backend schema, RPC versions or grants. Hardware share-extension
+round trips and the processed TestFlight upgrade remain separate acceptance
+gates. [RED/GREEN evidence](audits/testflight-readiness-2026-11-30/PLACE_IMPORT_TDD.md).
 
 ## Mugsy attention and completion signals — 2026-11-25
 

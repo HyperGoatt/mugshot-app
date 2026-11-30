@@ -1,0 +1,71 @@
+{
+  "approved_pr": 125,
+  "approved_main_commit": "7fbdb353e9ff4322556104eba1d49160428a3b51",
+  "before_captured_at": "2026-11-30T21:59:21.563906+00:00",
+  "after_captured_at": "2026-11-30T22:01:17.225263+00:00",
+  "canonical_definition_md5": "d410d4142c092676193ead561db25153",
+  "actual_definition_md5": "d410d4142c092676193ead561db25153",
+  "definition_matches_canonical": true,
+  "security_definer": true,
+  "preserved_metadata": {
+    "oid": true,
+    "owner": true,
+    "result": true,
+    "raw_acl": true,
+    "arguments": true,
+    "volatility": true,
+    "configuration": true,
+    "effective_acl": true,
+    "service_execute": true,
+    "anonymous_execute": true,
+    "authenticated_execute": true,
+    "authenticated_private_usage": true
+  },
+  "protected_relations_unchanged": true,
+  "protected_relation_count": 26,
+  "helpers_unchanged": true,
+  "storage_visibility_unchanged": true,
+  "delivery_control_unchanged": true,
+  "delivery_counts_unchanged": true,
+  "authenticated_probe": [
+    {
+      "empty_input_result_count": 0
+    }
+  ],
+  "hosted_migration": [
+    {
+      "version": "20261130220038",
+      "name": "restore_cafe_summary_authority",
+      "stored_statement_hash": "7e2ea776e214bf0491ddee4ea0948083"
+    }
+  ],
+  "source_sql_sha256": "94d1f4aa6f27ee398d23a009cfe8fec78bf82d7a576a3cbd0f33503b994cbb61",
+  "completed_physical_backup_at_utc": "2026-11-30T10:53:35.666Z",
+  "user_authorization": "Approved only PR #125 SQL repair",
+  "testflight_actions_performed": false,
+  "production_migration_count": 191,
+  "hosted_migration_version": "20261130220038",
+  "advisory_counts": {
+    "rls_enabled_no_policy": {
+      "before": 77,
+      "after": 77
+    },
+    "extension_in_public": {
+      "before": 1,
+      "after": 1
+    },
+    "anon_security_definer_function_executable": {
+      "before": 30,
+      "after": 30
+    },
+    "authenticated_security_definer_function_executable": {
+      "before": 237,
+      "after": 238
+    }
+  },
+  "issue_check_coverage": {
+    "security": "complete",
+    "performance": "complete",
+    "health": "complete"
+  }
+}

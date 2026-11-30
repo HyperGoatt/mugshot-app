@@ -4,6 +4,28 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## Current-main audit compatibility — November 30, 2026
+
+The initial readiness inventory was **188 source migrations / 190 deployed**.
+After the separately approved resolver repair below, it is **189 / 191**.
+The two intentional deployed additions belong to held work:
+`20261102160000_optional_coffee_assistance` and
+`20261105183000_home_workspace_deletion_controls`. Keep their source PRs held;
+this audit neither merges them nor removes deployed additive contracts. Current
+main's four Home RPC definitions match the isolated compatible schema, and the
+hosted ownership, immutable-version, privacy, export and deletion probes pass.
+Stored migration-statement hashes differ between historical and canonical replay
+representations; this is not a claim of byte-identical migration storage.
+
+The approved temporary data-free branch replayed the compatible 190-migration
+schema with inert QA configuration and inactive delivery schedules. All 66 hosted
+SQL contracts passed after repairing three stale test expectations, and repeated
+synthetic fixture setup passed. Auth/API/Storage/Home/People/export/deletion probes
+passed. The native Home integration case separately passed; the QA branch was
+deleted and absence confirmed at 21:14:26 UTC. [Audit evidence and cleanup](audits/testflight-readiness-2026-11-30/README.md)
+retain exact boundaries. Routine production diagnosis is read-only. Necessary
+production repairs require their own concrete review and authorization.
+
 ## Cafe summary authority repair deployed — 2026-11-30
 
 A read-only authenticated invocation reproduced PostgreSQL 42501 in production

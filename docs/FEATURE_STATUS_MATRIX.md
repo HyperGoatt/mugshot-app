@@ -1,8 +1,58 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+# Feature status matrix — candidate 0.5.3 (28)
+
+Current app source is `68a81ebda94cd00d670361ceace7780978853bbc`.
+[PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126) remains
+**DRAFT/HOLD** for anonymous Journal identification and physical acceptance. The [candidate manifest](audits/testflight-readiness-2026-11-30/CANDIDATE_MANIFEST.json)
+records distinct app, package, validation and installed-phone evidence.
+
+Current-base CI and resolved review conversations remain merge requirements;
+exact head status lives on [PR #126](https://github.com/HyperGoatt/mugshot-app/pull/126).
+
+| Area | Verified evidence | Remaining boundary |
+| --- | --- | --- |
+| Primary UI | All 35 mappings have named cumulative PASS; seven initial failures closed | Initial 28/7 remains failed; no fresh all-35 GREEN batch |
+| Native compatibility | Baseline 623/624 plus separate hosted execution; recovery 11 methods/23 examples; Build 8 six methods/12 examples PASS | No invented aggregate total or actual-owner upgrade claim |
+| Map/Elsewhere | Map Recent 30.480 s; Elsewhere Private save/relaunch 110.962 s PASS | Done branch is conditional on onscreen keyboard; physical/real-service proof remains separate |
+| Current compact | Saved XXXL 23.260 s and Map/Feed/Saved stages PASS at `68a81eb`; old anonymous Map issue did not recur | Compact-two one PASS/one FAIL/two, zero skips; overall not GREEN |
+| Journal diagnostic | One anonymous TextClipped issue, no associated element; P2 hypothesis/acceptance gate | Codex identifies text at largest text/VoiceOver after unlock; no product defect attribution established |
+| Tablet/older OS | All five mapped iPad UI cases pass across checkpoints; iOS 18.6 4/4 | Mixed iPad bundle remains failed history on an earlier corrected native fixture; 18.6 is not exact 18.5 |
+| Static | Full-static at `a43efc5`: 16 PASS/zero FAIL/one optional pglast skip | Current-base CI and resolved conversations remain merge requirements; exact head status lives on PR #126 |
+| Release package | Current-source BUILD/PACKAGE PASS: all four signatures/App Store profiles, 0.5.3 (28), production APS, expected groups/links/privacy/source/catalog/18 artwork and known DEBUG flag exclusion | Build only; no archive/export/upload, physical or production-APNs acceptance |
+| Latest Debug phone package | Signed BUILD/PACKAGE PASS at `a43efc5`, app tree `e2ef636968ec8cab1a0c504a61f9101c7abedb8c` | Not installed |
+| Actual installed phone | Build 28 from `727a3ec`; 54-file initial durable backup | No post-install copy/normal launch/walkthrough credited; Mac locked, unlock pending |
+| Backend | Authorized SQL `20261130220038`, source 189/deployed 191; 26 fingerprints/access/Storage/delivery preserved; hosted/concurrency proof and QA cleanup retained | SQL approval grants no distribution or Mugsy promotion |
+| TestFlight | Latest November 30 upload remains 0.5.3 (8); candidate 28 separate | No candidate archive/export/upload/assignment or exact feedback closure |
+| Held stack | All 12 drafts and holds unchanged | Newer Home/V4, Pocket Sip, optional assistant and premium-polish integration excluded |
+
+[The ledger](audits/testflight-readiness-2026-11-30/ROADMAP_AND_FEEDBACK.md)
+preserves 58 baseline reports, 33 observations and 38 roadmap rows; the live
+60-card review overlaps the inventory. No unique global report count follows.
+
+Independent boundary review is clear through `68a81eb` within scope. Local
+Map/Home/Feed/Journal source repairs and existing compiler-warning maintenance
+remain distinct from physical/spoken VoiceOver acceptance. Current Swift 5.0
+compiles; feature scope is frozen, with no actor refactor or universal bug-free
+claim. Mugsy remains SHADOW/empty pilot: original review earliest December 2,
+2:38 PM Eastern; smart-copy v2 earliest December 7, 2:53 PM Eastern.
+
+The [runtime matrix](audits/testflight-readiness-2026-11-30/RUNTIME_MATRIX.md)
+retains seven unconditional legacy UI skips and H01–H08 acceptance gaps.
+Native/hosted results and cumulative primary passes do not close those gaps;
+installation alone does not prove post-install copy or normal launch.
+
+## Retained dated feature evidence
+
+> The amendments and older matrix below preserve historical implementation
+> and acceptance evidence. Their migration counts, build numbers, retired
+> numbered verification labels and superseded settings/screening descriptions
+> must not be read as a fresh environment inventory. Current feature runbooks
+> and the November 30 ledger own active gates.
 
 ## Mugsy reminders — candidate with launch gates
 

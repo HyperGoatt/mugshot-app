@@ -1125,7 +1125,9 @@ struct RemoteVisitDetailView: View {
                         SipActionButton(
                         title: detail.currentUserHasLiked ? "Liked" : "Like",
                         value: "\(detail.likeCount)",
-                        systemImage: detail.currentUserHasLiked ? "heart.fill" : "heart",
+                        systemImage: PostReactionKind.controlSystemImage(
+                            for: detail.summary.socialState.viewerReaction
+                        ),
                         isActive: detail.currentUserHasLiked,
                         isEnabled: currentUserId != nil && !isSavingSocialAction
                     ) {

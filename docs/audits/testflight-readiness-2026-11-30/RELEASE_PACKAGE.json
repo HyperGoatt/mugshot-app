@@ -1,0 +1,259 @@
+{
+  "source_commit": "68a81ebda94cd00d670361ceace7780978853bbc",
+  "configuration": "Release",
+  "action": "build only",
+  "archive_export_upload": false,
+  "bundles": [
+    {
+      "bundle_identifier": "co.mugshot.app",
+      "version": "0.5.3",
+      "build": "28",
+      "executable_sha256": "39cd910d67f3dc7c36f444500bed8f546e0737bcba5dc01ec41ebc36cac6ba44",
+      "signature_valid": true,
+      "profile_name": "Mugshot App Store",
+      "profile_sha256": "67aeb07133aee53018553525d74110506115885e8f048c406d8ab3e9113520d1",
+      "profile_expiration": "2027-08-09T15:07:45Z",
+      "profile_distribution": true,
+      "aps_environment": "production",
+      "app_groups": [
+        "group.co.mugshot.app.candlewood"
+      ],
+      "privacy_manifests": [
+        {
+          "path": "PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": [
+            "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPICategorySystemBootTime"
+          ]
+        },
+        {
+          "path": "PostHog_PHPLCrashReporter.bundle/PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": []
+        },
+        {
+          "path": "swift-crypto_Crypto.bundle/PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": []
+        },
+        {
+          "path": "PostHog_PostHog.bundle/PrivacyInfo.xcprivacy",
+          "tracking": null,
+          "accessed_api_categories": [
+            "NSPrivacyAccessedAPICategoryUserDefaults"
+          ]
+        },
+        {
+          "path": "PlugIns/MugshotWidgets.appex/PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": []
+        },
+        {
+          "path": "PlugIns/MugshotShareExtension.appex/PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": [
+            "NSPrivacyAccessedAPICategoryUserDefaults"
+          ]
+        }
+      ]
+    },
+    {
+      "bundle_identifier": "co.mugshot.app.notifications",
+      "version": "0.5.3",
+      "build": "28",
+      "executable_sha256": "db29d55c8ef81f620c8e1995af2b286ec25fd597cd24615c49c331ef8663c97d",
+      "signature_valid": true,
+      "profile_name": "Mugshot Notifications App Store",
+      "profile_sha256": "88cbf5f2c004a6f6a2b81167fc02807269c7e80f334eea1f17f3a4724787282f",
+      "profile_expiration": "2027-08-09T15:07:45Z",
+      "profile_distribution": true,
+      "aps_environment": null,
+      "app_groups": [],
+      "privacy_manifests": []
+    },
+    {
+      "bundle_identifier": "co.mugshot.app.share",
+      "version": "0.5.3",
+      "build": "28",
+      "executable_sha256": "3b5ae7f6337c339e0c80653e34f7141d68c09c4b5810d0d9477529fac13aefdf",
+      "signature_valid": true,
+      "profile_name": "Mugshot Share App Store",
+      "profile_sha256": "0c6d12c987c381042b40851cd281874b5bd7b52c6a5f3113c756ccd9e0b51d93",
+      "profile_expiration": "2027-08-09T15:07:45Z",
+      "profile_distribution": true,
+      "aps_environment": null,
+      "app_groups": [
+        "group.co.mugshot.app.candlewood"
+      ],
+      "privacy_manifests": [
+        {
+          "path": "PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": [
+            "NSPrivacyAccessedAPICategoryUserDefaults"
+          ]
+        }
+      ]
+    },
+    {
+      "bundle_identifier": "co.mugshot.app.widgets",
+      "version": "0.5.3",
+      "build": "28",
+      "executable_sha256": "33db2f9a1161f6c87fc38cb7bb94d75ffac8ee83bde046cd9decaf2f23a49934",
+      "signature_valid": true,
+      "profile_name": "Mugshot Widgets App Store",
+      "profile_sha256": "81d032e2fe45f8436f241f345df17bd1093bd710cf988ab5f26d856687fbf9f8",
+      "profile_expiration": "2027-08-09T15:07:45Z",
+      "profile_distribution": true,
+      "aps_environment": null,
+      "app_groups": [],
+      "privacy_manifests": [
+        {
+          "path": "PrivacyInfo.xcprivacy",
+          "tracking": false,
+          "accessed_api_categories": []
+        }
+      ]
+    }
+  ],
+  "normal_production_configuration": true,
+  "app_privacy_manifest_matches_source": true,
+  "notification_catalog_sha256": "e2b939a7e25a1de16b4b0a51cdb3e8004b9551d34bc9e9856d01b99fd71d97f7",
+  "notification_artwork": [
+    {
+      "asset": "MugsyComingSoon",
+      "bundled_sha256": "fabcc52090230ce4c29217f6d3c0aaa472468461ffe16bdf9fe99033167ede55",
+      "source_sha256": "09b83950765cad22884fcfbf56a37501c23be964445c00b7d462e2b0ad82c4d0",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyNoCafes",
+      "bundled_sha256": "426fd5696ff241e9293e1d5503f821793fbe275ab05cf41366b63f33649025c8",
+      "source_sha256": "23fec32c1700e25dec6cdfb435a04aebd9f5a517ec1fa8d61c8806281fd2bad6",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyNoFavorites",
+      "bundled_sha256": "e4dc456e0cb5c5e16459d4ac1215438d6195ecb98b22675c7dac3e7272f96e45",
+      "source_sha256": "995b0bc92b8d63c6b76ca4c15a162b28cf18d1cea3c8ea6fc2259cbe418c2cc3",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyNoFriends",
+      "bundled_sha256": "ac4c9096c3a3c2fd6d331b90198043bee78cc2d9e4e557683b31b72fe2e463ba",
+      "source_sha256": "4d1017627ee4704c53766e3b07fd8c60ecc4e98830611fa1bccfd0ed5316a11a",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyNoWishlist",
+      "bundled_sha256": "a1ea7a276706d968bd5cc41b434303a52eca54d9b54b2f75920cf9e39b97d3c4",
+      "source_sha256": "5a44009bc9b5319eff38f0981252ef57cd3d544289a5ffcd34d53bdae4f88d41",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseBeans",
+      "bundled_sha256": "9a00b3320c8be90c657d4f24e1f848e0e9cf65a7c3024a79baface3f3f54bdaa",
+      "source_sha256": "c8258c7575628807e55cfc32a16b0863875f8bb836a367698d5aee9b6f11bdb6",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseCamera",
+      "bundled_sha256": "0c8222aa7c1f3e89d69b6d3a96028c17a3cd5b2bdf83dfba6a9f3009080f722b",
+      "source_sha256": "44105e478ae1c5c913f0e7e3db5656038925dc660ae5450636fca6e6cc677fb2",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseCelebrate",
+      "bundled_sha256": "a2610d7f179cfb1603526b4ad6e19645db1aada40ef5ea95e59830007b7df0ed",
+      "source_sha256": "4b89f0bd496721c7aca62a3812776009afc2cdf6ba614d7b89f7bda39504abb4",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseCozy",
+      "bundled_sha256": "cdd6453b3cba4a389cafef64048e00ca6bb28de1165cc87cee8796d88a6cc217",
+      "source_sha256": "92c7b56b76e22dd4c6afe100591f291e224d17a30b3752eca334475148aad074",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseGuide",
+      "bundled_sha256": "f3585e5cacc5e764bb94b555c17147dad1d46486933e40c0afc938fb83390090",
+      "source_sha256": "3d8da1baa5db7fc5418a0223bf75bd26e4e3baf133aa8db76320a61ab7594fd2",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseJournal",
+      "bundled_sha256": "ffcc0bcb10e67d706a92a8f98b04ff5115cee7daf84e16fc3b127b7eff59582a",
+      "source_sha256": "5b3bd4e90bb996b7a08a271ff0fecf0fda9629c878a74e5574e132dd0ed60825",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseMap",
+      "bundled_sha256": "b001decf02cb6dbe8170d191b6aaaffb931f8d254bed4f2262390bf171190ad0",
+      "source_sha256": "7bdfac454869a5318f8d886158ea1924b397f66cd5cd83db1d18d998dfb160c0",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseMatcha",
+      "bundled_sha256": "e5e010c2c09bf828f86142ba2494cbdc59a69e749749a492df61eddcfe099e2f",
+      "source_sha256": "53403ee7190221dba595fef6b3d165e7fc64a3e302ff8cf751f3e795bea95857",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPosePause",
+      "bundled_sha256": "aa17628f0023c17d45863e3b9f17ed5ee5b1f0b3e547c85a5b4c55302d7c2f79",
+      "source_sha256": "77a2cefa4fb03d342d1ac8a48b12c5ed281a41735837a08c956af90c90f2861d",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPosePourOver",
+      "bundled_sha256": "2d8bc29898615d34fc78bed890b49a561bc753862f4b0ac2523faf5d60c457f0",
+      "source_sha256": "efcb2d8dabb05818c1ea70dc8a29baa6ff2a6e25b67ed2e9cd73f4f9013f2d8d",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseTakeaway",
+      "bundled_sha256": "256289b3a7d59be268a3ec44d7b901c0be12a82a82d892f66a98f44bf6c11775",
+      "source_sha256": "48a7286dfc2c13267ce5732c2e99e3a46a79d34de80ab552887ac09bc0a4de5c",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseTasting",
+      "bundled_sha256": "f90fdee7ebd900ac634b8a71f29fd4aafd96c81e6ab7296a75ab75d88ed7b9f6",
+      "source_sha256": "a13a8034ed7fb2e7e3029ed765685d4c04b2ed31d424e7bef5b55ff6b6919aca",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    },
+    {
+      "asset": "MugsyPoseWave",
+      "bundled_sha256": "d59951fea221aa8d180c221538fa0bc6cc1400234c575d9dba4fac3826929608",
+      "source_sha256": "c3fae797355142ba59885f3dfd1e0673be1f3426a0f3eb5baf17ac7542ef62f5",
+      "alpha_exact": true,
+      "premultiplied_rgb_max_delta": 1
+    }
+  ],
+  "artwork_comparison": "Xcode premultiplied-alpha PNG normalized; exact alpha/dimensions; maximum composite channel rounding difference 1/255",
+  "debug_entry_flags_retained": [],
+  "cryptoextras_dynamic_linkage": false,
+  "limits": [
+    "No archive/export/upload or production APNs acceptance",
+    "Dynamic-link scan alone does not prove static-product reachability; source dependency review is separate"
+  ]
+}

@@ -57,8 +57,9 @@ values
   ((select id from alpha_activity_users where n = 2),
    (select id from alpha_activity_users where n = 1));
 
--- Defaults and device registration are account-bound, return no token, and
--- make a subsequent friend post queue eligible.
+-- A startup read and device registration are not consent. In-app Activity
+-- remains available with push off; only explicit Friend activity opt-in makes
+-- a subsequent friend post queue eligible.
 set local role authenticated;
 select set_config(
   'request.jwt.claims',
@@ -72,10 +73,17 @@ select set_config(
 do $$
 declare preferences public.notification_preferences;
 declare registration jsonb;
+declare groups jsonb;
 begin
   preferences := public.get_notification_preferences_v1();
-  if not preferences.friend_posts or not preferences.push_enabled then
-    raise exception 'alpha friend-post defaults are not enabled';
+  if preferences.push_enabled is distinct from false then
+    raise exception 'a fresh preference read implicitly enabled push';
+  end if;
+  groups := public.get_notification_groups_v1();
+  if (groups->>'friend_activity_enabled')::boolean is distinct from false
+     or (groups->>'reminders_enabled')::boolean is distinct from false
+     or (groups->>'any_push_enabled')::boolean is distinct from false then
+    raise exception 'fresh notification groups did not remain off';
   end if;
 
   registration := public.register_user_device_v2(
@@ -85,6 +93,88 @@ begin
   );
   if registration ? 'push_token' or registration ? 'user_id' then
     raise exception 'device registration leaked protected identity or token data';
+  end if;
+  if public.get_notification_groups_v1() is distinct from groups then
+    raise exception 'device registration changed notification consent';
+  end if;
+end;
+$$;
+
+reset role;
+
+insert into public.visits (
+  user_id, cafe_id, drink_type, drink_subtype, caption,
+  visibility, upload_state, overall_score, context_type
+)
+select
+  (select id from alpha_activity_users where n = 1),
+  (select id from public.cafes order by id limit 1),
+  'Coffee', 'Activity before opt-in', 'Default-off Activity contract',
+  'friends', 'complete', 4, 'Cafe';
+
+insert into alpha_activity_state (key, id)
+select 'default_off_visit', visit.id
+from public.visits visit
+where visit.caption = 'Default-off Activity contract'
+  and visit.user_id = (select id from alpha_activity_users where n = 1)
+order by visit.created_at desc, visit.id desc limit 1;
+
+do $$
+begin
+  if not exists (
+    select 1 from alpha_activity_events_debug event
+    where event.recipient_id = (select id from alpha_activity_users where n = 2)
+      and event.kind = 'friend_post'
+      and event.visit_id = (select id from alpha_activity_state where key = 'default_off_visit')
+  ) or exists (
+    select 1 from private.activity_push_deliveries delivery
+    join alpha_activity_events_debug event on event.id = delivery.activity_event_id
+    where event.recipient_id = (select id from alpha_activity_users where n = 2)
+      and event.visit_id = (select id from alpha_activity_state where key = 'default_off_visit')
+  ) then
+    raise exception 'default-off push must preserve in-app Activity without queueing delivery';
+  end if;
+end;
+$$;
+
+set local role authenticated;
+select pg_temp.approve_shared_fixture('visit', (select id from alpha_activity_state where key = 'default_off_visit'));
+
+do $$
+declare
+  groups jsonb;
+  enabled jsonb;
+  request_id uuid := gen_random_uuid();
+  preferences public.notification_preferences;
+begin
+  if not exists (
+    select 1 from public.list_activity_events_v1() activity
+    where activity.visit_id = (select id from alpha_activity_state where key = 'default_off_visit')
+      and activity.can_open_visit
+  ) then
+    raise exception 'push-off Activity was not readable by its recipient';
+  end if;
+  perform public.mark_activity_read_v1(null);
+  if public.activity_unread_count_v1() <> 0 then
+    raise exception 'push-off Activity could not be marked read';
+  end if;
+  groups := public.get_notification_groups_v1();
+  enabled := public.set_notification_group_v1(
+    'friend_activity', true, (groups->>'revision')::bigint, request_id, 'UTC'
+  );
+  if (enabled->>'friend_activity_enabled')::boolean is distinct from true
+     or (enabled->>'reminders_enabled')::boolean is distinct from false
+     or (enabled->>'any_push_enabled')::boolean is distinct from true then
+    raise exception 'explicit Friend activity opt-in changed the wrong group';
+  end if;
+  if public.set_notification_group_v1(
+    'friend_activity', true, (groups->>'revision')::bigint, request_id, 'UTC'
+  ) is distinct from enabled then
+    raise exception 'Friend activity opt-in retry was not idempotent';
+  end if;
+  preferences := public.get_notification_preferences_v1();
+  if not preferences.push_enabled or not preferences.friend_posts then
+    raise exception 'explicit Friend activity opt-in did not enable its transport';
   end if;
 end;
 $$;

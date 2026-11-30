@@ -45,6 +45,19 @@ struct SipDetailPresentationTests {
         ) == nil)
     }
 
+    @Test func neutralLikeControlUsesThumbAndPreservesExplicitReactionGlyphs() {
+        #expect(SipDetailAction.like.systemImage == "hand.thumbsup")
+        #expect(PostReactionKind.controlSystemImage(for: nil) == "hand.thumbsup")
+        #expect(PostReactionKind.controlSystemImage(for: .like) == "hand.thumbsup.fill")
+        #expect(PostReactionKind.controlSystemImage(for: .love) == "heart.fill")
+        #expect(PostReactionKind.controlSystemImage(for: .laugh) == "face.smiling.fill")
+        #expect(PostReactionKind.controlSystemImage(for: .yummy) == "cup.and.saucer.fill")
+        #expect(PostReactionKind.like.systemImage == "hand.thumbsup.fill")
+        #expect(PostReactionKind.love.systemImage == "heart.fill")
+        #expect(PostReactionKind.laugh.systemImage == "face.smiling.fill")
+        #expect(PostReactionKind.yummy.systemImage == "cup.and.saucer.fill")
+    }
+
     @Test func expressiveReactionStateAddsChangesAndRemovesOneViewerSelection() {
         let initial = VisitReactionState(
             viewerReaction: nil,

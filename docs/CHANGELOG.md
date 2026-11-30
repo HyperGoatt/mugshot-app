@@ -4,6 +4,51 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Current-main private TestFlight hardening audit
+
+- Reconcile all 58 recorded feedback reports, 38 roadmap items and 12 held draft
+  pull requests against current main; preserve historical evidence and separate
+  implementation, local checks, hardware acceptance and TestFlight acceptance.
+- Audit account isolation, publication/recovery, notifications, privacy,
+  accessibility, dependencies and release packaging with ECC regression evidence.
+- Fence place-share imports to the exact account activation, exclude cafe IDs
+  from discovery analytics, and use a consistent thumbs-up for Like controls.
+  Preserve explicit Love, Laugh and Yummy reaction symbols.
+- Repair the DEBUG tour preview's dismissal and update stale test expectations
+  for Preparation recipes, explicit draft Resume and reachable Saved Undo.
+- Repair direct recipe logging's missing transient destination, restore only the
+  matching Cafe Session when explicitly resuming an additional sip, and preserve
+  individual tour accessibility labels. Focused native boundaries and affected
+  iOS 27 journeys pass; physical and TestFlight acceptance remain separate.
+- Represent each Map rating legend entry as one static accessibility element.
+  Put Home completion button hit areas inside their labels so Save as recipe,
+  setup updates and History retain at least 44-point actionable height. Preserve
+  individual audience-control identifiers instead of inheriting a card identifier.
+  Failing framework checks and focused reruns are recorded in the audit.
+- Give Home's saved-step progress its intrinsic space, hide Feed's decorative
+  sparkles from accessibility, and provide 44-point hit areas for its dismiss
+  control and shared circular icon buttons while retaining their visual sizes.
+- Let Journal's profile summary wrap so cafe counts, entries and the taste
+  summary remain readable on narrow screens and during larger-text checks.
+- Give Feed's unchanged scope explanation the full width below its title and
+  actions, preserving readable copy alongside accessible icon hit areas on
+  compact phones.
+- Prepare 0.5.3 (28) across the app and three extensions; provision the new
+  notification extension with the existing distribution certificate. Candidate
+  hardware and TestFlight acceptance remain separate gates.
+- Declare approved native file-metadata and elapsed-time API reasons used by
+  existing export and DEBUG diagnostics. Tracking and collection fields retain
+  their existing definitions; the final signed app manifest matches source.
+- Verify final full-static 16/0/1 and all four Release signatures/App Store
+  profiles, version/build, entitlements, privacy and notification resources.
+  Preserve cumulative/mixed runtime evidence and the remaining anonymous Journal
+  diagnostic. Keep release HOLD until required physical acceptance completes;
+  no archive, export, upload or tester assignment is performed.
+- Track exact candidate verification and the manual distribution boundary in the
+  [release audit](audits/testflight-readiness-2026-11-30/README.md). Routine
+  production diagnosis remains read-only; the separately approved repair below
+  is recorded explicitly. Mugsy engagement delivery remains SHADOW.
+
 ## 2026-11-30 — Cafe summary authority repair deployed
 
 - Reproduce the production cafe-summary RPC's authenticated 42501 failure with

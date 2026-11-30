@@ -77,7 +77,9 @@ on conflict (id) do update
 set display_name = excluded.display_name,
     username = excluded.username;
 
-insert into public.cafes (
+-- Skip existing deterministic IDs before INSERT triggers run. ON CONFLICT by
+-- itself is too late for the BEFORE INSERT cafe-admission guard on a rerun.
+with fixture_cafes (
   id,
   name,
   address,
@@ -86,7 +88,7 @@ insert into public.cafes (
   latitude,
   longitude,
   apple_place_id
-)
+) as (
 values
   (
     '10000000-0000-4000-8000-000000000101',
@@ -168,6 +170,16 @@ values
     -73.9485,
     'alpha-contract-cafe-river'
   )
+)
+insert into public.cafes (
+  id, name, address, city, country, latitude, longitude, apple_place_id
+)
+select fixture.id::uuid, fixture.name, fixture.address, fixture.city,
+  fixture.country, fixture.latitude, fixture.longitude, fixture.apple_place_id
+from fixture_cafes fixture
+where not exists (
+  select 1 from public.cafes existing where existing.id = fixture.id::uuid
+)
 on conflict (id) do nothing;
 
 insert into public.visits (
