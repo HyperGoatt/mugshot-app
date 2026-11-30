@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
 
 # Mugsy reminders
@@ -33,28 +33,67 @@ was present during that initial inspection; the deployment record below
 supersedes that inventory for Mugsy. This inventory does not prove worker health
 or receipt on any device.
 
-## Consent and native experience
+## Current settings contract — November 30
 
-- Existing social permission does not activate Mugsy engagement reminders.
-- Offer one dismissible invitation after a real owner save and outside composing.
-  Choosing reminders opens preferences before requesting iOS permission.
-- Notifications groups People, My journal, Nearby, timing, pace and pause.
-- Standard permits three optional interruptions in 168 hours; Light permits one;
-  Off and pause prevent optional delivery. Limits are ceilings, never quotas.
-- Default daytime is 09:00–19:00, normal reminder time 11:00, Weekly Pour Sunday
-  18:00 and On This Day 10:00, all subject to the selected local window.
-- Seven-day, thirty-day and indefinite pause take effect on server confirmation.
-  Offline/failed writes show failure or pending state, never false success.
-- In-app invitations and cards use approved Mugsy art and the existing palette.
-  Respect dismissal and show at most one reminder card per foreground session.
-  Cards appear inline in Journal and scroll with its content, keeping Feed clear.
-- Backend absence leaves truthful previews/in-app journal use available and
-  new push preference saving unavailable. It cannot silently enable sending.
+The owner replaced the advanced notification screens with exactly two switches
+inline in the existing Settings screen:
 
-Development builds support `--debug-open-mugsy-reminders` to open the real
-owner settings after authentication restoration. This navigation-only shortcut
-uses the normal service and changes no consent, permission or journal data;
-it does not enable the isolated UI-test fixture or its reset behavior.
+| Switch | Meaning |
+| --- | --- |
+| **Reminders** | Mugsy logging nudges, Weekly Pour and On This Day. |
+| **Friend activity** | Requests, tags, comments, invitations and grouped friend updates. |
+
+No separate notification hub, reminder detail screen, pace picker, scheduling
+controls or pause menu is part of the current product surface. The existing
+Settings hierarchy and brand styling remain the entry point. Changing one group
+must not change the other group. Friend activity OFF must never disable Reminders.
+Each switch shows its confirmed state and handles loading, pending writes and
+failure honestly; an unconfirmed request must not appear successfully saved.
+
+Opening Settings preserves existing member consent. Legacy Weekly Pour or On
+This Day consent does not grant Mugsy logging consent. An explicit Reminders ON
+action opts into the whole reminder bundle; Reminders OFF disables that bundle.
+Friend activity ON authorizes only the social group. iOS notification permission
+is requested only through an explicit enable action when required, and declining
+it does not remove in-app Journal or Activity access.
+
+Nearby discovery retains its existing location and on-device opt-in boundary.
+The Reminders group gates optional Nearby delivery, but enabling it never turns
+on Nearby monitoring, requests background location or creates a location opt-in.
+A Nearby notification still needs the prior explicit Nearby/location permission,
+an eligible on-device match and a shared attention permit.
+
+Timing and fatigue protection are automatic: at most three optional notifications
+per rolling 168 hours, at least 48 hours apart, default reminder hours 09:00–19:00
+and normal Mugsy time 11:00 in the current device timezone. Weekly Pour remains
+Sunday 18:00 and On This Day 10:00 when eligible and inside the daytime window.
+These are ceilings and eligibility windows, never a quota or promise of delivery.
+Existing routing, privacy, inactivity sunset and shared-budget protections remain.
+
+The owner-scoped `get_notification_groups_v1` and `set_notification_group_v1`
+interfaces read and change these groups. A write targets one group and carries
+its enabled value, expected revision, stable request UUID and IANA timezone.
+The server applies member changes atomically under the authenticated owner,
+rejects stale revisions and account mismatches, and returns the confirmed groups.
+A retry reuses its request UUID and payload rather than duplicating a change.
+A group write cannot enable delivery mode, bypass the shadow gate, alter the
+other group's choices or grant system/location permission.
+
+This November 30 UI/RPC amendment is being implemented in source. Its new RPCs
+have not yet been deployed or accepted on hardware. Final build, deployment and
+verification evidence will be recorded separately; the dated November 25 results
+below establish the earlier advanced controls only.
+
+A read-only November 30 recheck confirms SHADOW still dates from
+**2026-11-25 19:38:23 UTC**, with an empty pilot allowlist and zero live Mugsy
+charges. The earliest seven-day review remains December 2 at 19:38:23 UTC.
+No pilot/live transition or engagement send follows from this settings change.
+
+In-app invitations and cards retain the approved Mugsy artwork and palette.
+Respect dismissal and show at most one reminder card per foreground session.
+Cards appear inline in Journal and scroll with its content, keeping Feed clear.
+The nine [November 25 native captures](design/mugsy-reminders-2026-11-25/index.html)
+remain historical evidence and are not screenshots of these two-switch controls.
 
 ## Attention policy
 
@@ -69,8 +108,8 @@ fails closed. Select one eligible installation for optional pushes.
 Priority is requested opportunity, Weekly Pour, On This Day, casual friend
 summary, second-memory invitation, return invitation, then nearby. Every priority
 must pass the same budget and consent checks. Group casual Activity without
-removing its underlying rows. Requests, tags, comments and invitations keep their
-own controls. Comment bursts on one thread are grouped over fifteen minutes.
+removing its underlying rows. Requests, tags, comments and invitations belong to the
+Friend activity switch. Comment bursts on one thread are grouped over fifteen minutes.
 Mugsy never creates an unread badge, sound or urgent interruption level.
 
 A first-memory invitation needs explicit consent and 48 hours without a first
@@ -195,7 +234,12 @@ complaints, route failures above 1% after 100 taps, or opt-outs two percentage
 points above control after each arm reaches 100 observed accounts. Small samples
 remain count-based feedback, not fabricated rate precision.
 
-## Verification and acceptance record
+## November 25 verification and acceptance record
+
+These results cover the earlier advanced settings and notification foundation.
+They do not establish verification, deployment or hardware acceptance of the
+November 30 two-switch amendment.
+
 
 | Boundary | Evidence |
 | --- | --- |
@@ -218,10 +262,10 @@ journey scrolls to the control and verifies that it and Save remain reachable.
 The original test results remain local evidence rather than being rewritten.
 
 Local artifacts are under `/tmp/mugshot-mugsy-*`; owner backup data and credentials
-are excluded from Git. The source branch is `codex/mugsy-reminders`. Production
-rollout still requires source-matched schema/worker release, seven real shadow
-days, hardware notification acceptance, a consenting pilot, and the explicit
-launch decision. The named App Store notification-extension profile is not
+are excluded from Git. The November 25 source branch was `codex/mugsy-reminders`.
+The later authorized schema/worker deployment is recorded below. Seven real
+shadow days, hardware notification acceptance, a consenting pilot and an explicit
+launch decision remain separate gates. The named App Store notification-extension profile is not
 created or verified by development signing.
 
 ### Initial signed phone handoff — build 20
@@ -244,7 +288,7 @@ header. The subsequent Journal placement correction and verification supersede
 that layout; this initial install remains data-preservation evidence only.
 Hardware notification receipt and owner acceptance remain separate gates.
 
-### Current signed phone handoff — build 21
+### November 25 signed phone handoff — build 21
 
 Build 0.5.3 (21) was compiled from source `cded57f` and installed in place.
 Deep signature validation passed. The real signed app opened Mugsy settings after
@@ -319,8 +363,8 @@ Its existing Mugsy consent remains OFF; no other account was enrolled.
 
 ### Real phone controls
 
-The installed development app remains build 0.5.3 (21); no native app code or
-App Store build was changed by this backend rollout. After the owner made the
+The November 25 backend rollout retained installed development build 0.5.3 (21);
+no native app code or App Store build was changed by that deployment. After the owner made the
 phone available to Mirroring, the real controls displayed an enabled Save action.
 An unchanged save reached revision 1. Light pace saved as revision 2 and survived
 terminating/relaunching the real app; the owner-scoped server record independently
@@ -332,8 +376,13 @@ pause, resume and restoration without test fixtures or account reset. Its signed
 hardware test bundle compiles. The first runner attempt was blocked before test
 execution by Xcode LocalAuthentication/SFAutoUnlock; it is not a passing test.
 The successful Save/Light phone journey above used the actual Mirroring UI and
-read-only server verification instead. Remaining pause/resume acceptance awaits
-the required unlocked-device state. These checks never enable Mugsy consent.
+read-only server verification instead. These checks did not enable Mugsy consent.
+
+**Correction — November 30:** the automated pause/resume journey remained blocked
+by Apple LocalAuthentication/SFAutoUnlock even after the phone was unlocked.
+Unlocking alone did not resolve the runner failure. Hardware pause/resume was
+not accepted; the successful manual Save/Light/relaunch evidence above remains
+valid for the earlier controls. The new two-switch UI supersedes those controls.
 
 Never-managed legacy social alerts retain their existing behavior during shadow.
 Their direct-alert receipts are not yet part of shadow collision accounting, so

@@ -1,8 +1,31 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
+
+## Two-switch settings amendment — 2026-11-30
+
+The current owner-selected UI is exactly two switches inline in existing
+Settings: **Reminders** (Mugsy, Weekly Pour, On This Day) and **Friend activity**.
+The [current group contract](MUGSY_REMINDERS.md#current-settings-contract--november-30)
+supersedes the earlier hub, detail screens, manual pace, timing and pause controls.
+The shared optional budget, quiet hours, fatigue policy and secure routing remain
+in effect automatically. A Friend activity change cannot disable Reminders.
+Legacy reflection consent never automatically opts someone into Mugsy logging;
+explicitly enabling Reminders authorizes the bundle. Nearby still needs its prior
+location opt-in and an attention permit, with no automatic location enrollment.
+
+Owner-bound `get_notification_groups_v1` / `set_notification_group_v1` provide an
+atomic, revision-checked and idempotent group boundary. This new source amendment
+is not yet a new RPC deployment or hardware acceptance record. The November 30
+read-only recheck confirms the previous backend is still SHADOW, begun November
+25 at 19:38:23 UTC, with an empty pilot allowlist and zero live Mugsy charges.
+Production sending and TestFlight remain separate gates.
+
+The earlier Save/Light/relaunch acceptance remains evidence for the prior UI.
+The automated pause runner remained blocked by Apple LocalAuthentication even
+after unlock on November 30; unlocking alone is not the outstanding solution.
 
 ## Mugsy shared attention amendment — 2026-11-25
 
