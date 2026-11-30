@@ -1,0 +1,20 @@
+{
+  "source_commit": "a90354f",
+  "base_commit": "0fd0013e6d53f8fb7e98c8df65710f3fa9f2b7f8",
+  "captured_at_utc": "2026-11-30T17:54:05.983876+00:00",
+  "simulator_id": "08DA7891-FE7C-46B2-A462-50715024B36F",
+  "platform": "iOS 27 Simulator",
+  "app_bundle_id": "co.mugshot.app",
+  "launch_arguments": [
+    "--ui-testing",
+    "--ui-testing-activity-inbox"
+  ],
+  "fixture": "ActivityInboxPreviewHost with fictional second-memory, friend comment, Weekly Pour and anniversary rows",
+  "capture_method": "xcrun simctl io screenshot; original PNG, unaltered",
+  "file": "compact-reminder-themes.png",
+  "width": 1206,
+  "height": 2622,
+  "sha256": "7cad942b1180e12d42be061e83a128b39e663e4a587eba788500860e32e93a82",
+  "runtime_screen_hash": "16f1z7h",
+  "verification": "Debug Simulator build succeeded; focused native visual and runtime accessibility snapshot review. No new XCTest run."
+}

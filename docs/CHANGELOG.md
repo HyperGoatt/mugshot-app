@@ -13,6 +13,9 @@ last_verified: 2026-11-30
   source context for VoiceOver and existing catalog framing elsewhere.
 - Add a fictional anniversary to the native Activity preview. No notification
   delivery, preference, destination or backend contract changes.
+- Verify the [native themed preview](design/activity-mugsy-themes-2026-11-30/README.md),
+  Debug compiles and fast static checks. Install/launch development **0.5.3 (25)**
+  on the owner's iPhone in place; all 52 app-support files remain byte-identical.
 
 
 ## 2026-11-30 — Activity reminder inbox and Mugsy refresh

@@ -29,7 +29,18 @@ activity settings remain the only notification switches.
 Unknown families use Helpful guide. A future system social digest can use Friends
 hello; current social summaries retain their underlying friend Activity rows.
 This is native inbox presentation; it does not change remote payloads, consent,
-delivery rules or push artwork templates.
+delivery rules or push artwork templates. The current
+[compact native preview](design/activity-mugsy-themes-2026-11-30/README.md) records
+the themed presentation; the earlier gallery below retains the original layout
+and behavior-test evidence.
+
+The compact presentation passed Debug Simulator and signed-device compiles, all
+ten fast static checks and focused native visual/accessibility-label review.
+Native source `a90354f` is installed and launched as development **0.5.3 (25)**
+on the owner's connected iPhone. All 52 pre-install Application Support files
+remain byte-identical. This confirms installation and launch; visual owner
+acceptance and real notification receipt remain separate. No new XCTest run,
+backend deployment or TestFlight upload was required for this presentation change.
 
 `list_activity_inbox_v1` merges owner-visible Activity, genuinely APNs-accepted
 Mugsy logging/reflection messages, deduplicated sent legacy reflections, and
