@@ -343,18 +343,19 @@ private struct ActivityEventRow: View {
     var isOpening = false
     let onOpen: () -> Void
     let onRemoveTag: () -> Void
+    private let avatarSize: CGFloat = 44
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
                 HStack(alignment: .top, spacing: 12) {
                     if event.isReminder {
-                        Image(reminderAsset)
-                            .resizable().scaledToFit().frame(width: 48, height: 48)
+                        MugsyCatalogView(pose: reminderPose, rendering: .artwork, fillsArtworkFrame: true)
+                            .frame(width: avatarSize, height: avatarSize)
                             .accessibilityHidden(true)
                     } else {
                         ZStack(alignment: .bottomTrailing) {
-                            MugshotAvatar(name: event.displayName, size: 44, imageURL: event.actorAvatarURL)
+                            MugshotAvatar(name: event.displayName, size: avatarSize, imageURL: event.actorAvatarURL)
                             Image(systemName: event.kind.systemImage)
                                 .font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white)
                                 .frame(width: 19, height: 19).background(Color.mugshotSageText, in: Circle())
@@ -372,9 +373,6 @@ private struct ActivityEventRow: View {
                             Text(relativeTime)
                                 .font(.caption2.weight(.medium))
                                 .foregroundColor(.tertiaryText)
-                        }
-                        if event.isReminder {
-                            Text("From Mugsy").font(.caption2.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
                         }
                         Text(event.body)
                             .font(.footnote)
@@ -421,14 +419,19 @@ private struct ActivityEventRow: View {
         }
     }
 
-    private var reminderAsset: String {
+    private var reminderPose: MugsyCatalogPose {
         switch event.reminder?.family {
-        case "first_memory", "return_memory": "MugsyPoseWave"
-        case "home_memory": "MugsyPoseBeans"
-        case "photo_memory": "MugsyPoseCamera"
-        case "repeat_memory": "MugsyPoseCozy"
-        case "nearby": "MugsyPoseMap"
-        default: "MugsyPoseJournal"
+        case "first_memory": .helpfulGuide
+        case "second_memory": .firstSipCelebration
+        case "photo_memory": .cameraCompanion
+        case "repeat_memory": .cozyRitual
+        case "home_memory": .carefulBuilder
+        case "weekly_pour": .journalKeeper
+        case "on_this_day": .heartKeeper
+        case "return_memory": .welcomeWave
+        case "nearby": .mapExplorer
+        case "social_digest": .friendsHello
+        default: .helpfulGuide
         }
     }
 
@@ -439,7 +442,7 @@ private struct ActivityEventRow: View {
     }
 
     private var accessibilityLabel: String {
-        "\(event.isRead ? "Read" : "Unread"). \(event.title). \(event.body). \(relativeTime)"
+        "\(event.isRead ? "Read" : "Unread"). \(event.isReminder ? "Mugsy. " : "")\(event.title). \(event.body). \(relativeTime)"
     }
 }
 

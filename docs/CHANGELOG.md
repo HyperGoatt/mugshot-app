@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-11-30
 ---
 
+## 2026-11-30 — Compact themed Mugsy reminders
+
+- Give reminder families distinct approved Mugsy looks in Activity, including
+  celebration, journal, heart, guide, cozy, camera, builder, wave and map poses.
+- Match the social avatar's 44-point slot using complete alpha-registered artwork,
+  and remove the visible author subline to keep reminder rows compact. Preserve
+  source context for VoiceOver and existing catalog framing elsewhere.
+- Add a fictional anniversary to the native Activity preview. No notification
+  delivery, preference, destination or backend contract changes.
+
+
 ## 2026-11-30 — Activity reminder inbox and Mugsy refresh
 
 - Include real Mugsy and legacy reflection notifications in the existing bell's

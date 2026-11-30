@@ -7,8 +7,29 @@ last_verified: 2026-11-30
 ## Activity inbox amendment — 2026-11-30
 
 The Feed bell opens one chronological Activity list containing social events and
-real reminder history. Mugsy rows use approved static artwork. Existing Reminders
-and Friend activity settings remain the only notification switches.
+real reminder history. Mugsy rows use approved static artwork selected by the
+reminder family. Both social avatars and Mugsy reserve the same 44-point image
+slot; Mugsy uses measured alpha bounds to fill it without stretching or clipping
+limbs and props. The visible author subline is removed, keeping the title/body
+layout compact; VoiceOver still identifies Mugsy. Existing Reminders and Friend
+activity settings remain the only notification switches.
+
+| Reminder theme | Approved Mugsy look |
+| --- | --- |
+| First memory | Helpful guide |
+| Second memory | First-sip celebration |
+| Photo capture | Camera companion |
+| Repeat memory | Cozy ritual |
+| Home memory | Careful builder |
+| Weekly Pour | Journal keeper |
+| On This Day | Heart keeper |
+| Return | Welcome wave |
+| Nearby | Map explorer |
+
+Unknown families use Helpful guide. A future system social digest can use Friends
+hello; current social summaries retain their underlying friend Activity rows.
+This is native inbox presentation; it does not change remote payloads, consent,
+delivery rules or push artwork templates.
 
 `list_activity_inbox_v1` merges owner-visible Activity, genuinely APNs-accepted
 Mugsy logging/reflection messages, deduplicated sent legacy reflections, and
