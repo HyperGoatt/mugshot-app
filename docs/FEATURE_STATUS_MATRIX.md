@@ -48,9 +48,11 @@ no client, mixed-inbox read state, retry and unavailable reminders.
 
 Settings and safety presentation have local cancellation, failure and
 accessibility checks. The current controls are Reminders and Friend activity.
-The earlier pace and pause interface below is historical. The app still
-defers notification delivery, cloud access and reviewer actions to their
-existing owners.
+The earlier pace and pause interface below is historical. A separate
+local host exercised reviewer and content owner forms, including missing
+photos, conflicts and unconfirmed decisions. Notification delivery, cloud
+access, actual reviewer permissions and decision writes remain unverified.
+
 The Journal, Log a Sip, Feed, detail and editor changes use the existing
 audiences and storage. The Map and Saved changes preserve location,
 list roles and cafe-state contracts. Signed-in list services have source

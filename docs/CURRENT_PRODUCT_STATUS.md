@@ -49,6 +49,12 @@ posts in its explanation of profile visibility. Friend Discovery shows
 unavailability on a failed read. Live preference changes, deletion, export,
 notification delivery and privileged moderation are outside the local run.
 
+Content Status explains what Mugshot checks. Reviewers see the full
+action and who receives the result. The content owner can read a reason
+for rejection. A report receipt shows the status. Enforcement reasons
+and appeal results can reach the affected member. The isolated preview
+uses synthetic cases without access to a moderation service.
+
 Journal pairs each drink with its place and photo, then gives the caption the
 full reading width. Review shows the audience and separate raw note setting
 before the score details. The save action identifies the audience, retry or

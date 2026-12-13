@@ -227,6 +227,34 @@ populated data. A synthetic safety banner reproduced a 14.5 pt Review button.
 Keyboard and cancellation checks include a failed comment edit and unsent
 report. Operator decisions and authenticated recovery remain separate gates.
 
+### Reviewers and content owners
+
+No privileged user was created. An isolated Simulator host compiles
+the production form sources with synthetic content, no network client,
+no media URLs and a service double that cannot apply decisions. Only
+the signed-out boundary uses the real Settings stack. The host, its
+tests and the fabricated records stay outside the app targets.
+
+- The native picker displayed “No enf…t action” on SE. The new control
+  displays the full selection and keeps its existing action codes.
+  Cancelling confirmation leaves the reason in place. Whitespace
+  trimming and limits match the original validation. A simulated
+  failure offered Refresh case without a receipt. Refresh kept the text.
+- The reporter gets a status update. An enforcement action can expose
+  the reason to the affected member. The appeal summary goes to the
+  member who appealed. Starting a review leaves the case open. Tests
+  checked these choices before and during confirmation. See the
+  receipt projection in `20260722100000`, the report action in
+  `20260913035953` and the appeal summary in `20260913035050`.
+- The shortened end date and time fit at accessibility5 on SE. In the
+  author form the editor ended 20.5 pt below the top of Done. Scaled
+  spacing moved the bottom of the field 8.5 pt above it. The same
+  bounds check passed on the other phone and tablet.
+- A missing image disabled approval. A conflict or technical failure
+  did not offer a decision. The existing scene cleanup, expiring
+  previews, role checks and service operations remain unchanged.
+  A signed-in reviewer and real delivery remain unverified.
+
 ## People and Activity
 
 For People, use `--ui-testing-people-hub-design-qa`. The populated fixture

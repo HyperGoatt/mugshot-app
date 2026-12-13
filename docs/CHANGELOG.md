@@ -6,6 +6,9 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Show complete report and appeal choices, who can see the reason and
+  when a case stays open. Keep the owner’s request and the keyboard
+  controls accessible at large text sizes.
 - Name the Cafe shortcut on the small widget. Share the app palette with
   both extension targets. Identify a queued cafe request separately from
   an imported place. Keep the list, Want to Try choice and private note
