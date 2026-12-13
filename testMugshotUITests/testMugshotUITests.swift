@@ -444,6 +444,87 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testCafeFailureKeepsAudienceAndRetriesOnceIntoJournal() throws {
+        let app = launch(reset: true, extraArguments: ["--ui-testing-fail-first-save"])
+        let name = "Maple cortado"
+        app.buttons["Saved"].tap()
+        let log = v3Element("saved.cafe.logSip.00000000-0000-4000-8000-000000000002", in: app)
+        tapAfterRevealing(log, in: app)
+        let missed = v3Element("logASipV3.photoFallback.missed", in: app)
+        XCTAssertTrue(missed.waitForExistence(timeout: 4))
+        attachScreenshot(named: "setup")
+        missed.tap()
+        let drink = v3Element("logASipV3.drinkName", in: app)
+        tapAfterRevealing(drink, in: app)
+        drink.typeText(name)
+        XCTAssertEqual(drink.value as? String, name)
+        attachScreenshot(named: "typing")
+        tapV3PrimaryAction(in: app)
+
+        XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
+        tapAfterRevealing(v3Element("logASipV3.sipScore", in: app), in: app)
+        attachScreenshot(named: "sip-score")
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["How was the cafe?"].waitForExistence(timeout: 4))
+        tapAfterRevealing(v3Element("logASipV3.contextScore", in: app), in: app)
+        attachScreenshot(named: "cafe-score")
+        tapV3PrimaryAction(in: app)
+
+        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
+        attachScreenshot(named: "review")
+        let caption = v3Element("logASipV3.caption", in: app)
+        tapAfterRevealing(caption, in: app)
+        let note = "Rain at the window. Just enough maple."
+        caption.typeText(note)
+        XCTAssertEqual(caption.value as? String, note)
+        dismissKeyboard(in: app)
+        // The Feed stays mounted under Add. Its Friends scope shares the label.
+        let choices = app.buttons.matching(NSPredicate(format: "identifier != %@", "feed.scope.control"))
+        let friends = choices.matching(NSPredicate(format: "label == %@", "Friends")).firstMatch
+        let onlyMe = choices.matching(NSPredicate(format: "label == %@", "Private")).firstMatch
+        tapAfterRevealing(onlyMe, in: app)
+        XCTAssertTrue(onlyMe.isSelected)
+        tapAfterRevealing(friends, in: app)
+        XCTAssertTrue(friends.isSelected)
+        attachScreenshot(named: "audience")
+        tapV3PrimaryAction(in: app)
+        let failure = app.staticTexts["We couldn’t finish this save. Your sip is safe—try again."]
+        XCTAssertTrue(failure.waitForExistence(timeout: 4))
+        XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertEqual(caption.value as? String, note)
+        attachScreenshot(named: "failed-save")
+
+        app.terminate()
+        app.launchArguments = ["--ui-testing", "--ui-testing-fail-first-save"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 6))
+        app.buttons["Add"].tap()
+        let resume = app.buttons["logASipV3.resumeDraft"]
+        if resume.waitForExistence(timeout: 2) { resume.tap() }
+        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertEqual(caption.value as? String, note)
+        attachScreenshot(named: "retry")
+        publishV3(in: app, audience: "Friends")
+        attachScreenshot(named: "confirmed")
+        finishSuccessfulV3Sip(in: app)
+        app.buttons["mugshot.tab.journal"].tap()
+        let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        attachScreenshot(named: "journal-retrieved")
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "journey-journal-tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
+        XCTAssertTrue(journal.staticTexts[note].exists)
+        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
+        attachScreenshot(named: "opened")
+    }
+
+    @MainActor
     func testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch() throws {
         let app = launch(reset: true)
         let firstDrink = "Elsewhere cortado"
@@ -562,23 +643,26 @@ final class testMugshotUITests: XCTestCase {
         let home = v3Element("logASipV3.context.home", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 3))
         home.tap()
-        XCTAssertTrue(v3Element("logASipV3.drinkName", in: app).exists)
+        let quickLog = app.buttons["logASipV3.home.quickLog"]
+        XCTAssertTrue(quickLog.waitForExistence(timeout: 4))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
-
+        quickLog.tap()
         let drinkField = v3Element("logASipV3.drinkName", in: app)
-        drinkField.tap()
-        typeTextReliably("Accessibility audit cortado", into: drinkField)
-        if !app.staticTexts["How was the sip?"].waitForExistence(timeout: 1) {
-            tapV3PrimaryAction(in: app)
-        }
-        XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 3))
+        XCTAssertTrue(drinkField.waitForExistence(timeout: 4))
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        tapAfterRevealing(drinkField, in: app)
+        drinkField.typeText("Accessibility audit cortado")
+        XCTAssertEqual(drinkField.value as? String, "Accessibility audit cortado")
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
 
+        // The current quick log keeps the optional rating and make-again choice
+        // on the same step. Continuing commits a private make.
         let sipScore = v3Element("logASipV3.sipScore", in: app)
         tapAfterRevealing(sipScore, in: app)
-        sipScore.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)).tap()
         tapV3PrimaryAction(in: app)
-        XCTAssertTrue(app.staticTexts["Would you make it again?"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
     }
 

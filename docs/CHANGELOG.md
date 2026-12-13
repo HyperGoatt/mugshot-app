@@ -1,8 +1,16 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-12
 ---
+
+## 2026-12-12 — Native Journal and capture review
+
+- Add repeatable local comparisons for matching sips with a photo, no photo,
+  unavailable media and longer text. Follow a failed Cafe save through relaunch,
+  audience verification, retry and retrieval.
+- Cover Saved load failure separately from an empty library and exercise the
+  current Home Quick log path in the accessibility audit.
 
 ## 2026-11-30 — Cafe summary authority repair deployed
 

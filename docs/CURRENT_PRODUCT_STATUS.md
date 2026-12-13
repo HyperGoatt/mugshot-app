@@ -1,8 +1,14 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-12-12
 ---
+
+## Native design review — 2026-12-12
+
+The native review uses isolated Debug fixtures and Simulator journeys. The
+review covers presentation, audience explanation and recovery cues. It does
+not authorize service changes, a release, or a change to any acceptance hold.
 
 ## Mugsy reminders — 2026-11-25 candidate
 
