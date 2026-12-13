@@ -68,7 +68,7 @@ struct SharedCafeListsView: View {
             }
 
             if stateAccountID != currentUserID || (isLoading && !hasLoaded) {
-                MugshotLoadingState(layout: .collection, count: 3)
+                MugshotLoadingState(layout: .collection, count: 3, label: "Loading cafe lists")
             } else if let errorMessage, !hasLoaded {
                 MugshotRecoveryCard(
                     title: "Cafe lists need another try",
@@ -106,7 +106,7 @@ struct SharedCafeListsView: View {
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case let .create(accountID):
-                CafeListEditorSheet(mode: .create, accountID: accountID) { created in
+                CafeListEditorSheet(mode: .create, accountID: accountID) { created, _ in
                     guard accountID == currentUserID,
                           accountID == stateAccountID else { return }
                     activeSheet = nil
@@ -401,9 +401,7 @@ private struct CollaborativeCafeListTile: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
             }
-            Label(list.visibility.title, systemImage: visibilityIcon)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.mugshotSageText)
+            list.visibility.audienceLabel
 
             Text(list.title)
                 .font(.headline.weight(.bold))
@@ -462,7 +460,7 @@ private struct CollaborativeCafeListTile: View {
         var parts = [
             list.title,
             "\(list.visibility.title) list",
-            "\(list.cafeCount) \(list.cafeCount == 1 ? "cafe" : "cafes")"
+            MugshotCount.cafes(list.cafeCount)
         ]
         if list.collaboratorCount > 0 {
             parts.append(
@@ -475,13 +473,41 @@ private struct CollaborativeCafeListTile: View {
         }
         return parts.joined(separator: ", ")
     }
+}
+
+private extension CafeListVisibility {
+    var audienceLabel: some View {
+        Label(title, systemImage: visibilityIcon)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("List visibility, \(title)")
+    }
 
     private var visibilityIcon: String {
-        switch list.visibility {
+        switch self {
         case .private: "lock.fill"
         case .friends: "person.2.fill"
         case .invited: "person.crop.circle.badge.checkmark"
         case .public: "globe.americas.fill"
+        }
+    }
+}
+
+/// A list summary has counts but may omit the actual places. A failed
+/// read must not invite someone to add the first cafe to an existing list.
+struct CafeListEmptyState: View {
+    let confirmedEmpty: Bool
+    let message: String
+
+    var body: some View {
+        if confirmedEmpty {
+            MugsyEmptyStateView(placement: .sharedLists, title: "No cafes yet", message: message)
+        } else {
+            Text("Cafe details aren’t available right now.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -497,9 +523,12 @@ private struct CollaborativeCafeListDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var list: CollaborativeCafeList
     @State private var isLoading = true
+    @State private var activeReadID: UUID?
+    @State private var needsListRefresh = false
     @State private var isMutating = false
     @State private var errorMessage: String?
     @State private var statusMessage: String?
+    @State private var visibilityNotice: String?
     @State private var activeSheet: DetailSheet?
     @State private var confirmation: DetailConfirmation?
     @State private var presentedCafe: Cafe?
@@ -522,7 +551,12 @@ private struct CollaborativeCafeListDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MugshotScreenHeader(list.title, subtitle: list.description ?? list.visibility.title)
+                VStack(alignment: .leading, spacing: 0) {
+                    list.visibility.audienceLabel
+                        .padding(.horizontal, DesignSystem.Space.md)
+                        .padding(.top, DesignSystem.Space.sm)
+                    MugshotScreenHeader(list.title, subtitle: list.description)
+                }
 
                 summaryMetrics
                     .padding(.horizontal, 16)
@@ -530,7 +564,7 @@ private struct CollaborativeCafeListDetailView: View {
                 if !list.socialActionsAvailable {
                     InlineCafeListNotice(
                         title: "This list is view-only right now",
-                        message: "Your current account status keeps social changes paused. Your cafes are still visible."
+                        message: "Your current account status keeps social changes paused."
                     )
                     .padding(.horizontal, 16)
                 }
@@ -544,19 +578,20 @@ private struct CollaborativeCafeListDetailView: View {
                     .padding(.horizontal, 16)
                 }
 
-                if let errorMessage {
+                if let errorMessage, activeSheet != .addCafe, activeSheet != .invite {
                     InlineCafeListNotice(
-                        title: "That change needs another try",
+                        title: "Check this list",
                         message: errorMessage,
                         actionTitle: "Reload"
                     ) {
                         Task { await load() }
                     }
+                    .disabled(isLoading)
                     .padding(.horizontal, 16)
                 }
 
                 if isLoading, list.items == nil {
-                    MugshotLoadingState(layout: .journal, count: 3)
+                    MugshotLoadingState(layout: .journal, count: 3, label: "Loading cafes in this list")
                         .padding(.horizontal, 16)
                 } else if !list.canViewItems {
                     invitationPrivacyState
@@ -569,6 +604,28 @@ private struct CollaborativeCafeListDetailView: View {
             .padding(.bottom, 40)
         }
         .background(Color.creamWhite)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let visibilityNotice {
+                HStack(spacing: 0) {
+                    MugshotFormError(
+                        message: visibilityNotice,
+                        identifier: "list.visibility.notice",
+                        title: "Visibility"
+                    )
+                    Button {
+                        self.visibilityNotice = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Dismiss visibility notice")
+                    .foregroundStyle(Color.roastBrown)
+                    .padding(.trailing, DesignSystem.Space.xs)
+                }
+                .background(Color.sandBeige)
+            }
+        }
         .navigationTitle("Cafe list")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
@@ -581,7 +638,8 @@ private struct CollaborativeCafeListDetailView: View {
                     existingCafeIDs: Set(list.resolvedItems.map(\.cafeID)),
                     currentUserID: currentUserID
                 ) { cafe in
-                    Task { await add(cafe) }
+                    await add(cafe)
+                    return errorMessage
                 }
             case .invite:
                 CafeListFriendPicker(
@@ -590,9 +648,16 @@ private struct CollaborativeCafeListDetailView: View {
                     try await invite(friend: friend, role: role)
                 }
             case .edit:
-                CafeListEditorSheet(mode: .edit(list), accountID: currentUserID) { updated in
+                CafeListEditorSheet(mode: .edit(list), accountID: currentUserID) { updated, requested in
                     activeSheet = nil
+                    statusMessage = nil
+                    errorMessage = nil
                     apply(updated)
+                    // Publication can return a different audience from the
+                    // editor's selection. Always show the confirmed value.
+                    if updated.visibility != requested {
+                        visibilityNotice = "You chose \(requested.title). The saved list is \(updated.visibility.title)."
+                    }
                 }
             case .transfer:
                 CafeListTransferSheet(
@@ -619,7 +684,7 @@ private struct CollaborativeCafeListDetailView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if list.canManage || list.canLeave {
-            ToolbarItem(placement: .topBarTrailing) {
+            MugshotToolbarAction(placement: .topBarTrailing) {
                 Menu {
                     if list.canManage {
                         Button {
@@ -651,6 +716,7 @@ private struct CollaborativeCafeListDetailView: View {
                     Image(systemName: "ellipsis.circle")
                 }
                 .disabled(isMutating)
+                .menuStyle(.button)
                 .accessibilityLabel("Cafe list actions")
             }
         }
@@ -681,7 +747,11 @@ private struct CollaborativeCafeListDetailView: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                     }
-                    if isMutating { ProgressView().controlSize(.small) }
+                    if isMutating {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityLabel("Updating cafe list")
+                    }
                 }
                 .padding(.horizontal, 16)
                 .disabled(isMutating)
@@ -703,9 +773,8 @@ private struct CollaborativeCafeListDetailView: View {
             .padding(.horizontal, 16)
 
             if list.resolvedItems.isEmpty {
-                MugsyEmptyStateView(
-                    placement: .sharedLists,
-                    title: "No cafes yet",
+                CafeListEmptyState(
+                    confirmedEmpty: list.items != nil && list.cafeCount == 0 && !needsListRefresh,
                     message: list.canEditItems
                         ? "Add the first cafe to begin this list."
                         : "An editor hasn’t added a cafe yet."
@@ -761,12 +830,19 @@ private struct CollaborativeCafeListDetailView: View {
             }
 
             if list.resolvedMembers.isEmpty {
-                Text(list.canManage ? "You can invite a friend whenever you’re ready." : "No other collaborators to show.")
+                Text(emptyPeopleMessage)
                     .font(.subheadline)
                     .foregroundStyle(Color.roastBrown)
                     .padding(.horizontal, 16)
             }
         }
+    }
+
+    private var emptyPeopleMessage: String {
+        if list.members == nil || list.collaboratorCount > 0 || needsListRefresh {
+            return "Member details aren’t available right now."
+        }
+        return list.canManage ? "You can invite a friend whenever you’re ready." : "No other collaborators to show."
     }
 
     private var summaryMetrics: some View {
@@ -775,7 +851,11 @@ private struct CollaborativeCafeListDetailView: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
             metric("\(list.cafeCount)", label: list.cafeCount == 1 ? "cafe" : "cafes", icon: "cup.and.saucer.fill")
-            metric("\(list.collaboratorCount)", label: "collaborators", icon: "person.2.fill")
+            metric(
+                "\(list.collaboratorCount)",
+                label: list.collaboratorCount == 1 ? "collaborator" : "collaborators",
+                icon: "person.2.fill"
+            )
             metric(list.roleTitle, label: "your access", icon: roleIcon)
         }
     }
@@ -822,16 +902,22 @@ private struct CollaborativeCafeListDetailView: View {
 
     @MainActor
     private func load() async {
+        let readID = UUID()
+        activeReadID = readID
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if activeReadID == readID { finishRead() }
+        }
         do {
             let loaded = try await makeService().list(
                 id: list.id,
                 accountID: currentUserID
             )
+            guard activeReadID == readID, !Task.isCancelled else { return }
             apply(loaded)
             errorMessage = nil
         } catch {
+            guard activeReadID == readID, !Task.isCancelled else { return }
             errorMessage = MugshotUserFacingError.message(for: error, context: .loading)
         }
     }
@@ -847,15 +933,32 @@ private struct CollaborativeCafeListDetailView: View {
             statusMessage = message
             errorMessage = nil
         } catch {
+            // A confirmed change can make the previous empty list obsolete.
+            needsListRefresh = true
             statusMessage = nil
-            errorMessage = MugshotUserFacingError.message(for: error, context: .loading)
+            let reason = MugshotUserFacingError.message(for: error, context: .loading)
+            errorMessage = "\(message) The list couldn’t refresh. \(reason)"
         }
+    }
+
+    @MainActor
+    private func finishRead() {
+        activeReadID = nil
+        isLoading = false
+    }
+
+    @MainActor
+    private func beginMutation() {
+        finishRead()
+        isMutating = true
+        errorMessage = nil
+        statusMessage = nil
     }
 
     @MainActor
     private func add(_ cafe: Cafe) async {
         guard !isMutating else { return }
-        isMutating = true
+        beginMutation()
         defer { isMutating = false }
         do {
             let client = try SupabaseClientProvider.shared.client()
@@ -873,14 +976,24 @@ private struct CollaborativeCafeListDetailView: View {
         }
     }
 
+    @MainActor
     private func invite(friend: SocialConnection, role: String) async throws {
-        try await makeService().invite(
-            userID: friend.userID,
-            to: list.id,
-            role: role,
-            accountID: currentUserID
-        )
-        await reloadAfterMutation(message: "Invitation sent to \(friend.displayName).")
+        // Done dismisses the picker, but the list still owns the response.
+        guard !isMutating else { throw CancellationError() }
+        beginMutation()
+        defer { isMutating = false }
+        do {
+            try await makeService().invite(
+                userID: friend.userID,
+                to: list.id,
+                role: role,
+                accountID: currentUserID
+            )
+            await reloadAfterMutation(message: "Invitation sent to \(friend.displayName).")
+        } catch {
+            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            throw error
+        }
     }
 
     private func transfer(to userID: UUID) async throws {
@@ -899,7 +1012,7 @@ private struct CollaborativeCafeListDetailView: View {
     @MainActor
     private func move(_ item: CollaborativeCafeListItem, to position: Int) async {
         guard !isMutating, position >= 0, position < list.resolvedItems.count else { return }
-        isMutating = true
+        beginMutation()
         defer { isMutating = false }
         do {
             try await makeService().move(
@@ -916,7 +1029,7 @@ private struct CollaborativeCafeListDetailView: View {
     @MainActor
     private func setRole(_ member: CollaborativeCafeListMember, role: String) async {
         guard !isMutating, let userID = member.person.userID else { return }
-        isMutating = true
+        beginMutation()
         defer { isMutating = false }
         do {
             try await makeService().setRole(
@@ -934,7 +1047,7 @@ private struct CollaborativeCafeListDetailView: View {
     @MainActor
     private func perform(_ confirmation: DetailConfirmation) async {
         guard !isMutating else { return }
-        isMutating = true
+        beginMutation()
         defer { isMutating = false }
         do {
             let service = try makeService()
@@ -972,6 +1085,11 @@ private struct CollaborativeCafeListDetailView: View {
 
     @MainActor
     private func apply(_ updated: CollaborativeCafeList) {
+        // The original detail read can finish after an edit or transfer.
+        // Its earlier audience must not replace a confirmed response.
+        finishRead()
+        needsListRefresh = false
+        visibilityNotice = nil
         list = updated
         onUpdated(updated)
     }
@@ -1179,24 +1297,57 @@ private struct CollaborativeCafeListItemRow: View {
     }
 }
 
+/// At accessibility sizes a name needs the full row. Keep the avatar
+/// and its action together so neither competes with the name or role.
+private struct CafeListPersonLine<Accessory: View>: View {
+    let name: String
+    let avatarURL: String?
+    let detail: String
+    @ViewBuilder var accessory: () -> Accessory
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                MugshotAvatar(name: name, size: 42, imageURL: avatarURL)
+                    .accessibilityHidden(true)
+                if textSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                } else {
+                    identity
+                }
+                accessory()
+            }
+            if textSize.isAccessibilitySize { identity }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
+            Text(detail)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct CafeListOwnerRow: View {
     let owner: CafeListPerson
 
     var body: some View {
-        HStack(spacing: 12) {
-            MugshotAvatar(name: owner.visibleName, size: 42, imageURL: owner.avatarURL)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(owner.visibleName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.espressoBrown)
-                Text("Owner")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.roastBrown)
-            }
-            Spacer()
+        CafeListPersonLine(name: owner.visibleName, avatarURL: owner.avatarURL, detail: "Owner") {
             Image(systemName: "crown.fill")
                 .foregroundStyle(Color.mugshotSageText)
-                .accessibilityLabel("List owner")
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Divider() }
@@ -1210,21 +1361,11 @@ private struct CafeListMemberRow: View {
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            MugshotAvatar(
-                name: member.person.visibleName,
-                size: 42,
-                imageURL: member.person.avatarURL
-            )
-            VStack(alignment: .leading, spacing: 3) {
-                Text(member.person.visibleName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.espressoBrown)
-                Text(member.isPending ? "\(member.roleTitle) · Invitation pending" : member.roleTitle)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.roastBrown)
-            }
-            Spacer()
+        CafeListPersonLine(
+            name: member.person.visibleName,
+            avatarURL: member.person.avatarURL,
+            detail: member.isPending ? "\(member.roleTitle) · Invitation pending" : member.roleTitle
+        ) {
             if member.canChangeRole || member.canRemove,
                member.person.userID != nil {
                 Menu {
@@ -1290,7 +1431,7 @@ private struct HydratedCafeListMapPreview: View {
                 .padding(10)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Map showing \(items.filter { $0.coordinate != nil }.count) cafes in this list")
+        .accessibilityLabel("Map showing \(MugshotCount.cafes(items.filter { $0.coordinate != nil }.count)) in this list")
     }
 }
 
@@ -1309,9 +1450,10 @@ private enum CafeListEditorMode {
 private struct CafeListEditorSheet: View {
     let mode: CafeListEditorMode
     let accountID: UUID
-    let onSaved: (CollaborativeCafeList) -> Void
+    let onSaved: (CollaborativeCafeList, CafeListVisibility) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var editingName: Bool
     @State private var title: String
     @State private var description: String
     @State private var visibility: CafeListVisibility
@@ -1321,7 +1463,7 @@ private struct CafeListEditorSheet: View {
     init(
         mode: CafeListEditorMode,
         accountID: UUID,
-        onSaved: @escaping (CollaborativeCafeList) -> Void
+        onSaved: @escaping (CollaborativeCafeList, CafeListVisibility) -> Void
     ) {
         self.mode = mode
         self.accountID = accountID
@@ -1341,53 +1483,72 @@ private struct CafeListEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("List") {
-                    TextField("Weekend coffee crawl", text: $title)
-                        .accessibilityLabel("List name, required")
-                    let length = title.trimmingCharacters(in: .whitespacesAndNewlines).count
-                    Text(length > 80 ? "Shorten the name to 80 characters or fewer." : "Name required · \(length)/80")
-                        .font(.footnote)
-                        .foregroundStyle(Color.roastBrown)
-                    TextField("Optional note", text: $description, axis: .vertical)
-                        .lineLimit(2 ... 4)
-                    HStack {
-                        Spacer()
-                        Text("\(description.count)/280")
-                            .font(.caption)
-                            .foregroundColor(description.count > 280 ? .red : .secondaryText)
+                Section {
+                    VStack(alignment: .leading, spacing: DesignSystem.Space.xxs) {
+                        Text(nameGuidance)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TextField("Weekend coffee crawl", text: nameInput, axis: .vertical)
+                            .focused($editingName)
+                            .lineLimit(1...4)
+                            .submitLabel(.done)
+                            .mugshotInput()
+                            .accessibilityLabel("List name, required")
+                    }
+
+                    VStack(alignment: .leading, spacing: DesignSystem.Space.xxs) {
+                        Text(noteGuidance)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TextField("Why these cafes?", text: $description, axis: .vertical)
+                            .lineLimit(2...4)
+                            .mugshotInput()
+                            .accessibilityLabel("Optional note")
                     }
                 }
 
                 Section("Who can see it") {
-                    Picker("Visibility", selection: $visibility) {
+                    MugshotFormPicker(
+                        title: "Visibility", selection: $visibility,
+                        selectedTitle: visibility.title
+                    ) {
                         ForEach(CafeListVisibility.allCases) { option in
                             Text(option.title).tag(option)
                         }
+                    }
+                    if case .edit = mode, visibility == .friends || visibility == .invited {
+                        Text("Saving edits can leave this list Private. Check the saved visibility.")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(visibilityExplanation)
                         .font(.subheadline)
                         .foregroundStyle(Color.roastBrown)
                 }
-
+            }
+            .disabled(isSaving)
+            .scrollDismissesKeyboard(.interactively)
+            .contentMargins(.top, DesignSystem.Space.sm, for: .scrollContent)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xl)
+            .mugshotKeyboardControls()
+            .safeAreaInset(edge: .top, spacing: 0) {
                 if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .foregroundColor(.red)
-                            .accessibilityLabel("Error: \(errorMessage)")
-                    }
+                    MugshotFormError(message: errorMessage, identifier: "list.editor.error")
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
                         Task { await save() }
                     }
@@ -1398,6 +1559,33 @@ private struct CafeListEditorSheet: View {
         }
     }
 
+    // A wrapping field inserts a newline on Return, replacing any
+    // selection. Leave the original name intact in both cases.
+    private var nameInput: Binding<String> {
+        Binding(get: { title }, set: { next in
+            if let newline = next.firstIndex(of: "\n"),
+               next.count <= title.count + 1,
+               title.hasPrefix(next[..<newline]),
+               title.hasSuffix(next[next.index(after: newline)...]) {
+                editingName = false
+            } else {
+                title = next
+            }
+        })
+    }
+
+    private var nameGuidance: String {
+        let length = title.trimmingCharacters(in: .whitespacesAndNewlines).count
+        if length > 80 { return "Shorten the name to 80 characters or fewer." }
+        if length == 0 { return "Name required · 0/80" }
+        return "List name · \(length)/80"
+    }
+
+    private var noteGuidance: String {
+        if description.count > 280 { return "Shorten the note to 280 characters or fewer." }
+        return "Optional note · \(description.count)/280"
+    }
+
     private var canSave: Bool {
         !isSaving
             && !(title.remoteTrimmedNonEmpty?.isEmpty ?? true)
@@ -1406,22 +1594,28 @@ private struct CafeListEditorSheet: View {
     }
 
     private var visibilityExplanation: String {
+        let audience: String
         switch visibility {
         case .private:
-            "Only you and accepted collaborators can open it."
+            audience = "Only you and accepted collaborators can see the cafes. People you invite can see the invitation."
         case .friends:
-            "Your friends can view the list. You and accepted editors can change cafes."
+            audience = "Your friends can view the cafes. Only you and accepted editors can change them."
         case .invited:
-            "Invited people can see the cafes once they accept."
+            audience = "Invited people can see the cafes once they accept."
         case .public:
-            "Anyone can view this list. Signed-in people can follow, copy, and save cafes. They can comment when comments are on."
+            return "Anyone can view a public list. Saving turns on sharing by link and comments. Signed-in people can follow, copy and save cafes."
         }
+
+        guard case .edit(let existing) = mode else { return audience }
+        let link = existing.visibility == .public ? " The public link will stop working." : ""
+        return audience + link
     }
 
     @MainActor
     private func save() async {
         guard canSave else { return }
         isSaving = true
+        errorMessage = nil
         defer { isSaving = false }
         do {
             let service = CollaborativeCafeListService(
@@ -1445,9 +1639,17 @@ private struct CafeListEditorSheet: View {
                     accountID: accountID
                 )
             }
-            onSaved(saved)
+            onSaved(saved, visibility)
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            let message = MugshotUserFacingError.message(for: error, context: .social)
+            if case .create = mode, visibility == .public {
+                // The service creates a private list before requesting publication.
+                errorMessage = message + " Check Saved first. A private copy may already exist."
+            } else if case .edit = mode {
+                errorMessage = message + " Some changes may already be saved. Check the list and its visibility first."
+            } else {
+                errorMessage = message
+            }
         }
     }
 }
@@ -1458,8 +1660,10 @@ private struct CafeListTransferSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedMember: CollaborativeCafeListMember?
-    @State private var isTransferring = false
+    @State private var transferringTo: UUID?
     @State private var errorMessage: String?
+
+    private var isTransferring: Bool { transferringTo != nil }
 
     private var candidates: [CollaborativeCafeListMember] {
         list.resolvedMembers.filter { $0.isAccepted && $0.person.userID != nil }
@@ -1474,43 +1678,45 @@ private struct CafeListTransferSheet: View {
                         .foregroundStyle(Color.roastBrown)
                 }
 
-                Section("Accepted collaborators") {
+                Section("People who joined") {
                     ForEach(Array(candidates.enumerated()), id: \.offset) { _, member in
                         Button {
                             selectedMember = member
                         } label: {
-                            HStack(spacing: 12) {
-                                MugshotAvatar(
-                                    name: member.person.visibleName,
-                                    size: 42,
-                                    imageURL: member.person.avatarURL
-                                )
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(member.person.visibleName)
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(.espressoBrown)
-                                    Text(member.roleTitle)
-                                        .font(.caption)
-                                        .foregroundStyle(Color.roastBrown)
+                            CafeListPersonLine(
+                                name: member.person.visibleName,
+                                avatarURL: member.person.avatarURL,
+                                detail: member.roleTitle
+                            ) {
+                                if transferringTo == member.person.userID {
+                                    ProgressView().accessibilityLabel("Transferring ownership…")
+                                } else {
+                                    Image(systemName: "chevron.right")
+                                        .foregroundStyle(Color.mugshotSageText)
+                                        .accessibilityHidden(true)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundColor(.tertiaryText)
                             }
                         }
+                        .accessibilityHint("Asks you to confirm the new owner")
                         .disabled(isTransferring)
                     }
                 }
-
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundColor(.red) }
+                    MugshotFormError(message: errorMessage, identifier: "list.transfer.error", title: "Transfer issue")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
-            .navigationTitle("Transfer ownership")
+            .navigationTitle(isTransferring ? "Transferring…" : "Transfer ownership")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() }.disabled(isTransferring) }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }.disabled(isTransferring)
+                }
+            }
+            .interactiveDismissDisabled(isTransferring)
             .alert(item: $selectedMember) { member in
                 Alert(
                     title: Text("Make \(member.person.visibleName) the owner?"),
@@ -1526,9 +1732,10 @@ private struct CafeListTransferSheet: View {
 
     @MainActor
     private func transfer(_ member: CollaborativeCafeListMember) async {
-        guard let userID = member.person.userID else { return }
-        isTransferring = true
-        defer { isTransferring = false }
+        guard !isTransferring, let userID = member.person.userID else { return }
+        transferringTo = userID
+        errorMessage = nil
+        defer { transferringTo = nil }
         do {
             try await onTransfer(userID)
             dismiss()
@@ -1542,13 +1749,15 @@ private struct CafeListCafePicker: View {
     @ObservedObject var dataManager: DataManager
     let existingCafeIDs: Set<UUID>
     let currentUserID: UUID
-    let onSelect: (Cafe) -> Void
+    let onSelect: (Cafe) async -> String?
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var searchService = MapSearchService()
     @StateObject private var locationManager = LocationManager()
     @State private var query = ""
     @State private var resolvingSuggestion: String?
+    @State private var isAdding = false
+    @State private var addError: String?
 
     private var searchRegion: MKCoordinateRegion {
         if let coordinate = locationManager.location?.coordinate {
@@ -1575,6 +1784,11 @@ private struct CafeListCafePicker: View {
         }
     }
 
+    private var hasCompletedSearch: Bool {
+        guard let query = query.remoteTrimmedNonEmpty else { return false }
+        return searchService.completedQuery == MapSearchService.correctedSearchQuery(query)
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -1582,7 +1796,10 @@ private struct CafeListCafePicker: View {
                     HStack(spacing: 9) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(Color.mugshotSageText)
-                        TextField("Search any city or cafe", text: $query)
+                            .accessibilityHidden(true)
+                        TextField("Search", text: $query)
+                            .accessibilityLabel("Search any city or cafe")
+                            .submitLabel(.search)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
                             .onSubmit {
@@ -1590,7 +1807,8 @@ private struct CafeListCafePicker: View {
                             }
                     }
                 } footer: {
-                    Text("Search beyond your journal to plan future trips and coffee dates.")
+                    Text("Enter a city or cafe name to search beyond your journal.")
+                        .foregroundStyle(Color.roastBrown)
                 }
 
                 if query.remoteTrimmedNonEmpty == nil {
@@ -1612,6 +1830,14 @@ private struct CafeListCafePicker: View {
                                 Text("Finding cafes…")
                                     .foregroundStyle(Color.roastBrown)
                             }
+                        }
+                    }
+
+                    if searchService.searchError != nil {
+                        Section {
+                            Text("Cafe search couldn’t finish. Check your connection and tap Search to try again.")
+                                .foregroundStyle(Color.roastBrown)
+                                .accessibilityIdentifier("list.cafe.searchError")
                         }
                     }
 
@@ -1671,8 +1897,8 @@ private struct CafeListCafePicker: View {
                                 }
                             }
                         }
-                    } else if !searchService.isSearching,
-                              !searchService.isUpdatingSuggestions,
+                    } else if hasCompletedSearch, searchService.searchError == nil,
+                              !searchService.isSearching, !searchService.isUpdatingSuggestions,
                               searchService.completions.isEmpty {
                         Section {
                             Text("No cafes matched yet. Try a full place name, neighborhood, or city.")
@@ -1681,10 +1907,21 @@ private struct CafeListCafePicker: View {
                     }
                 }
             }
+            .disabled(isAdding)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let addError {
+                    MugshotFormError(message: addError, identifier: "list.cafe.addError", title: "Couldn’t add cafe")
+                }
+            }
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
-            .navigationTitle("Add a cafe")
-            .toolbar { Button("Done") { dismiss() } }
+            .navigationTitle(isAdding ? "Adding cafe…" : "Add a cafe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .task(id: query) {
                 let value = query
                 guard value.remoteTrimmedNonEmpty != nil else {
@@ -1703,7 +1940,7 @@ private struct CafeListCafePicker: View {
 
     private func cafeButton(_ cafe: Cafe) -> some View {
         Button {
-            onSelect(cafe)
+            addToList(cafe)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(cafe.consumerDisplayName)
@@ -1719,21 +1956,37 @@ private struct CafeListCafePicker: View {
     }
 
     private func choose(_ item: MKMapItem) {
+        guard !isAdding else { return }
         let cafe = dataManager.findOrCreateCafe(from: item)
         searchService.recordRecent(item)
-        onSelect(cafe)
+        addToList(cafe)
+    }
+
+    private func addToList(_ cafe: Cafe) {
+        guard !isAdding else { return }
+        isAdding = true
+        addError = nil
+        Task {
+            // The list owns the write and dismisses this sheet on success.
+            // A failed request leaves the picker above the list's own error.
+            addError = await onSelect(cafe)
+            isAdding = false
+        }
     }
 }
 
 private struct CafeListFriendPicker: View {
     let existingMemberIDs: Set<UUID>
+#if DEBUG
+    var previewFriends: [SocialConnection]?
+#endif
     let onSelect: (SocialConnection, String) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var friends: [SocialConnection] = []
     @State private var role = "viewer"
     @State private var query = ""
-    @State private var isLoading = false
+    @State private var isLoading = true
     @State private var invitingFriendID: UUID?
     @State private var errorMessage: String?
 
@@ -1749,73 +2002,113 @@ private struct CafeListFriendPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Picker("Permission", selection: $role) {
-                        Text("Can view").tag("viewer")
-                        Text("Can edit").tag("editor")
-                    }
-                    .pickerStyle(.segmented)
-                } footer: {
-                    Text(role == "editor"
-                        ? "Editors can add, remove, and reorder cafes after accepting."
-                        : "Viewers can follow the list without changing it.")
-                }
+                roleSelection
+                    .disabled(invitingFriendID != nil)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .listRowSeparator(.hidden)
 
                 Section("Friends") {
-                    if isLoading, friends.isEmpty {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Finding your friends…")
-                                .foregroundStyle(Color.roastBrown)
-                        }
-                    } else if availableFriends.isEmpty {
-                        Text(query.remoteTrimmedNonEmpty == nil
-                            ? "Everyone available has already been invited."
-                            : "No friends match that search.")
-                            .foregroundStyle(Color.roastBrown)
-                    } else {
-                        ForEach(availableFriends) { friend in
-                            Button {
-                                invite(friend)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    MugshotAvatar(
-                                        name: friend.displayName,
-                                        size: 42,
-                                        imageURL: friend.avatarURL
-                                    )
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(friend.displayName)
-                                            .font(.headline)
-                                            .foregroundColor(.espressoBrown)
-                                        Text("@\(friend.username)")
-                                            .font(.subheadline)
-                                            .foregroundStyle(Color.roastBrown)
-                                    }
-                                    Spacer()
-                                    if invitingFriendID == friend.userID {
-                                        ProgressView().controlSize(.small)
-                                    } else {
-                                        Image(systemName: "person.badge.plus")
-                                            .foregroundStyle(Color.mugshotSageText)
-                                    }
-                                }
-                            }
-                            .disabled(invitingFriendID != nil)
+                    friendResults
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage, !friends.isEmpty {
+                    MugshotFormError(message: errorMessage, identifier: "list.invite.error", title: "Invitation issue")
+                }
+            }
+            .searchable(
+                text: $query,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Search"
+            )
+            .background(Color.creamWhite)
+            .navigationTitle("Invite a friend")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { await loadFriends() }
+        }
+    }
+
+    private var roleSelection: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+            Text("Role")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(["viewer", "editor"], id: \.self) { option in
+                Button {
+                    role = option
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(option == "editor" ? "Can edit" : "Can view")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .opacity(role == option ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(role == option ? .isSelected : [])
+            }
+            Text("Tap a friend to invite them. Editors can add, remove and reorder cafes. Viewers can only read.")
+                .font(.footnote)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var friendResults: some View {
+        if isLoading, friends.isEmpty {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Finding your friends…")
+                    .foregroundStyle(Color.roastBrown)
+            }
+        } else if let errorMessage, friends.isEmpty {
+            Text(errorMessage)
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityIdentifier("list.friends.loadError")
+        } else if availableFriends.isEmpty {
+            Text(query.remoteTrimmedNonEmpty == nil
+                ? "Everyone available has already been invited."
+                : "No friends match that search.")
+                .foregroundStyle(Color.roastBrown)
+        } else {
+            ForEach(availableFriends) { friend in
+                Button {
+                    invite(friend)
+                } label: {
+                    CafeListPersonLine(
+                        name: friend.displayName,
+                        avatarURL: friend.avatarURL,
+                        detail: "@\(friend.username)"
+                    ) {
+                        if invitingFriendID == friend.userID {
+                            ProgressView().accessibilityLabel("Sending invitation…")
+                        } else {
+                            Image(systemName: "person.badge.plus")
+                                .foregroundStyle(Color.mugshotSageText)
+                                .accessibilityHidden(true)
                         }
                     }
                 }
-
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundColor(.red) }
-                }
+                .accessibilityHint(role == "editor" ? "Invites as an editor" : "Invites as a viewer")
+                .disabled(invitingFriendID != nil)
             }
-            .searchable(text: $query, prompt: "Search friends")
-            .scrollContentBackground(.hidden)
-            .background(Color.creamWhite)
-            .navigationTitle("Invite a friend")
-            .toolbar { Button("Done") { dismiss() } }
-            .task { await loadFriends() }
         }
     }
 
@@ -1823,6 +2116,12 @@ private struct CafeListFriendPicker: View {
     private func loadFriends() async {
         isLoading = true
         defer { isLoading = false }
+#if DEBUG
+        if let previewFriends {
+            friends = previewFriends
+            return
+        }
+#endif
         do {
             friends = try await SocialDiscoveryService(
                 client: try SupabaseClientProvider.shared.client()
@@ -1834,6 +2133,7 @@ private struct CafeListFriendPicker: View {
     }
 
     private func invite(_ friend: SocialConnection) {
+        guard invitingFriendID == nil else { return }
         invitingFriendID = friend.userID
         errorMessage = nil
         Task {
@@ -1898,6 +2198,18 @@ struct InlineCafeListNotice: View {
 #if DEBUG
 /// Local presentation only. No list loader, authenticated session or mutation service.
 struct CafeListControlsPreview: View {
+    @State private var showingFriends = ProcessInfo.processInfo.arguments.contains("--ui-testing-list-friends")
+    @State private var selectedFriend: String?
+    private let friends = [
+        SocialConnection(
+            relationshipID: UUID(), userID: UUID(), displayName: "April Reed",
+            username: "aprilreed", avatarURL: nil, createdAt: "", kind: "friends"
+        ),
+        SocialConnection(
+            relationshipID: UUID(), userID: UUID(), displayName: "Samira Chamberlain Morales, Saturday coffee group",
+            username: "morningvisitors", avatarURL: nil, createdAt: "", kind: "friends"
+        )
+    ]
     private let person = CafeListPerson(
         identityState: .visible, userID: UUID(), displayName: "Jamie Chen", username: nil, avatarURL: nil
     )
@@ -1919,6 +2231,7 @@ struct CafeListControlsPreview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if let selectedFriend { Text(selectedFriend) }
                 CafeListInvitationCard(
                     list: sample(true), actionsDisabled: false, showsProgress: false, onDecline: {}, onAccept: {}
                 )
@@ -1934,6 +2247,12 @@ struct CafeListControlsPreview: View {
         }
         .frame(maxWidth: .infinity)
         .background(Color.creamWhite)
+        .sheet(isPresented: $showingFriends) {
+            CafeListFriendPicker(existingMemberIDs: [], previewFriends: friends) { friend, role in
+                selectedFriend = "\(friend.username) · \(role)"
+            }
+            .modifier(MugshotDebugDynamicTypeModifier())
+        }
     }
 }
 #endif

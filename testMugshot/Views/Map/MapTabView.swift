@@ -518,25 +518,13 @@ struct MapTabView: View {
     private var mapDiscoveryControls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Color.roastBrown)
-                        .accessibilityHidden(true)
-
-                    TextField(
-                        "Search places", text: $searchText,
-                        prompt: Text(textSize.isAccessibilitySize ? "Search" : "Search places")
-                            .foregroundColor(.roastBrown)
-                    )
-                        .font(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 48)
+                PlaceSearchBar(focus: $isSearchFieldFocused, hasQuery: !searchText.isEmpty, clearLabel: "Clear search", onClear: {
+                    searchText = ""
+                    searchService.cancelSearch()
+                    isSearchActive = true
+                }) { prompt in
+                    TextField("Search places", text: $searchText, prompt: prompt)
                         .accessibilityIdentifier("map.search.query")
-                        .foregroundColor(.inputText)
-                        .tint(.mugshotSageText)
-                        .focused($isSearchFieldFocused)
-                        .submitLabel(.search)
                         .onChange(of: searchText) { _, newValue in
                             if newValue.remoteTrimmedNonEmpty != nil {
                                 isSearchActive = true
@@ -556,31 +544,6 @@ struct MapTabView: View {
                             )
                             isSearchFieldFocused = false
                         }
-
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                            searchService.cancelSearch()
-                            isSearchActive = true
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(Color.roastBrown)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.leading, 14)
-                .padding(.trailing, searchText.isEmpty ? 14 : 4)
-                .frame(minHeight: 52)
-                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
-                        .stroke(Color.mugshotLine)
-                        .allowsHitTesting(false)
                 }
                 .shadow(color: isSearchActive ? .clear : DesignSystem.cardShadow.color, radius: 8, y: 3)
 
@@ -1594,7 +1557,7 @@ private struct MapClusterCafeListSheet: View {
             .navigationTitle("\(cafes.count) \(cafes.count == 1 ? "cafe" : "cafes")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -3681,7 +3644,7 @@ struct CafeDetailSheet: View {
                 .foregroundColor(.espressoBrown)
 
             if isLoadingRemoteVisits && remoteVisits.isEmpty && visits.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 2)
+                MugshotLoadingState(layout: .journal, count: 2, label: "Loading cafe visits")
             } else if remoteVisits.isEmpty && visits.isEmpty {
                 VStack(spacing: 9) {
                     MugsyModelView(
@@ -4038,7 +4001,61 @@ struct VisitEntryRow: View {
     }
 }
 
-// MARK: - Search Results List
+// MARK: - Place search
+
+/// The map and composer share the field and tap targets. Each screen keeps
+/// its own keyboard selection, region, cancellation and submit behavior.
+struct PlaceSearchBar<Field: View>: View {
+    let focus: FocusState<Bool>.Binding
+    let hasQuery: Bool
+    let clearLabel: String
+    let onClear: () -> Void
+    @ViewBuilder let field: (Text) -> Field
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: DesignSystem.Space.sm) {
+            HStack(spacing: DesignSystem.Space.sm) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityHidden(true)
+                field(Text(textSize.isAccessibilitySize ? "Search" : "Search places").foregroundColor(.roastBrown))
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(.inputText)
+                    .tint(.mugshotSageText)
+                    .focused(focus)
+                    .submitLabel(.search)
+            }
+            .padding(.leading, 14)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+            .onTapGesture { focus.wrappedValue = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("placeSearch.inputArea")
+
+            if hasQuery {
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(clearLabel)
+            }
+        }
+        .padding(.trailing, hasQuery ? 4 : 14)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
+                .stroke(Color.mugshotLine)
+                .allowsHitTesting(false)
+        }
+    }
+}
 
 struct SearchResultsList: View {
     @Environment(\.dynamicTypeSize) private var textSize
@@ -4138,7 +4155,9 @@ struct SearchResultsList: View {
                 }
 
                 if onSelectCafe != nil {
-                    closestCafeSection
+                    if showsNearbyCafeSuggestions {
+                        closestCafeSection
+                    }
                 } else {
                     exploreNearbySection
                 }
@@ -4176,6 +4195,11 @@ struct SearchResultsList: View {
                             )
                         }
                     }
+                } else if onSelectCafe != nil, !showsNearbyCafeSuggestions, searchService.recents.isEmpty {
+                    SearchSectionTitle(
+                        title: "Find a cafe",
+                        subtitle: "Search by name or neighborhood. If nothing matches, you can use the name you typed."
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -4187,54 +4211,42 @@ struct SearchResultsList: View {
 
     private var closestCafeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SearchSectionTitle(
-                title: "Closest cafes",
-                subtitle: showsNearbyCafeSuggestions
-                    ? "Five nearby choices, ready to tap"
-                    : "Use your location to see the five closest"
-            )
+            SearchSectionTitle(title: "Closest cafes", subtitle: nil)
 
-            if showsNearbyCafeSuggestions {
-                if searchService.isLoadingNearbyCafes && searchService.nearbyCafeResults.isEmpty {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Finding cafes near you…")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color.roastBrown)
-                    }
-                    .padding(.vertical, 12)
-                    .accessibilityLabel("Finding nearby cafes")
-                } else if let error = searchService.nearbyCafeError {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.roastBrown)
-                        Button("Try nearby again") {
-                            searchService.loadNearbyCafes(region: region, force: true)
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                    }
-                    .padding(.vertical, 8)
-                } else if searchService.nearbyCafeResults.isEmpty {
-                    Text("No cafes appeared nearby. Search by name or neighborhood.")
+            if searchService.isLoadingNearbyCafes && searchService.nearbyCafeResults.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding cafes near you…")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
+                }
+                .padding(.vertical, 12)
+                .accessibilityLabel("Finding nearby cafes")
+            } else if let error = searchService.nearbyCafeError {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(error)
                         .font(.subheadline)
                         .foregroundStyle(Color.roastBrown)
-                        .padding(.vertical, 8)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(searchService.nearbyCafeResults, id: \.self) { mapItem in
-                            SearchResultRow(mapItem: mapItem, region: region) {
-                                handleSearchResult(mapItem)
-                            }
+                    Button("Try nearby again") {
+                        searchService.loadNearbyCafes(region: region, force: true)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                .padding(.vertical, 8)
+            } else if searchService.nearbyCafeResults.isEmpty {
+                Text("No cafes appeared nearby. Search by name or neighborhood.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .padding(.vertical, 8)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(searchService.nearbyCafeResults, id: \.self) { mapItem in
+                        SearchResultRow(mapItem: mapItem, region: region) {
+                            handleSearchResult(mapItem)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-            } else {
-                Label("Tap Near me above to show nearby cafes.", systemImage: "location")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.roastBrown)
-                    .padding(.vertical, 10)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }

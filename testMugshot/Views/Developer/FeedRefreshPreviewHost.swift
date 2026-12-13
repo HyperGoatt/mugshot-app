@@ -10,6 +10,7 @@ struct FeedRefreshPreviewHost: View {
     @StateObject private var dataManager = DataManager()
 
     private let visits = FeedRefreshPreviewFixtures.visits
+    private let showsInitialLoading = ProcessInfo.processInfo.arguments.contains("--feed-initial-loading")
 
     var body: some View {
         NavigationStack {
@@ -37,24 +38,28 @@ struct FeedRefreshPreviewHost: View {
                     refresh: refreshFixture
                 ) { refreshReservation in
                     LazyVStack(spacing: 12) {
-                        ForEach(visits) { visit in
-                            RemoteFeedVisitCard(
-                                visit: visit,
-                                isCafeSaved: visit.id == FeedRefreshPreviewFixtures.amandaID,
-                                isSocialActionInFlight: false,
-                                showsRecommendationReason: false,
-                                onOpen: { selectedRoute = .remote(visit) },
-                                onCafeTap: {
-                                    guard let cafeID = visit.visit.cafeId else { return }
-                                    selectedCafeRoute = CanonicalCafeRoute(
-                                        cafeID: cafeID,
-                                        cafe: visit.cafe?.localCafe()
-                                    )
-                                },
-                                onLike: {},
-                                onSaveCafe: {},
-                                onComment: { selectedRoute = .remote(visit) }
-                            )
+                        if showsInitialLoading && refreshCount == 0 {
+                            MugshotLoadingState(layout: .feed, count: 3, label: "Loading your feed")
+                        } else {
+                            ForEach(visits) { visit in
+                                RemoteFeedVisitCard(
+                                    visit: visit,
+                                    isCafeSaved: visit.id == FeedRefreshPreviewFixtures.amandaID,
+                                    isSocialActionInFlight: false,
+                                    showsRecommendationReason: false,
+                                    onOpen: { selectedRoute = .remote(visit) },
+                                    onCafeTap: {
+                                        guard let cafeID = visit.visit.cafeId else { return }
+                                        selectedCafeRoute = CanonicalCafeRoute(
+                                            cafeID: cafeID,
+                                            cafe: visit.cafe?.localCafe()
+                                        )
+                                    },
+                                    onLike: {},
+                                    onSaveCafe: {},
+                                    onComment: { selectedRoute = .remote(visit) }
+                                )
+                            }
                         }
                     }
                     .padding(.horizontal, 16)

@@ -3,6 +3,53 @@ import Testing
 @testable import testMugshot
 
 struct CollaborativeCafeListTests {
+    @MainActor @Test func earlierReadCannotResolveANewerFailedAction() throws {
+        var feedback = PublicCafeListFeedback()
+        let offline = URLError(.notConnectedToInternet)
+        feedback.actionFailed(offline)
+        let oldIssue = try #require(feedback.actionIssue)
+        feedback.beginAction()
+        feedback.actionFailed(offline)
+        let newIssue = try #require(feedback.actionIssue)
+        #expect(oldIssue.id != newIssue.id)
+        #expect(oldIssue.message == newIssue.message)
+        feedback.readSucceeded(resolving: oldIssue.id)
+        #expect(feedback.errorMessage == newIssue.message)
+        feedback.readSucceeded(resolving: newIssue.id)
+        #expect(feedback.errorMessage == nil)
+    }
+
+    @MainActor @Test func independentReadIssueAndConfirmationRemainVisible() {
+        var feedback = PublicCafeListFeedback()
+        feedback.readFailed(URLError(.timedOut))
+        let timeout = feedback.errorMessage
+        #expect(timeout != nil)
+        feedback.beginAction()
+        feedback.status = "Added to Saved → Following."
+        #expect(feedback.errorMessage == timeout)
+        feedback.readSucceeded(resolving: nil)
+        #expect(feedback.errorMessage == nil)
+        #expect(feedback.status == "Added to Saved → Following.")
+        feedback.beginAction()
+        #expect(feedback.status == nil)
+    }
+
+    @MainActor @Test func failedReadKeepsTheActionReasonAndDistinguishesAReceivedComment() throws {
+        var feedback = PublicCafeListFeedback()
+        feedback.actionFailed(URLError(.notConnectedToInternet))
+        let failure = try #require(feedback.errorMessage)
+        feedback.readFailed(URLError(.timedOut))
+        #expect(feedback.errorMessage == failure)
+        feedback.beginAction()
+        #expect(feedback.errorMessage != failure)
+        #expect(feedback.errorMessage != nil)
+        feedback.readFailed(URLError(.timedOut), after: "Your comment was received.")
+        let message = try #require(feedback.errorMessage)
+        #expect(message.hasPrefix("Your comment was received. The list couldn’t refresh."))
+        feedback.readSucceeded(resolving: nil)
+        #expect(feedback.errorMessage == nil)
+    }
+
     @Test func summaryProjectionDecodesWithoutDetailArrays() throws {
         let listID = UUID()
         let ownerID = UUID()

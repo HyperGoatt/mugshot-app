@@ -164,7 +164,11 @@ struct JournalTabView: View {
                 }
             }
             .navigationTitle("Earlier Home entries").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showsEarlierHomeEntries = false } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { showsEarlierHomeEntries = false }
+                }
+            }
             .scrollContentBackground(.hidden).background(Color.creamWhite)
             .sheet(isPresented: Binding(get: { earlierRecipeVersion != nil }, set: { if !$0 { earlierRecipeVersion = nil } })) {
                 if let earlierRecipeVersion {
@@ -720,7 +724,7 @@ struct JournalTabView: View {
                 }
                 .padding(.horizontal, 16)
             } else if isLoading && remoteVisits.isEmpty && recentPrivateHomeAttempts.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 3)
+                MugshotLoadingState(layout: .journal, count: 3, label: "Loading recent sips")
                     .padding(.horizontal, 16)
             } else if !recentVisits.isEmpty || !recentPrivateHomeAttempts.isEmpty {
                 VStack(spacing: 12) {
@@ -832,9 +836,9 @@ struct JournalTabView: View {
         if homeStore.scope == localAccountScope, !homeStore.workspace.attempts.isEmpty {
             entries = count == 1 ? "1 sip post" : "\(count) sip posts"
         } else {
-            entries = count == 1 ? "1 sip" : "\(count) sips"
+            entries = MugshotCount.sips(count)
         }
-        let places = cafes == 1 ? "1 cafe" : "\(cafes) cafes"
+        let places = MugshotCount.cafes(cafes)
         let score = average > 0 ? String(format: "  ·  %.1f average", average) : ""
         return "\(entries)  ·  \(places)\(score)"
     }
@@ -1269,7 +1273,7 @@ private struct JournalArchiveView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                MugshotToolbarAction(placement: .topBarLeading) {
                     Button {
                         showsBookmarksOnly.toggle()
                     } label: {
@@ -1280,7 +1284,7 @@ private struct JournalArchiveView: View {
                     .foregroundColor(.mugshotSageText)
                     .accessibilityLabel(showsBookmarksOnly ? "Show all journal entries" : "Show bookmarked entries")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .foregroundColor(.mugshotSageText)
                 }
@@ -2174,7 +2178,7 @@ private struct TasteIdentityFootprint: View {
             .frame(height: 156)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
             .allowsHitTesting(false)
-            .accessibilityLabel("Map of \(mapEntries.count) cafes in your journal")
+            .accessibilityLabel("Map of \(MugshotCount.cafes(mapEntries.count)) in your journal")
         }
     }
 }
@@ -2271,7 +2275,7 @@ private struct TasteSignalEvidenceView: View {
             .navigationTitle("Why Mugshot thinks this")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }

@@ -352,24 +352,34 @@ struct SavedCafeImage: View {
 
 struct SavedCafeCardPlaceholder: View {
     let density: SavedCafeDensity
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color.sandBeige)
-                .frame(width: density == .cards ? 96 : 64, height: density == .cards ? 96 : 64)
-            VStack(alignment: .leading, spacing: 9) {
-                RoundedRectangle(cornerRadius: 5).fill(Color.sandBeige).frame(height: 18)
-                RoundedRectangle(cornerRadius: 4).fill(Color.sandBeige).frame(width: 170, height: 13)
-                RoundedRectangle(cornerRadius: 4).fill(Color.sandBeige).frame(width: 130, height: 13)
+        let size: CGFloat = density == .cards ? 104 : 64
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+
+        VStack(alignment: .leading, spacing: 12) {
+            layout {
+                RoundedRectangle(cornerRadius: density == .cards ? 16 : 12)
+                    .frame(width: size, height: size)
+                VStack(alignment: .leading, spacing: 9) {
+                    Capsule().frame(maxWidth: 176).frame(height: 18)
+                    Capsule().frame(maxWidth: 132).frame(height: 13)
+                    Capsule().frame(maxWidth: 96).frame(height: 13)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer()
+            if density == .cards {
+                Capsule().frame(width: 104, height: 14)
+                    .frame(height: 40)
+            }
+            Divider()
         }
-        .padding(12)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.mugshotLine))
+        .padding(.top, 6)
+        .foregroundStyle(Color.sandBeige)
         .redacted(reason: .placeholder)
-        .accessibilityLabel("Loading cafe")
     }
 }
 
@@ -453,17 +463,20 @@ struct CafeListMembershipSheet: View {
         NavigationStack {
             Group {
                 if isLoading, rows.isEmpty {
-                    MugshotLoadingState(layout: .collection, count: 4)
+                    MugshotLoadingState(layout: .collection, count: 4, label: "Loading your cafe lists")
                         .padding(16)
                 } else if let errorMessage, rows.isEmpty {
-                    MugshotRecoveryCard(
-                        title: "Cafe lists need another try",
-                        message: errorMessage,
-                        actionTitle: "Retry"
-                    ) {
-                        Task { await load() }
+                    ScrollView {
+                        MugshotRecoveryCard(
+                            title: "Cafe lists need another try",
+                            message: errorMessage,
+                            actionTitle: "Retry"
+                        ) {
+                            Task { await load() }
+                        }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .scrollBounceBehavior(.basedOnSize)
                 } else if rows.isEmpty {
                     ScrollView {
                         VStack(spacing: 14) {
@@ -511,7 +524,7 @@ struct CafeListMembershipSheet: View {
             .navigationTitle("Lists")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }

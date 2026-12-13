@@ -112,7 +112,7 @@ enum SipRemoteSaveOperation: Equatable {
         case .preparing, .creatingVisit, .finalizing:
             return "Your sip is safe. Retry continues the same save without making a duplicate."
         case .finishingLocalCompletion:
-            return "Your Mugshot is published. Reconnect to finish its local handoff."
+            return "Your sip is saved. Reconnect to finish on this device."
         }
     }
 }
@@ -125,23 +125,27 @@ struct MugshotRecoveryCard: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             MugsyAnimatedView(
                 configuration: MugsyPlacement.recovery.configuration,
                 action: .recovering,
                 isPaused: true
             )
-            .frame(width: 88, height: 88)
+            .frame(width: 76, height: 76)
             .accessibilityHidden(true)
 
-            Text(title)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(.espressoBrown)
+            VStack(spacing: 8) {
+                Text(title)
+                    .font(.system(.title2, design: .serif))
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
 
-            Text(message)
-                .font(.system(size: 14))
-                .foregroundColor(.secondaryText)
-                .multilineTextAlignment(.center)
+                Text(message)
+                    .font(.body)
+                    .foregroundStyle(Color.roastBrown)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
 
             Button(action: action) {
                 Label(actionTitle, systemImage: systemImage)
@@ -150,9 +154,10 @@ struct MugshotRecoveryCard: View {
             .buttonStyle(SecondaryButtonStyle())
             .accessibilityHint(message)
         }
+        .padding(.vertical, 20)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: 414)
         .frame(maxWidth: .infinity)
-        .padding(22)
-        .cardStyle(radius: DesignSystem.Radius.heroCard)
     }
 }
 
@@ -192,6 +197,7 @@ enum MugshotLoadingLayout {
 struct MugshotLoadingState: View {
     let layout: MugshotLoadingLayout
     var count = 3
+    let label: LocalizedStringKey
 
     var body: some View {
         Group {
@@ -222,7 +228,8 @@ struct MugshotLoadingState: View {
         }
         .foregroundStyle(Color.sandBeige.opacity(0.92))
         .redacted(reason: .placeholder)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 
     private var feedCard: some View {
@@ -233,25 +240,19 @@ struct MugshotLoadingState: View {
                     loadingBar(width: 126, height: 13)
                     loadingBar(width: 92, height: 10)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .frame(maxWidth: .infinity)
-                .frame(height: 238)
 
             loadingBar(width: 172, height: 18)
-            loadingBar(width: 238, height: 12)
+            loadingBar(width: 126, height: 12)
 
-            HStack(spacing: 10) {
-                Capsule().frame(width: 62, height: 38)
-                Capsule().frame(width: 62, height: 38)
-                Capsule().frame(width: 46, height: 38)
-                Spacer()
-            }
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                .aspectRatio(MugshotPostAspectRatioPolicy.fallback, contentMode: .fit)
+
+            loadingBar(width: 238, height: 12)
+            Divider()
         }
-        .padding(14)
-        .cardStyle(radius: DesignSystem.Radius.heroCard)
+        .padding(.vertical, 8)
     }
 
     private var journalRow: some View {
@@ -279,8 +280,7 @@ struct MugshotLoadingState: View {
             loadingBar(width: 76, height: 10)
         }
         .frame(width: 154, alignment: .leading)
-        .padding(12)
-        .cardStyle()
+        .padding(.vertical, 4)
     }
 
     private var cafeDetail: some View {
@@ -304,7 +304,7 @@ struct MugshotLoadingState: View {
     }
 
     private func loadingBar(width: CGFloat, height: CGFloat) -> some View {
-        Capsule().frame(width: width, height: height)
+        Capsule().frame(maxWidth: width).frame(height: height)
     }
 }
 
@@ -523,6 +523,21 @@ struct MugshotLegacySipHero: View {
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+}
+
+/// Shared wording for visible counts and the same counts spoken with an action.
+enum MugshotCount {
+    static func cafes(_ count: Int) -> String { count == 1 ? "1 cafe" : "\(count) cafes" }
+    static func sips(_ count: Int) -> String { count == 1 ? "1 sip" : "\(count) sips" }
+    static func memories(_ count: Int) -> String { count == 1 ? "1 memory" : "\(count) memories" }
+    static func comments(_ count: Int) -> String { count == 1 ? "1 comment" : "\(count) comments" }
+    static func reactions(_ count: Int) -> String { count == 1 ? "1 reaction" : "\(count) reactions" }
+    static func likes(_ count: Int) -> String { count == 1 ? "1 like" : "\(count) likes" }
+
+    static func publicList(followers: Int, cafes count: Int) -> String {
+        let readers = followers == 1 ? "1 follower" : "\(followers) followers"
+        return "\(readers) · \(cafes(count))"
     }
 }
 

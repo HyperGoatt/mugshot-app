@@ -593,7 +593,7 @@ struct FeedTabView: View {
     @ViewBuilder
     private var remoteFeedContent: some View {
         if isLoadingRemoteVisits {
-            MugshotLoadingState(layout: .feed, count: 3)
+            MugshotLoadingState(layout: .feed, count: 3, label: "Loading your feed")
         } else if let remoteVisitError {
             MugshotRecoveryCard(
                 title: "Couldn’t load your feed",
@@ -1098,7 +1098,7 @@ private struct FeedSipCount: View {
             MugsyModelView()
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
-            Text(value == 1 ? "1 sip" : "\(value) sips")
+            Text(MugshotCount.sips(value))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: true, vertical: true)
@@ -1226,8 +1226,8 @@ struct RemoteFeedVisitCard: View {
             .accessibilityAddTraits(visit.socialState.currentUserHasLiked ? .isSelected : [])
             .accessibilityLabel(
                 visit.socialState.currentUserHasLiked
-                    ? "Remove reaction, \(visit.socialState.likeCount) reactions"
-                    : "Like, \(visit.socialState.likeCount) reactions"
+                    ? "Remove reaction, \(MugshotCount.reactions(visit.socialState.likeCount))"
+                    : "Like, \(MugshotCount.reactions(visit.socialState.likeCount))"
             )
             .accessibilityHint("Long press to choose Like, Love, Laugh, or Yummy")
             .accessibilityAction(named: Text("React with Like")) { onReaction?(.like) }
@@ -1244,7 +1244,7 @@ struct RemoteFeedVisitCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isSocialActionInFlight)
-            .accessibilityLabel("Comment, \(visit.socialState.commentCount) comments")
+            .accessibilityLabel("Comment, \(MugshotCount.comments(visit.socialState.commentCount))")
             .accessibilityHint("Opens visit details and the comment field")
 
             if visit.visit.journalContext == .cafe, visit.cafe != nil {
@@ -1499,14 +1499,14 @@ struct VisitCard: View {
                 localSocialLabel(value: visit.likeCount, systemImage: isLiked ? "heart.fill" : "heart", isActive: isLiked)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(isLiked ? "Unlike" : "Like"), \(visit.likeCount) likes")
+            .accessibilityLabel("\(isLiked ? "Unlike" : "Like"), \(MugshotCount.likes(visit.likeCount))")
             .accessibilityAddTraits(isLiked ? .isSelected : [])
 
             Button(action: { onOpen?() }) {
                 localSocialLabel(value: visit.commentCount, systemImage: "bubble.right", isActive: false)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Comment, \(visit.commentCount) comments")
+            .accessibilityLabel("Comment, \(MugshotCount.comments(visit.commentCount))")
 
             Spacer(minLength: 0)
 
@@ -1663,6 +1663,7 @@ struct VisitDetailView: View {
                 allowsPrivateNoteEditing: visit.v3Reflection == nil,
                 onSave: saveLocalVisitEdits
             )
+            .modifier(MugshotDebugDynamicTypeModifier())
         }
         .sheet(isPresented: $showDeleteAlert) {
             SipDeleteConfirmationSheet(isDeleting: false, errorMessage: nil) {
@@ -1698,11 +1699,10 @@ struct VisitDetailView: View {
 
     @ToolbarContentBuilder
     private var localDetailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        MugshotToolbarAction(placement: .topBarLeading) {
             Button { dismiss() } label: {
                 Image(systemName: presentationMode.dismissIcon)
                     .font(.system(size: 15, weight: .bold))
-                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel(presentationMode.dismissLabel)
         }
@@ -1714,7 +1714,7 @@ struct VisitDetailView: View {
             )
         }
 
-        ToolbarItem(placement: .topBarTrailing) {
+        MugshotToolbarAction(placement: .topBarTrailing) {
             if isOwnVisit {
                 Menu {
                     ForEach(sharedPresentation.capabilities.menuActions) { action in
@@ -1729,6 +1729,7 @@ struct VisitDetailView: View {
                         .font(.system(size: 15, weight: .bold))
                         .frame(width: 44, height: 44)
                 }
+                .menuStyle(.button)
                 .accessibilityLabel("Sip actions")
             }
         }

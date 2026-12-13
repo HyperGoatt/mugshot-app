@@ -685,7 +685,7 @@ struct CafeDetailView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                MugshotToolbarAction(placement: .navigationBarTrailing) {
                     Button("Done") {
                         dismiss()
                     }
@@ -1349,10 +1349,16 @@ struct CafeDetailView: View {
     private var communityHighlightsSection: some View {
         let friendVisits = Set(communityRemoteVisits.filter { friendUserIDs.contains($0.visit.userId) }.map(\.visit.userId)).count
 
+        let evidence = switch friendVisits {
+        case 0: "From visible community Mugshots"
+        case 1: "1 friend has shared visible Mugshots here"
+        default: "\(friendVisits) friends have shared visible Mugshots here"
+        }
+
         return VStack(alignment: .leading, spacing: 10) {
             MugshotSectionTitle(
                 title: friendVisits == 0 ? "Community at this cafe" : "Friends at this cafe",
-                subtitle: friendVisits == 0 ? "From visible community Mugshots" : "\(friendVisits) friends have shared visible Mugshots here"
+                subtitle: evidence
             )
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -1474,7 +1480,7 @@ struct CafeDetailView: View {
             .padding(.top, 8)
 
             if isLoadingRemoteVisits && remoteVisits.isEmpty && visits.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 2)
+                MugshotLoadingState(layout: .journal, count: 2, label: "Loading cafe visits")
             } else if let remoteVisitError {
                 Text(remoteVisitError)
                     .font(.subheadline)

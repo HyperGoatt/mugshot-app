@@ -239,7 +239,7 @@ struct SavedTabView: View {
                 MugshotScreenHeader("Saved") {
                     let count = projectedCafes.count
                     if count > 0 || (!displayedIsLoading && displayedLoadError == nil) {
-                        Text(count == 1 ? "1 cafe" : "\(count) cafes")
+                        Text(MugshotCount.cafes(count))
                             .font(.subheadline)
                             .foregroundStyle(Color.roastBrown)
                             .accessibilityValue("Shown")
@@ -269,11 +269,15 @@ struct SavedTabView: View {
                     }
 
                     if displayedIsLoading, projectedCafes.isEmpty {
-                        ForEach(0..<3, id: \.self) { _ in
-                            SavedCafeCardPlaceholder(density: density)
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 12)
+                        VStack(spacing: 12) {
+                            ForEach(0..<3, id: \.self) { _ in
+                                SavedCafeCardPlaceholder(density: density)
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Loading saved cafes")
                     } else if projectedCafes.isEmpty {
                         if displayedLoadError == nil {
                             emptyState.padding(.horizontal, 16)

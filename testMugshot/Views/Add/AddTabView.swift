@@ -2525,11 +2525,13 @@ struct CafeSearchSheet: View {
     @Binding var selectedCafe: Cafe?
     @Binding var region: MKCoordinateRegion
     let hasCurrentLocation: Bool
+    let opensLocationSettings: Bool
     let searchAreaDescription: String
     let locationActionTitle: String
     let onLocationAction: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @FocusState private var isSearchFieldFocused: Bool
     @State private var showCafeDetail = false
     @State private var isSearchActive = true
@@ -2553,12 +2555,13 @@ struct CafeSearchSheet: View {
                 )
                 .frame(maxHeight: .infinity, alignment: .top)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("logASipV3.cafeSearch.sheet")
             .background(Color.creamWhite.ignoresSafeArea())
             .navigationTitle("Choose a cafe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Cancel", action: cancel)
                 }
             }
@@ -2591,17 +2594,15 @@ struct CafeSearchSheet: View {
     }
 
     private var searchHeader: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.espressoBrown.opacity(0.6))
-
-                TextField("Search places", text: $searchText)
+        VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+            PlaceSearchBar(focus: $isSearchFieldFocused, hasQuery: !searchText.isEmpty, clearLabel: "Clear cafe search", onClear: {
+                searchText = ""
+                searchService.cancelSearch()
+                isSearchFieldFocused = true
+            }) { prompt in
+                TextField("Search places", text: $searchText, prompt: prompt)
                     .accessibilityIdentifier("logASipV3.cafeSearch.query")
-                    .foregroundColor(.inputText)
-                    .tint(.mugshotSage)
-                    .focused($isSearchFieldFocused)
-                    .submitLabel(.search)
+                    .accessibilityLabel("Search places")
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .onChange(of: searchText) { _, newValue in
@@ -2619,56 +2620,42 @@ struct CafeSearchSheet: View {
                         )
                         isSearchFieldFocused = false
                     }
-
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                        searchService.cancelSearch()
-                        isSearchFieldFocused = true
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.espressoBrown.opacity(0.4))
-                    }
-                    .accessibilityLabel("Clear cafe search")
-                }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-            .mugshotGlassSurface(
-                radius: 26,
-                tint: .foamWhite,
-                stroke: Color.foamWhite.opacity(0.62),
-                shadow: DesignSystem.Shadow(
-                    color: .black.opacity(0.10),
-                    radius: 16,
-                    x: 0,
-                    y: 6
-                ),
-                interactive: true
-            )
 
-            HStack(spacing: 8) {
-                Image(systemName: "location.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: DesignSystem.Space.sm))
+            layout {
+                if !textSize.isAccessibilitySize || !isSearchFieldFocused {
+                    Text(searchAreaDescription)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
-                Text(searchAreaDescription)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .lineLimit(2)
-
-                Spacer(minLength: 8)
-
-                Button(locationActionTitle, action: onLocationAction)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.mugshotSage)
-                    .accessibilityHint("Updates cafe search to use your current location")
+                Button(action: onLocationAction) {
+                    Label(locationActionTitle, systemImage: opensLocationSettings ? "gear" : "location.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(1)
+                .accessibilityLabel(locationActionTitle)
+                .accessibilityHint(
+                    opensLocationSettings
+                        ? "Opens the app’s location settings."
+                        : "Search around your current location."
+                )
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.top, DesignSystem.Space.sm)
         .background(Color.creamWhite)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func cancel() {
