@@ -112,10 +112,16 @@ drink, place, date, audience and score constant. Repeat with
 in SwiftUI on both phones before choosing. The production view contains only
 the selected design.
 
+> **Measurement correction** · The original comparison incorrectly gave both
+> images in A the same height. The prototype used 225 pt with a photo and
+> 132 pt without one. In the no-photo capture on iPhone SE, the Open label
+> started at 608 pt in A and 502 pt in B. The tab buttons started at 582 pt.
+> The choice of B stands.
+
 | Question | A · Full-width photograph | B · Paired image and text |
 | --- | --- | --- |
 | Recognition | The photo is distinctive, but the 225 pt image pushes the drink under the compact dock. | The drink and cafe are readable together in the first view. |
-| Missing photo | A large blank illustration field consumes the same height as a real photograph. | The same small space accommodates an approved Mugsy scene. |
+| Missing photo | The Mugsy illustration takes 132 pt. Open still falls behind the dock on the SE. | The same 118 × 140 pt space holds either a photo or an approved Mugsy scene. |
 | Long note | The title and note start late in the scroll. | The first prototype squeezed the note into the title column. A full-width note below the pair corrects that. |
 | Actions | Opening and the next entry require more scrolling. | The audience, score and open action are visible together for the ordinary entry. |
 
