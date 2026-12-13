@@ -5,6 +5,7 @@ struct EditSipView: View {
     let seed: SipPostEditSeed
     let onSave: (SipPostEditDraft) async -> SipDetailEditSaveResult
 
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SipPostEditDraft
     @State private var pickedImages: [UIImage] = []
@@ -31,6 +32,8 @@ struct EditSipView: View {
                     Divider()
                     captionSection
                     Divider()
+                    audienceSection
+                    Divider()
                     criteriaSection(
                         title: "Sip criteria",
                         subtitle: "Edit what shaped your sip score.",
@@ -48,41 +51,51 @@ struct EditSipView: View {
                     Divider()
                     journalSection
                     Divider()
-                    audienceSection
-                    Divider()
                     taggedPeopleSection
 
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.red)
+                    if !isSaving, let validationError {
+                        Label(validationError.localizedDescription, systemImage: "exclamationmark.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("editSip.error")
                     }
 
-                    Button(action: save) {
-                        HStack {
-                            if isSaving { ProgressView().tint(.white) }
-                            Text(isSaving ? "Saving…" : "Save sip")
-                                .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Post audience · \(draft.postAudience.rawValue)")
+                            .font(.subheadline.weight(.semibold))
+                        Text(draft.postAudience.postAudienceExplanation)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                        Button(action: save) {
+                            HStack {
+                                if isSaving { ProgressView().tint(Color.mugshotSageText) }
+                                Text(isSaving ? "Saving…" : "Save sip")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(height: 52)
-                        .background(
-                            Color.mugshotSage,
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("editSip.save")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!canSave)
-                    .opacity(canSave ? 1 : 0.55)
-                    .accessibilityIdentifier("editSip.save")
                 }
                 .padding(20)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage {
+                    ViewThatFits(in: .vertical) {
+                        saveError(errorMessage)
+                        ScrollView { saveError(errorMessage) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: 148, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(Color.sandBeige)
+                }
+            }
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Edit Sip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -127,20 +140,28 @@ struct EditSipView: View {
         }
     }
 
+    private func saveError(_ message: String) -> some View {
+        Label {
+            Text(message)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("editSip.error")
+        } icon: {
+            Image(systemName: "exclamationmark.circle")
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.roastBrown)
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.vertical, 12)
+    }
+
     private var photosSection: some View {
-        editSection(title: "Photos", subtitle: "Choose the cover, reorder, add, or remove photos.") {
-            if draft.photos.isEmpty {
-                MugsyPhotoPlaceholderView(
-                    scene: MugsySceneResolver.scene(
-                        for: .missedSipPhoto,
-                        stableID: seed.detail.summary.id.uuidString
-                    ),
-                    style: .poster,
-                    photoDescription: "No sip photos"
-                )
-                .frame(maxWidth: .infinity, minHeight: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } else {
+        editSection(
+            title: "Photos",
+            subtitle: draft.photos.isEmpty
+                ? "No photo attached." : "Choose the cover, reorder, add or remove photos."
+        ) {
+            if !draft.photos.isEmpty {
                 VStack(spacing: 10) {
                     ForEach(Array(draft.photos.enumerated()), id: \.element.id) { index, photo in
                         EditSipPhotoRow(
@@ -158,30 +179,44 @@ struct EditSipView: View {
                 }
             }
 
-            Button {
-                isShowingPhotoLibrary = true
-            } label: {
-                Label(
-                    draft.photos.isEmpty ? "Add photos" : "Add more photos",
-                    systemImage: "photo.badge.plus"
-                )
-                .font(.subheadline.weight(.bold))
-                .frame(maxWidth: .infinity, minHeight: 46)
-                .background(Color.mugshotMint.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 14))
+            layout {
+                if draft.photos.isEmpty {
+                    MugsyPhotoPlaceholderView(
+                        scene: MugsySceneResolver.scene(
+                            for: .missedSipPhoto, stableID: seed.detail.summary.id.uuidString
+                        ),
+                        style: .card,
+                        photoDescription: "No sip photos"
+                    )
+                    .frame(width: 76, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                }
+                Button {
+                    isShowingPhotoLibrary = true
+                } label: {
+                    Label(
+                        draft.photos.isEmpty ? "Add photos" : "Add more photos",
+                        systemImage: "photo.badge.plus"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("editSip.photos.add")
+                .disabled(draft.photos.count >= VisitPhotoUploadPlan.maxPhotoCount || isSaving)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.mugshotSage)
-            .disabled(draft.photos.count >= VisitPhotoUploadPlan.maxPhotoCount || isSaving)
-            .accessibilityIdentifier("editSip.photos.add")
-
-            Text("The cover appears first in Feed, Journal, and the full post.")
-                .font(.caption)
-                .foregroundStyle(Color.tertiaryText)
+            if !draft.photos.isEmpty {
+                Text("The cover appears first in Feed, Journal and the full post.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+            }
         }
     }
 
     private var captionSection: some View {
-        editSection(title: "Caption", subtitle: "The public text shown directly below your photos.") {
+        editSection(title: "Caption", subtitle: "Visible to the audience you choose for this sip.") {
             TextField("Write a caption", text: $draft.caption, axis: .vertical)
                 .lineLimit(3...8)
                 .editSipField()
@@ -189,19 +224,23 @@ struct EditSipView: View {
 
             Text("\(captionCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
                 .font(.caption)
-                .foregroundStyle(captionError == nil ? Color.tertiaryText : Color.red)
+                .foregroundStyle(captionError == nil ? Color.roastBrown : Color.red)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
     private var contextCriteriaSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .lastTextBaseline) {
+            let row = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .lastTextBaseline))
+            row {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(contextLabel) criteria")
-                        .font(.title3.weight(.bold))
+                        .font(.system(.title3, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(Color.espressoBrown)
-                    Text("Update the setting evidence separately from the sip.")
+                    Text("Rate the setting separately from your drink.")
                         .font(.caption)
                         .foregroundStyle(Color.secondaryText)
                 }
@@ -223,11 +262,15 @@ struct EditSipView: View {
                     minimumScore: 0.5
                 )
             } else {
-                Button("Add \(contextLabel.lowercased()) score") {
+                Button {
                     draft.contextScore = 3
+                } label: {
+                    Text("Add \(contextLabel.lowercased()) score")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
             }
 
             EditSipCriteriaList(
@@ -275,11 +318,12 @@ struct EditSipView: View {
                         .font(.caption.weight(.bold))
                         .textCase(.uppercase)
                         .tracking(0.7)
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                     MugshotSegmentedControl(
                         options: journalAudienceOptions,
                         selection: $draft.journalAudience,
-                        title: { $0.rawValue }
+                        title: { $0.rawValue },
+                        accessibilityIdentifier: { "editSip.journal.\($0.rawValue.lowercased())" }
                     )
                     Text(journalAudienceExplanation)
                         .font(.caption)
@@ -290,13 +334,20 @@ struct EditSipView: View {
     }
 
     private var audienceSection: some View {
-        editSection(title: "Post audience", subtitle: "Controls who can see the complete Mugshot.") {
+        editSection(title: "Post audience", subtitle: "Who can see this sip and caption") {
             MugshotSegmentedControl(
                 options: VisitVisibility.allCases,
                 selection: $draft.postAudience,
-                title: { $0.rawValue }
+                title: { $0.rawValue },
+                accessibilityIdentifier: { "editSip.post.\($0.rawValue.lowercased())" }
             )
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("editSip.postAudience")
+            Text(draft.postAudience.postAudienceExplanation)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("editSip.audienceExplanation")
             Text("A journal note can be more private than the post, but never more public.")
                 .font(.caption)
                 .foregroundStyle(Color.secondaryText)
@@ -306,7 +357,7 @@ struct EditSipView: View {
     private var taggedPeopleSection: some View {
         editSection(
             title: "Tagged people",
-            subtitle: "Tags add context to your coffee story. They do not create co-owners or change who can see this post."
+            subtitle: "Tags give credit. Friends posts can appear on tagged friends’ public profiles. You keep ownership."
         ) {
             if draft.taggedPeople.isEmpty {
                 Text("No one tagged")
@@ -327,10 +378,15 @@ struct EditSipView: View {
                                 .foregroundStyle(Color.secondaryText)
                         }
                         Spacer()
-                        Button("Remove") {
+                        Button {
                             draft.taggedPeople.removeAll { $0.userID == person.userID }
+                        } label: {
+                            Text("Remove")
+                                .font(.footnote.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.caption.weight(.semibold))
+                        .accessibilityLabel("Remove tag for \(person.displayName)")
                     }
                 }
             }
@@ -343,7 +399,7 @@ struct EditSipView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.mugshotSage)
+            .foregroundStyle(Color.mugshotSageText)
             .disabled(isSaving)
             .accessibilityIdentifier("editSip.tags.edit")
         }
@@ -358,10 +414,14 @@ struct EditSipView: View {
         accessibilityScope: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .lastTextBaseline) {
+            let row = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .lastTextBaseline))
+            row {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.title3.weight(.bold))
+                        .font(.system(.title3, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
                         .foregroundStyle(Color.espressoBrown)
                     Text(subtitle)
                         .font(.caption)
@@ -393,7 +453,8 @@ struct EditSipView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.title3.weight(.bold))
+                    .font(.system(.title3, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(Color.espressoBrown)
                 Text(subtitle)
                     .font(.caption)
@@ -542,7 +603,7 @@ private struct EditSipCriteriaList: View {
                     .background(Color.sandBeige.opacity(0.52), in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.mugshotSage)
+            .foregroundStyle(Color.mugshotSageText)
             .disabled(criteria.count >= SipPostEditPolicy.maximumCriteriaCount)
         }
     }
@@ -588,6 +649,7 @@ private struct EditSipCriterionRow: View {
             HStack(spacing: 8) {
                 TextField("Criterion name", text: $criterion.name)
                     .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
                 Spacer(minLength: 4)
                 Menu {
                     Button("Move up", action: onMoveUp).disabled(!canMoveUp)
@@ -600,7 +662,7 @@ private struct EditSipCriterionRow: View {
                 }
                 .accessibilityLabel("Criterion actions")
             }
-            HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 MugshotV3HalfStarRating(
                     rating: $criterion.score,
                     label: criterion.name.remoteTrimmedNonEmpty ?? "Criterion",
@@ -608,7 +670,6 @@ private struct EditSipCriterionRow: View {
                     spacing: 1,
                     minimumScore: 0.5
                 )
-                Spacer(minLength: 0)
                 Picker("Importance", selection: Binding(
                     get: { criterion.importance },
                     set: { criterion.importance = $0 }
@@ -617,13 +678,12 @@ private struct EditSipCriterionRow: View {
                         Text(importance.title).tag(importance)
                     }
                 }
-                .labelsHidden()
                 .pickerStyle(.menu)
+                .frame(minHeight: 44)
             }
         }
-        .padding(12)
-        .background(Color.sandBeige.opacity(0.35), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.mugshotLine, lineWidth: 1))
+        .padding(.vertical, 6)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -647,10 +707,14 @@ private struct EditSipPhotoRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Photo \(index + 1)")
                     .font(.subheadline.weight(.bold))
-                Button(isCover ? "Cover photo" : "Make cover", action: onMakeCover)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSage)
-                    .disabled(isCover)
+                Button(action: onMakeCover) {
+                    Text(isCover ? "Cover photo" : "Make cover")
+                        .font(.footnote.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Color.mugshotSageText)
+                .disabled(isCover)
             }
             Spacer()
             Menu {
@@ -698,7 +762,13 @@ private extension View {
 #if DEBUG
 struct EditSipPreviewHost: View {
     var body: some View {
-        EditSipView(seed: .qualitySprintPreview) { _ in .success }
+        EditSipView(seed: .qualitySprintPreview) { _ in
+            if MugshotLaunchEnvironment.isUITesting,
+               ProcessInfo.processInfo.arguments.contains("--edit-preview-error") {
+                return .failure("Couldn’t save your changes. Check your connection and try again.")
+            }
+            return .success
+        }
     }
 }
 

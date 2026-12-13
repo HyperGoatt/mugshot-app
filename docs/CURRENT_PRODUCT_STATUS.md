@@ -12,6 +12,11 @@ before the score details. The save action identifies the audience, retry or
 remaining post-publication work. The receipt shows what was saved. Friends posts
 can appear on eligible public profiles and stay out of Everyone Feed.
 
+Feed and detail separate the drink and place from the photograph so the
+text remains readable regardless of crop. A photo-free sip has a compact
+illustration. Edit Sip keeps the post audience near the caption and shows
+the separate journal restriction. A failed save preserves the caption and shows the error below the toolbar.
+
 The [native review](audits/native-redesign-2026-12-12/README.md) records
 isolated Simulator evidence and the pre-existing completed Cafe handoff
 question. Service behavior and release holds are unchanged.

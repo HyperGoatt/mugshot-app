@@ -1196,6 +1196,8 @@ private struct LogASipV3SetupSurface: View {
             Button(action: onChooseCafe) {
                 HStack(spacing: 12) {
                     Image(systemName: "storefront.fill")
+                        .font(.system(size: 19, weight: .medium))
+                        .accessibilityHidden(true)
                         .foregroundStyle(Color.mugshotSageText)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 3) {
@@ -1203,13 +1205,15 @@ private struct LogASipV3SetupSurface: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.roastBrown)
                         Text(draft.cafe?.consumerDisplayName ?? "Choose a cafe")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityHidden(true)
                         .foregroundStyle(Color.mugshotSageText)
                 }
                 .padding(14)
@@ -2713,6 +2717,19 @@ private struct LogASipV3ContextSurface: View {
 
 // MARK: - Publish
 
+extension VisitVisibility {
+    var postAudienceExplanation: String {
+        switch self {
+        case .private:
+            return "Only you can see this sip in Mugshot."
+        case .friends:
+            return "Appears in Friends Feed. It can also appear on your public profile and tagged friends’ public profiles, depending on each profile’s settings. It stays out of Everyone Feed."
+        case .everyone:
+            return "This sip is public. Anyone can see it, including people outside your friends."
+        }
+    }
+}
+
 #if DEBUG
 /// Render transient save states without submitting a draft or slowing the save path.
 struct PublishStatusPreviewHost: View {
@@ -2894,7 +2911,7 @@ private struct LogASipV3PublishSurface: View {
                     enabledOptions: isHome ? [.friends, .everyone] : VisitVisibility.allCases
                 )
 
-                Text(audienceExplanation)
+                Text(draft.visibility.postAudienceExplanation)
                     .font(.subheadline)
                     .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3231,17 +3248,6 @@ private struct LogASipV3PublishSurface: View {
         if publicationConfirmed { return "Finish save · \(audience)" }
         if draft.uploadState == .failed || isRecoveryLocked { return "Retry · \(audience)" }
         return draft.visibility == .private ? "Save · Private" : "Publish · \(audience)"
-    }
-
-    private var audienceExplanation: String {
-        switch draft.visibility {
-        case .private:
-            return "Only you can see this sip in Mugshot."
-        case .friends:
-            return "Appears in Friends Feed. It can also appear on your public profile and tagged friends’ public profiles, depending on each profile’s settings. It stays out of Everyone Feed."
-        case .everyone:
-            return "This sip is public. Anyone can see it, including people outside your friends."
-        }
     }
 
     private var publishSubtitle: String {

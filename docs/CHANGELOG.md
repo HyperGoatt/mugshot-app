@@ -6,6 +6,10 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Move Feed and opened sip text off photos. Keep the same cover crop when
+  paging between images. Group the location, date, audience and score with the
+  drink and distinguish private notes from captions. Make photo controls
+  easier to reach and surface edit failures beside Save.
 - Pair the drink and place with a compact photo or Mugsy, keep the personal
   note full width, and distinguish absent, loading and unavailable photos.
 - Bring the caption, audience and raw note controls forward in review. Show

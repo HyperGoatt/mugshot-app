@@ -1,8 +1,17 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-12-12
 ---
+
+## Native design review — local candidate
+
+[Surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md) distinguishes
+the current local evidence from earlier device and distribution records below.
+The Journal, Log a Sip, Feed, detail and editor changes use the existing
+audiences and storage. The completed Cafe handoff on a subsequent launch
+remains an open product question. Local presentation checks leave all prior
+release gates in place.
 
 ## Mugsy reminders — candidate with launch gates
 

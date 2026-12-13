@@ -85,6 +85,231 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
+    func testDetailPhotoCropsAndAccessibleLabels() throws {
+        for (crop, ratio) in [("portrait", 0.75), ("wide", 1.5)] {
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--ui-testing", "--ui-testing-reset", "--ui-testing-sip-detail-design-qa",
+                "--ui-testing-sip-detail-photo-design-qa", "--preview-crop=" + crop
+            ]
+            app.launch()
+            let first = app.buttons["sip.detail.photo.0"]
+            XCTAssertTrue(first.waitForExistence(timeout: 6))
+            capture("detail-" + crop, in: app)
+            XCTAssertEqual(first.label, "Photo")
+            let height = first.frame.height
+            XCTAssertEqual(first.frame.width / height, ratio, accuracy: 0.01)
+            if crop == "wide" {
+                try audit(app, name: "Detail")
+            }
+            first.swipeLeft()
+            let next = app.buttons["sip.detail.photo.1"]
+            XCTAssertTrue(next.waitForExistence(timeout: 4))
+            XCTAssertEqual(next.frame.height, height, accuracy: 1)
+            next.swipeRight()
+            first.tap()
+            let close = app.buttons["Close photo viewer"]
+            XCTAssertTrue(close.waitForExistence(timeout: 4))
+            capture("viewer-" + crop, in: app)
+            close.tap()
+            XCTAssertTrue(first.waitForExistence(timeout: 4))
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func audit(_ app: XCUIApplication, name: String) throws {
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
+            let element = issue.element.map { "\($0.debugDescription) \($0.frame) \($0.label)" }
+            let diagnostic = XCTAttachment(string: "\(issue.detailedDescription)\n\(element ?? "Unattributed")")
+            diagnostic.name = "\(name) accessibility"
+            diagnostic.lifetime = .keepAlways
+            self.add(diagnostic)
+            return false
+        }
+    }
+
+    @MainActor
+    func testDetailPhotoPagerZoomAndDismiss() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-sip-detail-design-qa",
+            "--ui-testing-sip-detail-photo-design-qa", "--ui-testing-reduce-motion"
+        ]
+        app.launch()
+        let detail = app.scrollViews["sip.detail.screen"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 6))
+        let first = app.descendants(matching: .any)["sip.detail.photo.0"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+        capture("detail-photo", in: app)
+        first.swipeLeft()
+        let second = app.descendants(matching: .any)["sip.detail.photo.1"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 4))
+        second.tap()
+        let close = app.buttons["Close photo viewer"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 of 3"].exists)
+        capture("viewer", in: app)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44)).doubleTap()
+        let reset = app.buttons["Reset photo zoom"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 3))
+        reset.tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 3))
+        app.buttons["Show photo 3"].tap()
+        XCTAssertTrue(app.staticTexts["3 of 3"].waitForExistence(timeout: 3))
+        capture("viewer-third", in: app)
+        close.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 3))
+        XCTAssertTrue(second.isHittable)
+    }
+
+    @MainActor
+    func testFeedSearchClearAndReturnFromDetail() {
+        let app = launch(["--saved-audit-scenario=populated", "--ui-testing-reduce-motion"])
+        app.buttons["mugshot.tab.feed"].tap()
+        let search = app.buttons["Search feed"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        let field = app.textFields["Search sips"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("hhqqz")
+        capture("feed-no-result", in: app)
+        let clear = app.buttons["Clear feed search"]
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
+        clear.tap()
+        XCTAssertNotEqual(field.value as? String, "hhqqz")
+        field.typeText("flat white")
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
+        capture("feed-search", in: app)
+        cancel.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 3))
+        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open sip")).firstMatch
+        for _ in 0..<5 where !open.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(open.isHittable)
+        open.tap()
+        let back = app.buttons["Back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        capture("feed-pushed", in: app)
+        back.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mugshot.tab.feed"].isSelected)
+    }
+
+    @MainActor
+    func testPhotoOrganizerMaintainsCoverAndRemovesOnce() {
+        let app = launch(["--ui-testing-photo-set"])
+        app.buttons["mugshot.tab.add"].tap()
+        let second = app.buttons["logASipV3.photos.thumbnail.1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 6))
+        second.tap()
+        XCTAssertEqual(second.value as? String, "Cover")
+        capture("photo-strip", in: app)
+        let reorder = app.buttons["Reorder"]
+        XCTAssertTrue(reorder.waitForExistence(timeout: 3))
+        reorder.tap()
+        XCTAssertTrue(app.navigationBars["Organize photos"].waitForExistence(timeout: 4))
+        let cover = app.buttons["Current cover photo"]
+        let remove = app.buttons["sip.organizer.remove.0"]
+        for _ in 0..<4 where !remove.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(remove.isHittable)
+        capture("photo-organizer", in: app)
+        XCTAssertGreaterThanOrEqual(cover.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(remove.frame.width, 44)
+        remove.tap()
+        XCTAssertFalse(app.buttons["sip.organizer.remove.2"].exists)
+        XCTAssertTrue(app.buttons["sip.organizer.remove.1"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["logASipV3.photos.thumbnail.0"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["logASipV3.photos.thumbnail.0"].value as? String, "Cover")
+        XCTAssertFalse(app.buttons["logASipV3.photos.thumbnail.2"].exists)
+        capture("photo-removed", in: app)
+    }
+
+    @MainActor
+    func testEditorFailureIsVisibleFromToolbarAndRetainsCaption() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-edit-sip-design-qa", "--edit-preview-error"]
+        app.launch()
+        let top = app.navigationBars["Edit Sip"]
+        XCTAssertTrue(top.waitForExistence(timeout: 6))
+        let caption = app.descendants(matching: .any)["editSip.caption"].firstMatch
+        let value = caption.value as? String
+        XCTAssertTrue(value?.contains("Nook!") == true)
+        top.buttons["Save"].tap()
+        let error = app.staticTexts["editSip.error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        capture("edit-error", in: app)
+        XCTAssertLessThanOrEqual(error.frame.maxY, app.frame.height)
+        XCTAssertEqual(caption.value as? String, value)
+        XCTAssertTrue(top.buttons["Save"].isEnabled)
+        XCTAssertTrue(top.buttons["Cancel"].isHittable)
+    }
+
+    @MainActor
+    func testEditorRestrictsJournalAudienceAfterNarrowing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-edit-sip-design-qa"]
+        app.launch()
+        let friends = app.buttons["editSip.post.friends"]
+        let privatePost = app.buttons["editSip.post.private"]
+        let everyone = app.buttons["editSip.post.everyone"]
+        let privateNote = app.buttons["editSip.journal.private"]
+        let explanation = app.staticTexts["editSip.audienceExplanation"]
+        XCTAssertTrue(friends.waitForExistence(timeout: 6))
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(explanation.label.contains("public profile"))
+        XCTAssertTrue(app.buttons["editSip.journal.friends"].isSelected)
+        for _ in 0..<3 where !privatePost.isHittable { app.swipeUp(velocity: .slow) }
+        privatePost.tap()
+        XCTAssertTrue(privatePost.isSelected)
+        XCTAssertTrue(privateNote.isSelected)
+        XCTAssertFalse(app.buttons["editSip.journal.friends"].exists)
+        XCTAssertTrue(explanation.label.contains("Only you"))
+        capture("editor-private", in: app)
+        everyone.tap()
+        XCTAssertTrue(everyone.isSelected)
+        XCTAssertTrue(privateNote.isSelected)
+        XCTAssertTrue(explanation.label.contains("public"))
+        XCTAssertTrue(app.buttons["editSip.journal.everyone"].exists)
+        capture("editor-public", in: app)
+        for _ in 0..<7 where !privateNote.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(privateNote.isHittable)
+        capture("editor-journal", in: app)
+    }
+
+    @MainActor
+    func testDetailConversationHasOneComposerAndKeepsUnsentText() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-sip-detail-design-qa",
+            "--ui-testing-reduce-motion"
+        ]
+        app.launch()
+        let screen = app.scrollViews["sip.detail.screen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 6))
+        capture("detail", in: app)
+        let add = app.buttons["Add a thought"]
+        for _ in 0..<7 where !add.isHittable { screen.swipeUp(velocity: .slow) }
+        XCTAssertTrue(add.isHittable)
+        capture("conversation", in: app)
+        add.tap()
+        let post = app.buttons["Post comment"]
+        XCTAssertTrue(post.waitForExistence(timeout: 5))
+        XCTAssertFalse(post.isEnabled)
+        let input = app.textViews.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        input.tap()
+        input.typeText("Save me a seat")
+        XCTAssertTrue(post.isEnabled)
+        XCTAssertEqual(app.buttons.matching(identifier: "Post comment").count, 1)
+        capture("conversation-typing", in: app)
+        screen.swipeDown()
+        XCTAssertEqual(input.value as? String, "Save me a seat")
+    }
+
+    @MainActor
     func testLibraryAndJournal() {
         let app = launch(["--saved-audit-scenario=populated"])
         app.buttons["mugshot.tab.journal"].tap()
@@ -223,6 +448,16 @@ final class NativeDesignAuditUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5))
         capture("large-text-detail", in: app)
+        let screen = app.scrollViews["sip.detail.screen"].firstMatch
+        let drink = screen.staticTexts["Iced brown sugar and toasted sesame oat cortado"].firstMatch
+        let place = screen.staticTexts["Harborlight Coffee Roasters At the Ferry Building"].firstMatch
+        XCTAssertTrue(drink.exists)
+        XCTAssertTrue(place.exists)
+        XCTAssertLessThanOrEqual(drink.frame.maxY, place.frame.minY)
+        XCTAssertLessThanOrEqual(place.frame.maxX, app.frame.maxX)
+        XCTAssertGreaterThanOrEqual(screen.buttons["sip.detail.cafe"].frame.height, 44)
+        app.swipeUp(velocity: .slow)
+        capture("large-text-detail-place", in: app)
         app.buttons["Back"].tap()
         app.buttons["mugshot.tab.add"].tap()
         let missed = app.buttons["logASipV3.photoFallback.missed"]
@@ -250,6 +485,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         capture("portrait-journal", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(app.buttons["mugshot.tab.journal"].isSelected)
+        XCTAssertTrue(app.staticTexts["Honey oat cortado"].isHittable)
         capture("landscape-journal", in: app)
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))

@@ -116,23 +116,6 @@ private struct MugshotImageSizeReporterKey: EnvironmentKey {
     static let defaultValue: ((CGSize) -> Void)? = nil
 }
 
-struct MugshotInMemoryPostImage: View {
-    let image: UIImage
-    @Environment(\.mugshotImageSizeReporter) private var reportImageSize
-
-    var body: some View {
-        Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .onAppear {
-                reportImageSize?(image.size)
-            }
-            .onChange(of: image.size) { _, newSize in
-                reportImageSize?(newSize)
-            }
-    }
-}
-
 extension EnvironmentValues {
     var mugshotImageSizeReporter: ((CGSize) -> Void)? {
         get { self[MugshotImageSizeReporterKey.self] }
@@ -178,9 +161,13 @@ struct MugshotPostMediaImage: View {
                         }
                     }
             case .placeholder(let usesMugsyFallback, let stableID):
-                RemoteFeedNoPhotoPoster(
-                    usesMugsyFallback: usesMugsyFallback,
-                    stableID: stableID
+                MugsyPhotoPlaceholderView(
+                    scene: MugsySceneResolver.scene(
+                        for: usesMugsyFallback ? .missedSipPhoto : .sipMemory,
+                        stableID: stableID
+                    ),
+                    style: .card,
+                    photoDescription: usesMugsyFallback ? "Oops, missed the photo" : "No sip photo"
                 )
             }
         }
@@ -189,139 +176,143 @@ struct MugshotPostMediaImage: View {
     }
 }
 
-struct MugshotAdaptivePostMedia<Content: View>: View {
-    let ratioCacheKey: String
-    let drinkName: String
-    let locationName: String
-    let locationDetail: String?
-    let score: Double
-    let cornerRadius: CGFloat
-    let onLocationTap: (() -> Void)?
-    let locationAccessibilityIdentifier: String?
-    let onMediaTap: (() -> Void)?
-    private let content: Content
-    @State private var aspectRatio: CGFloat
-
-    init(
-        ratioCacheKey: String,
-        drinkName: String,
-        locationName: String,
-        locationDetail: String? = nil,
-        score: Double,
-        cornerRadius: CGFloat = 18,
-        onLocationTap: (() -> Void)? = nil,
-        locationAccessibilityIdentifier: String? = nil,
-        onMediaTap: (() -> Void)? = nil,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.ratioCacheKey = ratioCacheKey
-        self.drinkName = drinkName
-        self.locationName = locationName
-        self.locationDetail = locationDetail
-        self.score = score
-        self.cornerRadius = cornerRadius
-        self.onLocationTap = onLocationTap
-        self.locationAccessibilityIdentifier = locationAccessibilityIdentifier
-        self.onMediaTap = onMediaTap
-        self.content = content()
-        _aspectRatio = State(
-            initialValue: MugshotPostAspectRatioCache.shared.ratio(for: ratioCacheKey)
-                ?? MugshotPostAspectRatioPolicy.fallback
-        )
-    }
+struct MugshotPostAuthor: View {
+    let name: String
+    let handle: String
+    let avatar: String?
+    let timestamp: String
+    var badge: String?
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            if let onMediaTap {
-                mediaArtwork
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onMediaTap)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("Open \(drinkName) at \(displayLocationName)")
-                    .accessibilityHint("Opens post details")
-            } else {
-                mediaArtwork
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 10) {
+                if !textSize.isAccessibilitySize {
+                    MugshotAvatar(name: name, size: 38, imageURL: avatar)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.espressoBrown)
+                    Text("\(handle) · \(timestamp)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                    if let badge, textSize.isAccessibilitySize {
+                        badgeLabel(badge)
+                    }
+                }
+                if let badge, !textSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                    badgeLabel(badge).fixedSize()
+                }
             }
-
-            MugshotPostArtworkOverlay(
-                drinkName: drinkName,
-                locationName: locationName,
-                locationDetail: locationDetail,
-                score: score,
-                onLocationTap: onLocationTap,
-                locationAccessibilityIdentifier: locationAccessibilityIdentifier
-            )
-            .padding(.horizontal, 18)
-            .padding(.bottom, 17)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-            .aspectRatio(aspectRatio, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .accessibilityElement(children: onLocationTap == nil ? .ignore : .contain)
-            .accessibilityLabel(score > 0
-                ? "\(drinkName) at \(displayLocationName), Mugshot score \(score.formatted(.number.precision(.fractionLength(1)))) out of 5"
-                : "\(drinkName) at \(displayLocationName), Unrated")
+        .buttonStyle(.plain)
     }
 
-    private var displayLocationName: String {
-        MugshotPostLocationLine.displayName(name: locationName, locality: locationDetail)
-    }
-
-    private var mediaArtwork: some View {
-        content
-            .environment(\.mugshotImageSizeReporter, reportImageSize)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.38),
-                        .init(color: .black.opacity(0.16), location: 0.60),
-                        .init(color: .black.opacity(0.78), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-            }
-    }
-
-    private func reportImageSize(_ size: CGSize) {
-        let nextRatio = MugshotPostAspectRatioPolicy.ratio(for: size)
-        MugshotPostAspectRatioCache.shared.store(nextRatio, for: ratioCacheKey)
-        guard abs(aspectRatio - nextRatio) > 0.001 else { return }
-        aspectRatio = nextRatio
+    private func badgeLabel(_ badge: String) -> some View {
+        Text(badge)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
     }
 }
 
-struct MugshotPostArtworkOverlay: View {
+/// The cover controls the crop. Type and controls have their own space, so
+/// they remain readable regardless of a photo’s contrast or aspect ratio.
+struct MugshotAdaptivePostMedia<Content: View>: View {
+    let cover: MugshotPostMediaSource
     let drinkName: String
     let locationName: String
     let locationDetail: String?
     let score: Double
-    let onLocationTap: (() -> Void)?
-    let locationAccessibilityIdentifier: String?
+    var onLocationTap: (() -> Void)?
+    var locationAccessibilityIdentifier: String?
+    var onMediaTap: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var measurement: (key: String, ratio: CGFloat)?
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(drinkName)
-                    .font(.system(.title2, design: .serif, weight: .bold))
-                    .tracking(-0.35)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.78)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if case .placeholder(let missed, _) = cover {
+                let layout = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+                layout {
+                    artwork {
+                        MugshotPostMediaImage(source: cover)
+                            .frame(width: 96, height: 112)
+                    }
+                    .accessibilityHidden(onMediaTap == nil)
+                    VStack(alignment: .leading, spacing: 6) {
+                        identity
+                        Text(missed ? "Oops, missed the photo" : "No sip photo")
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    identity
+                    artwork {
+                        Rectangle().fill(Color.sandBeige)
+                            .aspectRatio(aspectRatio, contentMode: .fit)
+                            .overlay {
+                                content()
+                                    .environment(\.mugshotImageSizeReporter, reportImageSize)
+                            }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
 
+    @ViewBuilder
+    private func artwork<Media: View>(@ViewBuilder _ media: () -> Media) -> some View {
+        let surface = media()
+            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+        if let onMediaTap {
+            surface
+                .onTapGesture(perform: onMediaTap)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Open \(drinkName) at \(displayLocationName)")
+                .accessibilityHint("Opens post details")
+                .accessibilityAction { onMediaTap() }
+        } else {
+            surface
+        }
+    }
+
+    private var identity: some View {
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(drinkName)
+                    .font(.system(.title2, design: .serif))
+                    .tracking(-0.2)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
                 if let onLocationTap {
                     Button(action: onLocationTap) {
                         HStack(spacing: 5) {
-                            locationLine
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                            location
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color.mugshotSageText)
+                                .accessibilityHidden(true)
                         }
-                        .font(.system(.subheadline, design: .default, weight: .semibold))
-                        .frame(minHeight: 44, alignment: .leading)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -329,60 +320,61 @@ struct MugshotPostArtworkOverlay: View {
                     .accessibilityLabel("Open \(locationName) cafe details")
                     .accessibilityHint("Opens this cafe")
                 } else {
-                    locationLine
-                        .font(.system(.subheadline, design: .default, weight: .semibold))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    location
                 }
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .trailing, spacing: 1) {
+            Group {
                 if score > 0 {
-                    Text(score.formatted(.number.precision(.fractionLength(1))))
-                        .font(.system(size: 38, weight: .regular, design: .serif))
-                        .monospacedDigit()
-                    Text("OUT OF 5")
-                        .font(.system(size: 9, weight: .black))
-                        .tracking(1.3)
+                    let number = score.formatted(.number.precision(.fractionLength(1)))
+                    HStack(spacing: 5) {
+                        Image(systemName: "star.fill")
+                            .accessibilityHidden(true)
+                        Text(number)
+                            .accessibilityValue("out of 5, Mugshot score")
+                    }
                 } else {
-                    Text("Unrated").font(.subheadline)
+                    Text("Unrated")
                 }
             }
-            .fixedSize()
-            .accessibilityHidden(true)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
+            .layoutPriority(1)
         }
-        .foregroundStyle(Color.white)
-        .shadow(color: .black.opacity(0.42), radius: 5, x: 0, y: 2)
     }
 
-    @ViewBuilder
-    private var locationLine: some View {
-        if let locality = locationDetail?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !locality.isEmpty,
-           locality.caseInsensitiveCompare(locationName) != .orderedSame {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 5) {
-                    Text(locationName)
-                        .foregroundColor(.white)
-                    Text("|")
-                        .foregroundColor(.white.opacity(0.78))
-                    Text(locality)
-                        .foregroundColor(.mugshotMint)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(locationName)
-                        .foregroundColor(.white)
-                    Text(locality)
-                        .foregroundColor(.mugshotMint)
-                }
-            }
-        } else {
+    private var location: some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text(locationName)
-                .foregroundColor(.white)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+            if let detail = locationDetail?.remoteTrimmedNonEmpty,
+               detail.caseInsensitiveCompare(locationName) != .orderedSame {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var displayLocationName: String {
+        MugshotPostLocationLine.displayName(name: locationName, locality: locationDetail)
+    }
+
+    private var aspectRatio: CGFloat {
+        if let measurement, measurement.key == cover.cacheKey { return measurement.ratio }
+        return MugshotPostAspectRatioCache.shared.ratio(for: cover.cacheKey)
+            ?? MugshotPostAspectRatioPolicy.fallback
+    }
+
+    private func reportImageSize(_ size: CGSize) {
+        let ratio = MugshotPostAspectRatioPolicy.ratio(for: size)
+        guard measurement?.key != cover.cacheKey || abs(aspectRatio - ratio) > 0.001 else { return }
+        MugshotPostAspectRatioCache.shared.store(ratio, for: cover.cacheKey)
+        measurement = (cover.cacheKey, ratio)
     }
 }
 
@@ -443,7 +435,7 @@ struct MugshotExpandableCaption: View {
     private var measurementFont: UIFont {
         usesDetailTypography
             ? UIFont.preferredFont(forTextStyle: .body)
-            : UIFont.systemFont(ofSize: 15)
+            : UIFont.preferredFont(forTextStyle: .subheadline)
     }
 
     private var truncatedCaption: String? {
@@ -475,7 +467,7 @@ struct MugshotExpandableCaption: View {
                     .accessibilityLabel(caption)
             }
         }
-        .font(usesDetailTypography ? .body : .system(size: 15))
+        .font(usesDetailTypography ? .body : .subheadline)
         .foregroundStyle(Color.roastBrown)
         .fixedSize(horizontal: false, vertical: true)
         .background {
@@ -563,92 +555,57 @@ struct MugshotFeedPostCard<Footer: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 9) {
-                    Button(action: onAuthorTap ?? onOpen) {
-                        HStack(alignment: .center, spacing: 9) {
-                        MugshotAvatar(
-                            name: presentation.authorName,
-                            size: 34,
-                            imageURL: presentation.avatarURL
-                        )
+        VStack(alignment: .leading, spacing: 10) {
+            MugshotPostAuthor(
+                name: presentation.authorName,
+                handle: "@\(presentation.username)",
+                avatar: presentation.avatarURL,
+                timestamp: presentation.timestamp,
+                badge: presentation.authorBadge,
+                action: onAuthorTap ?? onOpen
+            )
+            .accessibilityHint(onAuthorTap == nil ? "Opens this sip" : "Opens this creator’s profile")
 
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 6) {
-                                Text(presentation.authorName)
-                                    .font(.system(size: 13, weight: .bold))
-                                    .lineLimit(1)
-                                if let badge = presentation.authorBadge {
-                                    Text(badge)
-                                        .font(.system(size: 10, weight: .bold))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(Color.mugshotMint.opacity(0.5), in: Capsule())
-                                }
-                            }
-                            Text("@\(presentation.username) · \(presentation.timestamp)")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.tertiaryText)
-                                .lineLimit(1)
-                        }
-                    }
-                    .foregroundStyle(Color.espressoBrown)
-                    .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Open @\(presentation.username)'s profile")
-
-                    Spacer(minLength: 8)
+            if let recommendation = presentation.recommendation {
+                Button(action: onOpen) {
+                    Label(recommendation, systemImage: presentation.recommendationSystemImage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-
-                if let recommendation = presentation.recommendation {
-                    Button(action: onOpen) {
-                        Label(recommendation, systemImage: presentation.recommendationSystemImage)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.mugshotSage)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel("Recommended because \(recommendation)")
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Recommended because \(recommendation)")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
 
             MugshotAdaptivePostMedia(
-                    ratioCacheKey: presentation.mediaSources.first?.cacheKey
-                        ?? "placeholder:false:\(presentation.visitID.uuidString)",
-                    drinkName: presentation.drinkName,
-                    locationName: presentation.locationName,
-                    locationDetail: presentation.locationDetail,
-                    score: presentation.score,
-                    onLocationTap: onCafeTap,
-                    locationAccessibilityIdentifier: cafeAccessibilityIdentifier,
-                    onMediaTap: openSelectedMedia
-                ) {
-                    MugshotFeedMediaCarousel(
-                        sources: presentation.mediaSources,
-                        selectedMediaKey: $selectedMediaKey
-                    )
-                }
+                cover: presentation.mediaSources.first ?? .placeholder(
+                    usesMugsyFallback: false, stableID: presentation.visitID.uuidString
+                ),
+                drinkName: presentation.drinkName,
+                locationName: presentation.locationName,
+                locationDetail: presentation.locationDetail,
+                score: presentation.score,
+                onLocationTap: onCafeTap,
+                locationAccessibilityIdentifier: cafeAccessibilityIdentifier,
+                onMediaTap: openSelectedMedia
+            ) {
+                MugshotFeedMediaCarousel(
+                    sources: presentation.mediaSources,
+                    selectedMediaKey: $selectedMediaKey
+                )
+            }
 
             if let caption = presentation.caption {
                 MugshotExpandableCaption(caption: caption, mentions: presentation.mentions)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
+                    .lineSpacing(2)
             }
 
             footer()
+            Divider()
         }
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.foamWhite.opacity(0.72), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.08), radius: 18, x: 0, y: 8)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("feed.visitCard.\(presentation.visitID.uuidString)")
         .onAppear {

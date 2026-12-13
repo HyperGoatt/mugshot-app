@@ -20,7 +20,7 @@ struct RecommendToFriendView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Recommend")
                             .font(.caption.weight(.bold))
-                            .foregroundColor(.mugshotSage)
+                            .foregroundColor(.mugshotSageText)
                         Text(title)
                             .font(.headline)
                             .foregroundColor(.espressoBrown)
@@ -31,8 +31,8 @@ struct RecommendToFriendView: View {
                 Section("Choose a friend") {
                     if isLoading {
                         ProgressView("Loading friends…")
-                    } else if friends.isEmpty {
-                        Text("Add a friend first. Mugshot recommendations are person-to-person, not public broadcasts.")
+                    } else if friends.isEmpty && errorMessage == nil {
+                        Text("Add a friend to send a recommendation. Only the friend you choose receives it.")
                             .foregroundColor(.secondaryText)
                     } else {
                         ForEach(friends) { friend in
@@ -47,11 +47,14 @@ struct RecommendToFriendView: View {
                                     }
                                     Spacer()
                                     if selectedFriend?.userID == friend.userID {
-                                        Image(systemName: "checkmark.circle.fill").foregroundColor(.mugshotSage)
+                                        Image(systemName: "checkmark.circle.fill").foregroundColor(.mugshotSageText)
                                     }
                                 }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(selectedFriend?.userID == friend.userID ? .isSelected : [])
                         }
                     }
                 }
@@ -67,6 +70,7 @@ struct RecommendToFriendView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Share with a friend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

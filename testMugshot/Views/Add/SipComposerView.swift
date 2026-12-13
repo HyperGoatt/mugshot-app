@@ -352,7 +352,6 @@ struct LogVisitView: View {
                     localPhotoNames: $composerModel.draft.localPhotoNames,
                     onRemovePhoto: removePhoto
                 )
-                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
             .fullScreenCover(isPresented: $showPublishedMugshot, onDismiss: {
@@ -1999,6 +1998,11 @@ struct LogVisitView: View {
         draft.ownerUserID = authModel.authenticatedUser?.id
             ?? dataManager.appData.currentUser?.id
 #if DEBUG
+        if MugshotLaunchEnvironment.isUITesting, photoImages.isEmpty,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-photo-set") {
+            photoImages = ["V3CreamyLatte", "V3QuietCafeCorner", "V3OrangeCitrusDetail"]
+                .compactMap { UIImage(named: $0) }
+        }
         if MugshotLaunchEnvironment.shouldSeedUITestPhoto, photoImages.isEmpty {
             let renderer = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96))
             let fixturePhoto = renderer.image { context in
@@ -5170,20 +5174,26 @@ private struct SipPhotoOrganizer: View {
         return images[safePosterIndex]
     }
 
+    @State private var size: PresentationDetent = .large
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     if let cover = coverImage {
-                        Image(uiImage: cover)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity)
+                        Rectangle().fill(Color.sandBeige)
                             .frame(height: 180)
+                            .overlay {
+                                Image(uiImage: cover)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .accessibilityLabel("Selected cover")
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .overlay(alignment: .bottomLeading) {
                                 Label("Feed cover", systemImage: "sparkles")
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundColor(.foamWhite)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 7)
@@ -5198,34 +5208,41 @@ private struct SipPhotoOrganizer: View {
 
                 Section("Photo order") {
                     ForEach(images.indices, id: \.self) { index in
-                        HStack(spacing: 12) {
+                        let row = textSize >= .xxLarge
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                            : AnyLayout(HStackLayout(spacing: 8))
+                        row {
                             Image(uiImage: images[index])
                                 .resizable()
                                 .scaledToFill()
-                                .frame(width: 54, height: 54)
+                                .frame(width: 50, height: 54)
+                                .accessibilityHidden(true)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Photo \(index + 1)")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundColor(.espressoBrown)
                                 Text(index == safePosterIndex ? "Cover photo" : "Swipe position \(index + 1)")
-                                    .font(.system(size: 12))
+                                    .font(.footnote)
                                     .foregroundColor(.secondaryText)
                             }
 
-                            Spacer()
+                            if textSize < .xxLarge { Spacer(minLength: 0) }
 
-                            HStack(spacing: 8) {
+                            HStack(spacing: 4) {
                                 Button {
                                     posterPhotoIndex = index
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 } label: {
                                     Image(systemName: index == safePosterIndex ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 22, weight: .semibold))
-                                        .foregroundColor(.mugshotSage)
+                                        .foregroundColor(.mugshotSageText)
+                                        .frame(width: 48, height: 48)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(index == safePosterIndex ? .isSelected : [])
                                 .accessibilityLabel(index == safePosterIndex ? "Current cover photo" : "Make photo \(index + 1) the cover")
 
                                 Button(role: .destructive) {
@@ -5233,10 +5250,12 @@ private struct SipPhotoOrganizer: View {
                                 } label: {
                                     Image(systemName: "trash")
                                         .font(.system(size: 17, weight: .semibold))
-                                        .frame(width: 36, height: 36)
+                                        .frame(width: 48, height: 48)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove photo \(index + 1)")
+                                .accessibilityIdentifier("sip.organizer.remove.\(index)")
                             }
                         }
                         .padding(.vertical, 4)
@@ -5256,6 +5275,7 @@ private struct SipPhotoOrganizer: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large], selection: $size)
     }
 
     private func movePhotos(from source: IndexSet, to destination: Int) {

@@ -2412,6 +2412,7 @@ struct RemotePhotoImageView: View {
         Image(uiImage: image)
             .resizable()
             .aspectRatio(contentMode: contentMode)
+            .accessibilityLabel("Photo")
             .onAppear { reportImageSize?(image.size) }
     }
 

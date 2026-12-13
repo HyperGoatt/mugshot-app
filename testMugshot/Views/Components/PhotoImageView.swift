@@ -57,6 +57,7 @@ struct PhotoImageView: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    .accessibilityLabel("Photo")
             } else {
                 SipPhotoStatus(unavailable: result?.path == photoPath)
             }

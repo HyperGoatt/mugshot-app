@@ -41,7 +41,7 @@ struct ReactionPeopleView: View {
                                 Text("@\(person.username)").font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: person.reaction_kind.systemImage).foregroundStyle(Color.mugshotSage)
+                            Image(systemName: person.reaction_kind.systemImage).foregroundStyle(Color.mugshotSageText)
                                 .accessibilityLabel(person.reaction_kind.title)
                         }
                     }.buttonStyle(.plain)
@@ -53,6 +53,9 @@ struct ReactionPeopleView: View {
                 if loading { ProgressView("Loading reactions…") }
                 if cursor != nil && !loading { Button("Load more") { Task { await load(more: true) } } }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Reactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -73,7 +76,9 @@ struct ReactionPeopleView: View {
                 if let kind { Image(systemName: kind.systemImage) }
                 Text(title).fontWeight(filter == kind ? .bold : .regular)
             }
-            .foregroundStyle(filter == kind ? Color.mugshotSage : Color.primary)
+            .foregroundStyle(filter == kind ? Color.mugshotSageText : Color.roastBrown)
+            .frame(minWidth: 48, minHeight: 48)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(filter == kind ? .isSelected : [])
     }
 

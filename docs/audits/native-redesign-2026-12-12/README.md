@@ -99,6 +99,28 @@ contextual drink ideas and 21 cafe ideas. The earlier test assumed automatic
 resume and an older suggestion catalog. It also checks target sizes before
 using the menu, pin and confirmed removal.
 
+## Feed, photos and edits
+
+The same author and drink layout serves both Feed variants and opened sips.
+There is no text over the image except the position indicator. One measured
+cover sets the pager height. A 2:3 photo initially produced a 496.5 pt
+accessibility target in a 441.5 pt crop on SE. Constraining the image to the
+page fixes that overlap. The 3:2 fixture uses the original wide frame.
+Full screen keeps the complete photo. Neither fixture performs an upload.
+
+The score is a static number with the scale as its accessibility value. The
+collapsed journal note uses a short excerpt that can wrap. The complete note
+and its audience appear on expansion. The test checks hit region, sufficient
+description, clipping and traits on the wide photograph. On both phones the
+long title now ends above the cafe button at accessibility5.
+
+The editor and composer share the same audience explanation. In the local
+editor, narrowing from Friends to Private also narrowed the journal note.
+Widening the post to Everyone left the note private. A simulated edit failure
+kept the caption and both toolbar actions in view. The comment test typed
+locally, scrolled and checked that only one composer retained the text.
+Remote recipients, external shares and server-side changes were not exercised.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and
