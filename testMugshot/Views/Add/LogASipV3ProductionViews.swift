@@ -14,6 +14,8 @@ struct LogASipV3ProductionView: View {
     @Binding var step: SipV3ComposerStep
 
     let isSaving: Bool
+    let checkingAudience: Bool
+    let publicationConfirmed: Bool
     let resumeDraftCount: Int
     let isRecoveryLocked: Bool
     let statusMessage: String?
@@ -61,6 +63,8 @@ struct LogASipV3ProductionView: View {
         photoImages: Binding<[UIImage]>,
         step: Binding<SipV3ComposerStep>,
         isSaving: Bool,
+        checkingAudience: Bool = false,
+        publicationConfirmed: Bool = false,
         resumeDraftCount: Int = 0,
         isRecoveryLocked: Bool = false,
         statusMessage: String? = nil,
@@ -96,6 +100,8 @@ struct LogASipV3ProductionView: View {
         _photoImages = photoImages
         _step = step
         self.isSaving = isSaving
+        self.checkingAudience = checkingAudience
+        self.publicationConfirmed = publicationConfirmed
         self.resumeDraftCount = resumeDraftCount
         self.isRecoveryLocked = isRecoveryLocked
         self.statusMessage = statusMessage
@@ -214,7 +220,7 @@ struct LogASipV3ProductionView: View {
                             Button(action: moveBack) {
                                 Image(systemName: "chevron.left")
                                     .font(.system(size: 14, weight: .bold))
-                                    .frame(width: 38, height: 44)
+                                    .frame(width: 44, height: 44)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
@@ -222,10 +228,10 @@ struct LogASipV3ProductionView: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Text(homeProgressLabel)
+                        Text(homeProgressAccessibilityLabel)
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
-                            .accessibilityLabel(homeProgressAccessibilityLabel)
+                            .foregroundStyle(Color.mugshotSageText)
+                            .fixedSize()
                             .accessibilityIdentifier("logASipV3.home.progress")
                     }
                 } else { toolbarContent }
@@ -337,6 +343,8 @@ struct LogASipV3ProductionView: View {
                 draft: $draft,
                 photoImages: $photoImages,
                 isSaving: isSaving,
+                checkingAudience: checkingAudience,
+                publicationConfirmed: publicationConfirmed,
                 isRecoveryLocked: isRecoveryLocked,
                 statusMessage: statusMessage,
                 onAddPhoto: onAddPhoto,
@@ -355,46 +363,23 @@ struct LogASipV3ProductionView: View {
     private var homeSurface: some View {
         switch draft.homeWorkbenchPhase {
         case .workbench:
-            VStack(spacing: 0) {
-                MugshotScreenHeader("Log a Sip") {
-                    Label("Drafts save automatically", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.tertiaryText)
-                }
-                .padding(.horizontal, DesignSystem.Space.md)
-                .padding(.top, 8)
-
-                MugshotSegmentedControl(
-                    options: [JournalEntryContext.cafe, .home, .elsewhere],
-                    selection: Binding(
-                        get: { draft.context == .recipe ? .home : draft.context },
-                        set: { draft.selectV3Context($0) }
-                    ),
-                    title: { $0.rawValue },
-                    icon: { $0.systemImage },
-                    accessibilityIdentifier: { "logASipV3.context.\($0.rawValue.lowercased())" }
-                )
-                .padding(.horizontal, DesignSystem.Space.md)
-                .padding(.vertical, 10)
-
-                HomeSipV3SetupView(
-                    draft: $draft,
-                    isRecoveryLocked: isRecoveryLocked,
-                    onStartMaking: startHomePreparation,
-                    onSkipGuidance: {
-                        draft.homeSipPath = .guided
-                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
-                        moveHome(to: .capture)
-                    },
-                    onQuickLog: {
-                        draft.homeSipPath = .quick
-                        draft.homeAttemptActuals = HomeAttemptActuals()
-                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
-                        moveHome(to: .quickCapture)
-                    },
-                    onResumeSession: resumeHomeSession
-                )
-            }
+            HomeSipV3SetupView(
+                draft: $draft,
+                isRecoveryLocked: isRecoveryLocked,
+                onStartMaking: startHomePreparation,
+                onSkipGuidance: {
+                    draft.homeSipPath = .guided
+                    MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
+                    moveHome(to: .capture)
+                },
+                onQuickLog: {
+                    draft.homeSipPath = .quick
+                    draft.homeAttemptActuals = HomeAttemptActuals()
+                    MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
+                    moveHome(to: .quickCapture)
+                },
+                onResumeSession: resumeHomeSession
+            )
         case .quickCapture:
             LogASipV3HomeCaptureSurface(
                 draft: $draft,
@@ -477,6 +462,8 @@ struct LogASipV3ProductionView: View {
                 draft: $draft,
                 photoImages: $photoImages,
                 isSaving: isSaving,
+                checkingAudience: checkingAudience,
+                publicationConfirmed: publicationConfirmed,
                 isRecoveryLocked: isRecoveryLocked,
                 statusMessage: statusMessage,
                 onAddPhoto: onAddPhoto,
@@ -497,7 +484,7 @@ struct LogASipV3ProductionView: View {
             Button(action: completion == nil ? onCancel : onFinish) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .bold))
-                    .frame(width: 38, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -508,7 +495,7 @@ struct LogASipV3ProductionView: View {
                 Button(action: moveBack) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 14, weight: .bold))
-                        .frame(width: 38, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -521,7 +508,7 @@ struct LogASipV3ProductionView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Text(isHomeFlow ? homeProgressLabel : "\(stepNumber) of 4")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                     .fixedSize(horizontal: true, vertical: true)
                     .accessibilityLabel(
                         isHomeFlow
@@ -1133,10 +1120,12 @@ private struct LogASipV3SetupSurface: View {
                                     .background(Color.mugshotMint.opacity(0.55), in: Capsule())
                             }
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("logASipV3.resumeDraft")
@@ -1146,9 +1135,9 @@ private struct LogASipV3SetupSurface: View {
                             : "Resume draft, \(resumeDraftCount) available"
                     )
                 } else {
-                    Label("Drafts save automatically", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Auto-saves drafts", systemImage: "arrow.triangle.2.circlepath")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.tertiaryText)
+                        .foregroundStyle(Color.roastBrown)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1169,52 +1158,14 @@ private struct LogASipV3SetupSurface: View {
                 HomeWorkbenchView(draft: $draft)
                     .padding(.horizontal, DesignSystem.Space.md)
             } else {
-                VStack(alignment: .leading, spacing: DesignSystem.Space.sm) {
-                    LogASipV3SectionHeader(
-                        title: "Photos",
-                        subtitle: "Tap any photo to make it your cover."
-                    )
-
-                    LogASipV3PhotoStrip(
-                        images: photoImages,
-                        posterPhotoIndex: $draft.posterPhotoIndex,
-                        usesPlaceholder: placeholderBinding,
-                        onRemovePhoto: onRemovePhoto,
-                        onAddPhoto: onAddPhoto
-                    )
-
-                    HStack(spacing: 8) {
-                        if photoImages.isEmpty {
-                            Button {
-                                draft.photoFallback = draft.photoFallback == .mugsyMissedPhoto
-                                    ? nil
-                                    : .mugsyMissedPhoto
-                            } label: {
-                                Label(
-                                    draft.photoFallback == .mugsyMissedPhoto ? "Use my photos" : "I missed the photo",
-                                    systemImage: draft.photoFallback == .mugsyMissedPhoto ? "photo.on.rectangle" : "mug.fill"
-                                )
-                                .frame(minHeight: 44)
-                            }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("logASipV3.photoFallback.missed")
-                        }
-
-                        Spacer()
-
-                        if photoImages.count > 1 {
-                            Button(action: onOrganizePhotos) {
-                                Label("Reorder", systemImage: "rectangle.2.swap")
-                                    .frame(minHeight: 44)
-                            }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+                LogASipV3PhotoStrip(
+                    images: photoImages,
+                    posterPhotoIndex: $draft.posterPhotoIndex,
+                    usesPlaceholder: placeholderBinding,
+                    onRemovePhoto: onRemovePhoto,
+                    onAddPhoto: onAddPhoto,
+                    onOrganizePhotos: onOrganizePhotos
+                )
                 .padding(.horizontal, DesignSystem.Space.md)
 
                 LogASipV3LabeledField(
@@ -1230,8 +1181,8 @@ private struct LogASipV3SetupSurface: View {
                     .padding(.horizontal, DesignSystem.Space.md)
 
                 Text(contextHelper)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, DesignSystem.Space.md)
             }
@@ -1245,20 +1196,21 @@ private struct LogASipV3SetupSurface: View {
             Button(action: onChooseCafe) {
                 HStack(spacing: 12) {
                     Image(systemName: "storefront.fill")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Cafe")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.tertiaryText)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.roastBrown)
                         Text(draft.cafe?.consumerDisplayName ?? "Choose a cafe")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.espressoBrown)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                 }
                 .padding(14)
                 .frame(minHeight: 58)
@@ -1299,21 +1251,21 @@ private struct LogASipV3SetupSurface: View {
             return "Actual values can be corrected when you finish."
         }
         guard canContinue else {
-            if !hasVisual { return "Add a photo or choose Mugsy’s placeholder." }
-            if draft.drinkName.remoteTrimmedNonEmpty == nil { return "Name the drink you want to remember." }
+            if !hasVisual { return "Add a photo or choose “I missed the photo”." }
+            if draft.drinkName.remoteTrimmedNonEmpty == nil { return "Enter a drink name." }
             return draft.context == .cafe ? "Choose the cafe." : "Name this setting."
         }
-        return "Sip first, then reflect on the setting."
+        return "Rate your drink next."
     }
 
     private var contextHelper: String {
         switch draft.context {
         case .cafe:
-            return "The cafe is part of this memory, so you will reflect on it once."
+            return "You’ll rate the drink and the cafe separately."
         case .home, .recipe:
             return "Save as much or as little recipe evidence as helps future you."
         case .elsewhere:
-            return "Name the setting in your own words. Exact location is never required."
+            return "A few words are enough. You can leave out the exact location."
         }
     }
 
@@ -1329,6 +1281,7 @@ private struct LogASipV3SetupSurface: View {
 // MARK: - Home brew and capture
 
 private struct LogASipV3HomeSavedSurface: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Binding var draft: SipDraft
     let coverImage: UIImage?
     @ObservedObject var store: HomeRecipeWorkspaceStore
@@ -1402,17 +1355,14 @@ private struct LogASipV3HomeSavedSurface: View {
 
                     if let summary = preparationSummary(attempt) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("TODAY'S SETUP")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color.mugshotSage)
-                            Text(summary)
-                                .font(.system(size: 14, weight: .semibold))
+                            Text("Today’s setup")
+                                .font(.headline)
                                 .foregroundStyle(Color.espressoBrown)
+                            Text(summary)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
                         }
-                        .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.sandBeige.opacity(0.35))
-                        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
                     }
 
                     if !attempt.ratingCriteria.filter(\.isRelevant).isEmpty {
@@ -1443,46 +1393,46 @@ private struct LogASipV3HomeSavedSurface: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    VStack(spacing: 10) {
+                    let layout = textSize >= .xxLarge
+                        ? AnyLayout(VStackLayout(spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    layout {
                         Button(action: onMakeAgain) {
                             Label("Make again", systemImage: "arrow.clockwise")
-                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(SecondaryButtonStyle())
 
                         Button(action: onShare) {
                             Label("Share", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(SecondaryButtonStyle())
+                    }
 
+                    VStack(alignment: .leading, spacing: 0) {
                         if attempt.recipe == nil {
-                            Button("Save as recipe", systemImage: "book.pages") {
+                            Button {
                                 showsSaveAsRecipeConfirmation = true
+                            } label: {
+                                receiptAction("Save as recipe", icon: "book.pages")
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.mugshotSage)
-                            .font(.system(size: 14, weight: .bold))
                         } else if hasRecipeChange {
-                            Button("Save today's setup?", systemImage: "point.3.connected.trianglepath.dotted") {
+                            Button {
                                 MugshotAnalytics.shared.capture(.homeWorkbench(action: .recipeUpdateOffered))
                                 showsRecipeChoice = true
+                            } label: {
+                                receiptAction("Save today's setup?", icon: "point.3.connected.trianglepath.dotted")
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.mugshotSage)
-                            .font(.system(size: 14, weight: .bold))
                         }
 
-                        Button(relatedAttempts.isEmpty ? "History" : "Compare attempts") {
+                        Button {
                             showsHistory = true
+                        } label: {
+                            receiptAction(relatedAttempts.isEmpty ? "History" : "Compare attempts", icon: "clock")
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.mugshotSage)
-                        .font(.system(size: 14, weight: .bold))
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, DesignSystem.Space.md)
             }
@@ -1526,8 +1476,19 @@ private struct LogASipV3HomeSavedSurface: View {
         }
     }
 
+    private func receiptAction(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
     private func savedHero(_ attempt: HomeAttemptRecord) -> some View {
-        HStack(spacing: 16) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             Group {
                 if let coverImage {
                     Image(uiImage: coverImage).resizable().scaledToFill()
@@ -1542,16 +1503,16 @@ private struct LogASipV3HomeSavedSurface: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(attempt.name)
-                    .font(.system(size: 23, weight: .semibold, design: .serif))
-                    .lineLimit(2)
+                    .font(.system(.title2, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(method.title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.secondaryText)
+                    .foregroundStyle(Color.roastBrown)
                 Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(Color.mugshotSageText)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -2107,48 +2068,15 @@ private struct LogASipV3HomeCaptureSurface: View {
             .background(Color.mugshotMint.opacity(0.18), in: Capsule())
             .padding(.horizontal, DesignSystem.Space.md)
 
-            VStack(alignment: .leading, spacing: 10) {
-                LogASipV3SectionHeader(
-                title: "Photos",
-                    subtitle: "Optional · tap any photo to make it your cover."
-                )
-                LogASipV3PhotoStrip(
-                    images: photoImages,
-                    posterPhotoIndex: $draft.posterPhotoIndex,
-                    usesPlaceholder: placeholderBinding,
-                    onRemovePhoto: onRemovePhoto,
-                    onAddPhoto: onAddPhoto
-                )
-                HStack {
-                    if photoImages.isEmpty {
-                        Button {
-                            draft.photoFallback = draft.photoFallback == .mugsyMissedPhoto
-                                ? nil
-                                : .mugsyMissedPhoto
-                        } label: {
-                            Label(
-                                draft.photoFallback == .mugsyMissedPhoto ? "Use my photos" : "I missed the photo",
-                                systemImage: draft.photoFallback == .mugsyMissedPhoto ? "photo.on.rectangle" : "mug.fill"
-                            )
-                            .frame(minHeight: 44)
-                        }
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("logASipV3.photoFallback.missed")
-                    }
-                    Spacer()
-                    if photoImages.count > 1 {
-                        Button(action: onOrganizePhotos) {
-                            Label("Reorder", systemImage: "rectangle.2.swap")
-                                .frame(minHeight: 44)
-                        }
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            LogASipV3PhotoStrip(
+                images: photoImages,
+                posterPhotoIndex: $draft.posterPhotoIndex,
+                usesPlaceholder: placeholderBinding,
+                isOptional: true,
+                onRemovePhoto: onRemovePhoto,
+                onAddPhoto: onAddPhoto,
+                onOrganizePhotos: onOrganizePhotos
+            )
             .padding(.horizontal, DesignSystem.Space.md)
 
             LogASipV3LabeledField(
@@ -2525,7 +2453,7 @@ private struct LogASipV3SipSurface: View {
                 ? (draft.isOverallScoreDerivedFromCriteria
                     ? "Updated from your rated criteria."
                     : "Your overall score is ready.")
-                : "Choose one honest overall sip score.",
+                : "Choose a sip score to continue.",
             actionIcon: "arrow.right",
             actionEnabled: isHomeFlow || draft.overallScore > 0,
             contentEnabled: !isRecoveryLocked,
@@ -2533,7 +2461,7 @@ private struct LogASipV3SipSurface: View {
         ) {
             MugshotScreenHeader(
                 "How was the sip?",
-                subtitle: "Capture the feeling first. Details are optional."
+                subtitle: "Start with what stood out."
             )
 
             LogASipV3MemorySummary(
@@ -2544,25 +2472,25 @@ private struct LogASipV3SipSurface: View {
             )
             .padding(.horizontal, DesignSystem.Space.md)
 
+            LogASipV3ScoreBlock(
+                title: "Sip score",
+                subtitle: isHomeFlow ? "Optional" : "Required · tap a star to rate",
+                score: scoreBinding,
+                accessibilityLabel: "Sip score",
+                isDerived: draft.isOverallScoreDerivedFromCriteria
+            )
+            .padding(.horizontal, DesignSystem.Space.md)
+
+            LogASipV3MugsyCoach(
+                prompts: LogASipV3CoachPrompt.sip,
+                index: $coachIndex,
+                onExploreFlavors: onExploreFlavors
+            )
+            .padding(.horizontal, DesignSystem.Space.md)
+
+            criteriaEditor
+
             if isHomeFlow {
-                LogASipV3MugsyCoach(
-                    prompts: LogASipV3CoachPrompt.sip,
-                    index: $coachIndex,
-                    onExploreFlavors: onExploreFlavors
-                )
-                .padding(.horizontal, DesignSystem.Space.md)
-
-                LogASipV3ScoreBlock(
-                    title: "Sip score",
-                    subtitle: "How it worked for you",
-                    score: scoreBinding,
-                    accessibilityLabel: "Sip score",
-                    isDerived: draft.isOverallScoreDerivedFromCriteria
-                )
-                .padding(.horizontal, DesignSystem.Space.md)
-
-                criteriaEditor
-
                 LogASipV3JournalEditor(
                     title: "Just for my journal",
                     prompt: "What hit first? What stayed with you?",
@@ -2574,7 +2502,7 @@ private struct LogASipV3SipSurface: View {
                 VStack(alignment: .leading, spacing: 10) {
                     LogASipV3SectionHeader(
                         title: "Would you make it again?",
-                        subtitle: "A decision, not another rating"
+                        subtitle: "Optional"
                     )
                     LogASipV3MakeAgainControl(selection: $draft.homeMakeAgain)
 
@@ -2592,29 +2520,11 @@ private struct LogASipV3SipSurface: View {
                 }
                 .padding(.horizontal, DesignSystem.Space.md)
             } else {
-                LogASipV3MugsyCoach(
-                    prompts: LogASipV3CoachPrompt.sip,
-                    index: $coachIndex,
-                    onExploreFlavors: onExploreFlavors
-                )
-                .padding(.horizontal, DesignSystem.Space.md)
-
-                LogASipV3ScoreBlock(
-                    title: "Sip score",
-                    subtitle: "How it worked for you",
-                    score: scoreBinding,
-                    accessibilityLabel: "Sip score",
-                    isDerived: draft.isOverallScoreDerivedFromCriteria
-                )
-                .padding(.horizontal, DesignSystem.Space.md)
-
-                criteriaEditor
-
                 LogASipV3JournalEditor(
-                    title: "Just for my journal",
+                    title: "Sip note",
                     prompt: "What hit first? What stayed with you?",
                     text: $draft.privateNotes,
-                    privacyLabel: "Private unless you choose otherwise"
+                    privacyLabel: "Raw note · choose who can see it at review"
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
             }
@@ -2682,7 +2592,7 @@ private struct LogASipV3ContextSurface: View {
 
     var body: some View {
         LogASipV3ScrollableSurface(
-            actionTitle: "Review & share",
+            actionTitle: "Review sip",
             actionSubtitle: canContinue
                 ? "One Mugshot for the whole memory."
                 : "Choose an overall cafe score.",
@@ -2693,14 +2603,14 @@ private struct LogASipV3ContextSurface: View {
         ) {
             MugshotScreenHeader(reflectionTitle, subtitle: draft.contextDisplayNameV3)
 
-            LogASipV3MugsyCoach(
-                prompts: contextPrompts,
-                index: $coachIndex,
-                onExploreFlavors: nil
-            )
+            if isHome {
+                LogASipV3MugsyCoach(
+                    prompts: contextPrompts,
+                    index: $coachIndex,
+                    onExploreFlavors: nil
+                )
                 .padding(.horizontal, DesignSystem.Space.md)
 
-            if isHome {
                 if showsCoffeeWorkbench {
                     HomeWorkbenchView(draft: $draft)
                         .padding(.horizontal, DesignSystem.Space.md)
@@ -2713,7 +2623,7 @@ private struct LogASipV3ContextSurface: View {
                     title: "What did you change?",
                     prompt: journalPrompt,
                     text: $draft.contextNotes,
-                    privacyLabel: "Private unless you choose otherwise",
+                    privacyLabel: "Raw note · choose who can see it at review",
                     minimumHeight: 112
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
@@ -2721,12 +2631,19 @@ private struct LogASipV3ContextSurface: View {
                 LogASipV3ScoreBlock(
                     title: isCafe ? "Cafe score" : "Setting score",
                     subtitle: isCafe
-                        ? "How the cafe shaped the visit"
+                        ? "Required · how the cafe shaped the visit"
                         : "Optional · how the setting shaped the memory",
                     score: contextScoreBinding,
                     accessibilityLabel: isCafe ? "Cafe score" : "Setting score",
                     minimumScore: isCafe ? 1 : 0.5,
                     isDerived: draft.isContextScoreDerivedFromCriteria
+                )
+                .padding(.horizontal, DesignSystem.Space.md)
+
+                LogASipV3MugsyCoach(
+                    prompts: contextPrompts,
+                    index: $coachIndex,
+                    onExploreFlavors: nil
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
 
@@ -2749,10 +2666,10 @@ private struct LogASipV3ContextSurface: View {
                 }
 
                 LogASipV3JournalEditor(
-                    title: "Just for my journal",
+                    title: isCafe ? "Cafe note" : "Setting note",
                     prompt: journalPrompt,
                     text: $draft.contextNotes,
-                    privacyLabel: "Private unless you choose otherwise",
+                    privacyLabel: "Raw note · choose who can see it at review",
                     minimumHeight: 112
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
@@ -2796,11 +2713,52 @@ private struct LogASipV3ContextSurface: View {
 
 // MARK: - Publish
 
+#if DEBUG
+/// Render transient save states without submitting a draft or slowing the save path.
+struct PublishStatusPreviewHost: View {
+    enum Phase: String, CaseIterable {
+        case checking, saving, finishing, repair
+    }
+
+    static var current: Self? {
+        let args = ProcessInfo.processInfo.arguments
+        return Phase.allCases.first { args.contains("--publish-preview=" + $0.rawValue) }
+            .map { Self(phase: $0) }
+    }
+
+    let phase: Phase
+
+    var body: some View {
+        LogASipV3PublishSurface(
+            draft: .constant(SipDraft(
+                context: .cafe, cafe: Cafe(name: "Mugshot Test Cafe"),
+                locationName: "Mugshot Test Cafe", drinkName: "Maple cortado",
+                overallScore: 3, socialCaption: "Rain at the window. Just enough maple.",
+                visibility: .friends, contextScore: 3, photoFallback: .mugsyMissedPhoto
+            )),
+            photoImages: .constant([]),
+            isSaving: phase == .saving || phase == .finishing,
+            checkingAudience: phase == .checking,
+            publicationConfirmed: phase == .finishing,
+            isRecoveryLocked: phase != .checking,
+            statusMessage: phase == .repair ? "A saved photo is missing." : nil,
+            onAddPhoto: {}, onRemovePhoto: { _ in }, onOrganizePhotos: {}, onChooseCafe: {},
+            onTagPeople: {}, onRepairProtectedSave: phase == .repair ? {} : nil,
+            onDiscardProtectedSave: phase == .repair ? {} : nil, onPublish: {}
+        )
+        .background(Color.creamWhite.ignoresSafeArea())
+    }
+}
+#endif
+
 private struct LogASipV3PublishSurface: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Binding var draft: SipDraft
     @Binding var photoImages: [UIImage]
 
     let isSaving: Bool
+    let checkingAudience: Bool
+    let publicationConfirmed: Bool
     let isRecoveryLocked: Bool
     let statusMessage: String?
     let onAddPhoto: () -> Void
@@ -2865,16 +2823,12 @@ private struct LogASipV3PublishSurface: View {
 
     var body: some View {
         LogASipV3ScrollableSurface(
-            actionTitle: isSaving
-                ? "Publishing Mugshot…"
-                : "Publish · \(draft.visibility.rawValue.capitalized)",
+            actionTitle: publishTitle,
             actionSubtitle: publishSubtitle,
-            actionIcon: "arrow.up.circle.fill",
-            actionEnabled: isReadyToPublish
-                && !isSaving
-                && onDiscardProtectedSave == nil,
-            showsProgress: isSaving,
-            statusMessage: statusMessage,
+            actionIcon: draft.visibility == .private ? "lock" : "arrow.up.circle",
+            actionEnabled: isReadyToPublish && !isSaving && !checkingAudience && onDiscardProtectedSave == nil,
+            showsProgress: isSaving || checkingAudience,
+            statusMessage: isSaving || checkingAudience ? nil : statusMessage,
             contentEnabled: !isRecoveryLocked,
             recoveryPrimaryTitle: onRepairProtectedSave == nil ? nil : "Replace photos",
             recoveryPrimaryAction: onRepairProtectedSave,
@@ -2884,57 +2838,38 @@ private struct LogASipV3PublishSurface: View {
             recoverySecondaryAction: onDiscardProtectedSave,
             action: onPublish
         ) {
-            MugshotScreenHeader(
-                isHome ? "Review Mugshot" : "Publish Mugshot",
-                subtitle: "Review the memory before it reaches your people."
-            )
+            MugshotScreenHeader(isHome ? "Review Mugshot" : "Publish Mugshot")
 
-            VStack(alignment: .leading, spacing: 8) {
-                reviewSectionHeader(title: "Photos") {
-                    Menu("Edit") {
-                        Button("Add photos", systemImage: "photo.badge.plus", action: onAddPhoto)
-                        if photoImages.count > 1 {
-                            Button("Organize photos", systemImage: "rectangle.2.swap", action: onOrganizePhotos)
-                        }
-                        if photoImages.indices.contains(previewIndex) {
-                            Button("Remove this photo", systemImage: "trash", role: .destructive) {
-                                onRemovePhoto(previewIndex)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("logASipV3.publish.edit.photos")
-                    .accessibilityValue(
-                        photoImages.count == 1
-                            ? "1 photo"
-                            : "\(photoImages.count) photos"
-                    )
-                }
-
-                LogASipV3PublishMediaCard(
-                    images: photoImages,
-                    posterPhotoIndex: draft.posterPhotoIndex,
-                    usesPlaceholder: draft.photoFallback == .mugsyMissedPhoto,
-                    previewIndex: $previewIndex,
-                    drinkName: draft.drinkName,
-                    contextName: draft.contextDisplayNameV3,
-                    createdAt: draft.createdAt
-                )
-            }
-            .padding(.horizontal, DesignSystem.Space.md)
-
-            LogASipV3MemorySummary(
-                image: selectedPreviewImage,
-                title: draft.drinkName,
-                subtitle: draft.contextDisplayNameV3,
-                editIdentifier: "logASipV3.publish.edit.identity",
+            LogASipV3PublishMediaCard(
+                images: photoImages,
+                posterPhotoIndex: draft.posterPhotoIndex,
+                usesPlaceholder: draft.photoFallback == .mugsyMissedPhoto,
+                previewIndex: $previewIndex,
+                drinkName: draft.drinkName,
+                contextName: draft.contextDisplayNameV3,
+                createdAt: draft.createdAt,
+                onAddPhoto: onAddPhoto,
+                onOrganizePhotos: onOrganizePhotos,
+                onRemovePhoto: onRemovePhoto,
                 onEdit: { presentedEditSheet = .identity }
             )
             .padding(.horizontal, DesignSystem.Space.md)
 
             VStack(alignment: .leading, spacing: 8) {
-                LogASipV3SectionHeader(title: "Caption", subtitle: "Required · written by you")
-                TextField("Say it your way", text: $draft.socialCaption, axis: .vertical)
-                    .font(.system(size: 16, weight: .regular, design: .serif))
+                let captionLayout = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+                captionLayout {
+                    Text("Caption").font(.headline)
+                    Text("Required").font(.footnote).foregroundStyle(Color.roastBrown)
+                    if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    Text("\(captionCharacterCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(captionIsOverLimit ? Color.red : Color.roastBrown)
+                }
+                TextField("What do you want to remember?", text: $draft.socialCaption, axis: .vertical)
+                    .font(.body)
+                    .accessibilityLabel("Caption, required")
                     .lineLimit(2...4)
                     .padding(14)
                     .background(Color.foamWhite)
@@ -2947,18 +2882,69 @@ private struct LogASipV3PublishSurface: View {
                             )
                     )
                     .accessibilityIdentifier("logASipV3.caption")
-
-                Text("\(captionCharacterCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(captionIsOverLimit ? Color.red : Color.tertiaryText)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, DesignSystem.Space.md)
 
+            VStack(spacing: 0) {
+                LogASipV3VisibilitySelector(
+                    title: "Audience",
+                    detail: "Who can see this sip and caption",
+                    systemImage: "person.2.fill",
+                    selection: $draft.visibility,
+                    enabledOptions: isHome ? [.friends, .everyone] : VisitVisibility.allCases
+                )
+
+                Text(audienceExplanation)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("logASipV3.audienceExplanation")
+                    .padding(.bottom, 16)
+
+                Divider()
+
+                LogASipV3VisibilitySelector(
+                    title: "Raw note",
+                    detail: "Only the same audience or a smaller one",
+                    systemImage: "lock.doc.fill",
+                    selection: $draft.rawNoteVisibility,
+                    enabledOptions: VisitVisibility.allCases.filter {
+                        $0.breadth <= draft.visibility.breadth
+                    }
+                )
+
+                if draft.includesRecipeBlueprint {
+                    Divider()
+                    LogASipV3RecipeSharingControls(draft: $draft)
+                }
+
+                Divider()
+
+                LogASipV3PeopleStrip(
+                    title: "Tag people",
+                    emptyDetail: "Tags give credit. They don’t change ownership.",
+                    populatedDetail: { "\($0) tagged" },
+                    systemImage: "person.crop.circle.badge.plus",
+                    people: draft.taggedCompanions ?? [],
+                    actionAccessibilityLabel: "Choose people to tag",
+                    action: onTagPeople
+                )
+            }
+            .padding(.horizontal, DesignSystem.Space.md)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("logASipV3.publish.audienceControls")
+
             VStack(alignment: .leading, spacing: 8) {
                 reviewSectionHeader(title: "Scores & criteria") {
-                    Button("Edit") { presentedEditSheet = .scores }
-                        .accessibilityIdentifier("logASipV3.publish.edit.scores")
+                    Button {
+                        presentedEditSheet = .scores
+                    } label: {
+                        Text("Edit").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit scores and criteria")
+                    .accessibilityIdentifier("logASipV3.publish.edit.scores")
                 }
                 LogASipV3ScoreEquation(
                     sipScore: draft.overallScore,
@@ -2987,62 +2973,6 @@ private struct LogASipV3PublishSurface: View {
                     .padding(.horizontal, DesignSystem.Space.md)
                 }
             }
-
-            VStack(spacing: 0) {
-                LogASipV3VisibilitySelector(
-                    title: "Audience",
-                    detail: "Who can see the finished Mugshot",
-                    systemImage: "person.2.fill",
-                    selection: $draft.visibility,
-                    enabledOptions: isHome ? [.friends, .everyone] : VisitVisibility.allCases
-                )
-
-                if draft.visibility == .friends {
-                    Text("Friends: Appears in Friends Feed and on your public profile and tagged friends’ public profiles. Does not appear in Everyone Feed. Your profile preferences and individual hides still apply.")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 12)
-                }
-
-                Divider().padding(.leading, 54)
-
-                LogASipV3VisibilitySelector(
-                    title: "Raw note",
-                    detail: "Never broader than your Mugshot",
-                    systemImage: "lock.doc.fill",
-                    selection: $draft.rawNoteVisibility,
-                    enabledOptions: VisitVisibility.allCases.filter {
-                        $0.breadth <= draft.visibility.breadth
-                    }
-                )
-
-                if draft.includesRecipeBlueprint {
-                    Divider().padding(.leading, 54)
-                    LogASipV3RecipeSharingControls(draft: $draft)
-                }
-
-                Divider().padding(.leading, 54)
-
-                LogASipV3PeopleStrip(
-                    title: "Tag people",
-                    emptyDetail: "Attribute anyone without sharing ownership",
-                    populatedDetail: { "\($0) tagged" },
-                    systemImage: "person.crop.circle.badge.plus",
-                    people: draft.taggedCompanions ?? [],
-                    actionAccessibilityLabel: "Choose people to tag",
-                    action: onTagPeople
-                )
-            }
-            .cardStyle(radius: DesignSystem.Radius.card, shadow: DesignSystem.subtleShadow)
-            .padding(.horizontal, DesignSystem.Space.md)
-            .accessibilityIdentifier("logASipV3.publish.audienceControls")
-
-            Label("Your journal stays yours.", systemImage: "lock.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.tertiaryText)
-                .frame(maxWidth: .infinity)
         }
         .onAppear {
             previewIndex = min(
@@ -3101,11 +3031,6 @@ private struct LogASipV3PublishSurface: View {
         }
     }
 
-    private var selectedPreviewImage: UIImage? {
-        guard photoImages.indices.contains(previewIndex) else { return nil }
-        return photoImages[previewIndex]
-    }
-
     private var sipScoreBinding: Binding<Double> {
         Binding(
             get: { draft.overallScore },
@@ -3133,12 +3058,12 @@ private struct LogASipV3PublishSurface: View {
     ) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13, weight: .bold))
+                .font(.headline)
                 .foregroundStyle(Color.espressoBrown)
             Spacer()
             action()
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.mugshotSage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
         }
         .frame(minHeight: 36)
     }
@@ -3299,9 +3224,32 @@ private struct LogASipV3PublishSurface: View {
         captionCharacterCount > SipCaptionPolicy.maximumLength
     }
 
+    private var publishTitle: String {
+        let audience = draft.visibility.rawValue
+        if checkingAudience { return "Checking sharing…" }
+        if isSaving { return publicationConfirmed ? "Finishing save…" : "Saving · \(audience)…" }
+        if publicationConfirmed { return "Finish save · \(audience)" }
+        if draft.uploadState == .failed || isRecoveryLocked { return "Retry · \(audience)" }
+        return draft.visibility == .private ? "Save · Private" : "Publish · \(audience)"
+    }
+
+    private var audienceExplanation: String {
+        switch draft.visibility {
+        case .private:
+            return "Only you can see this sip in Mugshot."
+        case .friends:
+            return "Appears in Friends Feed. It can also appear on your public profile and tagged friends’ public profiles, depending on each profile’s settings. It stays out of Everyone Feed."
+        case .everyone:
+            return "This sip is public. Anyone can see it, including people outside your friends."
+        }
+    }
+
     private var publishSubtitle: String {
-        if isSaving { return "Your draft stays protected until publishing finishes." }
-        if isRecoveryLocked { return "Retry uses the protected copy so nothing changes mid-upload." }
+        if checkingAudience { return "Checking your sharing preferences." }
+        if publicationConfirmed { return "Already posted. Finish the remaining steps on this device." }
+        if isSaving { return "Your draft stays protected while you wait." }
+        if onDiscardProtectedSave != nil { return "Review the interrupted save before continuing." }
+        if isRecoveryLocked { return "Retry continues the same save with its original details." }
         switch draft.recipePublicationRequirement {
         case .ready:
             break
@@ -3314,11 +3262,21 @@ private struct LogASipV3PublishSurface: View {
         case .needsPublicReuseAcknowledgment:
             return "Acknowledge public recipe reuse before publishing."
         }
-        guard isReadyToPublish else { return "Finish the required details to publish." }
+        if draft.drinkName.remoteTrimmedNonEmpty == nil { return "Enter a drink name." }
+        if photoImages.isEmpty && draft.photoFallback != .mugsyMissedPhoto {
+            return "Add a photo or go back to choose Mugsy."
+        }
+        if let error = SipCaptionPolicy.validationError(for: draft.socialCaption) {
+            return error.localizedDescription
+        }
+        if draft.overallScore <= 0 { return "Choose a sip score." }
+        if !hasRequiredContextScore { return "Choose a cafe score." }
+        if !recipeAttachmentReady { return "Review the recipe details before sharing." }
+        if draft.uploadState == .failed { return "Continue the same save with this draft." }
         switch draft.visibility {
-        case .private: return "Only you will see this."
-        case .friends: return "Ready for Friends Feed and your profile."
-        case .everyone: return "Ready for everyone."
+        case .private: return "Only you can see this sip."
+        case .friends: return "Friends Feed and eligible public profiles."
+        case .everyone: return "Anyone can see this sip."
         }
     }
 }
@@ -3805,31 +3763,44 @@ private struct LogASipV3ScrollableSurface<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignSystem.Space.md) {
                 content
+                    .disabled(!contentEnabled)
+                if textSize.isAccessibilitySize {
+                    actionBar
+                }
             }
-            .disabled(!contentEnabled)
-            .padding(.bottom, 116)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, DesignSystem.Space.lg)
         }
         .accessibilityIdentifier("logASipV3.scroll")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            LogASipV3BottomAction(
-                title: actionTitle,
-                subtitle: actionSubtitle,
-                systemImage: actionIcon,
-                isEnabled: actionEnabled,
-                showsProgress: showsProgress,
-                statusMessage: statusMessage,
-                recoveryPrimaryTitle: recoveryPrimaryTitle,
-                recoveryPrimaryAction: recoveryPrimaryAction,
-                recoverySecondaryTitle: recoverySecondaryTitle,
-                recoverySecondaryAction: recoverySecondaryAction,
-                action: action
-            )
+            if !textSize.isAccessibilitySize {
+                actionBar
+            }
         }
+    }
+
+    private var actionBar: some View {
+        LogASipV3BottomAction(
+            title: actionTitle,
+            subtitle: actionSubtitle,
+            systemImage: actionIcon,
+            isEnabled: actionEnabled,
+            showsProgress: showsProgress,
+            statusMessage: statusMessage,
+            recoveryPrimaryTitle: recoveryPrimaryTitle,
+            recoveryPrimaryAction: recoveryPrimaryAction,
+            recoverySecondaryTitle: recoverySecondaryTitle,
+            recoverySecondaryAction: recoverySecondaryAction,
+            action: action
+        )
     }
 }
 
@@ -3846,74 +3817,79 @@ struct LogASipV3BottomAction: View {
     var recoverySecondaryAction: (() -> Void)? = nil
     let action: () -> Void
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(Color.mugshotLine.opacity(0.7))
-                .frame(height: 1)
+    @Environment(\.dynamicTypeSize) private var textSize
 
+    var body: some View {
+        VStack(spacing: 8) {
             if let statusMessage = statusMessage?.remoteTrimmedNonEmpty {
-                Text(statusMessage)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, DesignSystem.Space.md)
-                    .padding(.top, 8)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "info.circle").accessibilityHidden(true)
+                    Text(statusMessage)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.espressoBrown)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("logASipV3.saveStatus")
             }
 
             if recoveryPrimaryTitle != nil || recoverySecondaryTitle != nil {
-                HStack(spacing: 10) {
+                let group = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                group {
                     if let recoveryPrimaryTitle, let recoveryPrimaryAction {
-                        Button(recoveryPrimaryTitle, action: recoveryPrimaryAction)
-                            .buttonStyle(SecondaryButtonStyle())
+                        Button(action: recoveryPrimaryAction) {
+                            Text(recoveryPrimaryTitle).frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(Color.mugshotSageText)
                     }
                     if let recoverySecondaryTitle, let recoverySecondaryAction {
-                        Button(recoverySecondaryTitle, role: .destructive) {
-                            recoverySecondaryAction()
+                        Button(role: .destructive, action: recoverySecondaryAction) {
+                            Text(recoverySecondaryTitle).frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                .padding(.horizontal, DesignSystem.Space.md)
-                .padding(.top, 8)
+                .font(.subheadline.weight(.semibold))
             }
 
             Button(action: action) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(subtitle)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.foamWhite.opacity(0.78))
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.headline)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-
-                    Spacer(minLength: 8)
-
+                    .multilineTextAlignment(.leading)
+                    if !textSize.isAccessibilitySize || showsProgress {
+                        Spacer(minLength: 0)
+                    }
                     if showsProgress {
-                        ProgressView().tint(.foamWhite)
-                    } else {
+                        ProgressView().tint(Color.mugshotSageText)
+                    } else if !textSize.isAccessibilitySize {
                         Image(systemName: systemImage)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.headline)
+                            .accessibilityHidden(true)
                     }
                 }
-                .foregroundColor(.foamWhite)
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .background(isEnabled ? Color.mugshotSage : Color.mugshotSage.opacity(0.42))
-                .clipShape(Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(!isEnabled)
             .accessibilityIdentifier("logASipV3.primaryAction")
-            .padding(.horizontal, DesignSystem.Space.md)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
         }
-        .background(.ultraThinMaterial)
-        .background(Color.creamWhite.opacity(0.88))
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
+        .background(Color.creamWhite)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -3929,12 +3905,14 @@ private struct LogASipV3SectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 16, weight: .bold))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(Color.espressoBrown)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -3950,11 +3928,12 @@ private struct LogASipV3LabeledField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.secondaryText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
             TextField(placeholder, text: $text)
                 .textInputAutocapitalization(.sentences)
-                .font(.system(size: 15, weight: .medium))
+                .font(.body)
+                .accessibilityLabel(title)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 50)
                 .background(Color.foamWhite)
@@ -3972,41 +3951,35 @@ private struct LogASipV3PhotoStrip: View {
     let images: [UIImage]
     @Binding var posterPhotoIndex: Int
     @Binding var usesPlaceholder: Bool
+    var isOptional = false
     let onRemovePhoto: (Int) -> Void
     let onAddPhoto: () -> Void
+    let onOrganizePhotos: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(spacing: 10) {
-            if usesPlaceholder && images.isEmpty {
-                HStack(spacing: 14) {
-                    MugsyAnimatedView(
-                        configuration: MugsyModelConfiguration(
-                            expression: .curious,
-                            prop: .camera,
-                            pose: .leaningLeft
-                        ),
-                        action: .entering,
-                        tapBehavior: .wave
-                    )
-                    .frame(width: 98, height: 100)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Oops, missed the photo")
-                            .mugshotDisplay(size: 20)
-                        Text("Mugsy saved your memory a spot.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.secondaryText)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 124)
-                .background(Color.mugshotMint.opacity(0.18))
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                        .stroke(Color.mugshotSage.opacity(0.25), lineWidth: 1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                LogASipV3SectionHeader(
+                    title: "Photos",
+                    subtitle: images.isEmpty
+                        ? (isOptional ? "Optional" : "Choose a photo or use Mugsy.")
+                        : "Tap a photo to set the cover."
                 )
-            } else if !images.isEmpty {
+                Spacer(minLength: 0)
+                if images.count > 1 {
+                    Button(action: onOrganizePhotos) {
+                        Label("Reorder", systemImage: "rectangle.2.swap")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if !images.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 10) {
                         ForEach(images.indices, id: \.self) { index in
@@ -4058,9 +4031,10 @@ private struct LogASipV3PhotoStrip: View {
                                         .foregroundStyle(Color.foamWhite)
                                         .frame(width: 30, height: 30)
                                         .background(Color.espressoBrown.opacity(0.86), in: Circle())
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .padding(6)
                                 .accessibilityIdentifier("logASipV3.photos.remove.\(index)")
                                 .accessibilityLabel("Remove photo \(index + 1)")
                             }
@@ -4069,31 +4043,63 @@ private struct LogASipV3PhotoStrip: View {
                 }
             }
 
-            Button(action: onAddPhoto) {
-                VStack(spacing: 9) {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 22, weight: .bold))
-                    Text("Add the photos that carry the memory")
-                        .font(.system(size: 13, weight: .bold))
+            let stack = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            stack {
+                Button(action: onAddPhoto) {
+                    Label("Add photos", systemImage: "camera")
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Color.foamWhite, in: shape)
+                        .overlay { shape.stroke(Color.mugshotLine) }
+                        .contentShape(Rectangle())
                 }
-                .foregroundStyle(Color.mugshotSage)
-                .frame(maxWidth: .infinity, minHeight: 126)
-                .background(Color.foamWhite)
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                        .stroke(Color.mugshotLine, style: StrokeStyle(lineWidth: 1, dash: [6]))
-                )
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("logASipV3.photos.add")
+                .accessibilityLabel("Add photos")
+                .accessibilityHint("Choose or take photos that carry this memory")
+
+                if images.isEmpty {
+                    Button {
+                        usesPlaceholder.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            MugsyModelView(configuration: MugsyModelConfiguration(
+                                expression: .curious, prop: .camera, pose: .leaningLeft
+                            ))
+                            .frame(width: 38, height: 46)
+                            .accessibilityHidden(true)
+                            Text(usesPlaceholder ? "Use Mugsy" : "I missed the photo")
+                                .fixedSize(horizontal: false, vertical: true)
+                            if usesPlaceholder {
+                                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(usesPlaceholder ? Color.mugshotMint.opacity(0.40) : Color.sandBeige.opacity(0.55), in: shape)
+                        .overlay { shape.stroke(usesPlaceholder ? Color.mugshotSageText : Color.clear) }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("logASipV3.photoFallback.missed")
+                    .accessibilityValue(usesPlaceholder ? "Mugsy will stand in for the photo" : "")
+                    .accessibilityHint(usesPlaceholder ? "Deselect to require a photo again" : "Use Mugsy for this sip")
+                    .accessibilityAddTraits(usesPlaceholder ? .isSelected : [])
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("logASipV3.photos.add")
-            .accessibilityLabel("Add photos")
-            .accessibilityHint("Choose or take photos that carry this memory")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
         }
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
     }
 }
 
 private struct LogASipV3MemorySummary: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let image: UIImage?
     let title: String
     let subtitle: String
@@ -4101,7 +4107,10 @@ private struct LogASipV3MemorySummary: View {
     let onEdit: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Group {
                 if let image {
                     Image(uiImage: image)
@@ -4111,7 +4120,7 @@ private struct LogASipV3MemorySummary: View {
                 } else {
                     Image(systemName: "cup.and.saucer.fill")
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.mugshotMint.opacity(0.24))
                 }
@@ -4121,26 +4130,28 @@ private struct LogASipV3MemorySummary: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
+                    .font(.system(.title3, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.tertiaryText)
-                    .lineLimit(1)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Button(action: onEdit) {
                 Text("Edit")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(minWidth: 44, minHeight: 44)
+                    .fixedSize()
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .modifier(LogASipOptionalAccessibilityIdentifier(identifier: editIdentifier))
         }
-        .padding(10)
-        .cardStyle(radius: DesignSystem.Radius.control, shadow: DesignSystem.subtleShadow)
+        .padding(.bottom, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -4168,22 +4179,23 @@ private struct LogASipV3JournalEditor: View {
             HStack {
                 LogASipV3SectionHeader(title: title, subtitle: nil)
                 Spacer()
-                Label("Journal", systemImage: "book.closed.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                Text("Optional")
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
             }
 
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(prompt)
-                        .font(.system(size: 15, weight: .regular, design: .serif))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+                        .accessibilityHidden(true)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 8)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $text)
-                    .font(.system(size: 16, weight: .regular, design: .serif))
+                    .font(.body)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: minimumHeight)
                     .padding(.horizontal, 1)
@@ -4216,8 +4228,8 @@ private struct LogASipV3JournalEditor: View {
                         .monospacedDigit()
                 }
             }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Color.tertiaryText)
+            .font(.footnote)
+            .foregroundStyle(Color.roastBrown)
         }
     }
 }
@@ -4228,6 +4240,8 @@ private struct LogASipV3MugsyCoach: View {
     let onExploreFlavors: (() -> Void)?
 
     @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
 
     private var prompt: LogASipV3CoachPrompt {
         guard !prompts.isEmpty else {
@@ -4238,9 +4252,9 @@ private struct LogASipV3MugsyCoach: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
                 Button {
-                    withAnimation(DesignSystem.Motion.base) {
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) {
                         isExpanded.toggle()
                     }
                     MugshotHaptic.softImpact.play()
@@ -4254,7 +4268,7 @@ private struct LogASipV3MugsyCoach: View {
                         action: isExpanded ? .focusing : .resting,
                         tapBehavior: .wave
                     )
-                    .frame(width: 105, height: 112)
+                    .frame(width: 62, height: 70)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -4262,23 +4276,16 @@ private struct LogASipV3MugsyCoach: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(isExpanded ? prompt.prompt : "Need a nudge?")
-                        .font(.system(size: 15, weight: .bold, design: .serif))
-                    Text(isExpanded ? prompt.hint : "Tap Mugsy. He’ll help you notice, not write for you.")
-                        .font(.system(size: 12))
+                        .font(.system(.headline, design: .serif))
+                    Text(isExpanded ? prompt.hint : "Tap Mugsy for a question.")
+                        .font(.footnote)
                         .foregroundStyle(Color.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(13)
-                .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-                .background(Color.foamWhite)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.mugshotMint.opacity(0.9), lineWidth: 1.5)
-                )
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    withAnimation(DesignSystem.Motion.base) { isExpanded = true }
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) { isExpanded = true }
                 }
             }
 
@@ -4330,6 +4337,7 @@ private struct LogASipV3MugsyCoach: View {
 }
 
 private struct LogASipV3ScoreBlock: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     let subtitle: String
     @Binding var score: Double
@@ -4339,21 +4347,34 @@ private struct LogASipV3ScoreBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .lastTextBaseline) {
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
+                        .font(.headline)
                     Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondaryText)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                 }
-                Spacer()
-                Text(score, format: .number.precision(.fractionLength(1)))
-                    .mugshotDisplay(size: 34)
-                    .foregroundColor(.espressoBrown)
-                    .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+
+                if !textSize.isAccessibilitySize { Spacer(minLength: 4) }
+                if score > 0 {
+                    Text(score.formatted(.number.precision(.fractionLength(1))))
+                        .accessibilityLabel(String(format: "%.1f out of 5", score))
+                        .font(.system(.title, design: .serif))
+                        .monospacedDigit()
+                        .fixedSize()
+                } else {
+                    Text("Unrated")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .foregroundStyle(Color.espressoBrown)
             Group {
                 if isDerived {
                     VStack(alignment: .leading, spacing: 5) {
@@ -4362,8 +4383,8 @@ private struct LogASipV3ScoreBlock: View {
                             label: accessibilityLabel
                         )
                         Text("From rated criteria")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.mugshotSageText)
                     }
                 } else {
                     LogASipV3HalfStarRating(
@@ -4395,10 +4416,10 @@ private struct LogASipV3DerivedStarRating: View {
                 ZStack(alignment: .leading) {
                     Image(systemName: "star")
                         .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(Color.mugshotLine)
+                        .foregroundStyle(Color.roastBrown.opacity(0.68))
                     Image(systemName: "star.fill")
                         .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(Color.mugshotMint)
+                        .foregroundStyle(Color.mugshotSageText)
                         .mask(alignment: .leading) {
                             Rectangle().frame(width: starSize * fill)
                         }
@@ -4432,6 +4453,7 @@ private struct LogASipV3HalfStarRating: View {
 }
 
 private struct LogASipV3CriteriaEditor: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     let subtitle: String
     let suggestionLabel: String
@@ -4447,35 +4469,37 @@ private struct LogASipV3CriteriaEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            let row = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
+            row {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondaryText)
+                    Text(title).font(.headline).foregroundStyle(Color.espressoBrown)
+                    Text(subtitle).font(.footnote).foregroundStyle(Color.roastBrown)
                 }
-
-                Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if canUseLastSetup {
-                    Button("Use last setup", action: onUseLastSetup)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.mugshotSage)
-                        .buttonStyle(.plain)
+                    Button(action: onUseLastSetup) {
+                        Text("Use last setup")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
-            HStack {
+            row {
                 Text(suggestionLabel)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondaryText)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(suggestions.count) ideas")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
             }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
+            .fixedSize(horizontal: false, vertical: true)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -4493,10 +4517,10 @@ private struct LogASipV3CriteriaEditor: View {
 
                     Button(action: onAddOwn) {
                         Label("Add my own", systemImage: "plus")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                             .padding(.horizontal, 12)
-                            .frame(height: 34)
+                            .frame(minHeight: 44)
                             .background(Color.foamWhite)
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(Color.mugshotLine, lineWidth: 1))
@@ -4508,8 +4532,8 @@ private struct LogASipV3CriteriaEditor: View {
 
             if !criteria.isEmpty {
                 Text("Your criteria")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondaryText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.roastBrown)
 
                 VStack(spacing: 0) {
                     ForEach($criteria) { $criterion in
@@ -4711,7 +4735,7 @@ private struct LogASipV3HomeReflection: View {
         VStack(alignment: .leading, spacing: 14) {
             LogASipV3SectionHeader(
                 title: "Would you make it again?",
-                subtitle: "A decision, not another rating"
+                subtitle: "Optional"
             )
 
             LogASipV3MakeAgainControl(selection: $draft.homeMakeAgain)
@@ -4837,72 +4861,121 @@ private struct LogASipV3PublishMediaCard: View {
     let drinkName: String
     let contextName: String
     let createdAt: Date
-
-    private var feedRatio: CGFloat {
-        guard !images.isEmpty else { return MugshotPostAspectRatioPolicy.fallback }
-        let index = min(max(posterPhotoIndex, 0), images.count - 1)
-        return MugshotPostAspectRatioPolicy.ratio(for: images[index].size)
-    }
+    let onAddPhoto: () -> Void
+    let onOrganizePhotos: () -> Void
+    let onRemovePhoto: (Int) -> Void
+    let onEdit: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .topLeading) {
-                if usesPlaceholder || images.isEmpty {
-                    HStack(spacing: 14) {
-                        MugsyAnimatedView(
-                            configuration: MugsyModelConfiguration(
-                                expression: .curious,
-                                prop: .camera,
-                                pose: .leaningLeft
-                            ),
-                            action: .resting,
-                            tapBehavior: .wave
-                        )
-                        .frame(width: 112, height: 124)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Oops, missed the photo")
-                                .mugshotDisplay(size: 21)
-                            Text("Mugsy saved your memory a spot.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.secondaryText)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 220)
-                    .background(Color.mugshotMint.opacity(0.18))
-                } else {
-                    TabView(selection: $previewIndex) {
-                        ForEach(images.indices, id: \.self) { index in
-                            Image(uiImage: images[index])
-                                .resizable()
-                                .scaledToFill()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .clipped()
-                                .tag(index)
-                        }
-                    }
-                    .aspectRatio(feedRatio, contentMode: .fit)
-                    .tabViewStyle(.page(indexDisplayMode: .always))
-                    .indexViewStyle(.page(backgroundDisplayMode: .always))
+        let stack = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        stack {
+            media
+                .frame(width: images.isEmpty ? 100 : 134, height: images.isEmpty ? 112 : 158)
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(drinkName)
+                    .font(.system(.title2, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(contextName)
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(createdAt, style: .date)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { editActions }
+                    VStack(alignment: .leading, spacing: 4) { editActions }
                 }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-                if !usesPlaceholder, !images.isEmpty, previewIndex == posterPhotoIndex {
-                    Label("Cover", systemImage: "star.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color.mugshotMint, in: Capsule())
-                        .padding(10)
+    @ViewBuilder
+    private var editActions: some View {
+        Button(action: onEdit) {
+            Text("Edit")
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit drink details")
+        .accessibilityIdentifier("logASipV3.publish.edit.identity")
+
+        Menu {
+            Button("Add photos", systemImage: "photo.badge.plus", action: onAddPhoto)
+            if images.count > 1 {
+                Button("Organize photos", systemImage: "rectangle.2.swap", action: onOrganizePhotos)
+            }
+            if images.indices.contains(previewIndex) {
+                Button("Remove this photo", systemImage: "trash", role: .destructive) {
+                    onRemovePhoto(previewIndex)
                 }
             }
-            .aspectRatio(feedRatio, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
+        } label: {
+            Label("Photos", systemImage: "photo")
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("logASipV3.publish.edit.photos")
+        .accessibilityValue(images.count == 1 ? "1 photo" : "\(images.count) photos")
+    }
 
-            Text(drinkName)
-                .font(.system(size: 15, weight: .bold))
-                .lineLimit(2)
-            Text("\(contextName) · \(createdAt.formatted(date: .abbreviated, time: .omitted))")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.tertiaryText)
+    @ViewBuilder
+    private var media: some View {
+        if !images.isEmpty {
+            TabView(selection: $previewIndex) {
+                ForEach(images.indices, id: \.self) { index in
+                    Rectangle().fill(Color.sandBeige)
+                        .overlay {
+                            Image(uiImage: images[index])
+                                .resizable()
+                                .scaledToFit()
+                        }
+                        .accessibilityLabel("Photo \(index + 1) of \(images.count)")
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .overlay(alignment: .topLeading) {
+                if previewIndex == posterPhotoIndex {
+                    Image(systemName: "star.fill")
+                        .font(.footnote)
+                        .padding(6)
+                        .background(Color.mugshotMint, in: Circle())
+                        .padding(6)
+                        .accessibilityLabel("Cover")
+                        .allowsHitTesting(false)
+                }
+            }
+        } else if usesPlaceholder {
+            ZStack {
+                Color.sandBeige.opacity(0.65)
+                MugsyAnimatedView(
+                    configuration: MugsyModelConfiguration(
+                        expression: .curious, prop: .camera, pose: .leaningLeft
+                    ),
+                    action: .resting,
+                    tapBehavior: .wave
+                )
+                .padding(6)
+                .accessibilityLabel("Oops, missed the photo")
+            }
+        } else {
+            Color.sandBeige.overlay {
+                Image(systemName: "photo.badge.plus")
+                    .font(.title2)
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityLabel("A photo is required")
+            }
         }
     }
 }
@@ -5023,23 +5096,29 @@ private struct LogASipV3VisibilitySelector: View {
     @Binding var selection: VisitVisibility
     let enabledOptions: [VisitVisibility]
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)
-                    .foregroundStyle(Color.mugshotSage)
-                    .frame(width: 32, height: 32)
-                    .background(Color.mugshotMint.opacity(0.22), in: Circle())
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
                     Text(detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                 }
             }
 
-            HStack(spacing: 4) {
+            let options = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 4))
+            options {
                 ForEach(VisitVisibility.allCases) { option in
                     let selected = selection == option
                     let enabled = enabledOptions.contains(option)
@@ -5048,16 +5127,25 @@ private struct LogASipV3VisibilitySelector: View {
                         guard enabled else { return }
                         selection = option
                     } label: {
-                        Text(option.rawValue)
-                            .font(.system(size: 12, weight: selected ? .bold : .medium))
-                            .foregroundStyle(selected ? Color.espressoBrown : Color.secondaryText)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(selected ? Color.foamWhite : Color.clear, in: Capsule())
-                            .contentShape(Capsule())
+                        HStack(spacing: 4) {
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.weight(.bold))
+                                    .accessibilityHidden(true)
+                            }
+                            Text(option.rawValue)
+                        }
+                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.foamWhite : Color.roastBrown)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(selected ? Color.mugshotSageText : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!enabled)
-                    .opacity(enabled ? 1 : 0.35)
+                    .opacity(enabled ? 1 : 0.60)
+                    .accessibilityLabel(option.rawValue)
                     .accessibilityIdentifier(
                         "logASipV3.visibility.\(accessibilityScope).\(option.rawValue.lowercased())"
                     )
@@ -5065,9 +5153,9 @@ private struct LogASipV3VisibilitySelector: View {
                 }
             }
             .padding(4)
-            .background(Color.sandBeige.opacity(0.72), in: Capsule())
+            .background(Color.sandBeige.opacity(0.65), in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
         }
-        .padding(14)
+        .padding(.vertical, 10)
     }
 }
 

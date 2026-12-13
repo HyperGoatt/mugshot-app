@@ -2392,8 +2392,12 @@ struct RemotePhotoImageView: View {
                    let image = UIImage(named: String(value.dropFirst("asset://".count))) {
                     photo(image)
                 } else {
-                    ProtectedRemoteImage(storedValue: value) { image in
-                        if let image { photo(image) } else { placeholder }
+                    ProtectedRemoteImage(storedValue: value) { image, unavailable in
+                        if let image {
+                            photo(image)
+                        } else {
+                            SipPhotoStatus(unavailable: unavailable)
+                        }
                     }
                 }
             } else {

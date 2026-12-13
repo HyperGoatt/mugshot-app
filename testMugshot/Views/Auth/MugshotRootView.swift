@@ -37,6 +37,9 @@ struct MugshotRootView: View {
                 firstLaunchEducation
             } else if MugshotLaunchEnvironment.shouldShowSignedInOnboardingDesignQA {
                 MainTabView(dataManager: dataManager)
+            } else if MugshotLaunchEnvironment.isUITesting,
+                      let preview = PublishStatusPreviewHost.current {
+                preview
             } else if MugshotLaunchEnvironment.shouldShowRecoveryBannerDesignQA {
                 AutomaticSipRecoveryBannerPreviewHost()
             } else if MugshotLaunchEnvironment.shouldShowMugsySceneDesignQA {

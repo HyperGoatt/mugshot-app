@@ -6,6 +6,14 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Pair the drink and place with a compact photo or Mugsy, keep the personal
+  note full width, and distinguish absent, loading and unavailable photos.
+- Bring the caption, audience and raw note controls forward in review. Show
+  saving, retry, finishing and confirmed states in the existing workflow.
+- Give Home setup, the compact dock and draft actions larger touch targets.
+  Keep each inactive tab out of the accessibility tree. Put the recovery
+  actions below the status and keep Finish separate from Retry.
+  [Design decisions and limits](audits/native-redesign-2026-12-12/README.md).
 - Add repeatable local comparisons for matching sips with a photo, no photo,
   unavailable media and longer text. Follow a failed Cafe save through relaunch,
   audience verification, retry and retrieval.

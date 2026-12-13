@@ -11,7 +11,7 @@ extension SipCriterionImportance: MugshotV3ImportanceOption {}
 extension V3LabImportance: MugshotV3ImportanceOption {}
 #endif
 
-/// The exact fractional-star control approved in the Log a Sip V3 UI Lab.
+/// Keep the V3 half-star gesture and its adjustable accessibility action.
 struct MugshotV3HalfStarRating: View {
     @Binding var rating: Double
     var label: String? = nil
@@ -54,12 +54,12 @@ struct MugshotV3HalfStarRating: View {
             Image(systemName: "star")
                 .resizable()
                 .scaledToFit()
-                .foregroundColor(Color.mugshotSage.opacity(0.46))
+                .foregroundStyle(Color.mugshotSageText)
 
             Image(systemName: "star.fill")
                 .resizable()
                 .scaledToFit()
-                .foregroundColor(.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
                 .mask(alignment: .leading) {
                     Rectangle()
                         .frame(width: starSize * fillFraction(for: index))
@@ -79,11 +79,11 @@ struct MugshotV3HalfStarRating: View {
     }
 
     private var hitTargetWidth: CGFloat {
-        max(40, starSize + 10)
+        max(44, starSize + 10)
     }
 }
 
-/// The exact compact criterion row approved in the Log a Sip V3 UI Lab.
+/// A criterion keeps its identity when the title and actions reflow.
 struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
     let title: String
     let systemImage: String
@@ -94,59 +94,53 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
     var onRename: (() -> Void)? = nil
     var onRemove: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var showsImportancePicker = false
     @State private var showsRemoveConfirmation = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
-                    .frame(width: 36, height: 36)
-                    .background(Color.mugshotMint.opacity(0.22))
-                    .clipShape(Circle())
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Button {
-                        onRename?()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(title)
-                                .lineLimit(2)
-                            if onRename != nil {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
+        let row = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        VStack(alignment: .leading, spacing: 4) {
+            row {
+                Button {
+                    onRename?()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(Color.mugshotSageText)
+                            .accessibilityHidden(true)
+                        Text(title)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if onRename != nil {
+                            Image(systemName: "pencil")
+                                .font(.footnote)
+                                .accessibilityHidden(true)
                         }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(onRename == nil)
-                    .accessibilityLabel(onRename == nil ? title : "Rename \(title)")
-                    Text(rating > 0 ? "How well this worked for you" : "Tap a star when it matters")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.tertiaryText)
+                    .multilineTextAlignment(.leading)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(onRename == nil)
+                .accessibilityLabel(onRename == nil ? title : "Rename \(title)")
 
-                Spacer(minLength: 4)
-
-                VStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Button {
-                        withAnimation(DesignSystem.Motion.fast) {
+                        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
                             isPinned.toggle()
                         }
                     } label: {
                         Image(systemName: isPinned ? "pin.fill" : "pin")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(isPinned ? .foamWhite : .secondaryText)
-                            .frame(width: 27, height: 27)
-                            .background(isPinned ? Color.mugshotSage : Color.sandBeige.opacity(0.66))
-                            .clipShape(Circle())
-                            .padding(8.5)
+                            .foregroundStyle(isPinned ? Color.mugshotSageText : Color.roastBrown)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
-                            .padding(-8.5)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isPinned ? "Unpin \(title)" : "Pin \(title) for future sips")
@@ -158,22 +152,18 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                         showsRemoveConfirmation = true
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.tertiaryText)
-                            .frame(width: 27, height: 27)
-                            .background(Color.sandBeige.opacity(0.42))
-                            .clipShape(Circle())
-                            .padding(8.5)
+                            .foregroundStyle(Color.roastBrown)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
-                            .padding(-8.5)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(title)")
                     .modifier(OptionalAccessibilityIdentifier(identifier: controlIdentifier("remove")))
                 }
+                .font(.system(size: 16, weight: .medium))
             }
 
-            HStack(spacing: 8) {
+            row {
                 MugshotV3HalfStarRating(
                     rating: $rating,
                     label: "\(title) rating",
@@ -182,14 +172,19 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                     minimumScore: 0.5,
                     accessibilityIdentifier: controlIdentifier("rating")
                 )
-
+                if textSize < .xxLarge { Spacer(minLength: 0) }
                 Text(String(format: "%.1f", rating))
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.tertiaryText)
-                    .monospacedDigit()
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize()
+            }
 
-                Spacer(minLength: 4)
-
+            row {
+                Text(rating > 0 ? "How well this worked for you" : "Tap a star when it matters")
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 importanceButton
             }
         }
@@ -212,10 +207,10 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
-            .font(.system(size: 11, weight: .semibold))
+            .font(.footnote.weight(.semibold))
             .foregroundColor(.espressoBrown)
             .padding(.horizontal, 10)
-            .frame(height: 34)
+            .frame(minWidth: 44, minHeight: 44)
             .background(Color.mugshotMint.opacity(0.24))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.mugshotMint.opacity(0.72), lineWidth: 1))
@@ -234,7 +229,7 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
 
                 ForEach(Array(Importance.allCases)) { option in
                     Button {
-                        withAnimation(DesignSystem.Motion.fast) {
+                        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
                             importance = option
                             showsImportancePicker = false
                         }
@@ -249,8 +244,9 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                         }
                         .foregroundColor(importance == option ? .foamWhite : .espressoBrown)
                         .padding(.horizontal, 12)
-                        .frame(width: 176, height: 40)
-                        .background(importance == option ? Color.mugshotSage : Color.foamWhite)
+                        .frame(width: 196)
+                        .frame(minHeight: 44)
+                        .background(importance == option ? Color.mugshotSageText : Color.foamWhite)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -269,7 +265,7 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
     }
 }
 
-/// The exact suggestion chip approved in the Log a Sip V3 UI Lab.
+/// Shared by the V3 composer and the Debug lab.
 struct MugshotV3SuggestionChip: View {
     let title: String
     let systemImage: String
@@ -283,14 +279,14 @@ struct MugshotV3SuggestionChip: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 11, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                 Image(systemName: isAdded ? "checkmark" : "plus")
                     .font(.system(size: 10, weight: .bold))
             }
             .foregroundColor(isAdded ? .foamWhite : .espressoBrown)
             .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(isAdded ? Color.mugshotSage : Color.foamWhite)
+            .frame(minHeight: 44)
+            .background(isAdded ? Color.mugshotSageText : Color.foamWhite)
             .clipShape(Capsule())
             .overlay(
                 Capsule()

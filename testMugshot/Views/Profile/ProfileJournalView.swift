@@ -215,6 +215,10 @@ struct JournalTabView: View {
                         .padding(.top, 22)
                         .padding(.bottom, 124)
                 }
+                .frame(maxWidth: 720)
+                .accessibilityElement(children: tabIsActive ? .contain : .ignore)
+                .accessibilityHidden(!tabIsActive)
+                .frame(maxWidth: .infinity)
             }
             .background(Color.creamWhite)
             .toolbar(.hidden, for: .navigationBar)
@@ -334,12 +338,13 @@ struct JournalTabView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Drafts")
-                    .mugshotDisplay(size: 24)
+                    .font(.system(.title2, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundColor(.espressoBrown)
                 Spacer()
                 Text("\(localDrafts.count)")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.mugshotSageText)
             }
 
             ForEach(localDrafts.prefix(3)) { draft in
@@ -349,22 +354,26 @@ struct JournalTabView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: draft.context.systemImage)
-                                .foregroundColor(.mugshotSage)
+                                .foregroundColor(.mugshotSageText)
                                 .frame(width: 34, height: 34)
                                 .background(Color.mugshotMint.opacity(0.55), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(draft.drinkName.remoteTrimmedNonEmpty ?? "Untitled sip")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.headline)
                                     .foregroundColor(.espressoBrown)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text("Saved \(draft.updatedAt.formatted(.relative(presentation: .named)))")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(.secondaryText)
+                                    .font(.footnote)
+                                    .foregroundColor(.roastBrown)
                             }
-                            Spacer()
+                            Spacer(minLength: 0)
                         }
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Resume this draft")
 
                     Button(role: .destructive) {
                         SipDraftStore.shared.remove(draft, in: localAccountScope)
@@ -375,8 +384,8 @@ struct JournalTabView: View {
                     }
                     .accessibilityLabel("Discard \(draft.drinkName.remoteTrimmedNonEmpty ?? "draft")")
                 }
-                .padding(12)
-                .cardStyle()
+                .padding(.vertical, 4)
+                Divider()
             }
         }
         .padding(.horizontal, 16)
@@ -389,34 +398,34 @@ struct JournalTabView: View {
             HStack(spacing: 12) {
                 MugshotAvatar(
                     name: user?.displayNameOrUsername ?? authModel.profile?.displayName ?? "user",
-                    size: 48,
+                    size: 44,
                     imageURL: authModel.profile?.avatarURL ?? user?.avatarImageName
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(user?.displayNameOrUsername ?? authModel.profile?.displayName ?? "Your profile")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.espressoBrown)
+                        .font(.headline)
+                        .foregroundStyle(Color.espressoBrown)
                     Text("@\(user?.username ?? authModel.profile?.username ?? "user")\(profileLocationSuffix)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.mugshotSage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
                     Text(profileSummaryLine)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondaryText)
-                        .lineLimit(1)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                 }
-
-                Spacer(minLength: 8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.tertiaryText)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.roastBrown)
             }
-            .padding(12)
-            .cardStyle()
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open your profile")
+        .accessibilityValue(profileSummaryLine)
     }
 
     private var journalToolsSection: some View {
@@ -429,10 +438,7 @@ struct JournalTabView: View {
                 onThisSipCard(memory)
             }
 
-            LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible())],
-                spacing: 10
-            ) {
+            VStack(spacing: 0) {
                 if phase5Reflections, !journalEntries.isEmpty {
                     journalShortcut(
                         title: "Reflections",
@@ -465,21 +471,23 @@ struct JournalTabView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(.mugshotSage)
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.espressoBrown)
-                Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .lineLimit(2)
+                    .font(.headline)
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Color.roastBrown)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
-            .padding(12)
-            .cardStyle()
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(Color.espressoBrown)
+            .padding(.vertical, 14)
+            .overlay(alignment: .top) { Divider() }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -610,18 +618,21 @@ struct JournalTabView: View {
     }
 
     private var journalSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Recent sips")
-                    .mugshotDisplay(size: 30)
+                    .font(.system(.title, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundColor(.espressoBrown)
                 Spacer()
                 if authModel.authenticatedUser != nil {
                     Button("See all") {
                         showJournalArchive = true
                     }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                     .buttonStyle(.plain)
                 }
             }
@@ -655,7 +666,8 @@ struct JournalTabView: View {
                                     cafe: dataManager.getCafe(id: visit.cafeId)
                                 )
                             },
-                            cafeAccessibilityIdentifier: "journal.cafe.\(visit.cafeId.uuidString)"
+                            cafeAccessibilityIdentifier: "journal.cafe.\(visit.cafeId.uuidString)",
+                            isJournalEntry: true
                         )
                         .contentShape(Rectangle())
                         .onTapGesture { selectedLocalVisit = visit }
@@ -691,13 +703,14 @@ struct JournalTabView: View {
                     ForEach(recentVisits) { visit in
                         RemoteJournalRow(
                             visit: visit,
+                            isOwnerJournal: true,
                             onOpen: { selectedRemoteVisit = visit },
                             onCafeTap: { selectedCafeRoute = visit.canonicalCafeRoute }
                         )
                     }
                 }
                 .padding(.horizontal, 16)
-            } else {
+            } else if loadError == nil {
                 JournalEmptyState(filter: selectedFilter.rawValue) {
                     tabCoordinator.selectedTab = .add
                 }
@@ -705,9 +718,10 @@ struct JournalTabView: View {
             }
 
             if let loadError {
-                Text(loadError)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
+                Label(loadError, systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
             }
         }
@@ -719,15 +733,23 @@ struct JournalTabView: View {
     }
 
     private var profileSummaryLine: String {
+        let count: Int
+        let cafes: Int
+        let average: Double
         if authModel.authenticatedUser == nil {
             let visits = dataManager.appData.visits
-            let uniqueCafes = Set(visits.filter { $0.context == .cafe }.map(\.cafeId)).count
-            let averageScore = visits.isEmpty ? 0 : visits.reduce(0.0) { $0 + $1.overallScore } / Double(visits.count)
-            let average = averageScore > 0 ? String(format: "%.1f sip average", averageScore) : "taste still forming"
-            return "\(visits.count) journal entries  ·  \(uniqueCafes) cafes  ·  \(average)"
+            count = visits.count
+            cafes = Set(visits.filter { $0.context == .cafe }.map(\.cafeId)).count
+            average = visits.isEmpty ? 0 : visits.reduce(0.0) { $0 + $1.overallScore } / Double(visits.count)
+        } else {
+            count = profileStats.totalVisits
+            cafes = profileStats.totalCafes
+            average = profileStats.averageScore
         }
-        let average = profileStats.averageScore > 0 ? String(format: "%.1f sip average", profileStats.averageScore) : "taste still forming"
-        return "\(profileStats.totalVisits) journal entries  ·  \(profileStats.totalCafes) cafes  ·  \(average)"
+        let entries = count == 1 ? "1 sip" : "\(count) sips"
+        let places = cafes == 1 ? "1 cafe" : "\(cafes) cafes"
+        let score = average > 0 ? String(format: "  ·  %.1f average", average) : ""
+        return "\(entries)  ·  \(places)\(score)"
     }
 
     @MainActor
@@ -1326,6 +1348,7 @@ private struct JournalTimelineMonthSection: View {
             ForEach(group.entries) { entry in
                 RemoteJournalRow(
                     visit: entry.summary,
+                    isOwnerJournal: true,
                     onOpen: { onSelect(entry) },
                     onCafeTap: { onCafeTap(entry) }
                 )
@@ -1407,6 +1430,7 @@ private struct JournalCalendarView: View {
                 ForEach(entriesForDay) { entry in
                     RemoteJournalRow(
                         visit: entry.summary,
+                        isOwnerJournal: true,
                         onOpen: { onSelect(entry) },
                         onCafeTap: { onCafeTap(entry) }
                     )
@@ -1470,31 +1494,44 @@ private struct JournalMapSummaryView: View {
 
 private struct JournalFilterBar: View {
     @Binding var selection: JournalTabView.JournalFilter
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    filters
+                }
+            } else {
+                filters
+            }
+        }
+        .overlay(alignment: .bottom) { Divider() }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var filters: some View {
         HStack(spacing: 4) {
             ForEach(JournalTabView.JournalFilter.allCases) { filter in
                 Button {
-                    withAnimation(DesignSystem.Motion.fast) { selection = filter }
+                    selection = filter
                 } label: {
-                    ZStack {
-                        Capsule()
-                            .fill(selection == filter ? Color.mugshotSage : Color.foamWhite.opacity(0.10))
-                        Text(filter.rawValue)
-                            .font(.system(size: 13, weight: selection == filter ? .bold : .medium))
-                            .foregroundColor(selection == filter ? .foamWhite : .secondaryText)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Capsule())
+                    Text(filter.rawValue)
+                        .font(.subheadline.weight(selection == filter ? .bold : .medium))
+                        .foregroundStyle(selection == filter ? Color.mugshotSageText : Color.roastBrown)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .overlay(alignment: .bottom) {
+                            if selection == filter {
+                                Rectangle().fill(Color.mugshotSageText).frame(height: 2)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityAddTraits(selection == filter ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(Color.sandBeige.opacity(0.48), in: Capsule())
-        .accessibilityElement(children: .contain)
     }
 }
 
@@ -1603,107 +1640,53 @@ private struct RemoteJournalFeatureCard: View {
 
 struct RemoteJournalRow: View {
     let visit: RemoteVisitSummary
+    var isOwnerJournal = false
     var onOpen: (() -> Void)? = nil
     var onCafeTap: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            openControl(label: "Open \(visit.visit.drinkDisplayName)") {
-                thumbnail
-            }
-            .frame(width: 92, height: 96)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 5) {
-                openControl(label: "Open \(visit.visit.drinkDisplayName)") {
-                    HStack(spacing: 5) {
-                        Image(systemName: visit.visit.journalContext.systemImage)
-                        Text(visit.visit.journalContext == .cafe ? "Cafe Sip" : visit.visit.journalContext.rawValue)
-                        Text("·")
-                        Text(visit.visit.createdAtDate, style: .date)
-                    }
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
-                }
-
-                if visit.visit.journalContext == .cafe, let onCafeTap {
-                    Button(action: onCafeTap) {
-                        HStack(spacing: 5) {
-                            Text(visit.locationTitle)
-                                .mugshotDisplay(size: 19)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundColor(.espressoBrown)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("journal.cafe.\(visit.canonicalCafeRoute?.cafeID.uuidString ?? visit.id.uuidString)")
-                    .accessibilityLabel("Open \(visit.locationTitle) cafe details")
-                    .accessibilityHint("Opens this cafe")
+        VStack(alignment: .leading, spacing: 4) {
+            JournalMemory(
+                date: visit.visit.createdAtDate,
+                context: visit.visit.journalContext,
+                audience: isOwnerJournal ? VisitVisibility(v3DatabaseValue: visit.visit.visibility) : nil,
+                score: visit.displayedMugshotScore,
+                drink: visit.visit.drinkDisplayName,
+                place: visit.locationTitle,
+                locality: isOwnerJournal ? visit.locationSubtitle : nil,
+                caption: isOwnerJournal ? consumerPreviewCaption(visit.visit.caption) : nil,
+                onOpen: onOpen,
+                onCafeTap: onCafeTap,
+                cafeIdentifier: "journal.cafe.\(visit.canonicalCafeRoute?.cafeID.uuidString ?? visit.id.uuidString)"
+            ) {
+                if let poster = visit.photoURLs.first {
+                    RemotePhotoImageView(urlString: poster, placeholderSystemName: "photo.on.rectangle")
                 } else {
-                    openControl(label: "Open \(visit.visit.drinkDisplayName)") {
-                        Text(visit.locationTitle)
-                            .mugshotDisplay(size: 19)
-                            .foregroundColor(.espressoBrown)
-                            .lineLimit(1)
-                    }
-                }
-
-                openControl(label: "Open \(visit.visit.drinkDisplayName)") {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(visit.visit.drinkDisplayName)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.secondaryText)
-                            .lineLimit(1)
-                        Label(String(format: "%.1f", visit.displayedMugshotScore), systemImage: "star.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.mugshotSage)
-                    }
+                    RemoteVisitNoPhotoThumbnail(
+                        usesMugsyFallback: visit.usesMugsyPhotoFallback,
+                        stableID: visit.id.uuidString
+                    )
                 }
             }
+            .onTapGesture { onOpen?() }
 
-            Spacer(minLength: 4)
-            openControl(label: "Open \(visit.visit.drinkDisplayName)") {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.tertiaryText)
-                    .frame(width: 36, height: 44)
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private var thumbnail: some View {
-        if visit.visit.posterPhotoURL != nil {
-            RemotePhotoImageView(
-                urlString: visit.visit.posterPhotoURL,
-                placeholderSystemName: "cup.and.saucer.fill",
-                contentMode: .fill
-            )
-        } else {
-            RemoteVisitNoPhotoThumbnail(
-                usesMugsyFallback: visit.usesMugsyPhotoFallback,
-                stableID: visit.id.uuidString
-            )
-        }
-    }
-
-    @ViewBuilder
-    private func openControl<Content: View>(
-        label: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if let onOpen {
-            Button(action: onOpen, label: content)
+            if let onOpen {
+                Button(action: onOpen) {
+                    Label("Open", systemImage: "arrow.up.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
-                .accessibilityLabel(label)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel("Open \(visit.visit.drinkDisplayName)")
                 .accessibilityHint("Opens this Mugshot")
-        } else {
-            content()
+            }
+            Divider()
         }
+        .padding(.top, 4)
+        .accessibilityElement(children: .contain)
     }
 }
 

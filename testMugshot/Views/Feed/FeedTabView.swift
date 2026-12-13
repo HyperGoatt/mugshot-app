@@ -191,7 +191,7 @@ struct FeedTabView: View {
     private var feedSubtitle: String {
         switch selectedScope {
         case .ranked:
-            return "Friends, flavors, and\ncafes matched to you"
+            return "Friends, flavors, and cafes matched to you"
         case .friends:
             return "Sips from friends"
         case .everyone:
@@ -202,43 +202,10 @@ struct FeedTabView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                MugshotScreenHeader(
-                    "Feed",
-                    subtitle: feedSubtitle,
-                    subtitleLineLimit: 2,
-                    subtitleMinimumScaleFactor: 0.86,
-                    subtitleLayoutHeight: 28,
-                    subtitleLineSpacing: -2
-                ) {
-                    HStack(spacing: 8) {
-                        ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
-                            onActivityRequested?()
-                        }
-                        MugshotIconButton(systemName: "person.2.fill", size: 36) {
-                            peopleHubSource = .feed
-                            isPeopleHubPresented = true
-                        }
-                        .accessibilityLabel("People, requests, and friends")
-                        MugsySipCountPill(value: canonicalSipCount)
-                        MugshotIconButton(
-                            systemName: "magnifyingglass",
-                            size: 36,
-                            isActive: isFeedSearchPresented
-                        ) {
-                            withAnimation(DesignSystem.Motion.fast) {
-                                isFeedSearchPresented.toggle()
-                            }
-                            if isFeedSearchPresented {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    isFeedSearchFocused = true
-                                }
-                            } else {
-                                feedSearchQuery = ""
-                            }
-                        }
-                        .accessibilityLabel("Search feed")
-                    }
+                if tabIsActive {
+                    feedHeader
+                } else {
+                    feedHeader.hidden()
                 }
 
                 if isFeedSearchPresented {
@@ -273,33 +240,44 @@ struct FeedTabView: View {
                             if showsPeopleFirstWeekPrompt {
                                 peopleFirstWeekPrompt
                             }
+                            if selectedScope != .ranked || hasDismissedYourMixEducation {
+                                Text(feedSubtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.roastBrown)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             feedContent
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, feedContentTopInset)
                         .padding(.bottom, 116)
+                        .accessibilityElement(children: tabIsActive ? .contain : .ignore)
+                        .accessibilityHidden(!tabIsActive)
                     }
                     .background(Color.creamWhite)
                     .overlay(alignment: .top) {
-                        feedScopeBar
-                            .frame(maxWidth: .infinity)
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.size.height
-                            } action: { measuredHeight in
-                                guard measuredHeight > 0,
-                                      abs(measuredHeight - scopeBarHeight) > 0.5 else { return }
-                                scopeBarHeight = measuredHeight
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.top, FeedScopeBarMotion.restingTopInset)
-                            .offset(y: scopeBarMotion.verticalOffset)
-                            .shadow(
-                                color: Color.espressoBrown.opacity(scopeBarMotion.shadowOpacity),
-                                radius: 14,
-                                y: 7
-                            )
-                            .allowsHitTesting(scopeBarMotion.releaseProgress < 1)
-                            .accessibilityHidden(scopeBarMotion.releaseProgress >= 1)
+                        if tabIsActive {
+                            feedScopeBar
+                                .frame(maxWidth: .infinity)
+                                .onGeometryChange(for: CGFloat.self) { proxy in
+                                    proxy.size.height
+                                } action: { measuredHeight in
+                                    guard measuredHeight > 0,
+                                          abs(measuredHeight - scopeBarHeight) > 0.5 else { return }
+                                    scopeBarHeight = measuredHeight
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.top, FeedScopeBarMotion.restingTopInset)
+                                .offset(y: scopeBarMotion.verticalOffset)
+                                .shadow(
+                                    color: Color.espressoBrown.opacity(scopeBarMotion.shadowOpacity),
+                                    radius: 14,
+                                    y: 7
+                                )
+                                .allowsHitTesting(scopeBarMotion.releaseProgress < 1)
+                                .accessibilityHidden(scopeBarMotion.releaseProgress >= 1)
+                        }
                     }
                     .clipped()
                     .task(id: scrollToTopRequest) {
@@ -381,6 +359,40 @@ struct FeedTabView: View {
             offset: scrollSnapshot.offset,
             barHeight: scopeBarHeight
         )
+    }
+
+    private var feedHeader: some View {
+        MugshotScreenHeader("Feed") {
+            HStack(spacing: 4) {
+                ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
+                    onActivityRequested?()
+                }
+                MugshotIconButton(systemName: "person.2.fill", size: 36) {
+                    peopleHubSource = .feed
+                    isPeopleHubPresented = true
+                }
+                .accessibilityLabel("People, requests, and friends")
+                FeedSipCount(value: canonicalSipCount)
+                MugshotIconButton(
+                    systemName: "magnifyingglass",
+                    size: 36,
+                    isActive: isFeedSearchPresented
+                ) {
+                    withAnimation(DesignSystem.Motion.fast) {
+                        isFeedSearchPresented.toggle()
+                    }
+                    if isFeedSearchPresented {
+                        Task { @MainActor in
+                            await Task.yield()
+                            isFeedSearchFocused = true
+                        }
+                    } else {
+                        feedSearchQuery = ""
+                    }
+                }
+                .accessibilityLabel("Search feed")
+            }
+        }
     }
 
     private var feedScopeBar: some View {
@@ -1051,37 +1063,22 @@ struct FeedTabView: View {
     }
 }
 
-private struct MugsySipCountPill: View {
+private struct FeedSipCount: View {
     let value: Int
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             MugsyModelView()
-                .frame(width: 22, height: 22)
+                .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
-            Text("\(value)")
-                .font(.system(size: 13, weight: .bold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            Text("sips")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.foamWhite.opacity(0.86))
-                .lineLimit(1)
+            Text(value == 1 ? "1 sip" : "\(value) sips")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: true, vertical: true)
         }
-        .foregroundColor(.foamWhite)
-        .padding(.leading, 7)
-        .padding(.trailing, 10)
-        .padding(.vertical, 6)
-        .background(Color.mugshotSage)
-        .clipShape(Capsule())
-        .shadow(
-            color: DesignSystem.subtleShadow.color,
-            radius: DesignSystem.subtleShadow.radius,
-            x: DesignSystem.subtleShadow.x,
-            y: DesignSystem.subtleShadow.y
-        )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) total sips")
+        .accessibilityLabel(value == 1 ? "1 total sip" : "\(value) total sips")
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -1337,7 +1334,7 @@ struct RemoteFeedNoPhotoPoster: View {
     }
 }
 
-private func consumerPreviewCaption(_ caption: String) -> String? {
+func consumerPreviewCaption(_ caption: String) -> String? {
     let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
 
@@ -1363,6 +1360,8 @@ struct VisitCard: View {
     var onMediaOpen: ((String) -> Void)? = nil
     var onCafeTap: (() -> Void)? = nil
     var cafeAccessibilityIdentifier: String? = nil
+    var isJournalEntry = false
+    @State private var journalPhoto: String?
     
     var cafe: Cafe? {
         dataManager.getCafe(id: visit.cafeId)
@@ -1388,6 +1387,57 @@ struct VisitCard: View {
     }
 
     var body: some View {
+        Group {
+            if isJournalEntry {
+                VStack(alignment: .leading, spacing: 4) {
+                    JournalMemory(
+                        date: visit.createdAt,
+                        context: visit.context,
+                        audience: isCurrentUser ? visit.visibility : nil,
+                        score: localDisplayedScore,
+                        drink: localDrinkDisplayName,
+                        place: localLocationName,
+                        locality: localLocationDetail,
+                        caption: consumerPreviewCaption(visit.caption),
+                        mentions: visit.mentions,
+                        onOpen: onOpen,
+                        onCafeTap: onCafeTap,
+                        cafeIdentifier: cafeAccessibilityIdentifier
+                    ) {
+                        journalArtwork
+                    }
+                    localFooter
+                    Divider()
+                }
+                .accessibilityElement(children: .contain)
+            } else {
+                feedPost
+            }
+        }
+        .accessibilityIdentifier("feed.localVisitCard.\(visit.id.uuidString)")
+    }
+
+    @ViewBuilder
+    private var journalArtwork: some View {
+        if visit.photos.isEmpty {
+            let missed = visit.v3Reflection?.photoFallback == .mugsyMissedPhoto
+            MugsyPhotoPlaceholderView(
+                scene: MugsySceneResolver.scene(for: missed ? .missedSipPhoto : .sipMemory, stableID: visit.id.uuidString),
+                style: .card,
+                photoDescription: missed ? "Oops, missed the photo" : "No sip photo"
+            )
+        } else {
+            let sources = localMediaSources
+            MugshotFeedMediaCarousel(sources: sources, selectedMediaKey: $journalPhoto)
+                .onChange(of: sources.map(\.cacheKey), initial: true) { _, keys in
+                    if let journalPhoto, keys.contains(journalPhoto) { return }
+                    journalPhoto = keys.first
+                }
+                .accessibilityLabel("Open \(localDrinkDisplayName) at \(localLocationName)")
+        }
+    }
+
+    private var feedPost: some View {
         MugshotFeedPostCard(
             presentation: MugshotFeedPostPresentation(
                 visitID: visit.id,
@@ -1413,7 +1463,6 @@ struct VisitCard: View {
         ) {
             localFooter
         }
-        .accessibilityIdentifier("feed.localVisitCard.\(visit.id.uuidString)")
     }
 
     private var localMediaSources: [MugshotPostMediaSource] {
@@ -1460,6 +1509,8 @@ struct VisitCard: View {
                 localSocialLabel(value: visit.likeCount, systemImage: isLiked ? "heart.fill" : "heart", isActive: isLiked)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(isLiked ? "Unlike" : "Like"), \(visit.likeCount) likes")
+            .accessibilityAddTraits(isLiked ? .isSelected : [])
 
             Button(action: { onOpen?() }) {
                 localSocialLabel(value: visit.commentCount, systemImage: "bubble.right", isActive: false)
@@ -1471,24 +1522,18 @@ struct VisitCard: View {
 
             if let onOpen {
                 Button(action: onOpen) {
-                    Text("Open")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                    Label("Open", systemImage: "arrow.up.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open sip")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.mugshotLine)
-                .frame(height: 1)
-                .padding(.horizontal, 16)
-        }
+        .padding(.horizontal, isJournalEntry ? 0 : 16)
+        .padding(.vertical, isJournalEntry ? 0 : 4)
     }
 
     private var localDrinkDisplayName: String {
@@ -1503,7 +1548,7 @@ struct VisitCard: View {
                 .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
         }
-        .foregroundColor(isActive ? .mugshotSage : .espressoBrown)
+        .foregroundColor(isActive ? .mugshotSageText : .roastBrown)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }

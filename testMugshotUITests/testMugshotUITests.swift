@@ -17,7 +17,7 @@ final class testMugshotUITests: XCTestCase {
 
         let banner = app.otherElements["automaticSipRecoveryBanner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["MugShot is already posted"].exists)
+        XCTAssertTrue(app.staticTexts["Mugshot is already posted"].exists)
         XCTAssertTrue(app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "already published")
         ).firstMatch.exists)
@@ -27,11 +27,16 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "online")
         ).firstMatch.exists)
+        for id in ["Finish", "Review", "automaticSipRecoveryBanner.dismiss"] {
+            XCTAssertGreaterThanOrEqual(app.buttons[id].frame.height, 44)
+            XCTAssertGreaterThanOrEqual(app.buttons[id].frame.width, 44)
+        }
         attachScreenshot(named: "04 After - Published recovery")
 
         app.buttons["Review"].tap()
         XCTAssertTrue(app.staticTexts["Publication recovery"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["Server publication confirmed"].exists)
+        attachScreenshot(named: "recovery-review")
         XCTAssertTrue(app.staticTexts["6b50780a-0fd1-4182-93ea-8a33befea2ff"].exists)
         app.buttons["Done"].tap()
 
@@ -478,14 +483,28 @@ final class testMugshotUITests: XCTestCase {
         caption.typeText(note)
         XCTAssertEqual(caption.value as? String, note)
         dismissKeyboard(in: app)
-        // The Feed stays mounted under Add. Its Friends scope shares the label.
-        let choices = app.buttons.matching(NSPredicate(format: "identifier != %@", "feed.scope.control"))
-        let friends = choices.matching(NSPredicate(format: "label == %@", "Friends")).firstMatch
-        let onlyMe = choices.matching(NSPredicate(format: "label == %@", "Private")).firstMatch
+        let friends = app.buttons["logASipV3.visibility.audience.friends"]
+        let onlyMe = app.buttons["logASipV3.visibility.audience.private"]
+        let everyone = app.buttons["logASipV3.visibility.audience.everyone"]
+        let rawEveryone = app.buttons["logASipV3.visibility.rawNote.everyone"]
+        let rawPrivate = app.buttons["logASipV3.visibility.rawNote.private"]
+        let primary = v3Element("logASipV3.primaryAction", in: app)
+        tapAfterRevealing(everyone, in: app)
+        XCTAssertTrue(everyone.isSelected)
+        XCTAssertTrue(primary.label.contains("Publish · Everyone"))
+        tapAfterRevealing(rawEveryone, in: app)
+        XCTAssertTrue(rawEveryone.isSelected)
         tapAfterRevealing(onlyMe, in: app)
         XCTAssertTrue(onlyMe.isSelected)
+        XCTAssertFalse(rawEveryone.isEnabled)
+        XCTAssertTrue(rawPrivate.isSelected)
+        XCTAssertTrue(primary.label.contains("Save · Private"))
         tapAfterRevealing(friends, in: app)
         XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(primary.label.contains("Publish · Friends"))
+        XCTAssertTrue(rawPrivate.isSelected)
+        XCTAssertFalse(rawEveryone.isEnabled)
+        XCTAssertTrue(app.staticTexts["logASipV3.audienceExplanation"].label.contains("public profile"))
         attachScreenshot(named: "audience")
         tapV3PrimaryAction(in: app)
         let failure = app.staticTexts["We couldn’t finish this save. Your sip is safe—try again."]
@@ -493,6 +512,7 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
         XCTAssertTrue(friends.isSelected)
         XCTAssertEqual(caption.value as? String, note)
+        XCTAssertTrue(primary.label.contains("Retry · Friends"))
         attachScreenshot(named: "failed-save")
 
         app.terminate()
@@ -505,8 +525,12 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
         XCTAssertTrue(friends.isSelected)
         XCTAssertEqual(caption.value as? String, note)
+        XCTAssertTrue(rawPrivate.isSelected)
+        XCTAssertTrue(primary.label.contains("Retry · Friends"))
         attachScreenshot(named: "retry")
         publishV3(in: app, audience: "Friends")
+        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends"))
+        XCTAssertFalse(primary.exists)
         attachScreenshot(named: "confirmed")
         finishSuccessfulV3Sip(in: app)
         app.buttons["mugshot.tab.journal"].tap()
@@ -522,6 +546,25 @@ final class testMugshotUITests: XCTestCase {
         tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
         attachScreenshot(named: "opened")
+    }
+
+    @MainActor
+    func testCafeFollowUpKeepsBothMemoriesAtOnePlace() {
+        let app = launch(reset: true)
+        let first = "Rose cortado"
+        let second = "Mint latte"
+        openV3SavedCafeDraftToPublish(in: app, drinkName: first)
+        publishV3(in: app)
+        tapAfterRevealing(app.buttons["Pour another one"], in: app)
+        completeCurrentV3CafeDraftToPublish(in: app, drinkName: second)
+        publishV3(in: app)
+        finishSuccessfulV3Sip(in: app)
+        app.buttons["mugshot.tab.journal"].tap()
+        let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        XCTAssertEqual(journal.staticTexts.matching(identifier: first).count, 1)
+        XCTAssertEqual(journal.staticTexts.matching(identifier: second).count, 1)
+        attachScreenshot(named: "two-sips")
     }
 
     @MainActor
@@ -645,17 +688,17 @@ final class testMugshotUITests: XCTestCase {
         home.tap()
         let quickLog = app.buttons["logASipV3.home.quickLog"]
         XCTAssertTrue(quickLog.waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        try auditCapture("Home setup", in: app)
         quickLog.tap()
         let drinkField = v3Element("logASipV3.drinkName", in: app)
         XCTAssertTrue(drinkField.waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        try auditCapture("Quick log", in: app)
         tapAfterRevealing(drinkField, in: app)
         drinkField.typeText("Accessibility audit cortado")
         XCTAssertEqual(drinkField.value as? String, "Accessibility audit cortado")
         tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        try auditCapture("Home score", in: app)
 
         // The current quick log keeps the optional rating and make-again choice
         // on the same step. Continuing commits a private make.
@@ -663,7 +706,19 @@ final class testMugshotUITests: XCTestCase {
         tapAfterRevealing(sipScore, in: app)
         tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        try auditCapture("Saved privately", in: app)
+    }
+
+    @MainActor
+    private func auditCapture(_ step: String, in app: XCUIApplication) throws {
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
+            let node = issue.element.map { "\($0.debugDescription) \($0.frame) \($0.identifier) \($0.label)" }
+            let diagnostic = XCTAttachment(string: "\(issue.detailedDescription)\n\(node ?? "Unattributed")")
+            diagnostic.name = "\(step) accessibility"
+            diagnostic.lifetime = .keepAlways
+            self.add(diagnostic)
+            return false
+        }
     }
 
     @MainActor
@@ -946,11 +1001,12 @@ final class testMugshotUITests: XCTestCase {
             if element.isHittable && !isCoveredByPinnedAction {
                 break
             }
-            if element.exists, element.frame.maxY < 116 {
-                app.swipeDown()
-            } else {
-                app.swipeUp()
-            }
+            // A full flick on compact screens can move the entire field past
+            // the toolbar. Keep each scroll within the readable viewport.
+            let up = element.frame.midY >= app.frame.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: up ? 0.67 : 0.31))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: up ? 0.31 : 0.67))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
             swipes += 1
         }
         let exists = element.waitForExistence(timeout: 5)

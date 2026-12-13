@@ -329,7 +329,8 @@ struct LogVisitView: View {
                 NavigationStack {
                     Form {
                         Section("How sharing works") {
-                            Text("Friends posts appear in Friends Feed and on your public profile and tagged friends’ public profiles. They do not appear in Everyone Feed. Private posts stay private.")
+                            Text("Friends posts appear in Friends Feed. They can also appear on your public profile and tagged friends’ public profiles. They stay out of Everyone Feed.")
+                            Text("Private posts are visible only to you. Everyone posts are public.")
                             Text("Hide a post from your profile at any time. Hiding it there does not hide it from a tagged friend’s profile.")
                             if !noticeProfileEnabled { Text("Your previous choice to hide Friends posts from your own profile is preserved.") }
                         }
@@ -525,6 +526,8 @@ struct LogVisitView: View {
             photoImages: $photoImages,
             step: $v3Step,
             isSaving: isSaving,
+            checkingAudience: checkingPublicationPolicy,
+            publicationConfirmed: pendingSubmission?.isRemoteFinalized == true,
             resumeDraftCount: resumableDrafts.count,
             isRecoveryLocked: pendingSubmission != nil || isSaving,
             statusMessage: errorMessage ?? uploadRecoveryMessage,
@@ -2970,7 +2973,7 @@ struct LogVisitView: View {
                     noticeProfileEnabled = policy.show_friends
                     showPublicationNotice = true
                 }
-            } catch { errorMessage = "Couldn’t check your sharing preferences. Your draft is saved; try again when connected." }
+            } catch { errorMessage = "Couldn’t check your sharing preferences. Your draft is saved. Try again when connected." }
         }
     }
 
@@ -4974,30 +4977,32 @@ private struct SipDraftResumePicker: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: draft.context.systemImage)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .font(.headline)
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(width: 38, height: 38)
                             .background(Color.mugshotMint.opacity(0.48), in: Circle())
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text(draft.drinkName.remoteTrimmedNonEmpty ?? "Untitled sip")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.headline)
                                 .foregroundStyle(Color.espressoBrown)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(draftLocation(draft))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Color.secondaryText)
-                                .lineLimit(1)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text("Saved \(draft.updatedAt.formatted(.relative(presentation: .named)))")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.tertiaryText)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
                         }
 
                         Spacer()
 
                         Image(systemName: "arrow.right.circle.fill")
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

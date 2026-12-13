@@ -724,7 +724,10 @@ struct testMugshotTests {
         #expect(snapshot.pins.count == 2)
         #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.visitCount == 2)
         #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.averageScore == 4.5)
-        #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.score?.source == .sip)
+        let personalScore = snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.score
+        #expect(personalScore?.audience == .personal)
+        #expect(personalScore?.source == .mugshot)
+        #expect(personalScore?.sourceLabel == "Mugshot avg")
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.isFavorite == true)
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.visitCount == 0)
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.score == nil)

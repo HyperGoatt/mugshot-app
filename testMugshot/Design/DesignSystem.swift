@@ -56,7 +56,11 @@ struct DesignSystem {
 }
 
 struct MugshotDisplayText: ViewModifier {
-    let size: CGFloat
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .title)
+    }
 
     func body(content: Content) -> some View {
         content
@@ -197,34 +201,47 @@ extension View {
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+
     func makeBody(configuration: Configuration) -> some View {
+        let reduce = motionOverride ?? reduceMotion
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
             .padding(.horizontal, DesignSystem.largePadding)
             .padding(.vertical, 13)
-            .background(configuration.isPressed ? Color.mugshotSage.opacity(0.92) : Color.mugshotSage)
-            .foregroundColor(Color.foamWhite)
-            .clipShape(Capsule())
-            .scaleEffect(configuration.isPressed ? DesignSystem.Motion.pressScale : 1.0)
-            .animation(DesignSystem.Motion.fast, value: configuration.isPressed)
+            .frame(minHeight: 48)
+            .foregroundStyle(isEnabled ? Color.foamWhite : Color.roastBrown)
+            .background(isEnabled ? Color.mugshotSageText : Color.sandBeige,
+                        in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .scaleEffect(configuration.isPressed && !reduce ? DesignSystem.Motion.pressScale : 1)
+            .animation(reduce ? nil : DesignSystem.Motion.fast, value: configuration.isPressed)
     }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+
     func makeBody(configuration: Configuration) -> some View {
+        let reduce = motionOverride ?? reduceMotion
+        let shape = RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
             .padding(.horizontal, DesignSystem.largePadding)
             .padding(.vertical, 12)
-            .background(configuration.isPressed ? Color.sandBeige : Color.foamWhite)
-            .foregroundColor(Color.espressoBrown)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.mugshotLine, lineWidth: 1)
-            )
-            .scaleEffect(configuration.isPressed ? DesignSystem.Motion.pressScale : 1.0)
-            .animation(DesignSystem.Motion.fast, value: configuration.isPressed)
+            .frame(minHeight: 44)
+            .background(configuration.isPressed ? Color.sandBeige : Color.foamWhite, in: shape)
+            .foregroundStyle(configuration.role == .destructive ? Color.red : Color.espressoBrown)
+            .overlay { shape.stroke(Color.mugshotLine) }
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed && !reduce ? DesignSystem.Motion.pressScale : 1)
+            .animation(reduce ? nil : DesignSystem.Motion.fast, value: configuration.isPressed)
     }
 }
 
@@ -246,12 +263,8 @@ struct MugshotIconButton: View {
                     Circle()
                         .stroke(Color.mugshotLine, lineWidth: isActive ? 0 : 1)
                 )
-                .shadow(
-                    color: DesignSystem.subtleShadow.color,
-                    radius: DesignSystem.subtleShadow.radius,
-                    x: DesignSystem.subtleShadow.x,
-                    y: DesignSystem.subtleShadow.y
-                )
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(systemName)
@@ -285,17 +298,25 @@ struct MugshotScreenHeader<Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let stacked = textSize >= .xxLarge && Trailing.self != EmptyView.self
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .mugshotDisplay(size: 30)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundColor(.espressoBrown)
                     .accessibilityIdentifier("mugshot.screen.title.\(title.lowercased())")
 
                 if let subtitle {
                     Group {
-                        if let subtitleLayoutHeight {
+                        if let subtitleLayoutHeight, textSize <= .large {
                             Text(subtitle)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(height: subtitleLayoutHeight, alignment: .top)
@@ -303,18 +324,20 @@ struct MugshotScreenHeader<Trailing: View>: View {
                             Text(subtitle)
                         }
                     }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.tertiaryText)
-                    .lineLimit(subtitleLineLimit)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .lineLimit(textSize > .large ? nil : subtitleLineLimit)
+                    .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(subtitleLineSpacing)
                     .minimumScaleFactor(subtitleMinimumScaleFactor)
                     .allowsTightening(subtitleMinimumScaleFactor < 1)
                 }
             }
 
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: 8) }
             trailing
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DesignSystem.Space.md)
         .padding(.top, DesignSystem.Space.sm)
         .padding(.bottom, DesignSystem.Space.xs)
@@ -329,11 +352,29 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
     var accessibilityIdentifier: ((Option) -> String?)? = nil
     var selectedColor: Color = .foamWhite
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+
     var body: some View {
+        Group {
+            if textSize >= .xxLarge {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    optionsRow
+                }
+            } else {
+                optionsRow
+            }
+        }
+        .padding(4)
+        .background(Color.sandBeige.opacity(0.78), in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+    }
+
+    private var optionsRow: some View {
         HStack(spacing: 4) {
             ForEach(options, id: \.self) { option in
                 Button {
-                    withAnimation(DesignSystem.Motion.base) {
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
                         selection = option
                     }
                 } label: {
@@ -344,25 +385,21 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
                         }
 
                         Text(title(option))
-                            .font(.system(size: 13, weight: selection == option ? .semibold : .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.84)
+                            .font(.footnote.weight(selection == option ? .semibold : .medium))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .foregroundColor(selection == option ? .espressoBrown : .roastBrown.opacity(0.72))
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-                    .background(selection == option ? selectedColor : Color.clear)
-                    .clipShape(Capsule())
-                    .contentShape(Capsule())
+                    .foregroundStyle(selection == option ? Color.espressoBrown : Color.roastBrown)
+                    .padding(.horizontal, textSize >= .xxLarge ? 10 : 2)
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                    .background(selection == option ? selectedColor : Color.clear,
+                                in: RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == option ? .isSelected : [])
                 .accessibilityIdentifier(accessibilityIdentifier?(option) ?? "")
             }
         }
-        .padding(4)
-        .background(Color.sandBeige.opacity(0.78))
-        .clipShape(Capsule())
     }
 }
 

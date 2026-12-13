@@ -6,9 +6,15 @@ last_verified: 2026-12-12
 
 ## Native design review — 2026-12-12
 
-The native review uses isolated Debug fixtures and Simulator journeys. The
-review covers presentation, audience explanation and recovery cues. It does
-not authorize service changes, a release, or a change to any acceptance hold.
+Journal pairs each drink with its place and photo, then gives the caption the
+full reading width. Review shows the audience and separate raw note setting
+before the score details. The save action identifies the audience, retry or
+remaining post-publication work. The receipt shows what was saved. Friends posts
+can appear on eligible public profiles and stay out of Everyone Feed.
+
+The [native review](audits/native-redesign-2026-12-12/README.md) records
+isolated Simulator evidence and the pre-existing completed Cafe handoff
+question. Service behavior and release holds are unchanged.
 
 ## Mugsy reminders — 2026-11-25 candidate
 

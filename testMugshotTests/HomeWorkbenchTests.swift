@@ -191,7 +191,9 @@ struct HomeWorkbenchTests {
 
         #expect(restored.homeWorkbenchPhase == .actuals)
         #expect(restored.homeRecipeDecision == .createNewVersion)
-        #expect(restored.homeWorkbenchPhase.progressStep == 2)
+        // In Home Sip V3 the optional Make phase precedes the second step, Capture.
+        #expect(restored.homeWorkbenchPhase.progressStep == 1)
+        #expect(HomeWorkbenchPhase.capture.progressStep == 2)
     }
 
     @Test func creatingRecipeVersionPreservesTheSourceAndFreezesANewVersion() {

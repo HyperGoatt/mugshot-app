@@ -252,6 +252,8 @@ struct SavedTabView: View {
                 }
             }
             .padding(.bottom, 108)
+            .accessibilityElement(children: tabIsActive ? .contain : .ignore)
+            .accessibilityHidden(!tabIsActive)
         }
         .refreshable { await refreshLibrary() }
         .accessibilityIdentifier("saved.cafeLibrary.scroll")

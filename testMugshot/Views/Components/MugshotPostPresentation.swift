@@ -462,7 +462,7 @@ struct MugshotExpandableCaption: View {
                     isExpanded = true
                 } label: {
                     Text(MentionTextFormatter.attributedString(for: truncatedCaption))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -476,7 +476,7 @@ struct MugshotExpandableCaption: View {
             }
         }
         .font(usesDetailTypography ? .body : .system(size: 15))
-        .foregroundStyle(Color.espressoBrown.opacity(0.78))
+        .foregroundStyle(Color.roastBrown)
         .fixedSize(horizontal: false, vertical: true)
         .background {
             GeometryReader { geometry in
@@ -689,7 +689,7 @@ enum MugshotFeedMediaLoadingPolicy {
     }
 }
 
-private struct MugshotFeedMediaCarousel: View {
+struct MugshotFeedMediaCarousel: View {
     let sources: [MugshotPostMediaSource]
     @Binding var selectedMediaKey: String?
     @Environment(\.mugshotImageSizeReporter) private var reportCoverSize
