@@ -302,6 +302,39 @@ final class MapSearchRecentUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testMapShowsTheFirstRecentAtLargestTextWithKeyboardOpen() {
+        let app = launch(seedPhoto: false, extra: [
+            "--ui-testing-reduce-motion", "--ui-testing-accessibility-xxxl"
+        ])
+        app.buttons[Identifier.mapTab].tap()
+        let search = app.textFields[Identifier.mapSearchQuery]
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        search.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+        let panel = element(Identifier.mapSearchResults, in: app)
+        let recent = element(Identifier.mapSearchRecent, in: app)
+        XCTAssertTrue(panel.waitForExistence(timeout: 4))
+        XCTAssertTrue(recent.waitForExistence(timeout: 4))
+        attachScreenshot(named: "map-recent-ax")
+
+        // A long address can scroll. The first line of the name and the
+        // action still need room before the user makes the first gesture.
+        let bottom = min(panel.frame.maxY, keyboard.frame.minY - 40)
+        XCTAssertGreaterThanOrEqual(bottom - recent.frame.minY, 80)
+        XCTAssertTrue(app.buttons["Clear recent searches"].isHittable)
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: recent.frame.midX - origin.x, dy: recent.frame.minY + 40 - origin.y
+        )).tap()
+        let card = element(Identifier.mapCafeCard, in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Mugshot Test Cafe"].exists)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4))
+        attachScreenshot(named: "map-recent-open-ax")
+    }
+
 #if targetEnvironment(simulator)
     @MainActor
     func testDecliningLocationKeepsSearchAndSettingsAboveTheMapKey() {
