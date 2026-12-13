@@ -28,6 +28,81 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
+    private func openShortcut(_ destination: String, signedOut: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion"]
+        // UI fixtures skip session restoration. An unconfigured service gives
+        // this isolated shell a settled status without opening an account.
+        // Ignore a persisted shortcut left by a different, cancelled fixture.
+        app.launchEnvironment["MUGSHOT_SUPABASE_URL"] = "fixture://unconfigured"
+        app.launchArguments += ["-MugshotSystemEntry.pendingRoute.v1", "none"]
+        if signedOut { app.launchArguments += ["--ui-testing-signed-out", "--saved-audit-scenario=populated"] }
+        app.open(URL(string: "mugshot://\(destination)")!)
+        return app
+    }
+
+    @MainActor
+    func testWidgetAndShortcutDestinations() {
+        for context in ["cafe", "home"] {
+            let app = openShortcut("\(context)-sip")
+            let option = app.buttons["logASipV3.context.\(context)"]
+            XCTAssertTrue(option.waitForExistence(timeout: 8))
+            XCTAssertTrue(option.isSelected)
+            let action = context == "cafe" ? "logASipV3.photoFallback.missed" : "logASipV3.home.quickLog"
+            XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 4))
+            capture("shortcut-\(context)", in: app)
+            app.terminate()
+        }
+        let camera = openShortcut("camera")
+        let library = camera.buttons["Choose from Library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 8))
+        XCTAssertTrue(camera.buttons["Take Photo"].firstMatch.isHittable)
+        capture("shortcut-camera", in: camera)
+        if camera.buttons["Cancel"].firstMatch.exists {
+            camera.buttons["Cancel"].firstMatch.tap()
+        } else {
+            // Regular-width confirmation popovers dismiss on an outside tap.
+            camera.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.12)).tap()
+        }
+        XCTAssertTrue(library.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(camera.buttons["logASipV3.context.cafe"].isSelected)
+        camera.terminate()
+
+        let journal = openShortcut("journal")
+        let tab = journal.buttons["mugshot.tab.journal"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        XCTAssertTrue(journal.staticTexts["Recent sips"].waitForExistence(timeout: 5))
+        XCTAssertTrue(tab.isSelected)
+        capture("shortcut-journal", in: journal)
+    }
+
+    @MainActor
+    func testUnavailableShortcutsLeaveTheCurrentTabIntact() {
+        for route in ["repeat-sip", "brew-recipe"] {
+            let app = openShortcut(route)
+            let alert = app.alerts["Couldn’t open that shortcut"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 8))
+            let expected = route == "repeat-sip" ? "Save a sip first" : "Save a recipe first"
+            XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", expected)).firstMatch.exists)
+            capture("shortcut-\(route)", in: app)
+            alert.buttons["OK"].tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(app.buttons["mugshot.tab.feed"].isSelected)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testSignedOutShortcutOffersAnAccountBeforeOpeningTheComposer() {
+        let app = openShortcut("home-sip", signedOut: true)
+        XCTAssertTrue(app.staticTexts["Keep this sip in your journal"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["logASipV3.context.home"].exists)
+        capture("shortcut-account", in: app)
+        app.buttons["Keep exploring"].tap()
+        XCTAssertTrue(app.buttons["mugshot.tab.saved"].isSelected)
+    }
+
+    @MainActor
     func testFriendPreviewAndClusterKeepPlaceAndScoreReadable() throws {
         continueAfterFailure = true
         for cluster in [false, true] {

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-24
+last_verified: 2026-12-12
 ---
 
 # Repository map
@@ -60,7 +60,12 @@ and Edge Functions, hermetic PostgreSQL behavior tests, scripts, and product or
 release evidence.
 
 The app targets iOS 18.5 and pins Supabase Swift 2.54.1 and PostHog iOS 3.68.4
-through the committed package resolution.
+through the committed package resolution. The app, MugshotWidgets and
+MugshotShareExtension compile the same `testMugshot/Design/BrandColors.swift`
+source. Extension membership is declared in the Xcode project. The share
+extension owns the local request form. The app drains the queue through
+`PendingPlaceImportCoordinator` and presents destination recovery in
+`MainTabView`.
 
 ## App entry and shell
 

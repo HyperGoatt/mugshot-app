@@ -3392,6 +3392,20 @@ struct testMugshotTests {
         #expect(await queue.imports().first?.retryState == .needsDestinationRecovery)
         #expect(await queue.imports().first?.note == "Try the pourover")
 
+        let withBookmark = PendingPlaceImportRecovery(command: recovery, eligibleLists: [])
+        #expect(withBookmark.keepActionTitle == "Keep in Want to Try")
+        #expect(!withBookmark.destinationMessage.contains("is saved"))
+        #expect(withBookmark.destinationMessage.contains("Not now"))
+        #expect(withBookmark.destinationMessage.contains("queued"))
+
+        recovery.wantToTry = false
+        let listOnly = PendingPlaceImportRecovery(command: recovery, eligibleLists: [])
+        #expect(listOnly.keepActionTitle == "Finish without a list")
+        #expect(!listOnly.destinationMessage.contains("Want to Try"))
+        #expect(listOnly.destinationMessage.contains("Imported Cafe"))
+        #expect(listOnly.destinationMessage.contains("Weekend"))
+        #expect(!listOnly.destinationMessage.contains("Try the pourover"))
+
         await queue.remove(command.id)
         #expect(await queue.imports().isEmpty)
     }

@@ -371,7 +371,7 @@ struct MainTabView: View {
             ),
             presenting: placeImportCoordinator.recovery
         ) { recovery in
-            Button("Keep in Want to Try") {
+            Button(recovery.keepActionTitle) {
                 Task {
                     await placeImportCoordinator.keepInWantToTry(
                         recovery.command,
@@ -396,9 +396,7 @@ struct MainTabView: View {
                 placeImportCoordinator.dismissRecovery()
             }
         } message: { recovery in
-            Text(
-                "\(recovery.command.name) is saved to Want to Try, but \(recovery.command.destinationListTitle ?? "the selected list") is no longer writable."
-            )
+            Text(recovery.destinationMessage)
         }
     }
 
@@ -1641,6 +1639,19 @@ struct MainTabView: View {
                 .filter { $0.userId == userID }
                 .flatMap(\.photos)
         )
+    }
+}
+
+extension PendingPlaceImportRecovery {
+    var keepActionTitle: String {
+        command.wantToTry ? "Keep in Want to Try" : "Finish without a list"
+    }
+
+    var destinationMessage: String {
+        let destination = command.destinationListTitle ?? "the selected list"
+        let message = "Mugshot couldn’t add \(command.name) to \(destination)."
+        let visibility = eligibleLists.isEmpty ? "" : " People who can view a list can see the cafe."
+        return "\(message)\(visibility) Not now leaves the request queued."
     }
 }
 

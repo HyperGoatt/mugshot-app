@@ -8,6 +8,12 @@ last_verified: 2026-12-12
 
 [Surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md) distinguishes
 the current local evidence from earlier device and distribution records below.
+Widget and extension UI compiled in Debug. Isolated SwiftUI hosts cover
+the two widget sizes, Apple Maps input states, destination review and a
+local queue failure. Simulator URL launches cover shortcut destinations
+and the guest gate. System host integration, live search, shared-container
+delivery and a signed-in retry remain separate acceptance steps.
+
 Local tests cover session notice placement and details, tab bounds, contrast,
 reselection and Journal labels. Account restoration and physical VoiceOver
 navigation remain separate checks.

@@ -127,6 +127,20 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		71B6000F2F0000000000000F /* Exceptions for "testMugshot" folder in "MugshotWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Design/BrandColors.swift,
+			);
+			target = 71B600062F00000000000006 /* MugshotWidgets */;
+		};
+		73D7000F2F0000000000000F /* Exceptions for "testMugshot" folder in "MugshotShareExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Design/BrandColors.swift,
+			);
+			target = 73D700062F00000000000006 /* MugshotShareExtension */;
+		};
 		71B6000E2F0000000000000E /* Exceptions for "MugshotWidgets" folder in "MugshotWidgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -153,6 +167,10 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		40E276832EC7997A005528D1 /* testMugshot */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				71B6000F2F0000000000000F /* Exceptions for "testMugshot" folder in "MugshotWidgets" target */,
+				73D7000F2F0000000000000F /* Exceptions for "testMugshot" folder in "MugshotShareExtension" target */,
+			);
 			path = testMugshot;
 			sourceTree = "<group>";
 		};

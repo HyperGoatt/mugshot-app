@@ -437,6 +437,50 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   use the accessibility tree and actions. Spoken output and hardware
   focus navigation remain unverified.
 
+## Widgets and place import
+
+- The two extension targets now include the native color source. The
+  widget timeline, four URL destinations, import command fields, app
+  group, search service, append operation and main-app delivery policy
+  are unchanged. The small widget uses one full-widget URL. Medium
+  retains four links.
+- The UI-test root intentionally skips restoring a session. With the
+  usual loopback configuration it left a new shortcut pending in
+  Checking. The URL tests explicitly use an unconfigured service in the
+  isolated shell so that status is settled. They ignore another test's
+  pending preference and open each URL through the OS. The route unit
+  test separately verifies persistence until consumption. The account
+  gate, returning to Saved, Camera choice and cancellation, Cafe, Home,
+  Journal, missing recipe and missing recent sip use no account or camera.
+- In the earlier share view, a selected result took precedence over the
+  error state. Review and failed-save captures were identical. The form
+  now shows the failure and retry, with the existing values. Missing place
+  identity offers a different result. The previous receipt promised a
+  sync on next launch. The new one is about the local request only.
+- A separate Simulator host uses the same view source, two synthetic
+  map items, an optional long list, no network and an in-memory append
+  substitute. A failed first append followed by a double tap on Try again
+  produced two attempts and one request, preserving the list, private
+  note and disabled Want to Try. Changing the selected place retained
+  those fields. Cancel left zero requests. The widget host injects
+  small and medium families at fixed preview sizes.
+- On iOS 18, a multiline search editor inserted a line break when the
+  Search key was pressed. Changing field type on focus lost keyboard
+  input. One single-line editor now stays mounted, with its full value
+  wrapping at rest for accessibility sizes. A failed search brings the
+  retry into view. On SE, the editor originally scrolled just the text
+  above the keyboard predictions. The updated check includes the
+  private note’s 12 pt lower inset.
+- Recovery previously offered Keep in Want to Try unconditionally.
+  The actual coordinator clears the list destination while retaining
+  the original Want to Try value. The recovery action now reflects that
+  choice. The message also explains deferral without revealing the note.
+  The existing access-loss policy still requires a destination and a
+  permission error. Connection failures stay queued.
+- Widget previews and the standalone form are presentation evidence.
+  They do not verify SpringBoard, the system sharing host, Apple Maps
+  responses, app-group delivery, signed account access or server sync.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

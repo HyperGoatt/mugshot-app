@@ -6,6 +6,14 @@ last_verified: 2026-12-12
 
 ## Native design review — 2026-12-12
 
+The small Quick Sip widget opens Cafe. Medium keeps Cafe, Home, Repeat
+and Camera. The share extension shows who can see a cafe added to a list
+and keeps the note private. Ready to import confirms the local request.
+Opening Mugshot allows the existing coordinator to process it for the
+matching account. If the list becomes unavailable, the first recovery
+action reflects whether Want to Try was selected. Not now leaves the
+request queued.
+
 Feed, Saved and Journal scroll above the dock. Map uses the full height.
 When a session cannot be verified, Retry stays above the current tab. At
 large accessibility sizes, Session issue opens the complete message. The
