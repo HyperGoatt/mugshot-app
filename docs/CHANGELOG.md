@@ -10,6 +10,8 @@ last_verified: 2026-12-12
   both extension targets. Identify a queued cafe request separately from
   an imported place. Keep the list, Want to Try choice and private note
   available when the local request fails. Explain deferred list recovery.
+  Wrap the full query at accessibility sizes and keep the native Search
+  key when editing.
 - Reserve space for the dock, session notice and Saved undo action.
   Make the full session explanation available at large sizes. Keep
   retracted Feed filters out of the accessibility tree. Give Journal

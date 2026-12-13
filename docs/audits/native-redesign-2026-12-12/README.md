@@ -466,9 +466,11 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   small and medium families at fixed preview sizes.
 - On iOS 18, a multiline search editor inserted a line break when the
   Search key was pressed. Changing field type on focus lost keyboard
-  input. One single-line editor now stays mounted, with its full value
-  wrapping at rest for accessibility sizes. A failed search brings the
-  retry into view. On SE, the editor originally scrolled just the text
+  input. An intermediate multiline overlay still left a clipped field
+  in the iOS 26 accessibility tree. At accessibility sizes the full
+  query now wraps in an edit button. One tap focuses a single-line
+  native editor. The keyboard submits a search. A failed search brings
+  the retry into view. On SE, the editor originally scrolled just the text
   above the keyboard predictions. The updated check includes the
   private note’s 12 pt lower inset.
 - Recovery previously offered Keep in Want to Try unconditionally.

@@ -232,6 +232,7 @@ private struct ShareImportView: View {
     @FocusState private var editing: Field?
     @AccessibilityFocusState private var readingError: Bool
     @State private var incompletePlace = false
+    @State private var editingLargeQuery = false
 
     private enum Field { case search, note }
     private enum Anchor { case searchError, save }
@@ -362,26 +363,34 @@ private struct ShareImportView: View {
 
     private var searchField: some View {
         let prompt = "Cafe name or address"
-        // A vertical TextField inserts a newline with the Search key. Keep
-        // a single editor mounted and wrap its resting value at large sizes.
-        return ZStack(alignment: .leading) {
-            TextField(prompt, text: $model.query, prompt: Text(prompt).foregroundStyle(Color.roastBrown))
-                .textFieldStyle(.plain)
-                .submitLabel(.search)
-                .focused($editing, equals: .search)
-                .onSubmit(search)
-                .accessibilityLabel("Search Apple Maps")
-                .accessibilityIdentifier("placeImport.search")
-            if textSize.isAccessibilitySize && editing != .search {
-                Text(model.query.isEmpty ? prompt : model.query)
-                    .foregroundStyle(model.query.isEmpty ? Color.roastBrown : Color.espressoBrown)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.foamWhite)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        // The single-line editor keeps the native Search key. At large
+        // sizes a wrapped value provides one tap to edit the full query.
+        return Group {
+            if textSize.isAccessibilitySize && !editingLargeQuery {
+                Button {
+                    editingLargeQuery = true
+                } label: {
+                    Text(model.query.isEmpty ? prompt : model.query)
+                        .foregroundStyle(model.query.isEmpty ? Color.roastBrown : Color.espressoBrown)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(model.query.isEmpty ? prompt : model.query)
+                .accessibilityHint("Edits the cafe name or address")
+            } else {
+                TextField(prompt, text: $model.query, prompt: Text(prompt).foregroundStyle(Color.roastBrown))
+                    .textFieldStyle(.plain)
+                    .submitLabel(.search)
+                    .focused($editing, equals: .search)
+                    .onSubmit(search)
+                    .onAppear { if editingLargeQuery { editing = .search } }
             }
         }
+        .accessibilityLabel("Search Apple Maps")
+        .accessibilityIdentifier("placeImport.search")
         .padding(.vertical, 6)
         .padding(.horizontal, 12)
         .frame(minHeight: 48)
@@ -391,7 +400,9 @@ private struct ShareImportView: View {
                 .stroke(Color.mugshotSageText, lineWidth: editing == .search ? 2 : 1)
         }
         .contentShape(Rectangle())
-        .onTapGesture { editing = .search }
+        .onChange(of: editing) { _, field in
+            if field != .search { editingLargeQuery = false }
+        }
     }
 
     private func search() {
