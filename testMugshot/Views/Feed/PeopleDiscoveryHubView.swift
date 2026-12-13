@@ -141,7 +141,7 @@ struct PeopleDiscoveryHubView: View {
             .searchable(text: $query, prompt: "Name, @username, or profile link")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -958,7 +958,7 @@ private struct ContactInviteComposerView: View {
             .background(Color.creamWhite)
             .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("Private invitation")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .task { await load() }
             .sheet(isPresented: $isShowingMessage) {
                 if let contact, let inviteURL {
@@ -1062,7 +1062,7 @@ private struct ProfileQRCodeView: View {
             .background(Color.creamWhite)
             .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("My QR")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
     }
 }
@@ -1117,7 +1117,7 @@ private struct FriendInviteShareView: View {
             .background(Color.creamWhite)
             .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("Invite")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .task { await load() }
             .sheet(isPresented: Binding(
                 get: { shareItems != nil },

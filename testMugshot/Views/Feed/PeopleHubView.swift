@@ -53,7 +53,7 @@ struct PeopleHubView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Search username or name")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -620,7 +620,7 @@ struct PublicProfileView: View {
     @ToolbarContentBuilder
     private var safetyToolbar: some ToolbarContent {
         if state != .self && state != .blocked {
-            ToolbarItem(placement: .topBarTrailing) {
+            MugshotToolbarAction(placement: .topBarTrailing) {
                 Menu {
                     ForEach(ReportReason.allCases) { reason in
                         Button("Report: \(reason.title)", role: .destructive) {
@@ -635,6 +635,7 @@ struct PublicProfileView: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
+                .menuStyle(.button)
                 .accessibilityLabel("Profile safety actions")
             }
         }
@@ -1099,7 +1100,11 @@ private struct SharedRecipeDetailView: View {
             .background(Color.creamWhite)
             .navigationTitle("Shared recipe")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 

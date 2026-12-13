@@ -81,8 +81,11 @@ struct EditSipView: View {
                 .padding(20)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
+                .disabled(isSaving)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xl)
+            .mugshotKeyboardControls()
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let errorMessage {
                     MugshotFormError(message: errorMessage, identifier: "editSip.error")
@@ -93,11 +96,11 @@ struct EditSipView: View {
             .navigationTitle("Edit Sip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save", action: save)
                         .disabled(!canSave)
                 }
@@ -200,6 +203,13 @@ struct EditSipView: View {
                 .lineLimit(3...8)
                 .editSipField()
                 .accessibilityIdentifier("editSip.caption")
+
+            if let captionError {
+                Label(captionError.localizedDescription, systemImage: "exclamationmark.circle")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("\(captionCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
                 .font(.caption)
@@ -531,9 +541,10 @@ struct EditSipView: View {
     }
 
     private func performSave() {
+        guard !isSaving else { return }
+        isSaving = true
+        errorMessage = nil
         Task { @MainActor in
-            isSaving = true
-            errorMessage = nil
             let result = await onSave(draft)
             isSaving = false
             switch result {
@@ -627,6 +638,7 @@ private struct EditSipCriterionRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 TextField("Criterion name", text: $criterion.name)
+                    .mugshotInput()
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
                 Spacer(minLength: 4)
@@ -729,12 +741,13 @@ private struct EditSipPhotoRow: View {
     }
 }
 
-private extension View {
+extension View {
     func editSipField() -> some View {
         font(.body)
             .padding(14)
             .background(Color.foamWhite)
             .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.mugshotLine, lineWidth: 1))
+            .mugshotInsetInput()
     }
 }
 

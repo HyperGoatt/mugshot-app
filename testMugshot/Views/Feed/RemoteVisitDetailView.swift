@@ -512,11 +512,10 @@ struct RemoteVisitDetailView: View {
 
     @ToolbarContentBuilder
     private var detailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        MugshotToolbarAction(placement: .topBarLeading) {
             Button { dismiss() } label: {
                 Image(systemName: presentationMode.dismissIcon)
                     .font(.system(size: 15, weight: .bold))
-                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel(presentationMode.dismissLabel)
         }
@@ -528,7 +527,7 @@ struct RemoteVisitDetailView: View {
             )
         }
 
-        ToolbarItem(placement: .topBarTrailing) {
+        MugshotToolbarAction(placement: .topBarTrailing) {
             if let detail {
                 Menu {
                     profileHideAction
@@ -545,6 +544,7 @@ struct RemoteVisitDetailView: View {
                         .frame(width: 44, height: 44)
                 }
                 .disabled(isDeletingVisit)
+                .menuStyle(.button)
                 .accessibilityLabel("Sip actions")
             }
         }
@@ -1260,7 +1260,7 @@ struct RemoteVisitDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(currentUserId == nil || isOwnDisplayedVisit || isSavingSocialAction)
-                            .accessibilityLabel("\(reaction.title), \(count) reactions")
+                            .accessibilityLabel("\(reaction.title), \(MugshotCount.reactions(count))")
                         }
                     }
                 }
@@ -2210,7 +2210,7 @@ private struct SipRecipeAdaptationSheet: View {
             .navigationTitle("Recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
@@ -2316,10 +2316,10 @@ private struct DrinkInterpretationEditor: View {
             .navigationTitle("Drink details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
                         Task { await save() }
                     }

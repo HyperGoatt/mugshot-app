@@ -32,7 +32,7 @@ struct ReflectionReminderRouteView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Back") { finish() }
                 }
             }

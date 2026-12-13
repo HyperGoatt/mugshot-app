@@ -97,9 +97,9 @@ struct JournalReflectionsSection: View {
                     .foregroundColor(.espressoBrown)
                     .lineLimit(3)
                 HStack(spacing: 12) {
-                    Label("\(reflection.entryCount) sips", systemImage: "cup.and.saucer.fill")
+                    Label(MugshotCount.sips(reflection.entryCount), systemImage: "cup.and.saucer.fill")
                     if reflection.cafeCount > 0 {
-                        Label("\(reflection.cafeCount) cafes", systemImage: "mappin.circle.fill")
+                        Label(MugshotCount.cafes(reflection.cafeCount), systemImage: "mappin.circle.fill")
                     }
                 }
                 .font(.system(size: 11, weight: .semibold))
@@ -116,7 +116,7 @@ struct JournalReflectionsSection: View {
             .cardStyle()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(reflection.period.title) reflection, \(reflection.entryCount) sips")
+        .accessibilityLabel("\(reflection.period.title) reflection, \(MugshotCount.sips(reflection.entryCount))")
     }
 
     private func periodRange(_ reflection: JournalReflectionSummary) -> String {
@@ -185,7 +185,11 @@ struct JournalReflectionDetailView: View {
             .background(Color.creamWhite)
             .navigationTitle(reflection.period == .month ? "Monthly reflection" : "Yearly reflection")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .sheet(isPresented: $showsShareSheet) {
                 JournalReflectionActivityView(activityItems: shareItems)
             }
@@ -264,7 +268,7 @@ struct JournalReflectionDetailView: View {
             return "You kept memories from \(activeDayCount) \(activeDayCount == 1 ? "day" : "days")."
         }
         if reflection.entryCount > 0 {
-            return "\(reflection.entryCount) \(reflection.entryCount == 1 ? "sip" : "sips") remembered."
+            return "\(MugshotCount.sips(reflection.entryCount)) remembered."
         }
         return "Your first sip can start this \(reflection.period.rawValue)’s story."
     }
@@ -313,7 +317,7 @@ struct JournalReflectionDetailView: View {
                         imageURL: person.avatarURL
                     )
                     .accessibilityHidden(true)
-                    Text("\(person.sipCount) \(person.sipCount == 1 ? "sip" : "sips") with \(person.personLabel)")
+                    Text("\(MugshotCount.sips(person.sipCount)) with \(person.personLabel)")
                         .font(.body.weight(.medium))
                         .foregroundColor(.espressoBrown)
                     Spacer(minLength: 0)
@@ -333,7 +337,8 @@ struct JournalReflectionDetailView: View {
             Text("About \(caffeine.roundedTotal) mg estimated caffeine")
                 .font(.headline)
                 .foregroundColor(.espressoBrown)
-            Text(caffeine.coverageText)
+            Text(caffeine.totalEntries == 1 && caffeine.coveredEntries == 1
+                 ? "Based on 1 sip" : caffeine.coverageText)
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.mugshotSageText)
             Text("Calculated from traditional preparation averages (\(caffeine.referenceVersions.joined(separator: ", "))) using parser \(caffeine.parserVersions.joined(separator: ", ")). Unknown drinks are excluded. This is a personal journal estimate. It does not provide medical guidance.")

@@ -130,7 +130,7 @@ struct SharedProfileView: View {
                     )
                     .environmentObject(authModel)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        MugshotToolbarAction(placement: .confirmationAction) {
                             Button("Done") { showsEveryonePreview = false }
                         }
                     }
@@ -1099,7 +1099,7 @@ private struct SharedProfileFriendsView: View {
             .background(Color.creamWhite)
             .navigationTitle("\(profile.displayName)’s friends")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
         }
     }

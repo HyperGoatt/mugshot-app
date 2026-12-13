@@ -143,7 +143,7 @@ struct WeeklyPourSharePreview: View {
             }
             .background(Color.creamWhite).foregroundStyle(Color.espressoBrown)
             .navigationTitle("Your share card").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $activity) { payload in
                 WeeklyPourActivityView(payload: payload)
             }

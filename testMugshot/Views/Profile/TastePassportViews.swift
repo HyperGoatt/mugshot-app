@@ -391,7 +391,10 @@ struct TastePassportVisibilitySettingsSection: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Loading Taste Passport audience")
             } else if hasLoadedVisibility {
-                Picker("Who can see it", selection: visibilityBinding) {
+                MugshotFormPicker(
+                    title: "Who can see it", selection: visibilityBinding,
+                    selectedTitle: visibility.title
+                ) {
                     ForEach(TastePassportVisibility.allCases) { option in
                         Label(option.title, systemImage: option.systemImage)
                             .tag(option)

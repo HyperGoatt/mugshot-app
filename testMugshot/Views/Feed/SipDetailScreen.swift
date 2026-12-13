@@ -1876,7 +1876,7 @@ private struct SipDetailActionDock: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("See all \(state.totalCount) reactions")
+                .accessibilityLabel(state.totalCount == 1 ? "See 1 reaction" : "See all \(state.totalCount) reactions")
                 .accessibilityIdentifier("sip.detail.reactionPeople")
             }
 
@@ -1977,9 +1977,9 @@ private struct SipDetailActionDock: View {
 
     private func accessibilityLabel(_ action: SipDetailAction) -> String {
         switch action {
-        case .like where model.isLiked: "Remove reaction, \(model.likeCount) reactions"
-        case .like: "Like sip, \(model.likeCount) reactions"
-        case .comment: "Comment, \(model.comments.count) comments"
+        case .like where model.isLiked: "Remove reaction, \(MugshotCount.reactions(model.likeCount))"
+        case .like: "Like sip, \(MugshotCount.reactions(model.likeCount))"
+        case .comment: "Comment, \(MugshotCount.comments(model.comments.count))"
         case .saveCafe where model.isCafeSaved: "Cafe saved"
         case .recommend: "Recommend this sip"
         default: action.title
@@ -3210,18 +3210,27 @@ struct SipDetailEditForm: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SipEditSummaryRow(summary: summary)
-                        .padding(.bottom, 22)
+                        .padding(.bottom, DesignSystem.Space.lg)
 
                     editSection(
                         title: "Caption",
-                        helper: "Public text shown below the photos",
+                        helper: "Saved with the sip. Your journal notes stay separate.",
                         placeholder: "Write a caption",
+                        identifier: "localEdit.caption",
                         text: $publicNote
                     )
 
+                    if let captionValidationError {
+                        Label(captionValidationError.localizedDescription, systemImage: "exclamationmark.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                    }
+
                     Text("\(publicCaptionCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
                         .font(.caption)
-                        .foregroundStyle(captionValidationError == nil ? Color.tertiaryText : Color.red)
+                        .foregroundStyle(Color.roastBrown)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.top, 6)
 
@@ -3231,7 +3240,8 @@ struct SipDetailEditForm: View {
                         editSection(
                             title: "Private journal note",
                             helper: "Only visible to you",
-                            placeholder: "Only visible to you",
+                            placeholder: "What do you want to remember?",
+                            identifier: "localEdit.privateNote",
                             text: $privateNote
                         )
                     } else {
@@ -3254,43 +3264,51 @@ struct SipDetailEditForm: View {
                         MugshotSegmentedControl(
                             options: [VisitVisibility.private, .friends, .everyone],
                             selection: $visibility,
-                            title: { $0.rawValue }
+                            title: { $0.rawValue },
+                            accessibilityIdentifier: { "localEdit.audience.\($0.rawValue.lowercased())" }
                         )
-                    }
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.system(.footnote, design: .default, weight: .semibold))
-                            .foregroundStyle(Color.red)
-                            .padding(.top, 16)
+                        Text(audienceExplanation)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Button(action: save) {
                         HStack {
-                            if isSaving { ProgressView().tint(.white) }
-                            Text("Save sip").frame(maxWidth: .infinity)
+                            if isSaving { ProgressView().tint(Color.mugshotSageText) }
+                            Text(isSaving ? "Saving…" : "Save sip")
                         }
-                        .font(.system(.body, design: .default, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(height: 52)
-                        .background(Color.mugshotSage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(isSaving || captionValidationError != nil)
-                    .padding(.top, 28)
+                    .padding(.top, 24)
                 }
                 .padding(20)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+                .disabled(isSaving)
             }
             .scrollDismissesKeyboard(.interactively)
+            // Keep the full field border clear of the 44 pt Done row,
+            // including when the keyboard adds a prediction strip.
+            .safeAreaPadding(.bottom, 44)
+            .mugshotKeyboardControls()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage {
+                    MugshotFormError(message: errorMessage, identifier: "localEdit.error")
+                }
+            }
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Edit sip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save", action: save)
                         .disabled(isSaving || captionValidationError != nil)
                 }
@@ -3298,10 +3316,19 @@ struct SipDetailEditForm: View {
         }
     }
 
+    private var audienceExplanation: String {
+        switch visibility {
+        case .private: visibility.postAudienceExplanation
+        case .friends: "Friends means confirmed friends. A shared sip can also appear on public profiles, depending on profile settings."
+        case .everyone: "Everyone means public, including people outside your friends."
+        }
+    }
+
     private func editSection(
         title: String,
         helper: String,
         placeholder: String,
+        identifier: String,
         text: Binding<String>
     ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -3310,18 +3337,16 @@ struct SipDetailEditForm: View {
                 .textCase(.uppercase)
                 .tracking(0.8)
                 .foregroundStyle(Color.mugshotSageText)
+                .accessibilityAddTraits(.isHeader)
             TextField(placeholder, text: text, axis: .vertical)
                 .lineLimit(3...6)
-                .font(.body)
-                .padding(14)
-                .background(Color.creamWhite)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(Color.mugshotLine, lineWidth: 1)
-                )
+                .editSipField()
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
             Text(helper)
                 .font(.caption)
-                .foregroundStyle(Color.tertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.roastBrown)
         }
     }
 
@@ -3331,9 +3356,9 @@ struct SipDetailEditForm: View {
             errorMessage = captionValidationError?.localizedDescription
             return
         }
+        isSaving = true
+        errorMessage = nil
         Task { @MainActor in
-            isSaving = true
-            errorMessage = nil
             let result = await onSave(normalizedCaption, privateNote, visibility)
             isSaving = false
             switch result {
@@ -3356,9 +3381,13 @@ struct SipDetailEditForm: View {
 
 private struct SipEditSummaryRow: View {
     let summary: SipDetailContentModel
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             if let source = summary.photos.first {
                 SipDetailPhoto(source: source)
                     .frame(width: 64, height: 82)
@@ -3374,15 +3403,18 @@ private struct SipEditSummaryRow: View {
                 Text(summary.drinkName)
                     .font(.system(.title2, design: .serif, weight: .regular))
                     .foregroundStyle(Color.espressoBrown)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(summary.locationName)
-                    .font(.system(.callout, design: .default, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(Color.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label("Edits stay on this device. Shared posts won’t change.", systemImage: "iphone")
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.bottom, 20)
-        .overlay(alignment: .bottom) { Divider() }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

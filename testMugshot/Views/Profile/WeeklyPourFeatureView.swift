@@ -212,7 +212,7 @@ struct WeeklyPourArchiveView: View {
             }
             .scrollContentBackground(.hidden).background(Color.creamWhite)
             .navigationTitle("Your Weekly Pours").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
         .preferredColorScheme(.light)
         .onAppear { chosenDate = min(selected.end, latest.end) }

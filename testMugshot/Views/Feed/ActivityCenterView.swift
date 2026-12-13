@@ -72,13 +72,13 @@ struct ActivityCenterView: View {
                 .navigationTitle("Activity")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    MugshotToolbarAction(placement: .topBarLeading) {
                         if store.hasUnread {
                             Button("Read all") { Task { await store.markAllRead() } }
                                 .font(.subheadline.weight(.semibold))
                         }
                     }
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }
