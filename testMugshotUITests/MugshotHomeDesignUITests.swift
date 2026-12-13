@@ -6,13 +6,14 @@ import XCTest
 final class MugshotHomeDesignUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch(large: Bool = false) -> XCUIApplication {
+    private func launch(large: Bool = false, guestWorkspace: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
             "-MugshotRoadmap.homeRecipes.v1", "YES"
         ]
         if large { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
+        if guestWorkspace { app.launchArguments.append("--ui-testing-home-guest") }
         app.launch()
         XCTAssertTrue(app.buttons["mugshot.tab.add"].waitForExistence(timeout: 10))
         return app
@@ -130,6 +131,101 @@ final class MugshotHomeDesignUITests: XCTestCase {
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Start optional timer"].firstMatch.exists)
+    }
+
+    func testRecentPrivateMakeOpensFromJournal() throws {
+        try checkRecentMake(large: false)
+    }
+
+    func testRecentPrivateMakeAtAccessibilitySize() throws {
+        try checkRecentMake(large: true)
+    }
+
+    func testMissingMakeCannotBecomeADraftInAnotherWorkspace() throws {
+        // The ordinary fixture has a local user and no authenticated
+        // session. The Home destination consequently sees a guest workspace.
+        try checkRecentMake(large: false, sameWorkspace: false)
+    }
+
+    private func checkRecentMake(large: Bool, sameWorkspace: Bool = true) throws {
+        let app = launch(large: large, guestWorkspace: sameWorkspace)
+        setup(app)
+        let quick = app.buttons["logASipV3.home.quickLog"].firstMatch
+        // Both actions scroll with the form at accessibility sizes.
+        XCTAssertTrue(quick.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !quick.isHittable || quick.frame.maxY > app.frame.maxY {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(quick.isHittable)
+        quick.tap()
+        let savedName = large ? "Cinnamon honey oat flat white" : "Cardamom cortado"
+        let name = sameWorkspace ? savedName : "Orange latte \(UUID().uuidString.prefix(6))"
+        let field = app.textFields["logASipV3.drinkName"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        reveal(field, in: app)
+        field.tap()
+        field.typeText(name)
+        XCTAssertEqual(field.value as? String, name)
+        let done = app.buttons["Done"].firstMatch
+        if done.exists && done.isHittable { done.tap() }
+        let primary = app.buttons["logASipV3.primaryAction"].firstMatch
+        reveal(primary, in: app)
+        primary.tap()
+        XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 5))
+        reveal(primary, in: app)
+        primary.tap()
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 6))
+        reveal(primary, in: app)
+        primary.tap()
+        let journal = app.buttons["mugshot.tab.journal"]
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        journal.tap()
+        XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["Open your profile"].firstMatch.value as? String, "0 sip posts  ·  0 cafes")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        // A sliver of the privacy label can already count as hittable.
+        // Require the entire make, including its rating, above the dock.
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        for _ in 0..<4 where row.frame.maxY > journal.frame.minY - 4 {
+            let excess = row.frame.maxY - journal.frame.minY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.75))
+            let end = start.withOffset(CGVector(dx: 0, dy: -min(app.frame.height * 0.5, excess + 32)))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
+        }
+        XCTAssertTrue(row.isHittable)
+        XCTAssertGreaterThanOrEqual(row.frame.minY, app.frame.minY)
+        XCTAssertLessThanOrEqual(row.frame.maxY, journal.frame.minY)
+        if sameWorkspace { capture(large ? "journal-make-large" : "journal-make", in: app) }
+        XCTAssertTrue(row.label.contains("Home"))
+        XCTAssertTrue(row.label.contains("Private"))
+        XCTAssertTrue(row.label.contains("Unrated"))
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertLessThanOrEqual(row.frame.maxX, app.frame.maxX)
+        try app.performAccessibilityAudit(for: [.textClipped, .hitRegion, .sufficientElementDescription])
+        row.tap()
+        let detailBar = app.navigationBars["My make"].firstMatch
+        XCTAssertTrue(detailBar.waitForExistence(timeout: 6))
+        if sameWorkspace {
+            XCTAssertTrue(app.staticTexts[name].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["Saved privately"].firstMatch.exists)
+            capture(large ? "journal-open-make-large" : "journal-open-make", in: app)
+        } else {
+            XCTAssertTrue(app.staticTexts["Make unavailable"].firstMatch.exists)
+            XCTAssertFalse(app.staticTexts[name].firstMatch.exists)
+            XCTAssertFalse(app.buttons["Share this make"].firstMatch.exists)
+            capture("journal-make-unavailable", in: app)
+        }
+        detailBar.buttons.firstMatch.tap()
+        let home = app.navigationBars["Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 6))
+        if !sameWorkspace {
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.exists)
+        }
+        home.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 6))
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Private"))
+        XCTAssertTrue(journal.isSelected)
     }
 
     func testMethodAdjustmentAndOptionalActuals() {

@@ -6,6 +6,9 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Label private Home makes in Journal. Open the saved make in the Home
+  library and keep the unavailable state separate from draft recovery.
+  Let the title, privacy label and date wrap independently.
 - Identify a draft that also appears in Journal for the same owner.
   Verify fresh Add, explicit resume, two drinks at one cafe and a repeated
   local save after a force quit. Check the draft across all iPad orientations.

@@ -27,8 +27,13 @@ struct testMugshotApp: App {
                 manager.prepareGuestSession()
             }
             manager.prepareUITestFixture(reset: MugshotLaunchEnvironment.shouldResetUITestState)
+            // The standard UI fixture seeds a local user without a session.
+            // A Home round trip needs the same guest workspace in composer,
+            // Journal and make detail. Keep the existing UI test tab shell.
+            let guestWorkspace = MugshotLaunchEnvironment.shouldResetUITestState
+                && ProcessInfo.processInfo.arguments.contains("--ui-testing-home-guest")
             if MugshotLaunchEnvironment.savedAuditScenario == nil,
-               MugshotLaunchEnvironment.isUITestingSignedOut {
+               MugshotLaunchEnvironment.isUITestingSignedOut || guestWorkspace {
                 manager.prepareGuestSession()
             }
         }

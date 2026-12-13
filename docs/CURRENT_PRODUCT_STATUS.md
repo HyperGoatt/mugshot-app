@@ -67,6 +67,11 @@ separates the private note from the state of a separate post. Attachment
 review shows the current audience and what publishing would change for this
 version. Linked instructions are separate.
 
+Recent sips identifies a private Home make and shows the state of a
+separate post when applicable. The profile count still counts sip posts.
+Opening a make goes to My make in Home. The active library resolves the
+identifier. A missing make shows Make unavailable.
+
 Archive covers account sips. Searching can match the owner's note without
 showing it on the row. A pending bookmark change keeps the prior selection
 until confirmation. Reflections opens the current month. The share image

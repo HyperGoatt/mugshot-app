@@ -472,6 +472,35 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   A separate published post leaves the private note in the journal. The
   fixture cannot authorize an account, publish a post or confirm access.
 
+### A private make in Recent sips
+
+The initial row said Home and Unrated. It never identified the audience.
+On SE at accessibility5 the drink stayed at 15 pt and the month split
+across three lines. A lock and explicit private label now precede the
+adaptive title. The date can use its own line. The rating and any post
+in progress have separate lines. The profile count names the sip posts
+it counts when makes are present. A single horizontal rule replaces the
+divider that rendered vertically through the row and Archive.
+
+The standard local fixture has a synthetic user without an authenticated
+session. Composer and Journal see that user's local workspace. The Home
+destination sees the guest library. To isolate navigation, run with
+`--ui-testing --ui-testing-reset --ui-testing-home-guest`. It uses the
+existing guest session and the test tab shell. The same-owner tap still
+returned to Journal with the original nested navigation stacks. The Home
+stack now owns this selection, as it does for the Home collection. My make
+resolves an ID in the active workspace. Draft restoration still belongs to
+the existing preparation and editing routes.
+
+On both phones and iPad, Quick log saved a private, unrated drink. The
+Journal row opened the correct name and private label at both standard
+and maximum text. Back reached Home. Done restored Journal. In the
+mismatched fixture the destination showed Make unavailable, with no
+name or sharing action. After the three tests, inspection of both
+isolated workspace files on each device found the two expected guest
+makes, one separate local-user make and zero attempt drafts. No account
+credentials or remote account transition were involved.
+
 ## Dock, notices and accessibility
 
 - The initial session notice covered Feed at large text sizes. Retry measured

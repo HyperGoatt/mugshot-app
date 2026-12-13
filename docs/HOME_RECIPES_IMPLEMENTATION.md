@@ -44,6 +44,12 @@ make that fails to save keeps its current values and shows the error below
 the navigation bar. Tapping a measurement label focuses its number field.
 Edit preparation returns to the entered measurements before another save.
 
+Journal’s recent private makes open My make in the existing Home stack.
+This entry point selects by saved ID and leaves resolution to the active
+workspace. Missing entries show Make unavailable. New and resumable makes
+keep their separate setup and recovery paths. Back returns to Home and
+Done returns to Journal.
+
 The private entry displays recorded measurements and the separate post
 status. Compare makes reads actuals for both Preparation and older Coffee
 entries. The attachment sheet identifies the version, current audience and

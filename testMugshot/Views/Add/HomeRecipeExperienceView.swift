@@ -19,6 +19,7 @@ private enum HomeRecipeEditorSheet: Identifiable {
 
 struct HomeRecipeExperienceView: View {
     let ownerID: UUID?
+    var initialSavedAttemptID: UUID?
     var initialAttempt: HomeAttemptRecord?
     var initialSessionID: UUID?
     var initialRecipeID: UUID?
@@ -41,12 +42,14 @@ struct HomeRecipeExperienceView: View {
     @State private var sharedRecipe: HomeLinkedRecipeSheet?
     @State private var transientAttempts: [UUID: HomeAttemptRecord] = [:]
 
-    init(ownerID: UUID?, initialAttempt: HomeAttemptRecord? = nil, initialSessionID: UUID? = nil,
+    init(ownerID: UUID?, initialSavedAttemptID: UUID? = nil,
+         initialAttempt: HomeAttemptRecord? = nil, initialSessionID: UUID? = nil,
          initialRecipeID: UUID? = nil,
          initialCollection: String? = nil, onBackToJournal: (() -> Void)? = nil,
          onEarlierEntries: (() -> Void)? = nil, onExit: (() -> Void)? = nil,
          onShare: @escaping (SipDraft) -> Void) {
         self.ownerID = ownerID
+        self.initialSavedAttemptID = initialSavedAttemptID
         self.initialAttempt = initialAttempt
         self.initialSessionID = initialSessionID
         self.initialRecipeID = initialRecipeID
@@ -199,6 +202,13 @@ struct HomeRecipeExperienceView: View {
                let recipe = store.workspace.recipes.first(where: { $0.id == initialRecipeID && !$0.isArchived }) {
                 openedInitial = true
                 startLog(recipe)
+            }
+            // Journal selects an existing make by ID only. Look it up in
+            // the active workspace. A missing make has an unavailable state
+            // and must never enter the new or resumed draft flow below.
+            if !openedInitial, let initialSavedAttemptID {
+                openedInitial = true
+                path.append(.attempt(initialSavedAttemptID))
             }
             if !openedInitial, let initialAttempt {
                 openedInitial = true

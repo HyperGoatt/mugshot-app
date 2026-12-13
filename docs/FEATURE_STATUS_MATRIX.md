@@ -34,6 +34,12 @@ exercised locally. Attachment disclosures, a comparison and post states use
 isolated review fixtures. Live saves, shared-version access and cross-device
 sync need authenticated acceptance.
 
+Local Home checks also cover Quick log through a private receipt, Journal,
+My make, Back and Done on both phones and iPad. A separate fixture changes
+the available workspace. The missing make offers no content or sharing
+action and leaves no attempt draft. This does not exercise a real account
+transition.
+
 Archive, On This Sip, reflection layout and share artwork have fixture coverage
 on compact and large phones and iPad. An unavailable anniversary returns to
 Journal. Live bookmark persistence and external sharing are unverified.

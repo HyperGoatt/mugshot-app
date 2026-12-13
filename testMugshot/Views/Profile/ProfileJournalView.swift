@@ -19,7 +19,7 @@ struct JournalTabView: View {
     @State private var showJournalArchive = false
     @State private var selectedRemoteVisit: RemoteVisitSummary?
     @State private var selectedLocalVisit: Visit?
-    @State private var selectedHomeAttempt: HomeAttemptRecord?
+    @State private var selectedHomeAttemptID: UUID?
     @State private var selectedCafeRoute: CanonicalCafeRoute?
     @State private var journalEntries: [JournalEntryProjection] = []
     @Environment(\.isMugshotTabActive) private var tabIsActive
@@ -115,7 +115,17 @@ struct JournalTabView: View {
     }
 
     var body: some View {
-        if homeRecipesEnabled, selectedFilter == .home || selectedFilter == .recipes {
+        if let selectedHomeAttemptID {
+            // Home owns a navigation stack. Pushing it into Journal’s stack
+            // immediately popped both the make and the Home screen.
+            HomeRecipeExperienceView(
+                ownerID: authModel.authenticatedUser?.id,
+                initialSavedAttemptID: selectedHomeAttemptID,
+                onExit: { self.selectedHomeAttemptID = nil },
+                onShare: onComposeDraft
+            )
+            .id(authModel.authenticatedUser?.id)
+        } else if homeRecipesEnabled, selectedFilter == .home || selectedFilter == .recipes {
             HomeRecipeExperienceView(ownerID: authModel.authenticatedUser?.id,
                 initialCollection: selectedFilter == .recipes ? "Recipes" : nil,
                 onBackToJournal: { selectedFilter = .all },
@@ -264,14 +274,6 @@ struct JournalTabView: View {
                             launchComposer(from: detail)
                         }
                     )
-                }
-            }
-            .navigationDestination(
-                isPresented: Binding(get: { selectedHomeAttempt != nil }, set: { if !$0 { selectedHomeAttempt = nil } })
-            ) {
-                if let selectedHomeAttempt {
-                    HomeRecipeExperienceView(ownerID: authModel.authenticatedUser?.id,
-                        initialAttempt: selectedHomeAttempt, onShare: onComposeDraft)
                 }
             }
             .navigationDestination(
@@ -527,7 +529,7 @@ struct JournalTabView: View {
             .multilineTextAlignment(.leading)
             .foregroundStyle(Color.espressoBrown)
             .padding(.vertical, 14)
-            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .top) { Color.mugshotLine.frame(height: 1).allowsHitTesting(false) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -723,25 +725,7 @@ struct JournalTabView: View {
             } else if !recentVisits.isEmpty || !recentPrivateHomeAttempts.isEmpty {
                 VStack(spacing: 12) {
                     ForEach(recentPrivateHomeAttempts) { attempt in
-                        Button { selectedHomeAttempt = attempt } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: attempt.preparation?.template.symbol ?? "mug")
-                                    .foregroundStyle(Color.mugshotSage)
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.mugshotMint.opacity(0.55), in: Circle())
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(attempt.name).font(.system(size: 15, weight: .semibold))
-                                    Text("Home · \(attempt.rating.map { HomeRecipeContent.number($0) + " / 5" } ?? "Unrated")")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(attempt.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .foregroundStyle(Color.espressoBrown)
-                            .padding(14)
-                            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16))
-                        }
-                        .buttonStyle(.plain)
+                        privateMakeRow(attempt)
                     }
                     ForEach(recentVisits) { visit in
                         RemoteJournalRow(
@@ -770,6 +754,60 @@ struct JournalTabView: View {
         }
     }
 
+    private func privateMakeRow(_ attempt: HomeAttemptRecord) -> some View {
+        let rating = attempt.rating.map { HomeRecipeContent.number($0) + " / 5" } ?? "Unrated"
+        let metadata = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return Button { selectedHomeAttemptID = attempt.id } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                metadata {
+                    Label("Private Home make", systemImage: "lock.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                    if textSize < .xxLarge { Spacer(minLength: 0) }
+                    Text(attempt.createdAt.formatted(date: .abbreviated, time: .omitted))
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
+                HStack(spacing: 12) {
+                    if !textSize.isAccessibilitySize {
+                        Image(systemName: attempt.preparation?.template.symbol ?? "mug")
+                            .font(.title2)
+                            .foregroundStyle(Color.mugshotSageText)
+                            .accessibilityHidden(true)
+                    }
+                    Text(attempt.name)
+                        .font(.system(.title2, design: .serif))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.roastBrown)
+                        .accessibilityHidden(true)
+                }
+                Text(rating)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                switch attempt.publicationStatus {
+                case .posting: Text("Posting…")
+                case .draft: Text("Post draft")
+                case .failed: Text("Post needs attention")
+                case .published, nil: EmptyView()
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Color.mugshotLine.frame(height: 1).allowsHitTesting(false) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Open My make")
+    }
+
     private var profileLocationSuffix: String {
         guard let location = user?.location.remoteTrimmedNonEmpty else { return "" }
         return " · \(location)"
@@ -789,7 +827,13 @@ struct JournalTabView: View {
             cafes = profileStats.totalCafes
             average = profileStats.averageScore
         }
-        let entries = count == 1 ? "1 sip" : "\(count) sips"
+        // Private makes live in the Home workspace, outside the visit totals.
+        let entries: String
+        if homeStore.scope == localAccountScope, !homeStore.workspace.attempts.isEmpty {
+            entries = count == 1 ? "1 sip post" : "\(count) sip posts"
+        } else {
+            entries = count == 1 ? "1 sip" : "\(count) sips"
+        }
         let places = cafes == 1 ? "1 cafe" : "\(cafes) cafes"
         let score = average > 0 ? String(format: "  ·  %.1f average", average) : ""
         return "\(entries)  ·  \(places)\(score)"
@@ -1643,7 +1687,7 @@ private struct JournalFilterBar: View {
                 filters
             }
         }
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { Color.mugshotLine.frame(height: 1).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
     }
 
