@@ -6,6 +6,13 @@ last_verified: 2026-12-12
 
 ## Native design review — 2026-12-12
 
+First launch ends with account choice on the eighth live page. The Friends
+explanation includes profile publication. Sign-in keeps the provider and
+email choices together. The username preview shows how the name is formatted.
+Availability is checked on submission. The guest merge explanation covers
+local Home data and saved cafes. The additional signed-in tour is inactive
+outside design QA.
+
 Journal pairs each drink with its place and photo, then gives the caption the
 full reading width. Review shows the audience and separate raw note setting
 before the score details. The save action identifies the audience, retry or

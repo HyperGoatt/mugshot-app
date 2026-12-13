@@ -200,6 +200,7 @@ private enum HomeSipSetupSheet: Identifiable {
 }
 
 struct HomeSipV3SetupView: View {
+    @Environment(\.firstSipGuide) private var firstSipGuide
     @Environment(\.dynamicTypeSize) private var textSize
     @Binding var draft: SipDraft
     let isRecoveryLocked: Bool
@@ -233,6 +234,7 @@ struct HomeSipV3SetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if let firstSipGuide { firstSipGuide }
                 MugshotScreenHeader("Log a Sip") {
                     Label("Auto-saves drafts", systemImage: "arrow.triangle.2.circlepath")
                         .font(.caption.weight(.semibold))

@@ -159,6 +159,48 @@ covered role changes, acceptance, transfer and deletion guards. Authenticated
 For You saves retain the existing optimistic local state and separate remote
 error path. No retry or rollback contract was changed.
 
+## First launch and account entry
+
+The baseline used eight steps with a nine-step count and image-sized hotspots.
+The final two pages read 8 and 9. The signup purpose and privacy language were
+part of the image. Live text now shares the step enumeration with navigation,
+uses existing photography and approved poses, and wraps alongside real actions.
+The optional signed-in goal tour is a separate Debug preview. Its QA flag
+kept the introductory cover presented after starting the tour. On iPad the
+portrait reference then laid out Next below the display. One presentation now
+holds three goal screens and five tour stops. The existing analytics step
+numbers and total are unchanged.
+
+The short phone previously used nearly its full height before the email field.
+Forgot password and Resend were about 16 pt high. Cancel and sign out was 17 pt.
+The avatar was clipped at the bottom of its banner. Now identity fields precede
+optional media, the banner clips only its own image and the keyboard has a clear
+exit. Guest merge describes the account change because
+`AppAuthModel.mergeGuestSaved` adopts Home data locally before cafe sync.
+The two saved groups can overlap. The confirmation count is the number of
+distinct cafes. The fixture inspects the choices without invoking a merge.
+
+Reproduce entry states with `--ui-testing-entry=` and one of `signIn`,
+`register`, `loading`, `configuration`, `unavailable`, `password`, `profile`,
+`guest` or `merge`. The keyboard checks use example.invalid and mismatched
+dummy passwords. No provider request, recovery mail or profile submission is
+part of these tests. The first-launch and signed-in tour tests use the existing
+onboarding design QA flags. The tutorial map uses the existing example map
+to shield location. Neither that example nor the Google Maps system reference
+is a claim of live navigation.
+
+A focused Done action takes the place of the keyboard toolbar in Log a Sip
+and the account forms. The previous toolbar triggered invalid-frame diagnostics
+during typing. Three seven-test runs covered entry, a first guided sip and the
+dismissed guest prompt. All 21 passed with no runtime warnings in their test
+results. The compact phone also completed the interrupted save through Journal
+again. An initial full-screen tour test on iOS 26 missed the Debug text-size
+override. Its heading stayed 28.7 pt high. The test now checks the measured
+height. The cover applies the same override as the tabs. A separate iOS 18.6
+run at the largest system category measured 57.5 pt and reached Later.
+The native modal prevents taps on the tabs underneath it. They can still
+appear in the automation hierarchy. Spoken focus requires VoiceOver acceptance.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

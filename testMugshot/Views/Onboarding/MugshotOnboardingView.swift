@@ -18,62 +18,50 @@ struct MugsyGuestIntroductionView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
-                    MugsyAnimatedView(
-                        configuration: MugsyPlacement.onboarding.configuration,
-                        action: .entering,
-                        tapBehavior: MugsyPlacement.onboarding.tapBehavior
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 12) {
+                        Text("Find a cafe for later")
+                            .mugshotDisplay(size: 30)
+                            .foregroundStyle(Color.espressoBrown)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        MugsyAnimatedView(
+                            configuration: MugsyPlacement.onboarding.configuration,
+                            action: .entering,
+                            tapBehavior: MugsyPlacement.onboarding.tapBehavior
+                        )
+                        .frame(width: 88, height: 88)
+                        .accessibilityHidden(true)
+                    }
+                    Text("As a guest, you can explore the Map and save cafes on this device. Sign in to log a sip or connect with friends.")
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+
+                    GuestIntroductionRow(
+                        icon: "mappin.and.ellipse",
+                        title: "Return to a place",
+                        detail: "Log a cafe sip to find it again on Map and in Journal."
                     )
-                    .frame(width: 132, height: 132)
-                    .accessibilityHidden(true)
+                    GuestIntroductionRow(
+                        icon: "star",
+                        title: "Rate your own experience",
+                        detail: "Score the drink and the cafe separately."
+                    )
+                    GuestIntroductionRow(
+                        icon: "lock",
+                        title: "Choose who can see a sip",
+                        detail: "Private notes stay private. Choose who can see each post you share."
+                    )
 
-                    VStack(spacing: 7) {
-                        Text("A sip is a tiny time capsule")
-                            .mugshotDisplay(size: 31)
-                            .foregroundColor(.espressoBrown)
-                            .multilineTextAlignment(.center)
-
-                        Text("Mugsy will help you notice the drink and the moment while they are still in front of you.")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.secondaryText)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Button(action: onContinue) {
+                        Text("Explore the Map").frame(maxWidth: .infinity)
                     }
-
-                    VStack(spacing: 0) {
-                        GuestIntroductionRow(
-                            icon: "sparkles",
-                            title: "Your reaction is the score",
-                            detail: "A Mugshot score records your own memory—not an objective grade for a cafe."
-                        )
-                        Divider().padding(.leading, 54)
-                        GuestIntroductionRow(
-                            icon: "lock.shield.fill",
-                            title: "You choose what leaves the journal",
-                            detail: "Private notes stay private. Choose who can see each post you share."
-                        )
-                        Divider().padding(.leading, 54)
-                        GuestIntroductionRow(
-                            icon: "mappin.and.ellipse",
-                            title: "Your footprint grows one sip at a time",
-                            detail: "Log your first cafe sip and that place begins to carry your memories across Map and Journal."
-                        )
-                    }
-                    .cardStyle(radius: DesignSystem.Radius.heroCard)
-
-                    Text("Explore Map and save cafes without an account. Sign in only when you are ready to keep a sip or join friends.")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.tertiaryText)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Button("Explore the Map", action: onContinue)
-                        .buttonStyle(PrimaryButtonStyle())
-                        .accessibilityHint("Dismisses this introduction and leaves you on the Map")
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityHint("Dismisses this introduction and leaves you on the Map")
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
-                .padding(.bottom, 34)
+                .padding(20)
+                .frame(maxWidth: 540)
+                .frame(maxWidth: .infinity)
             }
             .background(Color.creamWhite)
             .toolbar {
@@ -96,26 +84,23 @@ private struct GuestIntroductionRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.mugshotSage)
-                .frame(width: 34, height: 34)
-                .background(Color.mugshotMint.opacity(0.22))
-                .clipShape(Circle())
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minWidth: 28)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.headline)
                     .foregroundColor(.espressoBrown)
                 Text(detail)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundColor(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(15)
         .accessibilityElement(children: .combine)
     }
 }
@@ -172,7 +157,6 @@ struct MugshotSignedInOnboardingView: View {
     @Environment(\.mugshotReduceMotionOverride) private var reduceMotionOverride
     @State private var step: MugshotOnboardingStep
     @State private var selectedGoal: CapturePreferenceGoal
-    @State private var hasChosenGoal = false
     @State private var completedStepNumbers: Set<Int> = []
     @State private var hasStarted = false
     @State private var hasFinished = false
@@ -209,8 +193,10 @@ struct MugshotSignedInOnboardingView: View {
                             .id(step)
                             .transition(stepTransition)
                     }
+                    .frame(maxWidth: 540)
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
                 .onChange(of: step) { _, _ in
@@ -236,192 +222,109 @@ struct MugshotSignedInOnboardingView: View {
     }
 
     private var stepTransition: AnyTransition {
-        guard !effectiveReduceMotion else { return .opacity }
-        return .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
-        )
+        effectiveReduceMotion ? .identity : .opacity
     }
 
     private var progressHeader: some View {
-        VStack(spacing: 10) {
-            HStack {
-                if step != .welcome {
-                    Button(action: goBack) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.espressoBrown)
-                            .frame(width: 44, height: 44)
-                            .background(Color.foamWhite, in: Circle())
-                            .overlay(Circle().stroke(Color.mugshotLine, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back")
-                } else {
-                    Color.clear.frame(width: 44, height: 44)
+        HStack(spacing: 12) {
+            if step != .welcome {
+                Button(action: goBack) {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-
-                Spacer()
-                Text("\(step.number) of \(MugshotOnboardingPlan.totalSteps)")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.secondaryText)
-                    .accessibilityLabel("Step \(step.number) of \(MugshotOnboardingPlan.totalSteps)")
-                Spacer()
-                Color.clear.frame(width: 44, height: 44)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityLabel("Back")
             }
-
-            OnboardingProgressTrack(currentStep: step.number)
+            Text("Step \(step.number) of \(MugshotOnboardingStep.allCases.count)")
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(Color.roastBrown)
+            Spacer()
         }
-        .padding(.top, 6)
-        .padding(.bottom, 16)
+        .frame(minHeight: 44)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder
     private var currentStepContent: some View {
-        switch step {
-        case .welcome: welcomeStep
-        case .map: mapStep
-        case .personalize: personalizationStep
-        }
-    }
-
-    private var welcomeStep: some View {
-        VStack(spacing: 22) {
-            MugshotOnboardingHero(
-                configuration: MugsySceneFamily.playfulWavingMugsy.configuration,
-                action: .entering,
-                height: 258,
-                backdropOpacity: 0.44,
-                speech: "I’ll help you remember the sip, the cafe, and the little moment."
-            )
-
-            VStack(spacing: 12) {
-                Text("Capture Every Sip")
-                    .mugshotDisplay(size: 40)
-                    .foregroundColor(.espressoBrown)
-                    .multilineTextAlignment(.center)
-                Text("The drink. The place. The little moment around it. Mugshot helps you remember it all.")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            onboardingTrustBanner(icon: "lock.fill", message: "Private by default · Yours to shape")
-        }
-    }
-
-    private var mapStep: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            MugshotOnboardingHero(
-                configuration: MugsySceneFamily.cheerfulCafeScout.configuration,
-                action: .entering,
-                height: 274,
-                backdropOpacity: 0.72,
-                speech: "Each rating becomes a pin—then your whole coffee world comes into view."
-            )
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Every sip leaves a little map")
-                    .mugshotDisplay(size: 39)
-                    .foregroundColor(.espressoBrown)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Mugsy helps you remember the drinks you notice and the places you want to return to.")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            onboardingTrustBanner(icon: "lock.fill", message: "Your first Mugshot starts Private")
-        }
-    }
-
-    private var personalizationStep: some View {
-        VStack(spacing: 20) {
-            MugshotOnboardingHero(
-                configuration: hasChosenGoal
-                    ? MugsySceneFamily.excitedFirstSipCelebration.configuration
-                    : MugsySceneFamily.joyfulJournalKeeper.configuration,
-                action: hasChosenGoal ? .celebrating : .focusing,
-                height: 144,
-                backdropOpacity: 0.38,
-                speech: hasChosenGoal
-                    ? "Perfect. I’ll start there—and show you the rest."
-                    : "What should we make easiest first?"
-            )
-
-            VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 16) {
+            if step == .personalize {
                 Text("Let’s make Mugshot yours")
-                    .mugshotDisplay(size: 36)
-                    .foregroundColor(.espressoBrown)
-                    .multilineTextAlignment(.center)
-                Text("What would feel most useful right now?")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
+                    .mugshotDisplay(size: 30)
+                    .accessibilityAddTraits(.isHeader)
+                Text("What would be most useful right now?")
+                    .foregroundStyle(Color.roastBrown)
+                VStack(spacing: 0) {
+                    ForEach(CapturePreferenceGoal.allCases) { goal in
+                        goalRow(goal)
+                        if goal != CapturePreferenceGoal.allCases.last { Divider() }
+                    }
+                }
+                Text("The tour covers Map, Feed, Saved and Journal.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+            } else {
+                MugsyAnimatedView(
+                    configuration: step == .welcome
+                        ? MugsySceneFamily.playfulWavingMugsy.configuration
+                        : MugsySceneFamily.cheerfulCafeScout.configuration,
+                    action: .entering,
+                    tapBehavior: .playfulCycle
+                )
+                .frame(width: 168, height: 168)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
 
-            VStack(spacing: 10) {
-                ForEach(CapturePreferenceGoal.allCases) { goal in goalRow(goal) }
+                Text(step == .welcome ? "Capture Every Sip" : "Every sip leaves a little map")
+                    .mugshotDisplay(size: 40)
+                    .accessibilityAddTraits(.isHeader)
+                Text(step == .welcome
+                     ? "The drink. The place. The little moment around it. Mugshot helps you remember it all."
+                     : "A pin marks the cafe. Revisit the drinks that brought you there.")
+                    .foregroundStyle(Color.roastBrown)
+                Label(step == .welcome ? "Private by default · Yours to shape" : "Your first Mugshot starts Private",
+                      systemImage: "lock")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
             }
-
-            Text("We’ll start with \(selectedGoal.title). You’ll still see every core feature, and you can change this anytime in Settings.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.tertiaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Color.espressoBrown)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func goalRow(_ goal: CapturePreferenceGoal) -> some View {
         let isSelected = selectedGoal == goal
         return Button {
-            withAnimation(effectiveReduceMotion ? nil : MugshotMotion.character) {
+            withAnimation(effectiveReduceMotion ? nil : DesignSystem.Motion.fast) {
                 selectedGoal = goal
-                hasChosenGoal = true
             }
-            MugshotHaptic.success.play()
+            MugshotHaptic.selection.play()
         } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: goal.systemImage)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(.mugshotSageText)
-                    .frame(width: 32)
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(width: 30)
                     .accessibilityHidden(true)
                 Text(goal.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
+                    .font(.body.weight(.medium))
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(Color.espressoBrown)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundColor(isSelected ? .mugshotSage : .mugshotLine)
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Color.mugshotSageText : Color.roastBrown)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 58)
-            .background(isSelected ? Color.mugshotMint.opacity(0.20) : Color.foamWhite)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                    .stroke(isSelected ? Color.mugshotSage : Color.mugshotLine, lineWidth: isSelected ? 1.5 : 1)
-            }
+            .padding(.vertical, 10)
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("mugshot.onboarding.goal.\(goal.rawValue)")
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func onboardingTrustBanner(icon: String, message: String) -> some View {
-        Label(message, systemImage: icon)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.espressoBrown)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 58)
-            .background(Color.sandBeige.opacity(0.58))
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-            .accessibilityElement(children: .combine)
     }
 
     private var actionBar: some View {
@@ -438,13 +341,18 @@ struct MugshotSignedInOnboardingView: View {
             .disabled(isCompleting)
             .accessibilityIdentifier("mugshot.onboarding.primary")
 
-            Button("Skip tour", action: skip)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.mugshotSageText)
-                .frame(minHeight: 44)
-                .disabled(isCompleting)
-                .accessibilityIdentifier("mugshot.onboarding.skip")
+            Button(action: skip) {
+                Text("Skip tour")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(isCompleting)
+            .accessibilityIdentifier("mugshot.onboarding.skip")
         }
+        .frame(maxWidth: 540)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
@@ -505,73 +413,6 @@ struct MugshotSignedInOnboardingView: View {
     }
 }
 
-private struct OnboardingProgressTrack: View {
-    let currentStep: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...MugshotOnboardingPlan.totalSteps, id: \.self) { number in
-                Capsule()
-                    .fill(number <= currentStep ? Color.mugshotSage : Color.mugshotLine)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 4)
-            }
-        }
-        .animation(DesignSystem.Motion.base, value: currentStep)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct MugshotOnboardingHero: View {
-    let configuration: MugsyModelConfiguration
-    let action: MugsyActionState
-    let height: CGFloat
-    let backdropOpacity: Double
-    let speech: String
-
-    var body: some View {
-        Image("V3TastePassportBackdrop")
-            .resizable()
-            .scaledToFill()
-            .opacity(backdropOpacity)
-            .accessibilityHidden(true)
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
-            .overlay(alignment: .bottom) {
-                HStack(alignment: .bottom, spacing: -12) {
-                    MugsyAnimatedView(
-                        configuration: configuration,
-                        action: action,
-                        tapBehavior: .playfulCycle
-                    )
-                    .frame(width: min(height * 0.62, 158), height: min(height * 0.62, 158))
-                    .accessibilityHidden(true)
-
-                    Text(speech)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: 188, alignment: .leading)
-                        .background(Color.foamWhite.opacity(0.96))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.mugshotLine, lineWidth: 1)
-                        }
-                        .shadow(color: Color.espressoBrown.opacity(0.10), radius: 10, y: 4)
-                        .padding(.bottom, 28)
-                        .accessibilityLabel("Mugsy says: \(speech)")
-                }
-                .padding(.horizontal, 14)
-            }
-            .background(Color.mugshotMint.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous))
-    }
-}
-
 // MARK: - Live product tour
 
 enum MugshotProductTourStep: Int, CaseIterable, Identifiable {
@@ -596,21 +437,21 @@ enum MugshotProductTourStep: Int, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .map: "YOUR COFFEE MAP"
-        case .feed: "THE FEED"
-        case .saved: "YOUR CAFE LIBRARY"
-        case .journal: "YOUR JOURNAL"
-        case .shareImport: "A SHORTCUT YOU’LL LOVE"
+        case .map: "Your cafe map"
+        case .feed: "Feed"
+        case .saved: "Saved cafes"
+        case .journal: "Your journal"
+        case .shareImport: "Save from Google Maps"
         }
     }
 
     var message: String {
         switch self {
-        case .map: "Every cafe you rate becomes a pin. Zoom out and watch your whole coffee world come into view."
-        case .feed: "Your Mix brings the sips most relevant to you forward. Switch to Friends for the intimate view."
-        case .saved: "Favorites, Want to Try, and Lists keep every cafe plan in one place."
-        case .journal: "Every sip, private note, and recipe comes home here."
-        case .shareImport: "In Google Maps, tap Share, choose Mugshot, and save the cafe straight to Want to Try."
+        case .map: "Each cafe you rate gets a pin. Tap it to see your drinks and ratings."
+        case .feed: "Start in Your Mix or switch to Friends to see what friends have shared."
+        case .saved: "Revisit Favorites, plan a stop in Want to Try or put a few cafes on a list."
+        case .journal: "Find your sips, private notes and recipes here."
+        case .shareImport: "Tap Share, choose Mugshot and check the cafe before saving it to Want to Try."
         }
     }
 
@@ -630,40 +471,15 @@ enum MugshotProductTourStep: Int, CaseIterable, Identifiable {
         case .feed: .focusing
         case .saved: .saving
         case .journal: .composing(progress: 0.72)
-        case .shareImport: .celebrating
+        case .shareImport: .focusing
         }
     }
 
-    var overlayAlignment: Alignment {
-        switch self {
-        case .map, .saved, .shareImport: .bottomLeading
-        case .feed, .journal: .bottomTrailing
-        }
-    }
-
-    var referenceImageName: String? {
-        switch self {
-        case .map: "OnboardingMapTour"
-        case .feed: "OnboardingFeedTour"
-        case .saved: "OnboardingSavedTour"
-        case .journal: nil
-        case .shareImport: "GoogleMapsShareOnboarding"
-        }
-    }
-
-    var referenceAccessibilityLabel: String? {
-        switch self {
-        case .map: "Mugshot map filled with seven rated cafe pins"
-        case .feed: "Mugshot feed showing an iced pistachio latte at Nook Tiny Cafe and Market"
-        case .saved: "Mugshot Saved library showing cafes, favorites, and Want to Try controls"
-        case .journal: nil
-        case .shareImport: "Google Maps share sheet with Mugshot in the app row"
-        }
-    }
 }
 
 struct MugshotProductTourOverlay: View {
     let step: MugshotProductTourStep
+    let destination: MugshotTab
     let isWorking: Bool
     let errorMessage: String?
     let onNext: () -> Void
@@ -677,199 +493,149 @@ struct MugshotProductTourOverlay: View {
 
     private var effectiveReduceMotion: Bool { reduceMotionOverride ?? reduceMotion }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        ZStack {
-            if let referenceImageName = step.referenceImageName {
-                Image(referenceImageName)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .accessibilityLabel(step.referenceAccessibilityLabel ?? "Mugshot product tour")
-            }
-
-            if step == .map {
-                mapPrivacyCover
-            }
-
+        GeometryReader { proxy in
+            // The example map shields the user's location. Keep the reference
+            // in the background so its portrait aspect never sizes the controls.
             Color.clear
-                .ignoresSafeArea()
+                .background {
+                    if step == .map || step == .shareImport {
+                        Color.creamWhite.ignoresSafeArea()
+                        Image(step == .map ? "OnboardingMapTour" : "GoogleMapsShareOnboarding")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                            .accessibilityHidden(true)
+                    }
+                }
+                .background(Color.espressoBrown.opacity(0.06).ignoresSafeArea())
                 .contentShape(Rectangle())
                 .onTapGesture {}
+                .accessibilityHidden(true)
 
-            coachConversation
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                ViewThatFits(in: .vertical) {
+                    conversation.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { conversation }
+                }
+                .frame(maxWidth: 520)
+                .background(Color.creamWhite)
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard)
+                        .stroke(Color.mugshotLine)
+                }
                 .id(step)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: step.overlayAlignment)
-                .padding(.horizontal, 12)
-                .padding(.bottom, step == .shareImport ? 24 : 104)
-                .transition(cardTransition)
+                .transition(effectiveReduceMotion ? .identity : .opacity)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+            .padding(.bottom, step == .shareImport || textSize.isAccessibilitySize ? 0 : 66)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .animation(effectiveReduceMotion ? nil : MugshotMotion.reveal, value: step)
     }
 
-    private var mapPrivacyCover: some View {
-        GeometryReader { proxy in
-            ZStack {
-                Color.foamWhite.opacity(0.98)
-                    .frame(height: 54)
-                    .position(x: proxy.size.width / 2, y: 27)
-                    .accessibilityHidden(true)
-
-                Label("Location hidden", systemImage: "lock.fill")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.espressoBrown)
-                    .padding(.horizontal, 12)
-                    .frame(height: 38)
-                    .background(Color.foamWhite.opacity(0.97), in: Capsule())
-                    .overlay(Capsule().stroke(Color.mugshotLine, lineWidth: 1))
-                    .shadow(color: Color.espressoBrown.opacity(0.14), radius: 10, y: 4)
-                    .position(x: proxy.size.width * 0.424, y: proxy.size.height * 0.421)
-                    .accessibilityLabel("Your precise location is hidden during this tour")
-            }
-        }
-        .ignoresSafeArea()
-    }
-
-    private var cardTransition: AnyTransition {
-        guard !effectiveReduceMotion else { return .opacity }
-        return .move(edge: step == .feed || step == .journal ? .trailing : .leading)
-            .combined(with: .opacity)
-    }
-
-    private var coachConversation: some View {
-        HStack(alignment: .bottom, spacing: -10) {
-            if step == .feed || step == .journal {
-                speechBubble
-                canonicalMugsy
-            } else {
-                canonicalMugsy
-                speechBubble
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var canonicalMugsy: some View {
-        MugsyAnimatedView(
-            configuration: step.scene.configuration,
-            action: step.action,
-            tapBehavior: .playfulCycle
-        )
-        .frame(width: 88, height: 88)
-        .accessibilityHidden(true)
-        .zIndex(1)
-    }
-
-    private var speechBubble: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .center, spacing: 6) {
-                Text("\(step.number) OF \(MugshotOnboardingPlan.totalSteps) · \(step.label)")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(0.50)
-                    .foregroundColor(.mugshotSageText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-
+    private var conversation: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Tour \(step.rawValue + 1) of \(MugshotProductTourStep.allCases.count)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                 Spacer(minLength: 0)
-
                 Button(action: onSkip) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                        .frame(width: 28, height: 28)
-                        .background(Color.sandBeige.opacity(0.70), in: Circle())
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(isWorking)
                 .accessibilityLabel("Skip tour")
                 .accessibilityIdentifier("mugshot.productTour.skip")
             }
-
-            if step == .map {
-                Text("7 cafes · 3.6 average")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.mugshotSageText)
+            HStack(alignment: .top, spacing: 12) {
+                if !textSize.isAccessibilitySize {
+                    MugsyAnimatedView(
+                        configuration: step.scene.configuration,
+                        action: step.action,
+                        tapBehavior: .playfulCycle
+                    )
+                    .frame(width: 74, height: 74)
+                    .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(step.label)
+                        .mugshotDisplay(size: 24)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("mugshot.productTour.step.\(String(describing: destination))")
+                    Text(step.message)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                    if step == .map {
+                        Label("Location hidden on this example map", systemImage: "lock")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                    }
+                }
             }
-
-            Text(step.message)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.espressoBrown)
-                .fixedSize(horizontal: false, vertical: true)
-
             if let errorMessage {
                 Label(errorMessage, systemImage: "wifi.exclamationmark")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.roastBrown)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
             }
 
             if step == .shareImport {
                 Button(action: onStartFirstSip) {
-                    HStack(spacing: 7) {
-                        if isWorking { ProgressView().tint(.foamWhite) }
+                    HStack {
+                        if isWorking { ProgressView() }
                         Text("Log my first sip")
-                        Image(systemName: "arrow.right")
                     }
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.foamWhite)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 42)
-                    .background(Color.mugshotSage, in: Capsule())
                 }
-                .buttonStyle(.plain)
-                .disabled(isWorking)
+                .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("mugshot.productTour.startFirstSip")
-
-                Button("I’ll do this later", action: onLater)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.mugshotSageText)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 32)
-                    .disabled(isWorking)
-                    .accessibilityIdentifier("mugshot.productTour.later")
+                Button(action: onLater) {
+                    Text("I’ll do this later")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("mugshot.productTour.later")
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.espressoBrown)
-                            .frame(width: 40, height: 40)
-                            .background(Color.sandBeige.opacity(0.70), in: Circle())
+                            .font(.body.weight(.bold))
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Previous tour step")
                     .accessibilityIdentifier("mugshot.productTour.back")
 
                     Button(action: onNext) {
-                        HStack(spacing: 6) {
-                            Text("Next")
-                            Image(systemName: "arrow.right")
-                        }
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.foamWhite)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(Color.mugshotSage, in: Capsule())
+                        Text("Next").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("mugshot.productTour.next")
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: 270, alignment: .leading)
-        .background(Color.foamWhite.opacity(0.97))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
-        .shadow(color: Color.espressoBrown.opacity(0.18), radius: 16, y: 7)
-        .accessibilityLabel("Mugsy says: \(step.message)")
+        .disabled(isWorking)
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(Color.espressoBrown)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
     }
 }
-
-// MARK: - First sip guidance
 
 enum MugshotFirstSipGuideStore {
     private static let keyPrefix = "MugshotActivation.firstSipGuide.v1."
@@ -885,81 +651,53 @@ enum MugshotFirstSipGuideStore {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var firstSipGuide: MugshotFirstSipGuideBanner?
+}
+
 struct MugshotFirstSipGuideBanner: View {
     let step: SipV3ComposerStep
     let onDismiss: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: -9) {
-            if characterOnTrailingEdge {
-                speechBubble
-                canonicalMugsy
-            } else {
-                canonicalMugsy
-                speechBubble
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: characterOnTrailingEdge ? .trailing : .leading)
-        .padding(.horizontal, 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("mugshot.firstSipGuide.\(step.rawValue)")
-    }
-
-    private var canonicalMugsy: some View {
-        MugsyAnimatedView(
-            configuration: scene.configuration,
-            action: action,
-            tapBehavior: .playfulCycle
-        )
-        .frame(width: 74, height: 74)
-        .accessibilityHidden(true)
-        .zIndex(1)
-    }
-
-    private var speechBubble: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 6) {
-                Text("MUGSY · \(stepNumber) OF 4")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(0.5)
-                    .foregroundColor(.mugshotSageText)
+            HStack(spacing: 8) {
+                if !textSize.isAccessibilitySize {
+                    MugsyAnimatedView(
+                        configuration: scene.configuration,
+                        action: action,
+                        tapBehavior: .playfulCycle
+                    )
+                    .frame(width: 50, height: 50)
+                    .accessibilityHidden(true)
+                }
 
-                Spacer(minLength: 0)
-
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                        .frame(width: 28, height: 28)
-                        .background(Color.sandBeige.opacity(0.70), in: Circle())
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop first sip tips")
             }
-
-            Text(title)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(.espressoBrown)
             Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondaryText)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 272, alignment: .leading)
-        .background(Color.foamWhite.opacity(0.97))
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .stroke(Color.mugshotSage.opacity(0.55), lineWidth: 1.25)
-        }
-        .shadow(color: Color.espressoBrown.opacity(0.14), radius: 13, y: 5)
-        .accessibilityLabel("Mugsy says: \(title). \(message)")
-    }
-
-    private var characterOnTrailingEdge: Bool {
-        step == .sip || step == .publish
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .background(Color.sandBeige)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("mugshot.firstSipGuide.\(step.rawValue)")
     }
 
     private var action: MugsyActionState {
@@ -967,16 +705,7 @@ struct MugshotFirstSipGuideBanner: View {
         case .setup: .capturing
         case .sip: .focusing
         case .context: .pulling(progress: 0.64)
-        case .publish: .success
-        }
-    }
-
-    private var stepNumber: Int {
-        switch step {
-        case .setup: 1
-        case .sip: 2
-        case .context: 3
-        case .publish: 4
+        case .publish: .focusing
         }
     }
 
@@ -991,10 +720,10 @@ struct MugshotFirstSipGuideBanner: View {
 
     private var message: String {
         switch step {
-        case .setup: "Choose the scene, add the photos you love, then pick the cafe."
+        case .setup: "Choose Cafe, Home or Elsewhere. You can log a drink without a photo."
         case .sip: "Name the drink and rate how it felt to you—there’s no expert answer to match."
         case .context: "Rate the setting separately so a great drink and a great room stay distinct."
-        case .publish: "Private is the safe starting point. Share only when you want to."
+        case .publish: "Check the audience before you save. Choose Private to keep this sip to yourself."
         }
     }
 
@@ -1045,33 +774,37 @@ enum MugshotFirstLaunchStep: Int, CaseIterable, Identifiable {
         switch self {
         case .welcome: "Capture Every Sip"
         case .map: "Watch your world take shape."
-        case .feed: "Share the sip, not the performance."
+        case .feed: "See what friends are sipping."
         case .friends: "Your people. Your pace. Your privacy."
         case .saved: "Never forget the cafe you meant to try."
         case .journal: "A memory, not just a rating."
-        case .googleMaps: "Found it on Maps? Keep it in Mugshot."
-        case .add: "Ready to remember your first sip?"
+        case .googleMaps: "From Google Maps to Want to Try."
+        case .add: "Ready for your first sip?"
         }
     }
+
+    static let privateExplanation = "Private is owner-only."
+    static let friendsExplanation = "Friends posts reach confirmed mutual friends in Feed. They can also appear on your public profile and tagged friends’ public profiles."
+    static let everyoneExplanation = "Everyone is public."
 
     var message: String {
         switch self {
         case .welcome:
             "Coffee, matcha, tea, and everything between. Mugsy keeps the little moments that would otherwise disappear."
         case .map:
-            "Every sip becomes a pin—and every pin brings the memory back."
+            "Log a cafe sip to put a pin on your map. Tap the pin next time to see what you ordered."
         case .feed:
-            "The people you care about—and the drinks actually worth talking about."
+            "In Feed, choose Friends to catch up with people you know. Open a sip to see the drink and the cafe."
         case .friends:
-            "Friendship is mutual. Share with close friends, keep it private, or open it to everyone. Private is owner-only, Friends means confirmed mutual friends, and Everyone is public."
+            [Self.privateExplanation, Self.friendsExplanation, Self.everyoneExplanation].joined(separator: " ")
         case .saved:
             "Favorites, Want to Try, and Lists keep the next plan one tap away."
         case .journal:
             "Keep the photo, the feeling, the recipe, and the details you would otherwise forget."
         case .googleMaps:
-            "Share any cafe from Google Maps straight to Want to Try—before you forget it."
+            "Open a cafe in Google Maps, tap Share and choose Mugshot. Check the place before you save it."
         case .add:
-            "Create your account, make your profile yours, and Mugsy will meet you right here. Your private memories stay private."
+            "Create an account or sign in to keep a sip in your journal. You choose who can see it before you save."
         }
     }
 
@@ -1082,7 +815,9 @@ struct MugshotFirstLaunchOnboardingView: View {
     let onCreateAccount: (MugshotTab) -> Void
     let onSignIn: (MugshotTab) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    private var reduceMotion: Bool { motionOverride ?? systemReduceMotion }
     @State private var step: MugshotFirstLaunchStep = .welcome
 
     var body: some View {
@@ -1155,6 +890,7 @@ struct MugshotSignedInOnboardingPreviewHost: View {
                     .ignoresSafeArea()
                 MugshotProductTourOverlay(
                     step: tourStep,
+                    destination: tourStep.tab,
                     isWorking: false,
                     errorMessage: nil,
                     onNext: advanceTour,

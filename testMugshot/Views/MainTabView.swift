@@ -11,6 +11,8 @@ struct MainTabView: View {
     @ObservedObject var dataManager: DataManager
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @AppStorage(MugshotGuestIntroductionPolicy.storageKey) private var hasSeenGuestIntroduction = false
     @StateObject private var tabCoordinator: TabCoordinator
     @StateObject private var mapLocationManager = LocationManager()
@@ -116,20 +118,6 @@ struct MainTabView: View {
                 )
                     .transition(.opacity)
                     .zIndex(1)
-            }
-
-            if let productTourStep {
-                MugshotProductTourOverlay(
-                    step: productTourStep,
-                    isWorking: isCompletingProductTour,
-                    errorMessage: authModel.capturePreferencesError,
-                    onNext: advanceProductTour,
-                    onBack: goBackInProductTour,
-                    onSkip: skipProductTour,
-                    onStartFirstSip: { completeProductTour(startsFirstSip: true) },
-                    onLater: { completeProductTour(startsFirstSip: false) }
-                )
-                .zIndex(5)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -537,19 +525,42 @@ struct MainTabView: View {
                 .interactiveDismissDisabled(authModel.isMergingGuestSaved)
         }
         .fullScreenCover(isPresented: signedInOnboardingPresentation) {
-            MugshotSignedInOnboardingView(
-                initialGoal: authModel.capturePreferences.onboardingGoal ?? productTourGoal,
-                initialStep: signedInOnboardingInitialStep,
-                onStarted: {
-                    if signedInOnboardingStartedAt == nil {
-                        signedInOnboardingStartedAt = .now
-                    }
-                },
-                onBeginTour: beginProductTour,
-                onSkip: {
-                    await skipSignedInOnboarding()
+            // Keep one modal accessibility boundary while moving between
+            // introduction and live tabs. The mounted tabs keep their own state.
+            Group {
+                if let productTourStep {
+                    MugshotProductTourOverlay(
+                        step: productTourStep,
+                        destination: tabCoordinator.selectedTab,
+                        isWorking: isCompletingProductTour,
+                        errorMessage: authModel.capturePreferencesError,
+                        onNext: advanceProductTour,
+                        onBack: goBackInProductTour,
+                        onSkip: skipProductTour,
+                        onStartFirstSip: { completeProductTour(startsFirstSip: true) },
+                        onLater: { completeProductTour(startsFirstSip: false) }
+                    )
+                    .presentationBackground(.clear)
+                    .interactiveDismissDisabled(true)
+                } else {
+                    MugshotSignedInOnboardingView(
+                        initialGoal: authModel.capturePreferences.onboardingGoal ?? productTourGoal,
+                        initialStep: signedInOnboardingInitialStep,
+                        onStarted: {
+                            if signedInOnboardingStartedAt == nil {
+                                signedInOnboardingStartedAt = .now
+                            }
+                        },
+                        onBeginTour: beginProductTour,
+                        onSkip: {
+                            await skipSignedInOnboarding()
+                        }
+                    )
                 }
-            )
+            }
+            // The cover uses a separate hosting controller. Apply the same
+            // Debug text-size override to its root as to the tabs beneath it.
+            .modifier(MugshotDebugDynamicTypeModifier())
         }
         .sheet(isPresented: $showsActivityCenter, onDismiss: {
             guard let reminder = pendingInboxReminder else { return }
@@ -967,7 +978,7 @@ struct MainTabView: View {
     private func requestDraftAuthentication() {
         requestAuthentication(
             title: "Save this draft to your journal",
-            message: "Your draft is safe on this device. Sign in or create an account to keep it in your journal. Nothing publishes until you return and tap Publish.",
+            message: "Your draft stays on this device. Sign in or create an account, then review the audience. Nothing publishes until you return and confirm.",
             analyticsSource: "guest_publish"
         )
     }
@@ -1354,7 +1365,7 @@ struct MainTabView: View {
     }
 
     private func setProductTourStep(_ step: MugshotProductTourStep) {
-        withAnimation(DesignSystem.Motion.slow) {
+        withAnimation((motionOverride ?? reduceMotion) ? nil : MugshotMotion.reveal) {
             tabCoordinator.selectedTab = step.tab
             productTourStep = step
         }
@@ -1488,9 +1499,7 @@ struct MainTabView: View {
         completedProductTourSteps = []
         signedInOnboardingInitialStep = .welcome
         signedInOnboardingStartedAt = .now
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            showsSignedInOnboarding = true
-        }
+        showsSignedInOnboarding = true
 #endif
     }
 
@@ -1507,7 +1516,8 @@ struct MainTabView: View {
     private var requiresSignedInOnboarding: Bool {
 #if DEBUG
         if MugshotLaunchEnvironment.shouldShowSignedInOnboardingDesignQA {
-            return true
+            // Once presented, the introduction and tour own the cover.
+            return !didPresentOnboardingDesignQA
         }
 #endif
         return false
@@ -1515,7 +1525,7 @@ struct MainTabView: View {
 
     private var signedInOnboardingPresentation: Binding<Bool> {
         Binding(
-            get: { showsSignedInOnboarding || requiresSignedInOnboarding },
+            get: { showsSignedInOnboarding || productTourStep != nil || requiresSignedInOnboarding },
             set: { isPresented in
                 if isPresented {
                     showsSignedInOnboarding = true
@@ -1660,12 +1670,22 @@ private struct AuthenticationPrompt: Identifiable {
     let message: String
 }
 
-private struct GuestSavedMergeView: View {
+struct GuestSavedMergeView: View {
     @ObservedObject var dataManager: DataManager
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var cafes: [Cafe] { authModel.pendingGuestSavedCafes }
+    private var cafes: [Cafe] {
+#if DEBUG
+        if MugshotLaunchEnvironment.isUITesting, ProcessInfo.processInfo.arguments.contains("--ui-testing-entry=merge") {
+            return SavedAuditFixtures.appData(for: .populated, signedOut: true).cafes
+                .filter { $0.isFavorite || $0.wantToTry }
+        }
+#endif
+        return authModel.pendingGuestSavedCafes
+    }
+
     private var favoriteCount: Int { cafes.filter(\.isFavorite).count }
     private var wantToTryCount: Int { cafes.filter(\.wantToTry).count }
 
@@ -1674,53 +1694,65 @@ private struct GuestSavedMergeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Bring your guest saves with you?")
+                        Text("Merge your guest saves?")
                             .mugshotDisplay(size: 30)
                             .foregroundColor(.espressoBrown)
-                        Text("Mugshot found cafes you saved before signing in. Review the count, then merge them into this account or leave them safely on this device.")
-                            .font(.system(size: 14))
+                        Text("Bring these cafes into this account. A cafe can be in both groups.")
+                            .font(.body)
                             .foregroundColor(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    HStack(spacing: 12) {
+                    let stats = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    stats {
                         mergeStat(title: "Favorites", value: favoriteCount, icon: "heart.fill")
                         mergeStat(title: "Want to Try", value: wantToTryCount, icon: "bookmark.fill")
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(cafes.prefix(4)) { cafe in
                             HStack(spacing: 10) {
                                 Image(systemName: cafe.isFavorite ? "heart.fill" : "bookmark.fill")
-                                    .foregroundColor(.mugshotSage)
+                                    .accessibilityLabel(cafe.isFavorite && cafe.wantToTry
+                                        ? "Favorite and Want to Try"
+                                        : (cafe.isFavorite ? "Favorite" : "Want to Try"))
+                                    .foregroundStyle(Color.mugshotSageText)
                                     .frame(width: 28)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(cafe.name)
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.body.weight(.semibold))
                                         .foregroundColor(.espressoBrown)
                                     if !cafe.address.isEmpty {
                                         Text(cafe.address)
-                                            .font(.system(size: 12))
-                                            .foregroundColor(.tertiaryText)
-                                            .lineLimit(1)
+                                            .font(.footnote)
+                                            .foregroundStyle(Color.roastBrown)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                     }
                                 }
-                                Spacer()
+                                Spacer(minLength: 0)
                             }
+                            .accessibilityElement(children: .combine)
                         }
 
                         if cafes.count > 4 {
                             Text("And \(cafes.count - 4) more")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.secondaryText)
                         }
                     }
-                    .padding(16)
-                    .cardStyle()
+
+                    Divider()
+                    Text("Merging moves any guest Home recipes, makes, drafts, beans and equipment to this account on this device before the cafes sync. Choose Not now to keep guest saves separate.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     if let error = authModel.guestSavedMergeError {
                         Text(error)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.subheadline)
                             .foregroundColor(.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1737,24 +1769,30 @@ private struct GuestSavedMergeView: View {
                                 ProgressView().tint(.foamWhite)
                             }
                             Text("Merge \(cafes.count) cafe\(cafes.count == 1 ? "" : "s")")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(authModel.isMergingGuestSaved)
 
-                    Button("Not now") {
+                    Button {
                         authModel.postponeGuestSavedMerge()
                         dismiss()
+                    } label: {
+                        Text("Not now")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.roastBrown)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.roastBrown)
-                    .frame(maxWidth: .infinity)
                     .disabled(authModel.isMergingGuestSaved)
                 }
-                .padding(22)
+                .padding(20)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
+            .clipped()
             .background(Color.creamWhite)
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -1763,16 +1801,14 @@ private struct GuestSavedMergeView: View {
     private func mergeStat(title: String, value: Int, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.secondaryText)
             Text("\(value)")
-                .font(.system(size: 24, weight: .bold))
+                .font(.title2.weight(.semibold))
                 .foregroundColor(.espressoBrown)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color.sandBeige.opacity(0.58))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

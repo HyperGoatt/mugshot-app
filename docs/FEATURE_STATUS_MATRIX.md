@@ -8,6 +8,10 @@ last_verified: 2026-12-12
 
 [Surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md) distinguishes
 the current local evidence from earlier device and distribution records below.
+First launch, sign-in, password recovery, profile setup, guest merge and
+first-sip guidance use live text. The separate goal tour remains a Debug
+preview. Identity providers, password recovery mail, profile changes and
+account adoption still require authenticated acceptance.
 The Journal, Log a Sip, Feed, detail and editor changes use the existing
 audiences and storage. The Map and Saved changes preserve location,
 list roles and cafe-state contracts. Signed-in list services have source

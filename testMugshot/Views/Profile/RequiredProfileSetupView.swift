@@ -57,15 +57,14 @@ struct RequiredProfileSetupView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    profileMedia
-
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Make your profile yours")
-                            .mugshotDisplay(size: 34)
+                        Text("Your public profile")
+                            .mugshotDisplay(size: 30)
                             .foregroundStyle(Color.espressoBrown)
-                        Text("Your name and handle are required. Everything else can be added now or later.")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.secondaryText)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Choose a display name and username. You can add the rest later.")
+                            .font(.body)
+                            .foregroundStyle(Color.roastBrown)
                     }
 
                     setupField("Display name", text: $displayName, placeholder: "Your name")
@@ -78,18 +77,31 @@ struct RequiredProfileSetupView: View {
                     )
 
                     if requiresUsernameConfirmation {
-                        Text("Mugshot created a temporary username during sign-in. Choose the public username people will see and share.")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.secondaryText)
+                        Text("Choose a public username to replace the temporary one from sign-in.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if !username.isEmpty && !(3...30).contains(normalizedUsername.count) {
                         Text("Use 3–30 letters, numbers, or underscores.")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.red.opacity(0.82))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
                     }
 
+                    if (3...30).contains(normalizedUsername.count) {
+                        Text("Username preview · @\(normalizedUsername)")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .textSelection(.enabled)
+                    }
+
+                    Divider()
+                    Text("Optional details")
+                        .font(.headline)
+                        .foregroundStyle(Color.espressoBrown)
+                        .accessibilityAddTraits(.isHeader)
+                    profileMedia
                     setupField("Location", text: $location, placeholder: "City")
                     setupField("Favorite drink", text: $favoriteDrink, placeholder: "Cortado, matcha, pour-over…")
                     setupField(
@@ -100,8 +112,8 @@ struct RequiredProfileSetupView: View {
                         autocorrectionDisabled: true
                     )
                     Text("Your Instagram username is separate from your Mugshot username. You can paste a profile link.")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
                     setupField(
                         "Website",
@@ -113,17 +125,18 @@ struct RequiredProfileSetupView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Bio")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.espressoBrown)
                         TextField("What are you sipping lately?", text: $bio, axis: .vertical)
+                            .mugshotInput()
                             .lineLimit(3...5)
                             .mugshotFormField()
                     }
 
                     if let error = authModel.profileSetupError ?? authModel.profileUpdateError {
                         Label(error, systemImage: "exclamationmark.circle.fill")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.red.opacity(0.86))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -137,18 +150,20 @@ struct RequiredProfileSetupView: View {
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canContinue)
-                    .opacity(canContinue ? 1 : 0.58)
 
                     Text("You can change these details and your profile audience later in Settings.")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 34)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .navigationTitle("Set up profile")
             .navigationBarTitleDisplayMode(.inline)
@@ -181,18 +196,19 @@ struct RequiredProfileSetupView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 132)
-                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard))
                 .overlay(alignment: .topTrailing) {
                     Label("Banner", systemImage: "camera.fill")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(.black.opacity(0.52), in: Capsule())
+                        .frame(minHeight: 36)
+                        .background(Color.espressoBrown, in: RoundedRectangle(cornerRadius: 10))
                         .padding(10)
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Choose a profile banner")
 
             PhotosPicker(selection: $avatarItem, matching: .images) {
                 Group {
@@ -214,14 +230,14 @@ struct RequiredProfileSetupView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 30, height: 30)
-                        .background(Color.mugshotSage, in: Circle())
+                        .background(Color.mugshotSageText, in: Circle())
                 }
-                .offset(x: 16, y: 38)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Choose a profile photo")
+            .offset(x: 16, y: 38)
         }
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous))
-        .padding(.bottom, 34)
+        .padding(.bottom, 40)
     }
 
     private func setupField(
@@ -233,9 +249,10 @@ struct RequiredProfileSetupView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.espressoBrown)
             TextField(placeholder, text: text)
+                .mugshotInput()
                 .textInputAutocapitalization(capitalization)
                 .autocorrectionDisabled(autocorrectionDisabled)
                 .mugshotFormField()
@@ -306,54 +323,59 @@ private struct ProfileSetupFavoriteSpotsStep: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Add your favorite spots")
-                        .mugshotDisplay(size: 34)
-                        .foregroundStyle(Color.espressoBrown)
-                    Text("Choose up to three cafes that feel like you. This is optional and can be changed from your profile anytime.")
-                        .font(.body)
-                        .foregroundStyle(Color.secondaryText)
-                }
-
-                if isLoading {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Loading your profile…")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Add your favorite spots")
+                            .mugshotDisplay(size: 34)
+                            .foregroundStyle(Color.espressoBrown)
+                        Text("Choose up to three cafes that feel like you. This is optional and can be changed from your profile anytime.")
+                            .font(.body)
+                            .foregroundStyle(Color.roastBrown)
                     }
-                    .foregroundStyle(Color.secondaryText)
-                } else if loadError == nil {
-                    Button { showsEditor = true } label: {
-                        Label(
-                            spots.isEmpty
-                                ? "Choose Favorite Spots"
-                                : "Edit \(spots.count) Favorite Spot\(spots.count == 1 ? "" : "s")",
-                            systemImage: "storefront.fill"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                }
 
-                if let loadError {
-                    Text(loadError)
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondaryText)
-                }
-
-                Spacer()
-
-                if spots.isEmpty {
-                    Button("Do this later", action: onCompleted)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.espressoBrown)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                } else {
-                    Button("Continue to Mugshot", action: onCompleted)
+                    if isLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Loading your profile…")
+                        }
+                        .foregroundStyle(Color.roastBrown)
+                    } else if loadError == nil {
+                        Button { showsEditor = true } label: {
+                            Label(
+                                spots.isEmpty
+                                    ? "Choose Favorite Spots"
+                                    : "Edit \(spots.count) Favorite Spot\(spots.count == 1 ? "" : "s")",
+                                systemImage: "storefront.fill"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
                         .buttonStyle(PrimaryButtonStyle())
+                    }
+
+                    if let loadError {
+                        Text(loadError)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                    }
+
+                    if spots.isEmpty {
+                        Button(action: onCompleted) {
+                            Text("Do this later")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.espressoBrown)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                    } else {
+                        Button("Continue to Mugshot", action: onCompleted)
+                            .buttonStyle(PrimaryButtonStyle())
+                    }
                 }
+                .padding(24)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
             .background(Color.creamWhite)
             .navigationTitle("Finish profile")
             .navigationBarTitleDisplayMode(.inline)

@@ -39,6 +39,8 @@ struct MugshotRootView: View {
             } else if MugshotLaunchEnvironment.isUITesting,
                ProcessInfo.processInfo.arguments.contains("--ui-testing-weekly-pour") {
                 WeeklyPourPreviewHost()
+            } else if MugshotLaunchEnvironment.isUITesting, let preview = AccountEntryPreview.current {
+                accountPreview(preview)
             } else if MugshotLaunchEnvironment.shouldShowFirstLaunchOnboardingDesignQA {
                 firstLaunchEducation
             } else if MugshotLaunchEnvironment.shouldShowSignedInOnboardingDesignQA {
@@ -130,6 +132,48 @@ struct MugshotRootView: View {
             await refreshProfileSetupGate()
         }
     }
+
+#if DEBUG
+    private enum AccountEntryPreview: String {
+        case signIn, register, password, profile, unavailable, guest, merge, loading, configuration
+
+        static var current: AccountEntryPreview? {
+            let prefix = "--ui-testing-entry="
+            guard let value = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }) else {
+                return nil
+            }
+            return Self(rawValue: String(value.dropFirst(prefix.count)))
+        }
+    }
+
+    @ViewBuilder
+    private func accountPreview(_ preview: AccountEntryPreview) -> some View {
+        switch preview {
+        case .signIn, .register:
+            AuthEntryView(
+                dataManager: dataManager,
+                contextTitle: preview == .register ? "Create your Mugshot account" : "Welcome back",
+                contextMessage: "Sign in to keep your sips, friends, and profile together.",
+                startsCreatingAccount: preview == .register
+            )
+        case .password:
+            PasswordRecoveryView(dataManager: dataManager)
+        case .profile:
+            RequiredProfileSetupView(dataManager: dataManager, requiresUsernameConfirmation: true) {}
+        case .unavailable:
+            ProfileSetupUnavailableView(message: "We couldn’t load your profile. Check your connection.",
+                                        onRetry: {}, onSignOut: {})
+        case .guest:
+            MugsyGuestIntroductionView(onContinue: {})
+        case .merge:
+            GuestSavedMergeView(dataManager: dataManager)
+        case .loading:
+            AuthLoadingView()
+        case .configuration:
+            SupabaseConfigurationRequiredView(message: "Mugshot is temporarily unavailable.")
+        }
+    }
+#endif
 
     private var preferredRootColorScheme: ColorScheme? {
 #if DEBUG
@@ -258,34 +302,45 @@ private struct ProfileSetupUnavailableView: View {
     let onSignOut: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                .font(.system(size: 62, weight: .medium))
-                .foregroundStyle(Color.mugshotSage)
+        ScrollView {
+            VStack(spacing: 18) {
+                Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    .font(.system(size: 62, weight: .medium))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHidden(true)
 
-            Text("Profile setup needs a moment")
-                .mugshotDisplay(size: 30)
-                .foregroundStyle(Color.espressoBrown)
+                Text("Profile setup needs a moment")
+                    .mugshotDisplay(size: 30)
+                    .foregroundStyle(Color.espressoBrown)
 
-            Text(message)
-                .font(.body)
-                .foregroundStyle(Color.secondaryText)
-                .multilineTextAlignment(.center)
+                Text(message)
+                    .font(.body)
+                    .foregroundStyle(Color.secondaryText)
+                    .multilineTextAlignment(.center)
 
-            Button("Try again", action: onRetry)
-                .buttonStyle(PrimaryButtonStyle())
+                Button("Try again", action: onRetry)
+                    .buttonStyle(PrimaryButtonStyle())
 
-            Button("Sign out", action: onSignOut)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.espressoBrown)
+                Button(action: onSignOut) {
+                    Text("Sign out")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .multilineTextAlignment(.center)
         .background(Color.creamWhite)
     }
 }
 
-private struct MugshotDebugDynamicTypeModifier: ViewModifier {
+struct MugshotDebugDynamicTypeModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
 #if DEBUG

@@ -189,20 +189,12 @@ struct LogASipV3ProductionView: View {
                     currentSurface
                         .id(surfaceID)
                         .transition(stepTransition)
-                        .overlay(alignment: firstSipGuideAlignment) {
-                            if showsFirstSipGuidance {
-                                MugshotFirstSipGuideBanner(
-                                    step: step,
-                                    onDismiss: onDismissFirstSipGuidance
-                                )
-                                .padding(.top, firstSipGuideTopPadding)
-                                .padding(.bottom, firstSipGuideBottomPadding)
-                                .transition(
-                                    .move(edge: firstSipGuideAtTop ? .top : .bottom)
-                                        .combined(with: .opacity)
-                                )
-                            }
-                        }
+                        .environment(
+                            \.firstSipGuide,
+                            showsFirstSipGuidance
+                                ? MugshotFirstSipGuideBanner(step: step, onDismiss: onDismissFirstSipGuidance)
+                                : nil
+                        )
                 }
             }
             .foregroundStyle(Color.espressoBrown)
@@ -235,11 +227,8 @@ struct LogASipV3ProductionView: View {
                             .accessibilityIdentifier("logASipV3.home.progress")
                     }
                 } else { toolbarContent }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done", action: dismissKeyboard)
-                }
             }
+            .mugshotKeyboardControls()
             .sheet(item: $presentedSheet) { sheet in
                 sheetContent(sheet)
                     .presentationBackground(Color.creamWhite)
@@ -272,22 +261,6 @@ struct LogASipV3ProductionView: View {
                 MugshotAnalytics.shared.capture(.homeWorkbench(action: .recipeSaved))
             }
         }
-    }
-
-    private var firstSipGuideAtTop: Bool {
-        step == .sip || step == .publish
-    }
-
-    private var firstSipGuideAlignment: Alignment {
-        firstSipGuideAtTop ? .top : .bottom
-    }
-
-    private var firstSipGuideTopPadding: CGFloat {
-        firstSipGuideAtTop ? 58 : 0
-    }
-
-    private var firstSipGuideBottomPadding: CGFloat {
-        firstSipGuideAtTop ? 0 : 78
     }
 
     @ViewBuilder
@@ -953,15 +926,6 @@ struct LogASipV3ProductionView: View {
         draft.homeSipPath = .guided
         draft.homeComparisonSource = draft.currentHomeBrewSnapshot
         draft.homeAttemptActuals = attempt.actuals
-    }
-
-    private func dismissKeyboard() {
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder),
-            to: nil,
-            from: nil,
-            for: nil
-        )
     }
 
     private func addCustomCriterion(_ rawName: String, to target: LogASipV3CriterionTarget) {
@@ -1848,6 +1812,7 @@ private struct LogASipV3HomeBrewSurface: View {
                                     }
                                 } else {
                                     TextField(field.label, text: customActualBinding(for: field))
+                                        .mugshotInput()
                                         .keyboardType(field.kind == .number || field.kind == .duration ? .decimalPad : .default)
                                 }
                             }
@@ -2137,6 +2102,7 @@ private struct LogASipV3HomeCaptureSurface: View {
                     ))
                     ForEach(selectedRecipeContent?.fields.filter(\.isVisible) ?? []) { field in
                         TextField(field.label, text: quickCustomActualBinding(for: field))
+                            .mugshotInput()
                             .keyboardType(field.kind == .number || field.kind == .duration ? .decimalPad : .default)
                     }
                 }
@@ -2512,6 +2478,7 @@ private struct LogASipV3SipSurface: View {
 
                     if draft.homeMakeAgain == .withATweak {
                         TextField("What would you change next time?", text: $draft.homeNextTimeNote, axis: .vertical)
+                            .mugshotInput()
                             .lineLimit(2...5)
                             .padding(14)
                             .background(Color.foamWhite)
@@ -2885,6 +2852,7 @@ private struct LogASipV3PublishSurface: View {
                         .foregroundStyle(captionIsOverLimit ? Color.red : Color.roastBrown)
                 }
                 TextField("What do you want to remember?", text: $draft.socialCaption, axis: .vertical)
+                    .mugshotInput()
                     .font(.body)
                     .accessibilityLabel("Caption, required")
                     .lineLimit(2...4)
@@ -3024,6 +2992,7 @@ private struct LogASipV3PublishSurface: View {
         }
         .alert("Add criterion", isPresented: customCriterionAlertPresented) {
             TextField("Criterion name", text: $customCriterionName)
+                .mugshotInput()
             Button("Cancel", role: .cancel) { clearCustomCriterion() }
             Button("Add") { addCustomCriterion() }
                 .disabled(customCriterionName.remoteTrimmedNonEmpty == nil)
@@ -3769,11 +3738,13 @@ private struct LogASipV3ScrollableSurface<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.firstSipGuide) private var firstSipGuide
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignSystem.Space.md) {
+                if let firstSipGuide { firstSipGuide }
                 content
                     .disabled(!contentEnabled)
                 if textSize.isAccessibilitySize {
@@ -3937,6 +3908,7 @@ private struct LogASipV3LabeledField: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.roastBrown)
             TextField(placeholder, text: $text)
+                .mugshotInput()
                 .textInputAutocapitalization(.sentences)
                 .font(.body)
                 .accessibilityLabel(title)
@@ -4201,6 +4173,7 @@ private struct LogASipV3JournalEditor: View {
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $text)
+                    .mugshotInput()
                     .font(.body)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: minimumHeight)
@@ -4564,6 +4537,7 @@ private struct LogASipV3CriteriaEditor: View {
         }
         .alert("Rename criterion", isPresented: renameAlertPresented) {
             TextField("Criterion name", text: $renameText)
+                .mugshotInput()
             Button("Cancel", role: .cancel) {
                 renameCriterionID = nil
                 renameText = ""
@@ -4762,6 +4736,7 @@ private struct LogASipV3HomeReflection: View {
 
                     if savesRecipe.wrappedValue {
                         TextField("Recipe name", text: recipeName)
+                            .mugshotInput()
                             .font(.system(size: 14, weight: .semibold))
                             .padding(12)
                             .background(Color.foamWhite)
@@ -4769,6 +4744,7 @@ private struct LogASipV3HomeReflection: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.mugshotLine, lineWidth: 1))
 
                         TextField("Version note (optional)", text: recipeVersion)
+                            .mugshotInput()
                             .font(.system(size: 12, weight: .semibold))
                             .padding(12)
                             .background(Color.foamWhite)

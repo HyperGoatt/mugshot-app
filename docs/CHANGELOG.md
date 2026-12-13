@@ -6,6 +6,11 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Replace the first-launch image buttons with eight live pages, a readable
+  audience explanation and explicit account choices. Keep the extra signed-in
+  tour behind its existing Debug gate.
+- Bring sign-in options and recovery actions forward, show the normalized
+  username during setup and explain the guest merge before any account action.
 - Leave the selected Map pin in view while opening a cafe. Reflow search,
   location education, recommendation, friend and cluster content.
 - Separate Saved loading, failure and no results. Give each cafe a distinct

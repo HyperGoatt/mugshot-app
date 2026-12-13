@@ -15,6 +15,8 @@ struct AuthEntryView: View {
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) private var dismiss
     
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var passwordFocused: Bool
     @State private var isCreatingAccount = false
     @State private var email = ""
     @State private var password = ""
@@ -51,211 +53,193 @@ struct AuthEntryView: View {
     }
     
     var body: some View {
-        ZStack {
-            Color.creamWhite.ignoresSafeArea()
-            
-            ScrollView {
-                VStack(spacing: 24) {
-                    if showsCloseButton {
-                        HStack {
-                            Spacer()
-                            Button {
-                                dismiss()
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundColor(.espressoBrown)
-                                    .frame(width: 44, height: 44)
-                                    .background(Color.foamWhite)
-                                    .clipShape(Circle())
-                                    .overlay(Circle().stroke(Color.mugshotLine))
-                            }
-                            .accessibilityLabel("Keep exploring")
-                        }
-                        .padding(.horizontal, 24)
-                    } else {
-                        Spacer(minLength: 42)
-                    }
-                    
-                    VStack(spacing: 10) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    if !typeSize.isAccessibilitySize {
                         MugsyAnimatedView(
                             configuration: MugsyPlacement.authentication.configuration,
                             action: .entering,
                             tapBehavior: MugsyPlacement.authentication.tapBehavior
                         )
-                        .frame(width: 108, height: 108)
+                        .frame(width: 76, height: 76)
                         .accessibilityHidden(true)
+                    }
+                    Text("Mugshot")
+                        .mugshotDisplay(size: 42)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(Color.espressoBrown)
+                    Spacer(minLength: 0)
+                    if showsCloseButton {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.espressoBrown)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Keep exploring")
+                    }
+                }
 
-                        Text("Mugshot")
-                            .mugshotDisplay(size: 42)
-                            .foregroundColor(.espressoBrown)
-                        
-                        Text(contextTitle ?? (isCreatingAccount ? "Start your sip journal." : "Savor more. Share better."))
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.secondaryText)
-                            .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 6) {
+                    let heading = isCreatingAccount ? "Start your sip journal." : "Welcome back"
+                    Text(showsCloseButton ? (contextTitle ?? heading) : heading)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.espressoBrown)
+                        .accessibilityAddTraits(.isHeader)
+                    if showsCloseButton, let contextMessage {
+                        Text(contextMessage)
+                            .font(typeSize == .large ? .system(size: 16, weight: .medium) : .callout.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                    }
+                }
+
+                VStack(spacing: 12) {
+                    MugshotGoogleSignInButton(
+                        title: "Continue with Google",
+                        isDisabled: isBusy
+                    ) {
+                        providerMessage = nil
+                        authModel.clearAccountRecoveryFeedback()
+                        MugshotAnalytics.shared.capture(
+                            .authenticationStarted(
+                                flow: isCreatingAccount ? .signUp : .signIn,
+                                method: .google
+                            )
+                        )
+                        Task {
+                            await authModel.signInWithGoogle(dataManager: dataManager)
+                        }
                     }
 
-                    SignedOutJournalPreview(message: contextMessage)
-
-                    VStack(spacing: 12) {
-                        MugshotGoogleSignInButton(
-                            title: "Continue with Google",
-                            isDisabled: isBusy
-                        ) {
+                    SignInWithAppleButton(.continue) { request in
+                        do {
+                            let nonce = try AppleSignInNonce.random()
+                            appleNonce = nonce
                             providerMessage = nil
-                            authModel.clearAccountRecoveryFeedback()
+                            request.requestedScopes = [.email, .fullName]
+                            request.nonce = AppleSignInNonce.sha256(nonce)
                             MugshotAnalytics.shared.capture(
                                 .authenticationStarted(
                                     flow: isCreatingAccount ? .signUp : .signIn,
-                                    method: .google
+                                    method: .apple
                                 )
                             )
-                            Task {
-                                await authModel.signInWithGoogle(dataManager: dataManager)
-                            }
+                        } catch {
+                            appleNonce = nil
+                            providerMessage = "Mugshot couldn’t prepare Apple sign-in. Please try again."
                         }
+                    } onCompletion: { result in
+                        handleAppleAuthorization(result)
+                    }
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+                    .disabled(isBusy)
 
-                        SignInWithAppleButton(.continue) { request in
-                            do {
-                                let nonce = try AppleSignInNonce.random()
-                                appleNonce = nonce
-                                providerMessage = nil
-                                request.requestedScopes = [.email, .fullName]
-                                request.nonce = AppleSignInNonce.sha256(nonce)
-                                MugshotAnalytics.shared.capture(
-                                    .authenticationStarted(
-                                        flow: isCreatingAccount ? .signUp : .signIn,
-                                        method: .apple
-                                    )
-                                )
-                            } catch {
-                                appleNonce = nil
-                                providerMessage = "Mugshot couldn’t prepare Apple sign-in. Please try again."
-                            }
-                        } onCompletion: { result in
-                            handleAppleAuthorization(result)
-                        }
-                        .signInWithAppleButtonStyle(.black)
-                        .frame(height: 50)
-                        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                        .disabled(isBusy)
+                    HStack(spacing: 10) {
+                        Rectangle().fill(Color.mugshotLine).frame(height: 1)
+                        Text("or use email")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .layoutPriority(1)
+                        Rectangle().fill(Color.mugshotLine).frame(height: 1)
+                    }
+                }
 
-                        HStack(spacing: 10) {
-                            Rectangle().fill(Color.mugshotLine).frame(height: 1)
-                            Text("or use email")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.tertiaryText)
-                            Rectangle().fill(Color.mugshotLine).frame(height: 1)
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Email")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.espressoBrown)
+
+                        TextField("you@example.com", text: $email)
+                            .mugshotInput()
+                            .keyboardType(.emailAddress)
+                            .textContentType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Email")
+                            .submitLabel(.next)
+                            .onSubmit { passwordFocused = true }
+                            .authFieldStyle()
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Password")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.espressoBrown)
+
+                        SecureField("Password", text: $password)
+                            .mugshotInput()
+                            .textContentType(isCreatingAccount ? .newPassword : .password)
+                            .focused($passwordFocused)
+                            .authFieldStyle()
+
+                        if isCreatingAccount {
+                            Text("Use at least eight characters.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
                         }
                     }
-                    .padding(.horizontal, 24)
-                    
-                    VStack(alignment: .leading, spacing: 16) {
-                        MugshotSectionTitle(
-                            title: isCreatingAccount ? "Create your account" : "Welcome back",
-                            subtitle: "Your photo-backed sips, saved cafes, notes, and ratings stay with you."
-                        )
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Email")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.espressoBrown)
-                            
-                            TextField("you@example.com", text: $email)
-                                .keyboardType(.emailAddress)
-                                .textContentType(.emailAddress)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .authFieldStyle()
-                        }
-                        
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Password")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.espressoBrown)
-                            
-                            SecureField("Password", text: $password)
-                                .textContentType(isCreatingAccount ? .newPassword : .password)
-                                .authFieldStyle()
-
-                            if isCreatingAccount {
-                                Text("Use at least eight characters.")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.tertiaryText)
-                            }
-                        }
-                        
-                        if let message {
-                            Text(message)
-                                .font(.system(size: 13))
-                                .foregroundColor(messageColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        
-                        Button(action: submit) {
-                            HStack {
-                                if isBusy {
-                                    ProgressView()
-                                        .tint(.foamWhite)
-                                }
-                                
-                                Text(isCreatingAccount ? "Create account" : "Sign in")
-                                    .font(.system(size: 16, weight: .semibold))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(!canSubmit || isBusy)
-                        .opacity(!canSubmit || isBusy ? 0.6 : 1)
-
-                        if !isCreatingAccount {
-                            HStack(spacing: 18) {
-                                Button("Forgot password?") {
-                                    Task {
-                                        await authModel.requestPasswordReset(email: email)
-                                    }
-                                }
-
-                                Button("Resend confirmation") {
-                                    Task {
-                                        await authModel.resendSignupConfirmation(email: email)
-                                    }
-                                }
-                            }
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.roastBrown)
-                            .frame(maxWidth: .infinity)
-                            .disabled(!canSendEmailAction || isBusy)
-                            .opacity(!canSendEmailAction || isBusy ? 0.5 : 1)
-                        }
-                        
-                        Button {
-                            authModel.clearError()
-                            providerMessage = nil
-                            isCreatingAccount.toggle()
-                        } label: {
-                            Text(isCreatingAccount ? "Already have an account? Sign in" : "Need an account? Create one")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.roastBrown)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .disabled(isBusy)
+                    if let message {
+                        Label(message, systemImage: feedbackSymbol)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(22)
-                    .cardStyle(radius: DesignSystem.Radius.heroCard)
-                    .padding(.horizontal, 24)
-                    
-                    HStack(spacing: 6) {
-                        MugshotTagChip(title: "Photo sips", icon: "camera.fill")
-                        MugshotTagChip(title: "Private notes", icon: "lock.fill")
-                        MugshotTagChip(title: "Cafe saves", icon: "bookmark.fill")
+
+                    Button(action: submit) {
+                        HStack {
+                            if isBusy {
+                                ProgressView()
+                                    .tint(.foamWhite)
+                            }
+
+                            Text(isCreatingAccount ? "Create account" : "Sign in")
+                                .font(.body.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    
-                    Spacer(minLength: 40)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!canSubmit || isBusy)
+
+                    if !isCreatingAccount {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { recoveryActions }
+                                .fixedSize(horizontal: true, vertical: false)
+                            VStack(spacing: 0) { recoveryActions }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(canSendEmailAction ? Color.mugshotSageText : Color.roastBrown)
+                        .frame(maxWidth: .infinity)
+                        .disabled(!canSendEmailAction || isBusy)
+                    }
+
+                    Button {
+                        authModel.clearError()
+                        providerMessage = nil
+                        isCreatingAccount.toggle()
+                    } label: {
+                        Text(isCreatingAccount ? "Already have an account? Sign in" : "Need an account? Create one")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(isBusy)
                 }
             }
+            .padding(20)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .mugshotKeyboardControls()
+        .background(Color.creamWhite.ignoresSafeArea())
         .onAppear {
             if startsCreatingAccount {
                 isCreatingAccount = true
@@ -279,22 +263,33 @@ struct AuthEntryView: View {
         email.contains("@") && email.contains(".")
     }
     
-    private var messageColor: Color {
-        if providerMessage != nil {
-            return .red.opacity(0.85)
+    @ViewBuilder
+    private var recoveryActions: some View {
+        Button {
+            Task { await authModel.requestPasswordReset(email: email) }
+        } label: {
+            Text("Forgot password?")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        if authModel.accountRecoveryError != nil {
-            return .red.opacity(0.85)
+        Button {
+            Task { await authModel.resendSignupConfirmation(email: email) }
+        } label: {
+            Text("Resend confirmation")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        if authModel.accountRecoveryMessage != nil {
-            return .espressoBrown.opacity(0.7)
-        }
-        if case .signedOut = authModel.status {
-            return .espressoBrown.opacity(0.7)
-        }
-        return .red.opacity(0.85)
     }
-    
+
+    private var feedbackSymbol: String {
+        if providerMessage != nil || authModel.accountRecoveryError != nil {
+            return "exclamationmark.circle"
+        }
+        if authModel.accountRecoveryMessage != nil { return "envelope" }
+        if case .signedOut = authModel.status { return "info.circle" }
+        return "exclamationmark.circle"
+    }
+
     private func submit() {
         providerMessage = nil
         authModel.clearAccountRecoveryFeedback()
@@ -361,39 +356,19 @@ struct MugshotGoogleSignInButton: View {
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
-
-                HStack {
-                    Text("G")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.roastBrown)
-                        .frame(width: 28, height: 28)
-                        .background(Color.sandBeige.opacity(0.55))
-                        .clipShape(Circle())
-                        .accessibilityHidden(true)
-                    Spacer()
+            Text(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
+                        .stroke(Color.mugshotSage)
                 }
-                .padding(.horizontal, 14)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(Color.foamWhite)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: DesignSystem.Radius.control,
-                    style: .continuous
-                )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: DesignSystem.Radius.control,
-                    style: .continuous
-                )
-                .stroke(Color.mugshotLine)
-            }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
@@ -407,6 +382,7 @@ struct PasswordRecoveryView: View {
     @ObservedObject var dataManager: DataManager
     @State private var password = ""
     @State private var confirmation = ""
+    @FocusState private var confirmationFocused: Bool
 
     private var validationMessage: String? {
         if !confirmation.isEmpty, password != confirmation {
@@ -423,13 +399,13 @@ struct PasswordRecoveryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 16) {
                     MugsyAnimatedView(
                         configuration: MugsyPlacement.recovery.configuration,
                         action: .recovering,
                         isPaused: true
                     )
-                    .frame(width: 92, height: 92)
+                    .frame(width: 74, height: 74)
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
 
@@ -440,26 +416,31 @@ struct PasswordRecoveryView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("New password")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         SecureField("New password", text: $password)
+                            .mugshotInput()
                             .textContentType(.newPassword)
+                            .submitLabel(.next)
+                            .onSubmit { confirmationFocused = true }
                             .authFieldStyle()
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Confirm password")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         SecureField("Confirm password", text: $confirmation)
+                            .mugshotInput()
                             .textContentType(.newPassword)
+                            .focused($confirmationFocused)
                             .authFieldStyle()
                     }
 
                     if let validationMessage {
                         Text(validationMessage)
-                            .font(.system(size: 13))
-                            .foregroundColor(.red.opacity(0.85))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("passwordRecoveryError")
                     }
@@ -477,25 +458,30 @@ struct PasswordRecoveryView: View {
                                 ProgressView().tint(.foamWhite)
                             }
                             Text("Update password")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canSubmit || authModel.isPerformingAccountRecovery)
-                    .opacity(!canSubmit || authModel.isPerformingAccountRecovery ? 0.6 : 1)
 
-                    Button("Cancel and sign out", role: .destructive) {
-                        Task {
-                            await authModel.signOut(dataManager: dataManager)
-                        }
+                    Button(role: .destructive) {
+                        Task { await authModel.signOut(dataManager: dataManager) }
+                    } label: {
+                        Text("Cancel and sign out")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(maxWidth: .infinity)
                     .disabled(authModel.isPerformingAccountRecovery)
                 }
-                .padding(24)
+                .padding(20)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite.ignoresSafeArea())
             .navigationTitle("Password recovery")
             .navigationBarTitleDisplayMode(.inline)
@@ -511,34 +497,40 @@ struct SupabaseConfigurationRequiredView: View {
         ZStack {
             Color.creamWhite.ignoresSafeArea()
             
-            VStack(spacing: 18) {
-                MugsyAnimatedView(
-                    configuration: MugsyPlacement.recovery.configuration,
-                    action: .recovering,
-                    isPaused: true
-                )
-                .frame(width: 112, height: 112)
-                .accessibilityHidden(true)
+            ScrollView {
+                VStack(spacing: 18) {
+                    MugsyAnimatedView(
+                        configuration: MugsyPlacement.recovery.configuration,
+                        action: .recovering,
+                        isPaused: true
+                    )
+                    .frame(width: 112, height: 112)
+                    .accessibilityHidden(true)
 
-                Text("Mugshot")
-                    .mugshotDisplay(size: 40)
-                    .foregroundColor(.espressoBrown)
-                
-                Text("Sign-in is unavailable")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
-                
-                Text(releaseMessage)
-                    .font(.system(size: 14))
-                    .foregroundColor(.espressoBrown.opacity(0.7))
-                    .multilineTextAlignment(.center)
-                
-                Text("Try again in a moment, or contact support@mugshot.app.")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.espressoBrown.opacity(0.65))
-                    .multilineTextAlignment(.center)
+                    Text("Mugshot")
+                        .mugshotDisplay(size: 40)
+                        .foregroundColor(.espressoBrown)
+
+                    Text("Sign-in is unavailable")
+                        .font(.title2.weight(.semibold))
+                        .foregroundColor(.espressoBrown)
+
+                    Text(releaseMessage)
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+                        .multilineTextAlignment(.center)
+
+                    Text("Try again in a moment, or contact support@mugshot.app.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .textSelection(.enabled)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(28)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            .padding(28)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -552,6 +544,8 @@ struct SupabaseConfigurationRequiredView: View {
 }
 
 struct AuthLoadingView: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var showsMugsy = false
 
     var body: some View {
@@ -572,60 +566,19 @@ struct AuthLoadingView: View {
                     .tint(.mugshotSage)
                 
                 Text("Opening your journal")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondaryText)
+                    .font(.body.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .foregroundStyle(Color.roastBrown)
             }
         }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.18)) {
+            withAnimation((motionOverride ?? systemReduceMotion) ? nil : MugshotMotion.reveal) {
                 showsMugsy = true
             }
         }
-    }
-}
-
-private struct SignedOutJournalPreview: View {
-    let message: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Your first sip, saved with care", systemImage: "book.closed.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(.espressoBrown)
-
-            HStack(spacing: 10) {
-                previewStep(icon: "camera.fill", title: "Photograph", detail: "Add a cover")
-                previewStep(icon: "star.fill", title: "Rate", detail: "Remember the taste")
-                previewStep(icon: "lock.fill", title: "Keep", detail: "Private notes stay yours")
-            }
-
-            Text(message ?? "Create an account to keep your photo-backed sips, saved cafes, and personal tasting notes together.")
-                .font(.system(size: 12))
-                .foregroundColor(.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .background(Color.sandBeige.opacity(0.56))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .padding(.horizontal, 24)
-    }
-
-    private func previewStep(icon: String, title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.mugshotSage)
-            Text(title)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.espressoBrown)
-            Text(detail)
-                .font(.system(size: 10))
-                .foregroundColor(.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

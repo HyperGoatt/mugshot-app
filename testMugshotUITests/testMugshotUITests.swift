@@ -80,57 +80,67 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testSignedOutShellKeepsDiscoveryOpenAndRequestsAuthAfterGuestDraft() throws {
-        try XCTSkipIf(true, "Superseded by the unified Home quick-log journeys in HomeRecipesJourneyUITests.")
+        let app = launch(reset: true, extraArguments: [
+            "--ui-testing-signed-out", "--saved-audit-scenario=populated", "--ui-testing-reduce-motion"
+        ])
+        let close = app.buttons["Keep exploring"]
+        let saved = app.buttons["mugshot.tab.saved"]
+        // This fixture opens Saved with a real guest owner and a local cafe.
+        XCTAssertTrue(saved.isSelected)
+        app.buttons["mugshot.tab.map"].tap()
+        XCTAssertTrue(app.buttons["mugshot.tab.map"].isSelected)
+        XCTAssertTrue(app.textFields["map.search.query"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        app.buttons["mugshot.tab.feed"].tap()
+        XCTAssertTrue(app.staticTexts["Friends make discovery better"].waitForExistence(timeout: 4))
+        XCTAssertTrue(close.isHittable)
+        attachScreenshot(named: "guest-feed-gate")
+        close.tap()
+        saved.tap()
+        XCTAssertTrue(saved.isSelected)
+        app.buttons["mugshot.tab.journal"].tap()
+        XCTAssertTrue(app.staticTexts["Your journal lives here"].waitForExistence(timeout: 4))
+        close.tap()
+        XCTAssertTrue(saved.isSelected)
 
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "--ui-testing",
-            "--ui-testing-reset",
-            "--ui-testing-signed-out",
-            "--ui-testing-seed-photo"
-        ]
-        app.launch()
-
-        XCTAssertTrue(app.buttons["Map"].waitForExistence(timeout: 5))
-        let savedTab = app.buttons["mugshot.tab.saved"]
-        XCTAssertTrue(savedTab.exists)
-        XCTAssertTrue(
-            app.buttons.matching(identifier: "Map").allElementsBoundByIndex.contains(where: \.isSelected)
-        )
-        XCTAssertTrue(app.textFields["Search places"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.alerts.firstMatch.exists, "Guest discovery should not request permission at launch.")
-
-        openV3HomeDraftToPublish(
-            in: app,
-            drinkName: "Guest cortado",
-            caption: "A guest-created memory",
-            usesSeededPhoto: true
-        )
-        revealAudienceControls(in: app)
-        XCTAssertTrue(app.buttons["Private"].firstMatch.isSelected)
-        attachScreenshot(named: "After - Guest private publish preview")
-        tapV3PrimaryAction(in: app)
-        XCTAssertTrue(app.staticTexts["Save this draft to your journal"].waitForExistence(timeout: 3))
-        let preservationMessage = app.staticTexts.matching(
-            NSPredicate(
-                format: "label CONTAINS %@",
-                "Nothing publishes until you return and tap Publish."
-            )
+        let log = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "saved.cafe.logSip.")
         ).firstMatch
-        XCTAssertTrue(preservationMessage.waitForExistence(timeout: 2))
-        attachScreenshot(named: "After - Guest auth preservation boundary")
-        XCTAssertTrue(app.buttons["Keep exploring"].exists)
-        app.buttons["Keep exploring"].tap()
-        XCTAssertTrue(app.staticTexts["Review Mugshot"].waitForExistence(timeout: 2))
-        app.buttons["Close Log a Sip"].tap()
+        XCTAssertTrue(log.waitForExistence(timeout: 4))
+        tapAfterRevealing(log, in: app)
+        let missed = v3Element("logASipV3.photoFallback.missed", in: app)
+        XCTAssertTrue(missed.waitForExistence(timeout: 4))
+        missed.tap()
+        let drink = v3Element("logASipV3.drinkName", in: app)
+        tapAfterRevealing(drink, in: app)
+        drink.typeText("Guest cortado")
+        tapV3PrimaryAction(in: app)
+        for score in ["sipScore", "contextScore"] {
+            tapAfterRevealing(v3Element("logASipV3.\(score)", in: app), in: app)
+            tapV3PrimaryAction(in: app)
+        }
 
-        XCTAssertTrue(app.buttons["Map"].waitForExistence(timeout: 2))
-        app.buttons["Feed"].tap()
-        XCTAssertTrue(app.staticTexts["Friends make discovery better"].waitForExistence(timeout: 3))
-        app.buttons["Keep exploring"].tap()
-
-        savedTab.tap()
-        XCTAssertTrue(savedTab.isSelected)
+        let caption = v3Element("logASipV3.caption", in: app)
+        tapAfterRevealing(caption, in: app)
+        caption.typeText("Guest memory")
+        dismissKeyboard(in: app)
+        let onlyMe = app.buttons["logASipV3.visibility.audience.private"]
+        XCTAssertTrue(onlyMe.isSelected, "A new guest starts with a private Cafe sip.")
+        tapAfterRevealing(onlyMe, in: app)
+        XCTAssertTrue(onlyMe.isSelected)
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["Save this draft to your journal"].waitForExistence(timeout: 4))
+        let preserved = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Nothing publishes until you return"
+        )).firstMatch
+        XCTAssertTrue(preserved.exists)
+        attachScreenshot(named: "guest-draft-gate")
+        close.tap()
+        XCTAssertTrue(onlyMe.waitForExistence(timeout: 4))
+        XCTAssertTrue(onlyMe.isSelected)
+        XCTAssertEqual(caption.value as? String, "Guest memory")
+        XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
+        attachScreenshot(named: "guest-draft-return")
     }
 
     @MainActor

@@ -745,17 +745,61 @@ struct MugshotSheetContainer<Content: View>: View {
     }
 }
 
+/// Keeps multiline and decimal fields dismissible when the keyboard has no Return key.
+/// Only the field that owns focus contributes a dismissal action.
+private extension FocusedValues {
+    @Entry var mugshotInput: Bool?
+}
+
+private struct MugshotKeyboardControls: ViewModifier {
+    @FocusedValue(\.mugshotInput) private var editing
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if editing == true {
+                Button {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                } label: {
+                    Text("Done")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 56, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.mugshotSageText)
+                .padding(.horizontal, DesignSystem.Space.lg)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .background(Color.creamWhite)
+                .overlay(alignment: .top) { Divider() }
+            }
+        }
+    }
+}
+
+extension View {
+    func mugshotInput() -> some View {
+        focusedValue(\.mugshotInput, true)
+    }
+
+    func mugshotKeyboardControls() -> some View {
+        modifier(MugshotKeyboardControls())
+    }
+}
+
 struct MugshotFormFieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .foregroundColor(.inputText)
-            .tint(.mugshotSage)
+            .tint(.mugshotSageText)
             .padding(13)
             .background(Color.inputBackground)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                    .stroke(Color.inputBorder, lineWidth: 1)
+                    .stroke(Color.mugshotSage, lineWidth: 1)
             )
     }
 }
