@@ -52,6 +52,202 @@ final class MapSearchRecentUITests: XCTestCase {
     }
 
     @MainActor
+    func testComposerCafeSearchClearAndCancelKeepTheDraft() {
+        checkCafeSearch(maximumText: false)
+    }
+
+    @MainActor
+    func testLargestCafeSearchLeavesRoomToReadAndActOnFailure() {
+        checkCafeSearch(maximumText: true)
+    }
+
+    @MainActor
+    private func checkCafeSearch(maximumText: Bool) {
+        let extras = ["--ui-testing-map-search-error", "--ui-testing-reduce-motion"]
+            + (maximumText ? ["--ui-testing-accessibility-xxxl"] : [])
+        let app = launch(seedPhoto: true, extra: extras)
+        let suffix = maximumText ? "-ax" : ""
+        element(Identifier.addTab, in: app).tap()
+        if !maximumText { type("Pear cortado", into: Identifier.drinkName, in: app) }
+        dismissKeyboardIfNeeded(in: app)
+        let selector = element(Identifier.cafeSelector, in: app)
+        let sheet = element(Identifier.cafeSearchSheet, in: app)
+        if maximumText {
+            reveal(selector, in: app)
+            selector.tap()
+            XCTAssertTrue(sheet.waitForExistence(timeout: 4))
+        } else {
+            openCafeSearch(from: selector, sheet: sheet, in: app)
+        }
+
+        let query = app.textFields["logASipV3.cafeSearch.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 4))
+        XCTAssertEqual(query.label, "Search places")
+        let nearby = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Near me", "Settings", "Find me"]
+        )).firstMatch
+        XCTAssertTrue(nearby.waitForExistence(timeout: 4))
+        let nearSize = nearby.frame.size
+        if maximumText { XCTAssertGreaterThan(nearSize.width, 100) }
+        let inputArea = searchArea(containing: query, in: app)
+        XCTAssertTrue(inputArea.waitForExistence(timeout: 3))
+        XCTAssertTrue(inputArea.frame.insetBy(dx: -1, dy: -1).contains(query.frame))
+        let queryHeight = inputArea.frame.height
+        attachScreenshot(named: "place-picker" + suffix)
+        query.tap()
+        query.typeText("Maple")
+        let clear = app.buttons["Clear cafe search"]
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 4))
+        XCTAssertTrue(retry.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        let clearSize = clear.frame.size
+        XCTAssertFalse(inputArea.frame.intersects(clear.frame))
+        XCTAssertFalse(query.frame.intersects(clear.frame))
+        let space = app.keyboards.firstMatch.frame.minY - inputArea.frame.maxY
+        XCTAssertTrue(nearby.isHittable)
+        if maximumText {
+            XCTAssertLessThanOrEqual(nearby.frame.maxY, app.keyboards.firstMatch.frame.minY - 95)
+        }
+        attachScreenshot(named: "place-offline" + suffix)
+        XCTAssertTrue(clear.isHittable)
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        XCTAssertTrue(app.buttons["Use \"Maple\" as a cafe"].exists)
+        XCTAssertEqual(query.value as? String, "Maple")
+        clear.tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(element(Identifier.cafeSearchRecent, in: app).waitForExistence(timeout: 4))
+        attachScreenshot(named: "place-cleared" + suffix)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        let cancel = app.navigationBars.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(waitForAbsence(of: sheet))
+        XCTAssertEqual(selector.value as? String, "Choose a cafe")
+        XCTAssertTrue(element(Identifier.seededPhoto, in: app).exists)
+        if !maximumText {
+            XCTAssertEqual(element(Identifier.drinkName, in: app).value as? String, "Pear cortado")
+        }
+        XCTAssertGreaterThanOrEqual(space, 100)
+        XCTAssertGreaterThanOrEqual(nearSize.height, 44)
+        XCTAssertGreaterThanOrEqual(nearSize.width, 44)
+        XCTAssertGreaterThanOrEqual(queryHeight, 44)
+        XCTAssertGreaterThanOrEqual(clearSize.height, 44)
+        XCTAssertGreaterThanOrEqual(clearSize.width, 44)
+    }
+
+    @MainActor
+    func testCafeSearchRetryAndTypedPlaceAtLargestTextPreserveThePhoto() {
+        let app = launch(seedPhoto: true, extra: [
+            "--ui-testing-map-search-error", "--ui-testing-reduce-motion", "--ui-testing-accessibility-xxxl"
+        ])
+        element(Identifier.addTab, in: app).tap()
+        let selector = element(Identifier.cafeSelector, in: app)
+        let sheet = element(Identifier.cafeSearchSheet, in: app)
+        reveal(selector, in: app)
+        selector.tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 4))
+
+        let query = app.textFields["logASipV3.cafeSearch.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 4))
+        query.tap()
+        query.typeText("Maple")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        let retry = app.buttons["Try again"]
+        let typed = app.buttons["Use \"Maple\" as a cafe"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        let location = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Near me", "Settings", "Find me"]
+        )).firstMatch
+        XCTAssertTrue(location.exists)
+        for (action, name) in [(retry, "place-retry-ax"), (typed, "place-manual-ax")] {
+            let top = location.frame.maxY
+            // On iOS 26 the keyboard frame excludes the suggestion strip.
+            // Start each drag inside the scrolling result, above that strip.
+            let bottom = min(sheet.frame.maxY, keyboard.frame.minY - 50)
+            XCTAssertGreaterThan(bottom - top, 72)
+            for _ in 0..<6 {
+                if action.isHittable && action.frame.midY < bottom - 12 && action.frame.midY > top + 12 { break }
+                let distance = (bottom - top) * 0.68
+                let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                    dx: query.frame.midX - app.frame.minX, dy: bottom - 15 - app.frame.minY
+                ))
+                start.press(forDuration: 0.04, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
+            }
+            attachScreenshot(named: name)
+            XCTAssertTrue(action.isHittable, "\(name) at \(action.frame) between \(top) and \(bottom)")
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+            XCTAssertLessThan(action.frame.midY, bottom)
+            XCTAssertGreaterThan(action.frame.midY, top)
+            XCTAssertEqual(query.value as? String, "Maple")
+            action.tap()
+        }
+        XCTAssertTrue(waitForAbsence(of: sheet))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(selector.value as? String, "Maple")
+        XCTAssertTrue(element(Identifier.seededPhoto, in: app).exists)
+        attachScreenshot(named: "place-selected-ax")
+    }
+
+    @MainActor
+    func testBothEdgesFocusTheCafeFieldOnMapAndInTheComposer() {
+        let app = launch(seedPhoto: false, extra: ["--ui-testing-reduce-motion"])
+        let keyboard = app.keyboards.firstMatch
+        element(Identifier.mapTab, in: app).tap()
+        for offset: CGFloat in [-21, 21] {
+            let query = app.textFields[Identifier.mapSearchQuery]
+            XCTAssertTrue(query.waitForExistence(timeout: 5))
+            tapEdge(of: query, offset: offset, in: app)
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+            app.buttons[Identifier.mapSearchCancel].tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        }
+
+        element(Identifier.addTab, in: app).tap()
+        let selector = element(Identifier.cafeSelector, in: app)
+        let sheet = element(Identifier.cafeSearchSheet, in: app)
+        for offset: CGFloat in [-21, 21] {
+            reveal(selector, in: app)
+            openCafeSearch(from: selector, sheet: sheet, in: app)
+            let query = app.textFields["logASipV3.cafeSearch.query"]
+            XCTAssertTrue(query.waitForExistence(timeout: 4))
+            tapEdge(of: query, offset: offset, in: app)
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+            app.navigationBars.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(waitForAbsence(of: sheet))
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    @MainActor
+    private func searchArea(containing field: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        // A previously opened Map can still expose its own search field behind the sheet.
+        app.otherElements.matching(identifier: "placeSearch.inputArea")
+            .containing(.textField, identifier: field.identifier)
+            .firstMatch
+    }
+
+    @MainActor
+    private func tapEdge(of field: XCUIElement, offset: CGFloat, in app: XCUIApplication) {
+        // Use display coordinates so XCTest cannot center the event on the text glyphs.
+        let point = field.frame
+        let area = searchArea(containing: field, in: app)
+        XCTAssertTrue(area.waitForExistence(timeout: 3))
+        let hitRegion = area.frame
+        XCTAssertGreaterThanOrEqual(hitRegion.height, 44)
+        XCTAssertTrue(
+            hitRegion.contains(CGPoint(x: point.midX, y: point.midY + offset)),
+            "\(field.identifier) \(point), target \(hitRegion), edge \(offset)"
+        )
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: point.midX - origin.x, dy: point.midY - origin.y + offset
+        )).tap()
+    }
+
+    @MainActor
     func testMapRecentOpensCafeCardInOneTapAndRestoresMapBackground() throws {
         let app = launch(seedPhoto: false)
 

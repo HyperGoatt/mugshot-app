@@ -181,7 +181,10 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         attachScreenshot(named: "criteria-start", app: app)
 
         let bodyPin = element("logASipV3.sip.criterion.body.pin", in: app)
-        reveal(bodyPin, in: app)
+        // A full swipe can pass the row entirely on an SE. Resolve its
+        // position in either direction before testing the controls.
+        positionAboveComposerFooter(bodyPin, in: app)
+        attachScreenshot(named: "criteria-body", app: app)
         let bodyRating = element("logASipV3.sip.criterion.body.rating", in: app)
         XCTAssertTrue(bodyRating.exists)
         XCTAssertTrue(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
@@ -216,7 +219,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["How was the cafe?"].waitForExistence(timeout: 4))
 
         let atmosphereImportance = element("logASipV3.cafe.criterion.atmosphere.importance", in: app)
-        reveal(atmosphereImportance, in: app)
+        positionAboveComposerFooter(atmosphereImportance, in: app)
         XCTAssertTrue(element("logASipV3.cafe.criterion.value.rating", in: app).exists)
         XCTAssertEqual(
             atmosphereImportance.value as? String,
@@ -359,6 +362,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: up ? 0.64 : 0.36))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: up ? 0.36 : 0.64))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+            XCTAssertFalse(app.alerts.firstMatch.exists, "Scrolling must not open a prompt.")
             swipes += 1
         }
         XCTAssertTrue(

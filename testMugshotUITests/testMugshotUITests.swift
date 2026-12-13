@@ -17,9 +17,11 @@ final class testMugshotUITests: XCTestCase {
 
         let banner = app.otherElements["automaticSipRecoveryBanner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Mugshot is already posted"].exists)
+        attachScreenshot(named: "single-recovery")
+        XCTAssertTrue(app.staticTexts["Save confirmed"].exists)
+        XCTAssertFalse(app.staticTexts["Mugshot is already posted"].exists)
         XCTAssertTrue(app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "already published")
+            NSPredicate(format: "label CONTAINS[c] %@", "already saved")
         ).firstMatch.exists)
         XCTAssertTrue(app.buttons["Finish"].exists)
         XCTAssertTrue(app.buttons["Review"].exists)
@@ -34,8 +36,8 @@ final class testMugshotUITests: XCTestCase {
         attachScreenshot(named: "04 After - Published recovery")
 
         app.buttons["Review"].tap()
-        XCTAssertTrue(app.staticTexts["Publication recovery"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Server publication confirmed"].exists)
+        XCTAssertTrue(app.staticTexts["Save recovery"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Server save confirmed"].exists)
         attachScreenshot(named: "recovery-review")
         XCTAssertTrue(app.staticTexts["6b50780a-0fd1-4182-93ea-8a33befea2ff"].exists)
         app.buttons["Done"].tap()
@@ -481,7 +483,7 @@ final class testMugshotUITests: XCTestCase {
             let resume = app.buttons["logASipV3.resumeDraft"]
             XCTAssertTrue(resume.waitForExistence(timeout: 5))
             resume.tap()
-            XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+            assertSipReview(in: app, timeout: 5)
             attachScreenshot(named: retry ? "photos-retry" : "photos-restored")
             XCTAssertEqual(photos.value as? String, "3 photos")
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Cover")).firstMatch.exists)
@@ -503,7 +505,7 @@ final class testMugshotUITests: XCTestCase {
             }
         }
         publishV3(in: app, audience: "Friends")
-        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends"))
+        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends ·"))
         finishSuccessfulV3Sip(in: app)
         app.buttons["mugshot.tab.journal"].tap()
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
@@ -515,6 +517,150 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
         attachScreenshot(named: "photos-detail")
         XCTAssertTrue(v3Element("sip.detail.photo.0", in: app).waitForExistence(timeout: 4))
+    }
+
+    @MainActor
+    func testElsewhereKeepsTheSettingPrivateWithoutASettingRating() {
+        let app = launch(reset: true)
+        let name = "Apricot iced tea"
+        let place = "Train window"
+        let note = "A slow ride through the hills."
+        app.buttons["Add"].tap()
+        let elsewhere = app.buttons["logASipV3.context.elsewhere"]
+        XCTAssertTrue(elsewhere.waitForExistence(timeout: 5))
+        elsewhere.tap()
+        XCTAssertTrue(elsewhere.isSelected)
+        let next = v3Element("logASipV3.primaryAction", in: app)
+        let missed = app.buttons["logASipV3.photoFallback.missed"]
+        tapAfterRevealing(missed, in: app)
+        let drink = v3Element("logASipV3.drinkName", in: app)
+        tapAfterRevealing(drink, in: app)
+        drink.typeText(name)
+        dismissKeyboard(in: app)
+        XCTAssertFalse(next.isEnabled)
+        XCTAssertTrue(next.label.contains("Name this setting."))
+        XCTAssertTrue(app.staticTexts["A setting is required. You can leave out the exact location."].exists)
+        attachScreenshot(named: "elsewhere-required")
+        let setting = v3Element("logASipV3.locationName", in: app)
+        tapAfterRevealing(setting, in: app)
+        setting.typeText(place)
+        XCTAssertEqual(setting.value as? String, place)
+        attachScreenshot(named: "elsewhere-typing")
+        if app.keyboards.firstMatch.exists {
+            let bottom = setting.frame.midY + max(25, setting.frame.height / 2)
+            XCTAssertLessThanOrEqual(bottom, next.frame.minY - 10 + 0.5)
+        }
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(next.isEnabled)
+        tapAfterRevealing(v3Element("logASipV3.sipScore", in: app), in: app)
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["How was the setting?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[place].exists)
+        XCTAssertTrue(app.staticTexts["Optional · how the setting shaped the memory"].exists)
+        XCTAssertTrue(next.isEnabled)
+        attachScreenshot(named: "elsewhere-optional")
+        tapV3PrimaryAction(in: app)
+
+        assertSipReview(in: app, timeout: 5)
+        let onlyMe = app.buttons["logASipV3.visibility.audience.private"]
+        let rawNote = app.buttons["logASipV3.visibility.rawNote.private"]
+        XCTAssertTrue(onlyMe.isSelected)
+        XCTAssertTrue(rawNote.isSelected)
+        XCTAssertFalse(next.isEnabled)
+        let caption = v3Element("logASipV3.caption", in: app)
+        tapAfterRevealing(caption, in: app)
+        caption.typeText(note)
+        dismissKeyboard(in: app)
+        XCTAssertTrue(next.label.contains("Save · Private"))
+        attachScreenshot(named: "elsewhere-review")
+        publishV3(in: app)
+        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Private ·"))
+        attachScreenshot(named: "elsewhere-confirmed")
+        XCTAssertFalse(app.staticTexts["In your Home journal"].exists)
+        XCTAssertTrue(app.staticTexts["In your Journal"].exists)
+        finishSuccessfulV3Sip(in: app)
+        app.buttons["mugshot.tab.journal"].tap()
+        let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        attachScreenshot(named: "elsewhere-journal")
+        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
+        XCTAssertTrue(journal.staticTexts[note].exists)
+        XCTAssertTrue(journal.staticTexts[place].exists)
+        XCTAssertFalse(journal.buttons[place].exists)
+        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "elsewhere-detail")
+        XCTAssertTrue(app.staticTexts[place].exists)
+        XCTAssertFalse(app.buttons["sip.detail.cafe"].exists)
+    }
+
+    @MainActor
+    func testReturningFromChooseADifferentCafeKeepsTheReview() {
+        let app = launch(reset: true, extraArguments: ["--ui-testing-reduce-motion"])
+        openV3SavedCafeDraftToPublish(in: app, drinkName: "Cardamom latte")
+        let friends = app.buttons["logASipV3.visibility.audience.friends"]
+        tapAfterRevealing(friends, in: app)
+        XCTAssertTrue(friends.isSelected)
+        let opener = app.buttons["logASipV3.publish.edit.identity"]
+        let bar = app.navigationBars["Edit Mugshot details"]
+        let search = v3Element("logASipV3.cafeSearch.sheet", in: app)
+        for _ in 0..<5 where !opener.isHittable { app.swipeDown() }
+        XCTAssertTrue(opener.isHittable)
+        opener.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        let change = app.buttons["Choose a different cafe"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 4))
+        XCTAssertTrue(change.isHittable)
+        attachScreenshot(named: "review-choose-other")
+        change.tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        attachScreenshot(named: "review-change-cafe")
+        app.navigationBars.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 4))
+        assertSipReview(in: app, timeout: 4)
+        XCTAssertTrue(app.staticTexts["Cardamom latte"].exists)
+        XCTAssertTrue(app.staticTexts["Mugshot Test Cafe"].exists)
+        XCTAssertEqual(v3Element("logASipV3.caption", in: app).value as? String, "Cafe memory: Cardamom latte")
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(app.buttons["logASipV3.primaryAction"].isEnabled)
+        XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
+        attachScreenshot(named: "review-unchanged")
+    }
+
+    @MainActor
+    func testOneAudienceCoversBothRawNotesBeforeSave() {
+        let app = launch(reset: true)
+        openV3SavedCafeDraftToPublish(in: app, drinkName: "Cocoa", includeNotes: true)
+
+        let action = v3Element("logASipV3.primaryAction", in: app)
+        let friends = app.buttons["logASipV3.visibility.audience.friends"]
+        let onlyMe = app.buttons["logASipV3.visibility.rawNote.private"]
+        let shared = app.buttons["logASipV3.visibility.rawNote.friends"]
+        let publicNote = app.buttons["logASipV3.visibility.rawNote.everyone"]
+        tapAfterRevealing(friends, in: app)
+        XCTAssertTrue(onlyMe.isSelected)
+        XCTAssertFalse(publicNote.isEnabled)
+        tapAfterRevealing(shared, in: app)
+        XCTAssertTrue(shared.isSelected)
+        attachScreenshot(named: "raw-friends")
+        let sharedAction = action.label
+        let disclosure = app.staticTexts["logASipV3.rawNoteExplanation"].firstMatch
+        let sharedMessage = disclosure.exists ? disclosure.label : ""
+
+        tapAfterRevealing(onlyMe, in: app)
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(onlyMe.isSelected)
+        attachScreenshot(named: "raw-private")
+        XCTAssertTrue(sharedAction.contains("Publish · Friends"))
+        XCTAssertTrue(sharedAction.contains("Raw note · Friends"))
+        XCTAssertTrue(sharedMessage.contains("sip and cafe notes"))
+        XCTAssertTrue(sharedMessage.contains("friends who can see this sip"))
+        XCTAssertTrue(action.label.contains("Publish · Friends"))
+        XCTAssertTrue(action.label.contains("Raw note · Private"))
+        XCTAssertTrue(disclosure.label.hasPrefix("Only you can read"))
+        XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
     }
 
     @MainActor
@@ -551,7 +697,7 @@ final class testMugshotUITests: XCTestCase {
         attachScreenshot(named: "cafe-score")
         tapV3PrimaryAction(in: app)
 
-        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
+        assertSipReview(in: app, timeout: 4)
         attachScreenshot(named: "review")
         let caption = v3Element("logASipV3.caption", in: app)
         tapAfterRevealing(caption, in: app)
@@ -596,14 +742,14 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 4))
         attachScreenshot(named: "failed-save-offered")
         resume.tap()
-        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
+        assertSipReview(in: app, timeout: 4)
         XCTAssertTrue(friends.isSelected)
         XCTAssertEqual(caption.value as? String, note)
         XCTAssertTrue(rawPrivate.isSelected)
         XCTAssertTrue(primary.label.contains("Retry · Friends"))
         attachScreenshot(named: "retry")
         publishV3(in: app, audience: "Friends")
-        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends"))
+        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends ·"))
         XCTAssertFalse(primary.exists)
         attachScreenshot(named: "confirmed")
         finishSuccessfulV3Sip(in: app)
@@ -631,7 +777,13 @@ final class testMugshotUITests: XCTestCase {
         publishV3(in: app)
         tapAfterRevealing(app.buttons["Pour another one"], in: app)
         completeCurrentV3CafeDraftToPublish(in: app, drinkName: second)
+        // The local fixture saves each visit with its own audience.
+        let action = v3Element("logASipV3.primaryAction", in: app)
+        XCTAssertTrue(action.label.contains("Save · Private"), action.label)
         publishV3(in: app)
+        let receipt = app.staticTexts["logASipV3.confirmedAudience"].label
+        XCTAssertTrue(receipt.hasPrefix("Private ·"), receipt)
+        XCTAssertFalse(receipt.contains("visit’s audience"))
         finishSuccessfulV3Sip(in: app)
         app.buttons["mugshot.tab.journal"].tap()
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
@@ -678,7 +830,7 @@ final class testMugshotUITests: XCTestCase {
         app.buttons["mugshot.tab.add"].tap()
         XCTAssertTrue(resume.waitForExistence(timeout: 4))
         resume.tap()
-        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+        assertSipReview(in: app, timeout: 5)
         XCTAssertEqual(v3Element("logASipV3.caption", in: app).value as? String, "Cafe memory: \(firstDrink)")
         XCTAssertTrue(app.buttons["Private"].firstMatch.isSelected)
         attachScreenshot(named: "resumed-confirmed-copy")
@@ -713,7 +865,7 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 4))
         attachScreenshot(named: "follow-up-offered")
         resume.tap()
-        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+        assertSipReview(in: app, timeout: 5)
         XCTAssertEqual(v3Element("logASipV3.caption", in: app).value as? String, "Cafe memory: \(secondDrink)")
         XCTAssertTrue(app.buttons["Private"].firstMatch.isSelected)
         attachScreenshot(named: "follow-up-recovered")
@@ -960,6 +1112,18 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
+    private func assertSipReview(
+        in app: XCUIApplication,
+        timeout: TimeInterval,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let header = app.staticTexts["mugshot.screen.title.publish mugshot"]
+        XCTAssertTrue(header.waitForExistence(timeout: timeout), file: file, line: line)
+        XCTAssertEqual(header.label, "Review Mugshot", file: file, line: line)
+    }
+
+    @MainActor
     private func tapV3PrimaryAction(in app: XCUIApplication) {
         let action = v3Element("logASipV3.primaryAction", in: app)
         XCTAssertTrue(action.waitForExistence(timeout: 3))
@@ -1031,7 +1195,8 @@ final class testMugshotUITests: XCTestCase {
     private func openV3SavedCafeDraftToPublish(
         in app: XCUIApplication,
         drinkName: String,
-        chooseSecondPhoto: Bool = false
+        chooseSecondPhoto: Bool = false,
+        includeNotes: Bool = false
     ) {
         app.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["Mugshot Test Cafe"].waitForExistence(timeout: 3))
@@ -1040,14 +1205,17 @@ final class testMugshotUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(cafeCardAction.waitForExistence(timeout: 3))
         tapAfterRevealing(cafeCardAction, in: app)
-        completeCurrentV3CafeDraftToPublish(in: app, drinkName: drinkName, chooseSecondPhoto: chooseSecondPhoto)
+        completeCurrentV3CafeDraftToPublish(
+            in: app, drinkName: drinkName, chooseSecondPhoto: chooseSecondPhoto, includeNotes: includeNotes
+        )
     }
 
     @MainActor
     private func completeCurrentV3CafeDraftToPublish(
         in app: XCUIApplication,
         drinkName: String,
-        chooseSecondPhoto: Bool = false
+        chooseSecondPhoto: Bool = false,
+        includeNotes: Bool = false
     ) {
         let cafe = v3Element("logASipV3.context.cafe", in: app)
         XCTAssertTrue(cafe.waitForExistence(timeout: 3))
@@ -1076,13 +1244,27 @@ final class testMugshotUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 3))
         tapAfterRevealing(v3Element("logASipV3.sipScore", in: app), in: app)
+        if includeNotes {
+            let note = app.textViews["Sip note"].firstMatch
+            tapAfterRevealing(note, in: app)
+            note.typeText("Toasty.")
+            XCTAssertEqual(note.value as? String, "Toasty.")
+            dismissKeyboard(in: app)
+        }
         tapV3PrimaryAction(in: app)
 
         XCTAssertTrue(app.staticTexts["How was the cafe?"].waitForExistence(timeout: 3))
         tapAfterRevealing(v3Element("logASipV3.contextScore", in: app), in: app)
+        if includeNotes {
+            let note = app.textViews["Cafe note"].firstMatch
+            tapAfterRevealing(note, in: app)
+            note.typeText("Our table.")
+            XCTAssertEqual(note.value as? String, "Our table.")
+            dismissKeyboard(in: app)
+        }
         tapV3PrimaryAction(in: app)
 
-        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 3))
+        assertSipReview(in: app, timeout: 3)
         let captionField = v3Element("logASipV3.caption", in: app)
         tapAfterRevealing(captionField, in: app)
         typeTextReliably("Cafe memory: \(drinkName)", into: captionField)

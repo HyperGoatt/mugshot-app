@@ -71,6 +71,8 @@ final class MugshotHomeDesignUITests: XCTestCase {
         capture(large ? "method-selected-large" : "method-selected", in: app)
     }
 
+    // MARK: - Finding and starting a recipe
+
     func testHomeRecipeFilterIsReachableAndCancellationKeepsSetup() {
         let app = launch()
         setup(app)
@@ -132,6 +134,8 @@ final class MugshotHomeDesignUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Start optional timer"].firstMatch.exists)
     }
+
+    // MARK: - Private makes in Journal
 
     func testRecentPrivateMakeOpensFromJournal() throws {
         try checkRecentMake(large: false)
@@ -228,6 +232,36 @@ final class MugshotHomeDesignUITests: XCTestCase {
         XCTAssertTrue(journal.isSelected)
     }
 
+    // MARK: - Quick logging and preparation
+
+    func testQuickLogOptionalDetailsKeepTheDrinkWhenCollapsed() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
+            "--ui-testing-seed-home-quick-name"
+        ]
+        app.launch()
+        XCTAssertTrue(app.buttons["mugshot.tab.add"].waitForExistence(timeout: 10))
+        setup(app)
+        app.buttons["logASipV3.home.quickLog"].tap()
+        let detail = app.buttons["Add what I remember"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 6))
+        reveal(detail, in: app)
+        let height = detail.frame.height
+        let duration = app.textFields["Time (seconds)"].firstMatch
+        XCTAssertFalse(duration.exists)
+        capture("quick-details-closed", in: app)
+        detail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: -21)).tap()
+        XCTAssertTrue(duration.waitForExistence(timeout: 4))
+        capture("quick-details-open", in: app)
+        reveal(detail, in: app)
+        detail.tap()
+        XCTAssertTrue(duration.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["logASipV3.drinkName"].firstMatch.value as? String, "Afternoon matcha")
+        XCTAssertGreaterThanOrEqual(height + 0.001, 44)
+    }
+
     func testMethodAdjustmentAndOptionalActuals() {
         let app = launch()
         method(app)
@@ -265,6 +299,9 @@ final class MugshotHomeDesignUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 6))
         XCTAssertEqual(name.value as? String, "Espresso")
         capture("brew-capture", in: app)
+        let changes = app.buttons["Add or edit changes"].firstMatch
+        reveal(changes, in: app)
+        XCTAssertGreaterThanOrEqual(changes.frame.height + 0.001, 44)
         primary.tap()
         XCTAssertTrue(app.staticTexts["How was the sip?"].firstMatch.waitForExistence(timeout: 5))
         primary.tap()
@@ -273,9 +310,18 @@ final class MugshotHomeDesignUITests: XCTestCase {
         capture("brew-saved", in: app)
         let share = app.buttons["Share"].firstMatch
         reveal(share, in: app)
+        let sharing = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Share opens a separate post"
+        )).firstMatch
+        XCTAssertTrue(sharing.waitForExistence(timeout: 4))
+        XCTAssertTrue(sharing.label.contains("notes stay private"))
         capture("brew-next", in: app)
         share.tap()
         XCTAssertTrue(app.staticTexts["Review Mugshot"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["logASipV3.visibility.audience.friends"].isSelected)
+        XCTAssertFalse(app.buttons["logASipV3.visibility.audience.private"].isEnabled)
+        XCTAssertTrue(app.buttons["logASipV3.visibility.audience.everyone"].isEnabled)
+        XCTAssertFalse(app.buttons["logASipV3.primaryAction"].isEnabled)
         capture("brew-share-review", in: app)
         let back = app.buttons["Back to saved sip"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -354,6 +400,8 @@ final class MugshotHomeDesignUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         XCTAssertFalse(resume.exists)
     }
+
+    // MARK: - Library, editing and corrections
 
     func testLibrarySearchClearsFilters() {
         let app = launch()
@@ -524,6 +572,8 @@ final class MugshotHomeDesignUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Coffee"].firstMatch.value as? String, "18 g")
     }
 
+    // MARK: - Workbench
+
     func testWorkbenchBagAndEquipmentCancelWithoutSaving() {
         let app = XCUIApplication()
         app.launchArguments = [
@@ -558,7 +608,19 @@ final class MugshotHomeDesignUITests: XCTestCase {
         }
         XCTAssertTrue(app.navigationBars["Add coffee"].exists)
         app.swipeUp()
+        let more = app.buttons["More bag details"].firstMatch
+        reveal(more, in: app)
+        let height = more.frame.height
         capture("bench-bag-more", in: app)
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 21)).tap()
+        let producer = app.textFields["logASipV3.home.bag.producer"].firstMatch
+        XCTAssertTrue(producer.waitForExistence(timeout: 4))
+        capture("bench-bag-expanded", in: app)
+        more.tap()
+        XCTAssertTrue(producer.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(roaster.value as? String, "Quiet mornings")
+        XCTAssertGreaterThanOrEqual(height + 0.001, 44)
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
         let gear = app.buttons["logASipV3.home.addGear"].firstMatch
         reveal(gear, in: app)

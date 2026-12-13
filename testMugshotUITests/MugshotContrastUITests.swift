@@ -73,6 +73,90 @@ final class MugshotContrastUITests: XCTestCase {
         return node.children.contains { containsLabel(label, at: frame, in: $0) }
     }
 
+    func testSimultaneousNoticesLeaveTheActiveTabUsable() {
+        for large in [true, false] {
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--ui-testing", "--ui-testing-reset", "--ui-testing-offline-session",
+                "--ui-testing-reduce-motion", "--ui-testing-notice-examples"
+            ]
+            if large { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
+            app.launch()
+            let retry = app.buttons["Try again"].firstMatch
+            let review = app.buttons["Review"].firstMatch
+            let feed = app.staticTexts["mugshot.screen.title.feed"].firstMatch
+            let journal = app.buttons["mugshot.tab.journal"]
+            XCTAssertTrue(retry.waitForExistence(timeout: 8))
+            let suffix = large ? "-large" : ""
+            capture("notices" + suffix, in: app)
+            XCTAssertTrue(feed.isHittable)
+            XCTAssertTrue(journal.isHittable)
+            XCTAssertLessThan(feed.frame.midY, app.frame.maxY * 0.55)
+            XCTAssertTrue(retry.isHittable)
+            XCTAssertGreaterThanOrEqual(retry.frame.height + 0.001, 44)
+            let notices = app.scrollViews["mugshot.statusNotices"].firstMatch
+            if large {
+                let details = app.buttons["mugsy.destination.details"]
+                XCTAssertTrue(details.isHittable)
+                details.tap()
+                let explanation = app.alerts["Reminder unavailable"]
+                XCTAssertTrue(explanation.waitForExistence(timeout: 5))
+                XCTAssertTrue(explanation.staticTexts["Reconnect to open this reminder. Your journal is still here."].exists)
+                capture("reminder-explanation", in: app)
+                explanation.buttons["Close"].tap()
+                XCTAssertTrue(retry.isHittable)
+            }
+            XCTAssertTrue(notices.exists)
+            if notices.exists {
+                XCTAssertLessThanOrEqual(notices.frame.maxY, feed.frame.minY)
+                for _ in 0..<5 where !review.isHittable || review.frame.maxY > notices.frame.maxY + 1 {
+                    notices.swipeUp(velocity: .slow)
+                }
+                capture("notices-review" + suffix, in: app)
+                XCTAssertLessThanOrEqual(review.frame.maxY, notices.frame.maxY + 1)
+                XCTAssertTrue(feed.isHittable)
+            }
+            XCTAssertTrue(review.isHittable)
+            if large {
+                let notice = review.value as? String
+                XCTAssertTrue(notice?.contains("Content hidden") == true)
+                XCTAssertTrue(notice?.contains("1 more active decision") == true)
+            }
+            XCTAssertGreaterThanOrEqual(review.frame.height + 0.001, 44)
+            if journal.isHittable {
+                journal.tap()
+                XCTAssertTrue(journal.isSelected)
+                XCTAssertTrue(review.isHittable)
+                capture("notices-journal" + suffix, in: app)
+
+                // The test-only callback removes just the reminder. The
+                // tab below it and the unrelated session notice must remain.
+                for _ in 0..<4 where !retry.isHittable || retry.frame.minY < notices.frame.minY + 12 {
+                    // Keep the entire drag inside this short scroll view.
+                    // A screen-length swipe can miss it on compact phones.
+                    let start = notices.coordinate(withNormalizedOffset: CGVector(dx: 0.67, dy: 0.32))
+                    let end = notices.coordinate(withNormalizedOffset: CGVector(dx: 0.67, dy: 0.83))
+                    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+                    XCTAssertFalse(app.alerts.firstMatch.exists)
+                    XCTAssertTrue(retry.exists, "Scrolling must not retry a reminder")
+                }
+                capture("notices-return" + suffix, in: app)
+                XCTAssertTrue(retry.isHittable)
+                XCTAssertGreaterThanOrEqual(retry.frame.minY, notices.frame.minY)
+                XCTAssertLessThanOrEqual(retry.frame.maxY, notices.frame.maxY)
+                retry.tap()
+                XCTAssertTrue(retry.waitForNonExistence(timeout: 4))
+                XCTAssertTrue(app.buttons["sessionUnavailableBanner.retry"].isHittable)
+                XCTAssertTrue(journal.isSelected)
+                let journalTitle = app.staticTexts["mugshot.screen.title.journal"].firstMatch
+                XCTAssertTrue(journalTitle.isHittable)
+                XCTAssertGreaterThanOrEqual(journalTitle.frame.minY, notices.frame.maxY - 1)
+                capture("notices-cleared" + suffix, in: app)
+            }
+            app.terminate()
+        }
+    }
+
     func testSessionRetryAndActiveTabStayReachable() throws {
         for large in [false, true] {
             let app = XCUIApplication()
@@ -112,7 +196,7 @@ final class MugshotContrastUITests: XCTestCase {
         }
     }
 
-    func testJournalProvidesOneLabelForEachChoice() {
+    func testJournalProvidesOneLabelForEachChoice() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated",
                                "--ui-testing-reduce-motion", "--journal-without-photo"]
@@ -129,13 +213,48 @@ final class MugshotContrastUITests: XCTestCase {
         let image = app.buttons["No sip photo"].firstMatch
         XCTAssertTrue(image.isHittable)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cozy Coffee Ritual")).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["Audience, Private"].firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["Mugshot score 4.8 out of 5"].firstMatch.exists)
+        // Check the first memory's accessibility tree. Include the audience,
+        // missing image and caption before the social actions. The cafe's
+        // text child can repeat the title of its parent button.
+        let order = [
+            "Audience, Private", "Mugshot score 4.8 out of 5", "No sip photo",
+            "Honey oat cortado", placeName, "Bright, balanced, and worth the walk.",
+            "Like, 0 likes", "Comment, 0 comments", "Open sip"
+        ]
+        // A flat descendants query lists all card footers before nested
+        // content. Follow each group in the first card's own tree instead.
+        func orderedLabels(_ node: XCUIElementSnapshot) -> [String] {
+            if order.contains(node.label) { return [node.label] }
+            return node.children.flatMap { orderedLabels($0) }
+        }
+        let card = app.otherElements["feed.localVisitCard.00000000-0000-4000-8010-000000000201"]
+        XCTAssertEqual(orderedLabels(try card.snapshot()), order)
         image.tap()
         XCTAssertTrue(app.descendants(matching: .any)["sip.detail.screen"].firstMatch.waitForExistence(timeout: 6))
         let detailPlace = app.buttons["sip.detail.cafe"].firstMatch
         XCTAssertEqual(detailPlace.label, placeName)
         XCTAssertEqual(detailPlace.value as? String, "San Francisco, CA")
+    }
+
+    func testSignInAndRecoveryContrast() throws {
+        for route in ["signIn", "password"] {
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
+                "--ui-testing-entry=" + route
+            ]
+            app.launch()
+            XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 6))
+            if route == "signIn" {
+                XCTAssertEqual(app.textFields.firstMatch.label, "Email")
+                XCTAssertFalse(app.links["you@example.com"].exists)
+                XCTAssertFalse(app.buttons["Sign in"].firstMatch.isEnabled)
+            } else {
+                XCTAssertFalse(app.buttons["Update password"].isEnabled)
+            }
+            try check("entry-" + route, in: app, scroll: app.scrollViews.firstMatch)
+            app.terminate()
+        }
     }
 
     func testMemoryAndLogContrast() throws {

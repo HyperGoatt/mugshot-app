@@ -27,6 +27,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         return app
     }
 
+    // MARK: - Widgets and shortcuts
+
     @MainActor
     private func openShortcut(_ destination: String, signedOut: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
@@ -102,6 +104,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertTrue(app.buttons["mugshot.tab.saved"].isSelected)
     }
 
+    // MARK: - Friend pins and clusters
+
     @MainActor
     func testFriendPreviewAndClusterKeepPlaceAndScoreReadable() throws {
         continueAfterFailure = true
@@ -162,6 +166,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         }
     }
 
+    // MARK: - Save states and first-post consent
+
     @MainActor
     func testSavePhasesKeepSubmissionDisabled() {
         for (phase, label) in [
@@ -176,13 +182,788 @@ final class NativeDesignAuditUITests: XCTestCase {
             capture("publish-" + phase, in: app)
             XCTAssertTrue(button.label.contains(label), button.label)
             XCTAssertFalse(button.isEnabled)
-            XCTAssertEqual(button.label.contains("Already posted"), phase == "finishing")
+            XCTAssertEqual(button.label.contains("Save confirmed"), phase == "finishing")
             XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
             if phase == "repair" {
                 XCTAssertTrue(app.buttons["Replace photos"].isHittable)
                 XCTAssertTrue(app.buttons["Discard interrupted save"].isHittable)
             }
         }
+    }
+
+    @MainActor
+    func testFirstPostNoticeNamesThePrivateSaveAndKeepsBack() {
+        checkNotice("Private", expectedAction: "Got it · Save privately")
+    }
+
+    @MainActor
+    func testFriendsNoticeKeepsTheProfileOptOutAndRecoversFromFailure() {
+        checkNotice("Friends", expectedAction: "Got it · Publish to Friends")
+    }
+
+    @MainActor
+    func testEveryoneNoticeExplainsPublicReachAtLargestText() {
+        checkNotice("Everyone", expectedAction: "Got it · Publish to Everyone")
+    }
+
+    @MainActor
+    func testNoticeProtectsAnAcknowledgementInProgress() {
+        checkNotice("Saving", expectedAction: "Saving…")
+    }
+
+    @MainActor
+    private func checkNotice(_ phase: String, expectedAction: String) {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
+            "--publish-preview=notice" + phase
+        ]
+        if phase == "Everyone" { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
+        app.launch()
+        let pending = phase == "Saving"
+        let back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        let key = "notice-" + phase.lowercased()
+        capture(key, in: app)
+        let audience = pending ? "Friends" : phase
+        let current = app.staticTexts["logASipV3.notice.audience"]
+        XCTAssertTrue(current.isHittable)
+        XCTAssertEqual(current.label, audience)
+        if phase == "Everyone" { XCTAssertGreaterThan(current.frame.height, 40) }
+        let privacyText: String
+        switch phase {
+        case "Private": privacyText = "Only you can see this sip"
+        case "Friends": privacyText = "Friends sips stay hidden on your profile"
+        case "Everyone": privacyText = "This sip is public"
+        default: privacyText = "Closing this notice"
+        }
+        let identifier = pending ? "pending" : phase == "Friends" ? "optOut" : "explanation"
+        let disclosure = app.staticTexts["logASipV3.notice." + identifier]
+        var disclosed = disclosure.exists && disclosure.label.contains(privacyText)
+        let acknowledge = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "Got it", "Saving…")
+        ).firstMatch
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.exists)
+        let sheetBottom = form.frame.maxY
+        for _ in 0..<12 {
+            if acknowledge.exists && acknowledge.isHittable && acknowledge.frame.maxY <= sheetBottom { break }
+            form.swipeUp()
+            disclosed = disclosed || (disclosure.exists && disclosure.label.contains(privacyText))
+        }
+        capture(key + "-action", in: app)
+        XCTAssertLessThanOrEqual(acknowledge.frame.maxY, sheetBottom)
+        XCTAssertGreaterThanOrEqual(acknowledge.frame.minY, back.frame.maxY)
+        XCTAssertTrue(acknowledge.isHittable)
+        XCTAssertEqual(acknowledge.label, expectedAction)
+        XCTAssertTrue(disclosed)
+        XCTAssertEqual(acknowledge.isEnabled, !pending)
+        XCTAssertGreaterThanOrEqual(acknowledge.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+        XCTAssertEqual(back.label, pending ? "Close" : "Back")
+        if phase == "Friends" {
+            acknowledge.tap()
+            let error = app.staticTexts["Couldn’t confirm your sharing preference. Please try again."]
+            XCTAssertTrue(error.waitForExistence(timeout: 3))
+            for _ in 0..<3 where !error.isHittable || !acknowledge.isHittable
+                || acknowledge.frame.maxY > sheetBottom { form.swipeUp() }
+            XCTAssertTrue(error.isHittable)
+            XCTAssertLessThanOrEqual(acknowledge.frame.maxY, sheetBottom)
+            XCTAssertTrue(acknowledge.isHittable)
+            XCTAssertTrue(acknowledge.isEnabled)
+            XCTAssertEqual(acknowledge.label, expectedAction)
+            capture(key + "-failure", in: app)
+        }
+        back.tap()
+        let choice = app.buttons["logASipV3.visibility.audience." + audience.lowercased()]
+        XCTAssertTrue(choice.waitForExistence(timeout: 4))
+        XCTAssertTrue(choice.isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    // MARK: - Additional cafe sips
+
+    @MainActor
+    func testAdditionalCafeSipWarnsBeforeSavingAndKeepsTheChoice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--publish-preview=cafeFollowUp"]
+        app.launch()
+        let button = app.buttons["logASipV3.primaryAction"]
+        XCTAssertTrue(button.waitForExistence(timeout: 6))
+        let privateChoice = app.buttons["logASipV3.visibility.audience.private"]
+        let explanation = app.staticTexts["logASipV3.audienceExplanation"]
+        for _ in 0..<5 where !privateChoice.isHittable || !explanation.isHittable { app.swipeUp() }
+        capture("visit-audience", in: app)
+        XCTAssertTrue(privateChoice.isSelected)
+        XCTAssertTrue(button.isHittable && button.isEnabled)
+        XCTAssertTrue(button.label.contains("Add to cafe visit"), button.label)
+        XCTAssertTrue(button.label.contains("Everyone"), button.label)
+        XCTAssertTrue(button.label.contains("public"), button.label)
+        XCTAssertFalse(button.label.contains("Save · Private"))
+        XCTAssertTrue(explanation.label.contains("visit’s audience"), explanation.label)
+        XCTAssertTrue(explanation.label.contains("Everyone"))
+        XCTAssertFalse(explanation.label.contains("Only you"))
+        let friends = app.buttons["logASipV3.visibility.audience.friends"]
+        if !friends.isHittable { app.swipeDown() }
+        friends.tap()
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(button.label.contains("Everyone"), button.label)
+        privateChoice.tap()
+        XCTAssertTrue(privateChoice.isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testReconstructedCafeSipNeverTreatsItsSelectionAsTheVisitAudience() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-accessibility-xxxl",
+            "--publish-preview=cafeFollowUpRetry"
+        ]
+        app.launch()
+        let action = app.buttons["logASipV3.primaryAction"]
+        XCTAssertTrue(action.waitForExistence(timeout: 7))
+        for _ in 0..<16 where !action.isHittable { app.swipeUp() }
+        capture("visit-audience-unknown", in: app)
+        XCTAssertTrue(action.isHittable && action.isEnabled)
+        XCTAssertTrue(action.label.contains("Retry"), action.label)
+        XCTAssertTrue(action.label.contains("visit’s audience"), action.label)
+        XCTAssertTrue(action.label.contains("public"), action.label)
+        XCTAssertFalse(action.label.contains("Private"))
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testAdditionalSipNoticeNamesTheCafeVisitBeforeAcknowledgement() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--publish-preview=cafeFollowUpNotice"]
+        app.launch()
+        let back = app.navigationBars.buttons["Back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 7))
+        let explanation = app.staticTexts["logASipV3.notice.explanation"]
+        capture("notice-visit-audience", in: app)
+        let text = explanation.label
+        let action = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Got it'")).firstMatch
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<6 where !action.isHittable || action.frame.maxY > form.frame.maxY { form.swipeUp() }
+        capture("notice-visit-action", in: app)
+        XCTAssertTrue(text.contains("visit’s audience"), text)
+        XCTAssertTrue(text.contains("Everyone"))
+        XCTAssertFalse(text.contains("Only you"))
+        XCTAssertLessThanOrEqual(action.frame.maxY, form.frame.maxY)
+        XCTAssertTrue(action.isHittable)
+        XCTAssertEqual(action.label, "Got it · Add to cafe visit")
+        back.tap()
+        XCTAssertTrue(app.buttons["logASipV3.visibility.audience.private"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    // MARK: - Editing from Review
+
+    @MainActor
+    private func reviewPreview(_ phase: String, maximumText: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion", "--publish-preview=" + phase
+        ]
+        if maximumText { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Review Mugshot"].firstMatch.waitForExistence(timeout: 7))
+        return app
+    }
+
+    @MainActor
+    private func revealReview(
+        _ item: XCUIElement,
+        in app: XCUIApplication,
+        above footer: XCUIElement? = nil,
+        inside scrollView: XCUIElement? = nil
+    ) {
+        let container: XCUIElement = scrollView ?? app
+        let viewport = container.frame
+        let top = viewport.minY + (scrollView == nil ? 54 : 16)
+        let bottom = min(viewport.maxY - 30, (footer?.frame.minY ?? .infinity) - 12)
+        for _ in 0..<28 {
+            var distance = viewport.height * 0.31
+            if item.exists {
+                let rect = item.frame
+                let fits = rect.minY >= top && rect.maxY <= bottom
+                if fits && item.isHittable { return }
+                let delta = rect.midY - (top + bottom) / 2
+                distance = min(distance, max(36, abs(delta))) * (delta < 0 ? -1 : 1)
+            }
+            let start = container.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.67, dy: distance < 0 ? 0.33 : 0.67)
+            )
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                withVelocity: .slow, thenHoldForDuration: 0.1
+            )
+            // XCTest can silently cancel an alert on the next swipe and
+            // make an unintended Rename or Add look like a successful scroll.
+            if scrollView != nil, app.alerts.firstMatch.exists {
+                capture("unexpected-review-alert", in: app)
+                XCTFail("A drag opened an alert")
+                return
+            }
+        }
+        XCTFail("Expected the whole control between \(top) and \(bottom). \(item.debugDescription)")
+    }
+
+    @MainActor
+    func testReviewIdentityCanBeEditedWithTheKeyboardAndReopened() {
+        let app = reviewPreview("reviewPeople", maximumText: false)
+        let opener = app.buttons["logASipV3.publish.edit.identity"].firstMatch
+        let save = app.buttons["logASipV3.primaryAction"].firstMatch
+        revealReview(opener, in: app, above: save)
+        opener.tap()
+        let sheet = app.navigationBars["Edit Mugshot details"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 4))
+        let input = app.textFields["Drink name"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        let alternate = app.buttons["Choose a different cafe"].firstMatch
+        XCTAssertTrue(alternate.exists)
+        XCTAssertGreaterThanOrEqual(alternate.frame.height, 44)
+        XCTAssertEqual(input.value as? String, "Maple cortado")
+        capture("review-identity", in: app)
+        tapEdgeOfReviewInput(input, in: app)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        input.typeText(" with cinnamon")
+        let entered = input.value as? String
+        XCTAssertTrue(entered?.contains("cinnamon") == true)
+        let done = sheet.buttons["Done"]
+        XCTAssertTrue(done.isHittable)
+        XCTAssertGreaterThanOrEqual(done.frame.height, 44)
+        XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY)
+        capture("review-identity-keyboard", in: app)
+        done.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(save.label.contains("Friends"))
+        revealReview(opener, in: app, above: save)
+        opener.tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        XCTAssertEqual(input.value as? String, entered)
+        done.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(save.isEnabled)
+    }
+
+    @MainActor
+    private func tapEdgeOfReviewInput(_ field: XCUIElement, in app: XCUIApplication) {
+        let point = field.frame
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: point.maxX - origin.x - 14, dy: point.midY - origin.y - 21
+        )).tap()
+    }
+
+    @MainActor
+    func testReviewCanAddAndCancelACustomSipCriterionFromItsEditor() {
+        let app = reviewPreview("reviewPeople", maximumText: false)
+        let opener = app.buttons["logASipV3.publish.edit.scores"].firstMatch
+        let submit = app.buttons["logASipV3.primaryAction"].firstMatch
+        revealReview(opener, in: app, above: submit)
+        opener.tap()
+        let sheet = app.navigationBars["Edit scores & criteria"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        capture("review-editor", in: app)
+        let own = app.buttons["logASipV3.publish-sip.suggestion.add-own"].firstMatch
+        let suggestions = app.staticTexts["Suggested for this drink"].firstMatch
+        XCTAssertTrue(suggestions.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !suggestions.isHittable || suggestions.frame.maxY > app.frame.maxY - 60 {
+            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 1.2))
+            start.withOffset(CGVector(dx: 0, dy: 195)).press(forDuration: 0.05, thenDragTo: start)
+        }
+        XCTAssertTrue(suggestions.isHittable)
+        XCTAssertGreaterThanOrEqual(own.frame.minX, sheet.frame.minX)
+        XCTAssertLessThanOrEqual(own.frame.maxX, sheet.frame.maxX)
+        capture("review-editor-add", in: app)
+        XCTAssertTrue(own.isHittable)
+        XCTAssertGreaterThanOrEqual(own.frame.height, 44)
+        let alert = app.alerts["Add criterion"]
+        for confirm in [false, true] {
+            own.tap()
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            let add = alert.buttons["Add"]
+            XCTAssertFalse(add.isEnabled)
+            let field = alert.textFields.firstMatch
+            field.tap()
+            field.typeText("Maple finish")
+            XCTAssertTrue(add.isEnabled)
+            if confirm { capture("review-editor-alert", in: app) }
+            alert.buttons[confirm ? "Add" : "Cancel"].tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(sheet.exists)
+            if !confirm { capture("review-editor-cancel", in: app) }
+            let rename = app.buttons["Rename Maple finish"]
+            if confirm {
+                XCTAssertTrue(rename.waitForExistence(timeout: 4))
+            } else {
+                XCTAssertFalse(rename.exists)
+            }
+        }
+        let done = sheet.buttons["Done"]
+        done.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(submit.label.contains("Friends"))
+        revealReview(opener, in: app, above: submit)
+        opener.tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        let rename = app.buttons["Rename Maple finish"].firstMatch
+        XCTAssertTrue(rename.exists)
+        let content = app.scrollViews.containing(.button, identifier: own.identifier).firstMatch
+        revealReview(rename, in: app, inside: content)
+        rename.tap()
+        let renaming = app.alerts["Rename criterion"]
+        XCTAssertTrue(renaming.waitForExistence(timeout: 5))
+        XCTAssertEqual(renaming.textFields.firstMatch.value as? String, "Maple finish")
+        renaming.buttons["Cancel"].tap()
+        XCTAssertTrue(renaming.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(rename.exists)
+        XCTAssertTrue(app.buttons["Rename Silky milk and maple sweetness"].exists)
+        XCTAssertTrue(app.buttons["Rename Quiet seats by the window"].exists)
+        done.tap()
+    }
+
+    @MainActor
+    func testLargestReviewEditorKeepsTheCustomCafeRatingSeparate() {
+        let app = reviewPreview("reviewPeople")
+        let edit = app.buttons["logASipV3.publish.edit.scores"].firstMatch
+        let publish = app.buttons["logASipV3.primaryAction"].firstMatch
+        let sheet = app.navigationBars["Edit scores & criteria"]
+        let done = sheet.buttons["Done"]
+        let add = "logASipV3.publish-context.suggestion.add-own"
+        let scroll = app.scrollViews.containing(.button, identifier: add).firstMatch
+        let cafe = "logASipV3.publish-context.criterion.quiet-corner"
+        let remove = app.buttons[cafe + ".remove"].firstMatch
+        let rating = app.descendants(matching: .any)[cafe + ".rating"].firstMatch
+        let sip = app.descendants(matching: .any)["logASipV3.publish-sip.criterion.silky-milk-and-maple-sweetness.rating"]
+        for opening in 1...2 {
+            revealReview(edit, in: app, above: publish)
+            edit.tap()
+            XCTAssertTrue(sheet.waitForExistence(timeout: 4))
+            XCTAssertTrue(scroll.waitForExistence(timeout: 4))
+            XCTAssertGreaterThanOrEqual(done.frame.height, 44)
+            XCTAssertEqual(sip.value as? String, "4.0 out of 5")
+            if opening == 1 {
+                let own = app.buttons[add].firstMatch
+                revealReview(own, in: app, inside: scroll)
+                XCTAssertGreaterThanOrEqual(own.frame.height, 44)
+                capture("review-cafe-add-ax", in: app)
+                own.tap()
+                let alert = app.alerts["Add criterion"]
+                XCTAssertTrue(alert.waitForExistence(timeout: 4))
+                alert.textFields.firstMatch.tap()
+                alert.textFields.firstMatch.typeText("Quiet corner")
+                alert.buttons["Add"].tap()
+                XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
+                XCTAssertTrue(sheet.exists)
+                XCTAssertTrue(rating.waitForExistence(timeout: 4))
+                revealReview(rating, in: app, inside: scroll)
+                XCTAssertGreaterThanOrEqual(rating.frame.height, 44)
+                rating.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                revealReview(remove, in: app, inside: scroll)
+                XCTAssertGreaterThanOrEqual(remove.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(remove.frame.height, 44)
+                remove.tap()
+                let undo = app.alerts["Remove Quiet corner?"]
+                XCTAssertTrue(undo.waitForExistence(timeout: 4))
+                undo.buttons["Keep it"].tap()
+                XCTAssertTrue(undo.waitForNonExistence(timeout: 4))
+            } else {
+                revealReview(rating, in: app, inside: scroll)
+                capture("review-cafe-score-ax", in: app)
+            }
+            XCTAssertEqual(rating.value as? String, "5.0 out of 5")
+            XCTAssertEqual(sip.value as? String, "4.0 out of 5")
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(publish.isEnabled && publish.label.contains("Friends"))
+        }
+    }
+
+    // MARK: - Tagged friends
+
+    @MainActor
+    func testReviewTagsAndCriteriaFollowAccessibilityText() {
+        let app = reviewPreview("reviewPeople")
+        let people = app.buttons["Choose people to tag"]
+        revealReview(people, in: app)
+        let title = app.staticTexts["Tag people"].firstMatch
+        let tagHeight = title.frame.height
+        capture("review-people-ax", in: app)
+        XCTAssertGreaterThanOrEqual(people.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(people.frame.height, 44)
+        let details = app.buttons["See what shaped this"]
+        revealReview(details, in: app)
+        capture("review-score-ax", in: app)
+        let detailHeight = details.frame.height
+        details.tap()
+        let component = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Silky milk and maple sweetness")
+        ).firstMatch
+        let setting = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Quiet seats by the window")
+        ).firstMatch
+        XCTAssertTrue(component.waitForExistence(timeout: 4))
+        revealReview(component, in: app)
+        capture("review-expanded-ax", in: app)
+        let componentHeight = component.frame.height
+        revealReview(setting, in: app)
+        XCTAssertTrue(setting.isHittable)
+        XCTAssertGreaterThan(tagHeight, 44)
+        XCTAssertGreaterThan(detailHeight, 44)
+        XCTAssertGreaterThan(componentHeight, 40)
+        XCTAssertLessThanOrEqual(setting.frame.maxX, app.frame.maxX)
+        XCTAssertTrue(app.buttons["logASipV3.primaryAction"].isEnabled)
+    }
+
+    @MainActor
+    func testReviewWithFourTagsLeavesAFullSizeEditAction() {
+        let app = reviewPreview("reviewPeople", maximumText: false)
+        let tag = app.buttons["Choose people to tag"]
+        for _ in 0..<6 where !tag.isHittable { app.swipeUp() }
+        capture("review-people", in: app)
+        XCTAssertTrue(tag.isHittable)
+        XCTAssertGreaterThanOrEqual(tag.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(tag.frame.height, 44)
+        let name = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Hal")
+        ).firstMatch
+        XCTAssertTrue(name.exists)
+        if name.frame.intersects(tag.frame) { XCTFail("The last tagged person overlaps the action.") }
+        XCTAssertGreaterThanOrEqual(app.staticTexts["Tag people"].firstMatch.frame.width, 76)
+    }
+
+    @MainActor
+    func testFailedAccountSearchNeverClaimsAnEmptyResult() {
+        let app = reviewPreview("reviewPeople", maximumText: false)
+        let tag = app.buttons["Choose people to tag"]
+        for _ in 0..<6 where !tag.isHittable { app.swipeUp() }
+        tag.tap()
+        let input = app.textFields["Search Mugshot accounts"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("june")
+        let error = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "couldn’t search accounts")
+        ).firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 6))
+        capture("review-tag-failure", in: app)
+        let noMatches = app.staticTexts["No Mugshot accounts match that search."].exists
+        let canRead = error.isHittable
+        input.typeText("1")
+        XCTAssertTrue(error.waitForExistence(timeout: 6))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(tag.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["4 tagged"].exists)
+        XCTAssertFalse(noMatches)
+        XCTAssertTrue(canRead)
+    }
+
+    @MainActor
+    func testTagPickerKeepsCancelAndAppliesDoneAtLargestText() {
+        let app = reviewPreview("reviewPeople")
+        let tag = app.buttons["Choose people to tag"]
+        revealReview(tag, in: app)
+        var height: CGFloat = 0
+        for commit in [false, true] {
+            tag.tap()
+            let june = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "June")).firstMatch
+            XCTAssertTrue(june.waitForExistence(timeout: 6))
+            revealReview(june, in: app)
+            XCTAssertTrue(june.isSelected)
+            height = june.frame.height
+            capture("review-tags-selected-ax", in: app)
+            june.tap()
+            let close = app.navigationBars.buttons[commit ? "Done" : "Cancel"]
+            XCTAssertTrue(close.isHittable)
+            XCTAssertGreaterThanOrEqual(close.frame.height, 44)
+            close.tap()
+            XCTAssertTrue(tag.waitForExistence(timeout: 5))
+            let count = commit ? "3 tagged" : "4 tagged"
+            XCTAssertTrue(app.staticTexts[count].waitForExistence(timeout: 4))
+            XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+            if !commit { revealReview(tag, in: app) }
+        }
+        capture("review-tags-edited-ax", in: app)
+        XCTAssertGreaterThan(height, 85)
+    }
+
+    // MARK: - Home recipes and attachment permissions
+
+    @MainActor
+    private func tapRecipeSwitch(_ element: XCUIElement) {
+        let control = element.switches.firstMatch
+        let target = control.exists ? control : element
+        XCTAssertTrue(target.isHittable, target.debugDescription)
+        target.tap()
+    }
+
+    @MainActor
+    func testReviewRecipeRightsExplainAndRevokePublicReuse() {
+        let app = reviewPreview("reviewRecipe")
+        let title = app.staticTexts["Recipe source and rights"].firstMatch
+        let submit = app.buttons["logASipV3.primaryAction"]
+        revealReview(title, in: app)
+        let headingHeight = title.frame.height
+        let source = app.buttons["logASipV3.recipe.source"]
+        revealReview(source, in: app)
+        XCTAssertGreaterThanOrEqual(source.frame.height, 44)
+        capture("review-source-ax", in: app)
+        let allow = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Allow save and adapt")).firstMatch
+        revealReview(allow, in: app)
+        capture("review-rights-ax", in: app)
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertTrue(allow.isEnabled)
+        tapRecipeSwitch(allow)
+        let reuse = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "I understand")).firstMatch
+        XCTAssertTrue(reuse.waitForExistence(timeout: 4))
+        revealReview(reuse, in: app)
+        XCTAssertFalse(submit.isEnabled)
+        capture("review-acknowledge-ax", in: app)
+        tapRecipeSwitch(reuse)
+        XCTAssertTrue(submit.isEnabled)
+        XCTAssertTrue(submit.label.contains("Recipe · Everyone"), submit.label)
+        XCTAssertTrue(submit.label.contains("Publish · Friends"), submit.label)
+        revealReview(allow, in: app)
+        tapRecipeSwitch(allow)
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertFalse(reuse.exists)
+        revealReview(allow, in: app)
+        tapRecipeSwitch(allow)
+        XCTAssertTrue(reuse.waitForExistence(timeout: 4))
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertGreaterThan(headingHeight, 44)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testRecipeSourceAndAudienceStaySeparateFromTheSip() {
+        let app = reviewPreview("reviewRecipe", maximumText: false)
+        let recipe = app.otherElements["logASipV3.recipe.audienceControls"]
+        let sip = app.buttons["logASipV3.visibility.audience.friends"]
+        let submit = app.buttons["logASipV3.primaryAction"]
+        let source = app.buttons["logASipV3.recipe.source"]
+        XCTAssertTrue(recipe.exists && sip.isSelected)
+        XCTAssertTrue(recipe.buttons["Everyone"].isSelected)
+        revealReview(source, in: app, above: submit)
+        XCTAssertTrue(source.isHittable)
+        XCTAssertEqual(source.value as? String, "My original recipe")
+        source.tap()
+        let purchased = app.buttons["Purchased recipe"].firstMatch
+        XCTAssertTrue(purchased.waitForExistence(timeout: 5))
+        capture("review-choose-source", in: app)
+        purchased.tap()
+        XCTAssertTrue(purchased.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(source.value as? String, "Purchased recipe")
+        XCTAssertFalse(submit.isEnabled)
+        let personal = recipe.buttons["Private"]
+        revealReview(personal, in: app, above: submit)
+        XCTAssertTrue(personal.isHittable)
+        personal.tap()
+        XCTAssertTrue(personal.isSelected)
+        XCTAssertTrue(sip.isSelected)
+        XCTAssertTrue(submit.isEnabled)
+        XCTAssertTrue(submit.label.contains("Recipe · Private"), submit.label)
+        XCTAssertTrue(submit.label.contains("Publish · Friends"), submit.label)
+        capture("review-private-recipe", in: app)
+        revealReview(recipe.buttons["Everyone"], in: app, above: submit)
+        recipe.buttons["Everyone"].tap()
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertTrue(sip.isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testApprovedInstructionsHaveTheirOwnAudienceOnReview() {
+        let app = reviewPreview("reviewAttached", maximumText: false)
+        let publish = app.buttons["logASipV3.primaryAction"].firstMatch
+        let recipe = app.otherElements["logASipV3.recipe.audienceControls"]
+        let sipFriends = app.buttons["logASipV3.visibility.audience.friends"]
+        let approved = app.staticTexts["logASipV3.approvedInstructions"].firstMatch
+        let personal = recipe.buttons["Private"]
+        revealReview(personal, in: app, above: publish)
+        capture("home-approved", in: app)
+        XCTAssertTrue(personal.isSelected)
+        XCTAssertTrue(publish.isEnabled)
+        XCTAssertTrue(publish.label.contains("Publish · Everyone"))
+        XCTAssertTrue(publish.label.contains("Post recipe · Private"), publish.label)
+        XCTAssertTrue(publish.label.contains("Instructions · Everyone"), publish.label)
+        XCTAssertTrue(approved.waitForExistence(timeout: 4))
+        XCTAssertTrue(approved.label.contains("Everyone"))
+        XCTAssertTrue(approved.label.contains("save and adapt"))
+        let friends = recipe.buttons["Friends"]
+        revealReview(friends, in: app, above: publish)
+        friends.tap()
+        XCTAssertTrue(friends.isSelected)
+        XCTAssertTrue(publish.label.contains("Post recipe · Friends"), publish.label)
+        XCTAssertTrue(publish.label.contains("Instructions · Everyone"), publish.label)
+        let attachment = app.staticTexts["Recipe attachment"].firstMatch
+        let components = app.staticTexts["Linked component instructions are never shared automatically."].firstMatch
+        revealReview(components, in: app, above: publish)
+        XCTAssertTrue(attachment.isHittable)
+        capture("home-full-details", in: app)
+        revealReview(sipFriends, in: app, above: publish)
+        sipFriends.tap()
+        XCTAssertTrue(sipFriends.isSelected)
+        XCTAssertTrue(approved.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(publish.label.contains("Instructions ·"))
+        XCTAssertFalse(publish.label.contains("Post recipe ·"))
+        XCTAssertTrue(publish.label.contains("Publish · Friends"))
+        let nameOnly = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Only the recipe name"
+        )).firstMatch
+        revealReview(nameOnly, in: app, above: publish)
+        capture("home-name-only", in: app)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testFriendsInstructionsExplainExistingPublicAccessAtLargestText() {
+        let app = reviewPreview("reviewAttachedFriends")
+        let submit = app.buttons["logASipV3.primaryAction"].firstMatch
+        let approved = app.staticTexts["logASipV3.approvedInstructions"].firstMatch
+        XCTAssertTrue(approved.waitForExistence(timeout: 4))
+        for _ in 0..<12 where approved.frame.minY > app.frame.height { app.swipeUp() }
+        revealReview(approved, in: app)
+        capture("home-friends-ax", in: app)
+        XCTAssertTrue(approved.label.contains("Friends"))
+        XCTAssertTrue(approved.label.contains("public"))
+        XCTAssertLessThanOrEqual(approved.frame.maxX, app.frame.maxX)
+
+        for _ in 0..<12 where submit.frame.maxY > app.frame.maxY { app.swipeUp() }
+        revealReview(submit, in: app)
+        capture("home-friends-footer-ax", in: app)
+        XCTAssertTrue(submit.isEnabled)
+        XCTAssertTrue(submit.label.contains("Post recipe · Private"), submit.label)
+        XCTAssertTrue(submit.label.contains("Instructions · Friends or wider"), submit.label)
+        XCTAssertLessThan(submit.frame.height, app.frame.height * 0.4)
+        XCTAssertGreaterThanOrEqual(submit.frame.height, 44)
+
+        let notice = app.staticTexts["logASipV3.notice.audience"].firstMatch
+        let start = submit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let distance = min(submit.frame.height * 0.75, 116)
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)),
+            withVelocity: .slow, thenHoldForDuration: 0.1
+        )
+        XCTAssertFalse(notice.exists, "A scroll must never start a submission")
+        revealReview(submit, in: app)
+        submit.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 4))
+        XCTAssertEqual(notice.label, "Friends")
+        let reminder = app.staticTexts["logASipV3.notice.instructions"].firstMatch
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<12 where !reminder.exists { form.swipeUp() }
+        revealReview(reminder, in: app, inside: form)
+        XCTAssertGreaterThanOrEqual(reminder.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+        XCTAssertLessThanOrEqual(reminder.frame.maxY, form.frame.maxY)
+        XCTAssertTrue(reminder.label.contains("public"))
+        capture("home-friends-notice-ax", in: app)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(submit.label.contains("Instructions · Friends or wider"))
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testRecoveredInstructionsKeepTheirApprovedAudienceWithoutThePicker() {
+        let app = reviewPreview("reviewAttachedRetry", maximumText: false)
+        let retry = app.buttons["logASipV3.primaryAction"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 4))
+        capture("home-instructions-retry", in: app)
+        XCTAssertTrue(retry.isEnabled)
+        XCTAssertTrue(retry.label.contains("Retry · Everyone"), retry.label)
+        XCTAssertTrue(retry.label.contains("Instructions · Everyone"), retry.label)
+        XCTAssertFalse(app.buttons["logASipV3.visibility.audience.friends"].isEnabled)
+        XCTAssertFalse(app.staticTexts["Recipe attachment"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testReviewPurchasedRecipeExplainsWhyEveryoneIsUnavailable() {
+        let app = reviewPreview("reviewPurchased")
+        let restriction = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Purchased and external instructions")
+        ).firstMatch
+        revealReview(restriction, in: app)
+        capture("review-purchased-ax", in: app)
+        let allow = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Allow save and adapt")).firstMatch
+        XCTAssertTrue(allow.exists)
+        XCTAssertFalse(allow.isEnabled)
+        XCTAssertFalse(app.buttons["logASipV3.primaryAction"].isEnabled)
+        XCTAssertGreaterThan(restriction.frame.height, 90)
+    }
+
+    // MARK: - Receipts and recovery
+
+    @MainActor
+    func testPrivateReceiptNeverSuggestsTheSipIsPublic() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--publish-preview=finishingPrivate"]
+        app.launch()
+        let button = app.buttons["logASipV3.primaryAction"]
+        XCTAssertTrue(button.waitForExistence(timeout: 6))
+        capture("publish-finishing-private", in: app)
+        XCTAssertFalse(button.isEnabled)
+        XCTAssertTrue(button.label.contains("Saved privately"), button.label)
+        XCTAssertFalse(button.label.contains("posted"))
+        let title = app.staticTexts["mugshot.screen.title.publish mugshot"]
+        XCTAssertTrue(title.exists)
+        XCTAssertEqual(title.label, "Review Mugshot")
+        XCTAssertTrue(app.buttons["logASipV3.visibility.audience.private"].isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["logASipV3.shareHub"].exists)
+    }
+
+    @MainActor
+    func testMixedRecoveryShowsEachResultBeforeRetry() {
+        checkRecoverySummary("mixed")
+    }
+
+    @MainActor
+    func testPausedRecoveryNeverCountsAnUncheckedSipAsConfirmed() {
+        checkRecoverySummary("partial")
+    }
+
+    @MainActor
+    private func checkRecoverySummary(_ phase: String) {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-recovery-banner-design-qa",
+            "--recovery-preview=" + phase
+        ]
+        app.launch()
+        let banner = app.otherElements["automaticSipRecoveryBanner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 6))
+        capture("recovery-" + phase, in: app)
+        let counted = app.staticTexts["2 saves need attention"].exists
+        let canRetry = app.buttons["Retry"].exists && app.buttons["Retry"].isHittable
+        let claimsComplete = app.staticTexts["Mugshot is already posted"].exists
+            || app.staticTexts["Save confirmed"].exists
+        app.buttons["Review"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        capture("review-" + phase, in: app)
+        let missing = phase == "mixed" ? "Saved photo missing" : "1 sip still needs a check."
+        XCTAssertTrue(app.staticTexts[missing].exists)
+        let published = app.staticTexts["Server save confirmed"].firstMatch
+        let retry = app.buttons["Retry eligible saves"]
+        var sawConfirmation = published.exists
+        for _ in 0..<6 where !retry.exists || !retry.isHittable {
+            app.swipeUp()
+            sawConfirmation = sawConfirmation || published.exists
+        }
+        capture("review-" + phase + "-actions", in: app)
+        XCTAssertTrue(sawConfirmation)
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertFalse(app.buttons["Finish eligible saves"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(banner.waitForExistence(timeout: 3))
+        XCTAssertTrue(counted && canRetry && !claimsComplete)
     }
 
     @MainActor
@@ -199,6 +980,9 @@ final class NativeDesignAuditUITests: XCTestCase {
             XCTAssertTrue(banner.waitForExistence(timeout: 6))
             capture("recovery-" + phase, in: app)
             XCTAssertFalse(app.buttons["Finish"].exists)
+            XCTAssertFalse(app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "saved sip")
+            ).firstMatch.exists)
             if phase == "failed" {
                 let status = app.staticTexts["Save needs attention"]
                 XCTAssertEqual(status.value as? String, "A saved photo is missing. Review this sip to continue.")
@@ -213,11 +997,13 @@ final class NativeDesignAuditUITests: XCTestCase {
                 app.buttons["Review"].tap()
                 XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
                 capture("review-" + phase, in: app)
-                XCTAssertFalse(app.staticTexts["Server publication confirmed"].exists)
+                XCTAssertFalse(app.staticTexts["Server save confirmed"].exists)
                 app.buttons["Done"].tap()
             }
         }
     }
+
+    // MARK: - Feed, photos and detail
 
     @MainActor
     func testDetailPhotoCropsAndAccessibleLabels() throws {
@@ -327,9 +1113,130 @@ final class NativeDesignAuditUITests: XCTestCase {
         let back = app.buttons["Back"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         capture("feed-pushed", in: app)
-        back.tap()
+        tapInsideToolbarEdge(back)
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["mugshot.tab.feed"].isSelected)
+    }
+
+    // MARK: - Local and posted sip edits
+
+    @MainActor
+    private func editLocalSip(in app: XCUIApplication) {
+        let actions = app.buttons["Sip actions"].firstMatch
+        XCTAssertTrue(actions.waitForExistence(timeout: 6))
+        tapInsideToolbarEdge(actions)
+        let edit = app.buttons["Edit Sip"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Delete Sip"].firstMatch.exists)
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit sip"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    private func openLocalEditor(large: Bool = false) -> XCUIApplication {
+        var args = ["--saved-audit-scenario=populated", "--ui-testing-reduce-motion"]
+        if large { args.append("--ui-testing-accessibility-xxxl") }
+        let app = launch(args)
+        app.buttons["mugshot.tab.feed"].tap()
+        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open sip")).firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+        // On iPad a sliver above the dock can register as hittable
+        // while the center of Open sip still belongs to the Journal tab.
+        let dock = app.buttons["mugshot.tab.journal"]
+        for _ in 0..<6 where !open.isHittable || open.frame.maxY > dock.frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(open.isHittable)
+        XCTAssertLessThanOrEqual(open.frame.maxY, dock.frame.minY)
+        open.tap()
+        editLocalSip(in: app)
+        return app
+    }
+
+    @MainActor
+    func testLocalSipEditorExplainsRequiredCaptionAndCancelsChanges() {
+        let app = openLocalEditor()
+        let bar = app.navigationBars["Edit sip"]
+        let save = bar.buttons["Save"]
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(app.staticTexts["Edits stay on this device. Shared posts won’t change."].firstMatch.isHittable)
+        capture("local-edit", in: app)
+        let message = app.staticTexts["Add a caption before saving."].firstMatch
+        XCTAssertTrue(message.exists)
+        let caption = app.textFields["localEdit.caption"].firstMatch
+        XCTAssertTrue(caption.isHittable)
+        // Include the inset just inside the visible trailing edge.
+        caption.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: 7, dy: 0)).tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 3))
+        caption.typeText("Rain on the awning")
+        XCTAssertTrue(save.isEnabled)
+        XCTAssertFalse(message.exists)
+        checkEditorField(caption, in: app, captureName: "local-edit-keyboard")
+        let onlyMe = app.buttons["localEdit.audience.private"].firstMatch
+        for _ in 0..<5 where !onlyMe.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.buttons["localEdit.audience.friends"].firstMatch.isSelected)
+        onlyMe.tap()
+        let hint = app.staticTexts["Only you can see this sip in Mugshot."].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 4))
+        capture("local-edit-audience", in: app)
+        tapInsideToolbarEdge(bar.buttons["Cancel"])
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        editLocalSip(in: app)
+        XCTAssertTrue(app.buttons["localEdit.audience.friends"].firstMatch.isSelected)
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(message.exists)
+        XCTAssertFalse((caption.value as? String)?.contains("awning") == true)
+        bar.buttons["Cancel"].tap()
+    }
+
+    @MainActor
+    func testLocalSipEditorKeepsThePrivateNoteSeparate() {
+        let app = openLocalEditor()
+        let bar = app.navigationBars["Edit sip"]
+        let caption = app.textFields["localEdit.caption"].firstMatch
+        let note = app.textFields["localEdit.privateNote"].firstMatch
+        caption.tap()
+        caption.typeText("Coffee before the ferry")
+        app.buttons["Done"].firstMatch.tap()
+        for _ in 0..<4 where !note.isHittable { app.swipeUp(velocity: .slow) }
+        note.tap()
+        note.typeText("Remember the corner table")
+        checkEditorField(note, in: app, captureName: "local-note-keyboard")
+        let save = bar.buttons["Save"]
+        XCTAssertTrue(save.isEnabled)
+        tapInsideToolbarEdge(save)
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 6))
+        editLocalSip(in: app)
+        XCTAssertEqual(caption.value as? String, "Coffee before the ferry")
+        XCTAssertEqual(note.value as? String, "Remember the corner table")
+        XCTAssertTrue(app.buttons["localEdit.audience.friends"].firstMatch.isSelected)
+        capture("local-edit-reopened", in: app)
+        bar.buttons["Cancel"].tap()
+    }
+
+    @MainActor
+    func testLocalSipEditorAtLargestText() throws {
+        let app = openLocalEditor(large: true)
+        let bar = app.navigationBars["Edit sip"]
+        XCTAssertFalse(bar.buttons["Save"].isEnabled)
+        capture("local-edit-large", in: app)
+        // A presented sheet can silently lose the parent fixture's type
+        // setting. The standard three-line body field is only 61–65 pt.
+        let caption = app.textFields["localEdit.caption"].firstMatch
+        XCTAssertGreaterThan(caption.frame.height, 120)
+        let save = app.buttons["Save sip"].firstMatch
+        for _ in 0..<10 where !save.exists || save.frame.maxY > app.frame.maxY {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(save.exists)
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertGreaterThanOrEqual(save.frame.minY, bar.frame.maxY)
+        XCTAssertLessThanOrEqual(save.frame.maxY, app.frame.maxY + 1)
+        capture("local-edit-large-save", in: app)
+        try app.performAccessibilityAudit(for: [.textClipped, .hitRegion])
+        tapInsideToolbarEdge(bar.buttons["Cancel"])
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -363,6 +1270,34 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
+    private func checkEditorField(_ field: XCUIElement, in app: XCUIApplication, captureName: String) {
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 4))
+        capture(captureName, in: app)
+        // Include the 14 pt inset between the text field and its border.
+        XCTAssertLessThanOrEqual(field.frame.maxY + 14, done.frame.minY + 0.5)
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+    }
+
+    @MainActor
+    func testPostEditKeepsCaptionAboveKeyboard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-edit-sip-design-qa"]
+        app.launch()
+        let caption = app.textFields["editSip.caption"].firstMatch
+        XCTAssertTrue(caption.waitForExistence(timeout: 6))
+        // Include the inset just inside the visible trailing edge.
+        caption.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: 7, dy: 0)).tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 3))
+        caption.typeText(" Ferry")
+        checkEditorField(caption, in: app, captureName: "post-edit-keyboard")
+        XCTAssertTrue((caption.value as? String)?.contains("Ferry") == true)
+        XCTAssertTrue(app.navigationBars["Edit Sip"].buttons["Cancel"].isHittable)
+    }
+
+    @MainActor
     func testEditorFailureIsVisibleFromToolbarAndRetainsCaption() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-edit-sip-design-qa", "--edit-preview-error"]
@@ -372,7 +1307,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         let caption = app.descendants(matching: .any)["editSip.caption"].firstMatch
         let value = caption.value as? String
         XCTAssertTrue(value?.contains("Nook!") == true)
-        top.buttons["Save"].tap()
+        tapInsideToolbarEdge(top.buttons["Save"])
         let error = app.staticTexts["editSip.error"]
         XCTAssertTrue(error.waitForExistence(timeout: 3))
         capture("edit-error", in: app)
@@ -413,6 +1348,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertTrue(privateNote.isHittable)
         capture("editor-journal", in: app)
     }
+
+    // MARK: - Conversations and tab navigation
 
     @MainActor
     func testDetailConversationHasOneComposerAndKeepsUnsentText() {
@@ -548,6 +1485,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 4))
         capture("home-quick", in: app)
     }
+
+    // MARK: - Journal, capture and adaptive layouts
 
     @MainActor
     func testJournalMemoryVariants() {

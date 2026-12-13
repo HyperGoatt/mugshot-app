@@ -48,7 +48,7 @@ final class MugshotEntryUITests: XCTestCase {
         XCTAssertFalse(forgot.isEnabled)
         XCTAssertFalse(resend.isEnabled)
         reveal(email, in: app)
-        email.tap()
+        focusInsideFieldEdge(email, in: app)
         email.typeText("sample@example.invalid")
         XCTAssertTrue(forgot.isEnabled)
         XCTAssertTrue(resend.isEnabled)
@@ -60,6 +60,12 @@ final class MugshotEntryUITests: XCTestCase {
             let fieldBottom = email.frame.midY + max(24, email.frame.height / 2)
             XCTAssertLessThanOrEqual(fieldBottom, done.frame.minY + 0.5)
         }
+        dismissKeyboard(app)
+        let password = app.secureTextFields["Password"].firstMatch
+        reveal(password, in: app)
+        focusInsideFieldEdge(password, in: app)
+        capture("entry-password-focused")
+        assertFieldClearsKeyboard(password, in: app, inset: 13)
         dismissKeyboard(app)
         reveal(forgot, in: app)
         capture("entry-email")
@@ -81,6 +87,38 @@ final class MugshotEntryUITests: XCTestCase {
         XCTAssertEqual(email.value as? String, "sample@example.invalid")
     }
 
+    func testNextMovesFromEmailToPasswordWithoutSubmitting() {
+        let app = open("signIn")
+        let email = app.textFields.firstMatch
+        let password = app.secureTextFields["Password"].firstMatch
+        let signIn = app.buttons["Sign in"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 6))
+        reveal(email, in: app)
+        focusInsideFieldEdge(email, in: app)
+        app.typeText("sample@example.invalid\n")
+        XCTAssertFalse(signIn.isEnabled)
+        app.typeText("sample-value")
+        XCTAssertEqual(email.value as? String, "sample@example.invalid")
+        XCTAssertTrue(signIn.isEnabled)
+        assertFieldClearsKeyboard(password, in: app, inset: 13)
+        dismissKeyboard(app)
+    }
+
+    func testNextMovesToConfirmationWithoutChangingPassword() {
+        let app = open("password")
+        let password = app.secureTextFields["New password"]
+        let confirmation = app.secureTextFields["Confirm password"]
+        let submit = app.buttons["Update password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 6))
+        focusInsideFieldEdge(password, in: app)
+        app.typeText("sample-value\n")
+        XCTAssertFalse(submit.isEnabled)
+        app.typeText("sample-value")
+        XCTAssertTrue(submit.isEnabled)
+        assertFieldClearsKeyboard(confirmation, in: app, inset: 13)
+        dismissKeyboard(app)
+    }
+
     func testPasswordMismatchStaysLocalAndLeavesCancellation() {
         let app = open("password")
         let password = app.secureTextFields["New password"]
@@ -91,15 +129,16 @@ final class MugshotEntryUITests: XCTestCase {
         capture("entry-password")
         XCTAssertFalse(submit.isEnabled)
         XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
-        password.tap()
+        focusInsideFieldEdge(password, in: app)
         password.typeText("sample-value")
         dismissKeyboard(app)
         reveal(confirmation, in: app)
-        confirmation.tap()
+        focusInsideFieldEdge(confirmation, in: app)
         confirmation.typeText("other")
         let mismatch = app.staticTexts["passwordRecoveryError"]
         XCTAssertTrue(mismatch.waitForExistence(timeout: 3))
         XCTAssertFalse(submit.isEnabled)
+        assertFieldClearsKeyboard(confirmation, in: app, inset: 13)
         dismissKeyboard(app)
         reveal(cancel, in: app)
         XCTAssertTrue(cancel.isEnabled)
@@ -115,9 +154,12 @@ final class MugshotEntryUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 6))
         XCTAssertTrue(handle.waitForExistence(timeout: 4))
         XCTAssertFalse(finish.isEnabled)
+        XCTAssertEqual(name.label, "Display name")
+        XCTAssertEqual(handle.label, "Choose your username")
         capture("entry-profile")
-        name.tap()
+        focusInsideFieldEdge(name, in: app)
         name.typeText("Charlie Test")
+        assertFieldClearsKeyboard(name, in: app, inset: 13)
         dismissKeyboard(app)
         reveal(handle, in: app)
         handle.tap()
@@ -126,6 +168,7 @@ final class MugshotEntryUITests: XCTestCase {
         let invalid = app.staticTexts["Use 3–30 letters, numbers, or underscores."]
         XCTAssertTrue(invalid.waitForExistence(timeout: 3))
         capture("entry-profile-invalid")
+        assertFieldClearsKeyboard(handle, in: app, inset: 13)
         handle.typeText("arlie")
         XCTAssertTrue(invalid.waitForNonExistence(timeout: 3))
         XCTAssertTrue(finish.isEnabled)

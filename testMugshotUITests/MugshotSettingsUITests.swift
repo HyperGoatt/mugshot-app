@@ -51,7 +51,7 @@ final class MugshotSettingsUITests: XCTestCase {
 
     private func back(in app: XCUIApplication) {
         let back = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(back.isHittable)
+        XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 4))
         back.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
     }
@@ -64,11 +64,12 @@ final class MugshotSettingsUITests: XCTestCase {
         let retry = app.buttons["Try again"].firstMatch
         reveal(retry, in: app)
         capture("passport-settings", in: app)
-        XCTAssertFalse(app.buttons["Who can see it"].exists)
+        let passport = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Who can see it"))
+        XCTAssertEqual(passport.count, 0)
         let height = retry.frame.height
         retry.tap()
         XCTAssertTrue(signIn.exists)
-        XCTAssertFalse(app.buttons["Who can see it"].exists)
+        XCTAssertEqual(passport.count, 0)
         XCTAssertGreaterThanOrEqual(height + 0.001, 44)
     }
 
@@ -85,7 +86,27 @@ final class MugshotSettingsUITests: XCTestCase {
         )).firstMatch
         reveal(history, in: app)
         capture("settings-visibility", in: app)
-        app.swipeUp()
+        let visit = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Pour another one"
+        )).firstMatch
+        reveal(visit, in: app)
+        XCTAssertTrue(visit.label.contains("public sip"))
+        let sharing = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "New posts start with Friends"
+        )).firstMatch
+        reveal(sharing, in: app)
+        XCTAssertTrue(sharing.label.contains("Everyone"))
+        capture("settings-home", in: app)
+        let rawNotes = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "The Raw note audience"
+        )).firstMatch
+        XCTAssertTrue(rawNotes.waitForExistence(timeout: 3))
+        reveal(rawNotes, in: app)
+        XCTAssertTrue(rawNotes.label.contains("sip and place notes"))
+        XCTAssertTrue(rawNotes.label.contains("Private"))
+        for _ in 0..<3 where rawNotes.frame.maxY > app.frame.maxY - 40 {
+            app.swipeUp(velocity: .slow)
+        }
         capture("settings-notes", in: app)
         back(in: app)
         show("Friend Discovery", in: app)
@@ -142,9 +163,20 @@ final class MugshotSettingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Verify and Delete Account"].isEnabled)
         XCTAssertTrue(app.buttons["Verify with Google"].exists)
         capture("settings-verification", in: app)
+        reveal(password, in: app)
+        // Settings has its own Done in the background behind this sheet.
+        let dismissKeyboard = app.buttons["mugshot.keyboard.done"].firstMatch
+        XCTAssertFalse(dismissKeyboard.exists)
+        focusInsideFieldEdge(password, in: app)
+        capture("settings-verification-keyboard", in: app)
+        assertFieldClearsKeyboard(password, in: app, inset: 13)
+        XCTAssertFalse(app.buttons["Verify and Delete Account"].isEnabled)
+        dismissKeyboard.tap()
+        XCTAssertTrue(dismissKeyboard.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(password.exists)
         app.swipeUp(velocity: .slow)
         capture("settings-verification-end", in: app)
-        app.buttons["Cancel"].tap()
+        tapInsideToolbarEdge(app.buttons["Cancel"])
         XCTAssertTrue(password.waitForNonExistence(timeout: 4))
     }
 
@@ -169,6 +201,34 @@ final class MugshotSettingsUITests: XCTestCase {
         XCTAssertTrue(submit.waitForExistence(timeout: 4))
         XCTAssertFalse(submit.isEnabled)
         capture("safety-appeal" + suffix, in: app)
+        if large {
+            let decision = app.staticTexts.matching(NSPredicate(
+                format: "label CONTAINS %@ AND label CONTAINS %@", "Action", "Content hidden"
+            )).firstMatch
+            XCTAssertTrue(decision.exists)
+            let subject = app.staticTexts["Applies to"].firstMatch
+            let value = app.staticTexts["Comment"].firstMatch
+            XCTAssertTrue(subject.exists)
+            XCTAssertTrue(value.exists)
+            XCTAssertLessThanOrEqual(subject.frame.maxY, value.frame.minY)
+            let statement = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@", "Appeal statement"
+            )).firstMatch
+            reveal(statement, in: app)
+            statement.tap()
+            app.typeText("Review")
+            XCTAssertFalse(submit.isEnabled)
+            app.typeText(" my comment")
+            XCTAssertTrue(submit.isEnabled)
+            capture("safety-appeal-typing", in: app)
+            assertFieldClearsKeyboard(statement, in: app)
+            if app.keyboards.firstMatch.exists {
+                let done = app.buttons["Done"].firstMatch
+                XCTAssertTrue(done.waitForExistence(timeout: 5))
+                done.tap()
+            }
+            XCTAssertTrue((statement.value as? String)?.contains("Review my comment") == true)
+        }
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
 
@@ -183,6 +243,7 @@ final class MugshotSettingsUITests: XCTestCase {
         app.typeText("Duplicate comment")
         XCTAssertTrue(submit.isEnabled)
         capture("safety-report" + suffix, in: app)
+        assertFieldClearsKeyboard(details, in: app)
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
 
@@ -198,6 +259,7 @@ final class MugshotSettingsUITests: XCTestCase {
         app.typeText(" with cinnamon")
         XCTAssertTrue(save.isEnabled)
         capture("safety-comment" + suffix, in: app)
+        assertFieldClearsKeyboard(text, in: app)
         if app.keyboards.firstMatch.exists {
             let done = app.buttons["Done"].firstMatch
             XCTAssertTrue(done.waitForExistence(timeout: 4))
@@ -248,6 +310,73 @@ final class MugshotSettingsUITests: XCTestCase {
             capture("settings-\(name)", in: app)
             back(in: app)
         }
+    }
+
+    func testDefaultCafeAudienceIsReadableAtLargestText() throws {
+        let app = open(large: true)
+        show("Audience Defaults", in: app)
+        let audience = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "Default audience"
+        )).firstMatch
+        XCTAssertTrue(audience.waitForExistence(timeout: 5))
+        capture("default-before-choosing", in: app)
+        // A native value truncated to “P…e” still had a complete accessibility
+        // label. Check the rendering as well as the announced selection.
+        try app.performAccessibilityAudit(for: [.textClipped])
+        let options = ["Private", "Friends", "Everyone"]
+        let original = try XCTUnwrap(options.first {
+            audience.label.contains($0) || (audience.value as? String) == $0
+        })
+        for name in options.filter({ $0 != original }) + [original] {
+            audience.tap()
+            let choice = app.buttons[name].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            choice.tap()
+            let selected = NSPredicate(format: "value == %@ OR label ENDSWITH %@", name, name)
+            let reflected = XCTNSPredicateExpectation(predicate: selected, object: audience)
+            XCTAssertEqual(XCTWaiter.wait(for: [reflected], timeout: 4), .completed)
+            XCTAssertGreaterThanOrEqual(audience.frame.height + 0.001, 44)
+            capture("default-" + name.lowercased(), in: app)
+            try app.performAccessibilityAudit(for: [.textClipped])
+        }
+        let profile = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Sign in to check"
+        )).firstMatch
+        reveal(profile, in: app)
+        for _ in 0..<4 where profile.frame.maxY > app.frame.maxY {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(profile.isHittable)
+        capture("default-profile-unavailable", in: app)
+        XCTAssertFalse(app.switches["Show Friends Mugshots"].exists)
+        back(in: app)
+    }
+
+    func testMapAndAppearanceValuesAtLargestText() throws {
+        let app = open(large: true)
+        show("Map and Location", in: app)
+        let distance = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "Distance units"
+        )).firstMatch
+        XCTAssertTrue(distance.waitForExistence(timeout: 5))
+        capture("settings-location-large", in: app)
+        try app.performAccessibilityAudit(for: [.textClipped])
+        distance.tap()
+        XCTAssertTrue(app.buttons["Kilometers"].firstMatch.waitForExistence(timeout: 4))
+        capture("settings-distance-menu", in: app)
+        // Close the menu by choosing its existing value.
+        let choice = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR label IN %@", "Automatic", ["Miles", "Kilometers"]
+        )).allElementsBoundByIndex.first { $0.isSelected }
+        try XCTUnwrap(choice).tap()
+        XCTAssertTrue(app.buttons["Kilometers"].firstMatch.waitForNonExistence(timeout: 4))
+        back(in: app)
+        show("Display and Accessibility", in: app)
+        capture("settings-appearance-large", in: app)
+        try app.performAccessibilityAudit(for: [.textClipped])
+        reveal(app.switches["Rating haptics"].firstMatch, in: app)
+        capture("settings-text-size", in: app)
+        back(in: app)
     }
 
     func testLargeTextPreservesPrivacyAndAccountActions() {

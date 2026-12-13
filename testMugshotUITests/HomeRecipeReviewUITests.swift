@@ -53,11 +53,23 @@ final class HomeRecipeReviewUITests: XCTestCase {
         record("attachments-recipe", in: attached)
     }
 
+    private func checkHeadingInsets(_ title: String, in app: XCUIApplication) {
+        let heading = app.staticTexts[title].firstMatch
+        let row = app.cells.containing(.staticText, identifier: title).firstMatch
+        XCTAssertTrue(row.exists)
+        XCTAssertGreaterThanOrEqual(heading.frame.minX - row.frame.minX, 12)
+        XCTAssertGreaterThanOrEqual(heading.frame.minY - row.frame.minY, 5)
+    }
+
     func testAttachingAnExactVersionAndRestrictedSources() {
         let app = open("permission")
         let confirm = app.buttons["Confirm and attach"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Version 2"].waitForExistence(timeout: 4))
         record("consent", in: app)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        XCTAssertTrue(confirm.isHittable)
+        XCTAssertLessThanOrEqual(confirm.frame.maxY, app.frame.maxY + 0.01)
+        checkHeadingInsets("Version 2", in: app)
         XCTAssertEqual(app.staticTexts["Current audience"].firstMatch.value as? String, "Friends")
         XCTAssertEqual(app.staticTexts["After posting"].firstMatch.value as? String, "Everyone")
         reveal(confirm, in: app)
@@ -73,11 +85,23 @@ final class HomeRecipeReviewUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(height + 0.001, 44)
     }
 
+    func testAFriendsPostDoesNotPromiseToNarrowAnAlreadyPublicVersion() {
+        let app = open("alreadyPublic")
+        let after = app.staticTexts["After posting"].firstMatch
+        XCTAssertTrue(after.waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["Current audience"].firstMatch.value as? String, "Everyone")
+        XCTAssertEqual(after.value as? String, "Everyone (unchanged)")
+        let confirm = app.buttons["Confirm and attach"].firstMatch
+        XCTAssertTrue(confirm.isHittable)
+        record("consent-existing-public", in: app)
+    }
+
     func testSharedRecipeReferenceAndReuse() {
         let app = open("shared")
         let adapt = app.buttons["Adapt my own recipe"].firstMatch
         XCTAssertTrue(adapt.waitForExistence(timeout: 6))
         record("recipe-shared", in: app)
+        checkHeadingInsets("Version 2 · Sam Rivera", in: app)
         reveal(adapt, in: app)
         XCTAssertTrue(app.buttons["Save to my library"].isEnabled)
         let reference = open("reference")
@@ -159,6 +183,7 @@ final class HomeRecipeReviewUITests: XCTestCase {
         let make = app.buttons["home.recipe.make"].firstMatch
         XCTAssertTrue(app.staticTexts["Your recipe · Version 2"].waitForExistence(timeout: 5))
         record("recipe-large", in: app)
+        checkHeadingInsets("Your recipe · Version 2", in: app)
         reveal(make, in: app)
         let height = make.frame.height
         let version = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Version 1")).firstMatch

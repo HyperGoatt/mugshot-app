@@ -40,6 +40,8 @@ final class MugshotCommunityUITests: XCTestCase {
         XCTAssertTrue(item.isHittable)
     }
 
+    // MARK: - Finding and inviting people
+
     private func checkPeople(large: Bool) {
         let app = open("people-hub", large: large)
         let decline = app.buttons["Decline"].firstMatch
@@ -159,6 +161,8 @@ final class MugshotCommunityUITests: XCTestCase {
         }
     }
 
+    // MARK: - Profile tabs and places
+
     func testProfileTabsAndFavoriteEditorCancellation() {
         let app = open("editorial-owner-profile")
         let menu = app.buttons["More profile actions"]
@@ -188,16 +192,51 @@ final class MugshotCommunityUITests: XCTestCase {
             if name == "map" {
                 XCTAssertTrue(app.staticTexts["3 cafes"].firstMatch.waitForExistence(timeout: 5))
             }
-            if name == "cafes" || name == "map" {
-                let y = tab.frame.midY
-                if y > app.frame.height * 0.4 {
-                    app.swipeUp(velocity: .slow)
-                }
+            if name == "cafes", tab.frame.midY > app.frame.height * 0.4 {
+                app.swipeUp(velocity: .slow)
+            }
+            if name == "map" {
+                revealProfileMap(in: app, below: tab)
             }
             capture("profile-\(name)", in: app)
         }
         XCTAssertGreaterThanOrEqual(menuHeight + 0.001, 44)
         XCTAssertGreaterThanOrEqual(editHeight + 0.001, 44)
+    }
+
+    private func revealProfileMap(in app: XCUIApplication, below tab: XCUIElement) {
+        // A swipe across the map moves its center. Scroll from the profile
+        // instead, and leave a fully visible map alone on regular widths.
+        let map = app.maps.firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 5))
+        if map.frame.maxY > app.frame.maxY {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let startY = min(tab.frame.midY, app.frame.height - 60)
+            let start = origin.withOffset(CGVector(dx: app.frame.midX, dy: startY))
+            let end = origin.withOffset(CGVector(dx: app.frame.midX, dy: 115))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+    }
+
+    func testProfileMapMarkerOpensTheMatchingCafe() {
+        let app = open("editorial-owner-profile")
+        let tab = app.buttons["Public exploration map"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        reveal(tab, in: app)
+        tab.tap()
+        XCTAssertTrue(app.staticTexts["3 cafes"].firstMatch.waitForExistence(timeout: 5))
+        revealProfileMap(in: app, below: tab)
+        let pin = app.buttons["profile.map.pin.C1000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 8))
+        XCTAssertTrue(pin.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(pin.label, "Bad Bunnies Coffee")
+        capture("profile-map-target", in: app)
+        pin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 21, dy: 0)).tap()
+        let detail = app.descendants(matching: .any).matching(identifier: "cafe.detail.sheet").firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        XCTAssertTrue(detail.staticTexts["Bad Bunnies Coffee"].firstMatch.exists)
+        capture("profile-map-detail", in: app)
     }
 
     func testVisitorProfileAtAccessibilitySize() {
@@ -217,6 +256,69 @@ final class MugshotCommunityUITests: XCTestCase {
     private func profile(_ state: String, large: Bool = false) -> XCUIApplication {
         open("editorial-owner-profile", large: large, extra: ["--profile-state=\(state)"])
     }
+
+    // MARK: - Receipt audiences
+
+    func testSavedCafeReceiptShowsPrivateUntilPublicSharingIsConfirmed() {
+        let app = profile("pendingAudience")
+        let audience = app.staticTexts["logASipV3.confirmedAudience"].firstMatch
+        XCTAssertTrue(audience.waitForExistence(timeout: 6))
+        capture("receipt-pending", in: app)
+        XCTAssertTrue(audience.label.hasPrefix("Private at last check"))
+        XCTAssertTrue(audience.label.contains("You chose Everyone"))
+        XCTAssertFalse(audience.label.contains("This sip is public"))
+    }
+
+    func testRestoredReceiptDoesNotGuessTheAudience() {
+        let app = profile("missingAudience")
+        let audience = app.staticTexts["logASipV3.confirmedAudience"].firstMatch
+        XCTAssertTrue(audience.waitForExistence(timeout: 6))
+        capture("receipt-missing", in: app)
+        XCTAssertTrue(audience.label.hasPrefix("Everyone selected"))
+        XCTAssertTrue(audience.label.contains("hasn’t been confirmed"))
+        XCTAssertFalse(audience.label.contains("This sip is public"))
+    }
+
+    func testPrivateFollowUpReceiptExplainsTheAudienceCanChange() {
+        let app = profile("pendingFollowUp")
+        let audience = app.staticTexts["logASipV3.confirmedAudience"].firstMatch
+        XCTAssertTrue(audience.waitForExistence(timeout: 6))
+        capture("visit-receipt-private", in: app)
+        XCTAssertTrue(audience.label.hasPrefix("Private at last check"))
+        XCTAssertTrue(audience.label.contains("visit’s audience"))
+        XCTAssertFalse(audience.label.contains("Only you"))
+        let share = app.buttons["Share"].firstMatch
+        reveal(share, in: app)
+        share.tap()
+        let warning = app.staticTexts["logASipV3.shareAudienceWarning"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 4))
+        XCTAssertTrue(warning.label.contains("visit’s audience"))
+        XCTAssertFalse(app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "stays Private")
+        ).firstMatch.exists)
+        capture("visit-artwork-private", in: app)
+    }
+
+    func testWiderReturnedAudienceStaysVisibleInArtworkPreview() {
+        let app = profile("broaderAudience")
+        let audience = app.staticTexts["logASipV3.confirmedAudience"].firstMatch
+        XCTAssertTrue(audience.waitForExistence(timeout: 6))
+        capture("receipt-broader", in: app)
+        XCTAssertTrue(audience.label.hasPrefix("Everyone at last check"))
+        XCTAssertTrue(audience.label.contains("You chose Private"))
+        let customize = app.buttons["Share"].firstMatch
+        reveal(customize, in: app)
+        customize.tap()
+        let warning = app.staticTexts["logASipV3.shareAudienceWarning"].firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertTrue(warning.label.hasPrefix("Everyone at last check"))
+        capture("receipt-artwork", in: app)
+        XCTAssertFalse(app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "stays Private")
+        ).firstMatch.exists)
+    }
+
+    // MARK: - Profile and favorite cafes
 
     func testLongIdentityAndTextOnlyPublicGrid() {
         let app = profile("long", large: true)
@@ -313,8 +415,16 @@ final class MugshotCommunityUITests: XCTestCase {
         option.tap()
         let pick = app.buttons["Quiet morning"].firstMatch
         reveal(pick, in: app)
+        // A partly visible last row may still be hittable under the Home indicator.
+        for _ in 0..<3 where pick.frame.maxY > app.frame.maxY - 8 {
+            app.swipeUp(velocity: .slow)
+        }
+        let originalHeight = pick.frame.height
+        XCTAssertLessThanOrEqual(pick.frame.maxY, app.frame.maxY)
+        capture("profile-description-before", in: app)
         pick.tap()
-        XCTAssertTrue(pick.isSelected)
+        XCTAssertTrue(pick.wait(for: \.isSelected, toEqual: true, timeout: 3))
+        XCTAssertEqual(pick.frame.height, originalHeight, accuracy: 1)
         capture("profile-description-large", in: app)
         XCTAssertTrue(app.buttons["Choose cafe"].isEnabled)
         app.buttons["Cancel"].firstMatch.tap()
@@ -350,6 +460,11 @@ final class MugshotCommunityUITests: XCTestCase {
         entry.tap()
         app.typeText("Perfect foam")
         capture("profile-custom", in: app)
+        assertFieldClearsKeyboard(entry, in: app, inset: 8)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 4))
+        focusInsideFieldEdge(entry, in: app)
+        XCTAssertEqual(entry.value as? String, "Perfect foam")
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(custom.waitForNonExistence(timeout: 5))
         XCTAssertTrue(reason.exists)
@@ -363,6 +478,8 @@ final class MugshotCommunityUITests: XCTestCase {
         }
     }
 
+    // MARK: - Profile editing and safety
+
     func testEditProfileRejectsMissingNameAndCancels() {
         let app = open("editorial-owner-profile")
         let edit = app.buttons["Edit profile"].firstMatch
@@ -370,6 +487,12 @@ final class MugshotCommunityUITests: XCTestCase {
         edit.tap()
         let name = app.textFields["Your name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 6))
+        let photo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Change profile photo")).firstMatch
+        XCTAssertTrue(photo.exists)
+        XCTAssertTrue(photo.label.contains("right away"))
+        XCTAssertLessThan(name.frame.midY, photo.frame.minY)
+        XCTAssertLessThan(app.textFields["username"].frame.midY, photo.frame.minY)
+        XCTAssertEqual(name.label, "Display name")
         capture("profile-editor", in: app)
         let save = app.buttons["Save profile"]
         XCTAssertTrue(save.isEnabled)
@@ -380,16 +503,59 @@ final class MugshotCommunityUITests: XCTestCase {
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length))
         XCTAssertFalse(save.isEnabled)
         capture("profile-editor-invalid", in: app)
+        assertFieldClearsKeyboard(name, in: app, inset: 13)
         app.typeText("Avery")
         XCTAssertTrue(save.isEnabled)
+        capture("profile-editor-corrected", in: app)
+        assertFieldClearsKeyboard(name, in: app, inset: 13)
         if app.keyboards.firstMatch.exists && app.buttons["Done"].firstMatch.exists {
             app.buttons["Done"].firstMatch.tap()
         }
         reveal(save, in: app)
         capture("profile-editor-end", in: app)
-        app.buttons["Cancel"].firstMatch.tap()
+        tapInsideToolbarEdge(app.buttons["Cancel"].firstMatch)
         XCTAssertTrue(save.waitForNonExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["amanda"].firstMatch.exists)
+    }
+
+    func testTappingInsideTheProfileFieldBorderFocusesOnlyThatField() {
+        let app = profile("edit")
+        let name = app.textFields["Your name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        reveal(name, in: app)
+        focusInsideFieldEdge(name, in: app)
+        name.typeText(" Lee")
+        XCTAssertTrue((name.value as? String)?.contains("Lee") == true)
+        assertFieldClearsKeyboard(name, in: app, inset: 13)
+        app.buttons["Done"].firstMatch.tap()
+        let handle = app.textFields["username"].firstMatch
+        XCTAssertEqual(handle.label, "Username")
+        reveal(handle, in: app)
+        focusInsideFieldEdge(handle, in: app)
+        handle.typeText("x")
+        XCTAssertTrue((handle.value as? String)?.contains("x") == true)
+        assertFieldClearsKeyboard(handle, in: app, inset: 13)
+        capture("profile-handle", in: app)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(handle.waitForNonExistence(timeout: 5))
+    }
+
+    func testOptionalProfileFieldsKeepTheirNameAndClearTheKeyboard() {
+        let app = profile("edit")
+        let city = app.textFields["City"].firstMatch
+        let website = app.textFields["https://..."].firstMatch
+        XCTAssertTrue(city.waitForExistence(timeout: 6))
+        for (field, label) in [(city, "Location"), (website, "Website")] {
+            reveal(field, in: app)
+            XCTAssertEqual(field.label, label)
+            focusInsideFieldEdge(field, in: app)
+            app.typeText("x")
+            XCTAssertTrue((field.value as? String)?.lowercased().contains("x") == true)
+            assertFieldClearsKeyboard(field, in: app, inset: 13)
+            app.buttons["Done"].firstMatch.tap()
+        }
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(city.waitForNonExistence(timeout: 5))
     }
 
     func testProfileAndFriendsFallbacksHaveACloseAction() {
@@ -446,7 +612,7 @@ final class MugshotCommunityUITests: XCTestCase {
         reveal(decline, in: app)
         capture("profile-incoming", in: app)
         let target = decline.frame.height
-        app.buttons["Profile safety actions"].firstMatch.tap()
+        tapInsideToolbarEdge(app.buttons["Profile safety actions"].firstMatch)
         app.buttons["Block user"].firstMatch.tap()
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 4))
@@ -488,6 +654,7 @@ final class MugshotCommunityUITests: XCTestCase {
         app.typeText(" Lee")
         XCTAssertTrue((name.value as? String)?.contains("Lee") == true)
         capture("profile-editor-typing-large", in: app)
+        assertFieldClearsKeyboard(name, in: app, inset: 13)
         if app.keyboards.firstMatch.exists {
             app.buttons["Done"].firstMatch.tap()
         }
@@ -524,6 +691,8 @@ final class MugshotCommunityUITests: XCTestCase {
         if cafe.frame.midY > app.frame.midY { app.swipeUp(velocity: .slow) }
         capture("profile-local-spots-large", in: app)
     }
+
+    // MARK: - Sharing previews
 
     func testPublicProfileArtworkFormatsAndClose() {
         checkProfileArtwork(large: false)

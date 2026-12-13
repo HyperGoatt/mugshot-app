@@ -236,6 +236,105 @@ final class SavedCafeRedesignUITests: XCTestCase {
     }
 
     @MainActor
+    func testChoosingAnInvitationRoleLeavesTheFullIdentityVisible() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-list-controls",
+            "--ui-testing-list-friends", "--ui-testing-reduce-motion"
+        ]
+        app.launch()
+        let picker = app.navigationBars["Invite a friend"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        let view = app.buttons["Can view"].firstMatch
+        let edit = app.buttons["Can edit"].firstMatch
+        XCTAssertTrue(view.isSelected)
+        XCTAssertFalse(edit.isSelected)
+        for button in [view, edit] {
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+        }
+        let center = edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.withOffset(CGVector(dx: 0, dy: 21)).tap()
+        XCTAssertTrue(edit.isSelected)
+        XCTAssertFalse(view.isSelected)
+        let member = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Samira Chamberlain Morales, Saturday coffee group", "@morningvisitors"
+        )).firstMatch
+        XCTAssertTrue(member.exists)
+        attachScreenshot(named: "list-choose-role")
+        let role = app.staticTexts["Role"].firstMatch
+        let row = app.cells.containing(.staticText, identifier: "Role").firstMatch
+        XCTAssertTrue(row.exists)
+        // An inset-grouped cell still masks its corners when its background is clear.
+        XCTAssertGreaterThanOrEqual(role.frame.minX - row.frame.minX, 12)
+        XCTAssertGreaterThanOrEqual(role.frame.minY - row.frame.minY, 5)
+        try app.performAccessibilityAudit(for: [.textClipped]) { issue in
+            let diagnostic = XCTAttachment(string: issue.element?.debugDescription ?? issue.detailedDescription)
+            diagnostic.name = "Invitation clipping"
+            diagnostic.lifetime = .keepAlways
+            self.add(diagnostic)
+            return false
+        }
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["morningvisitors · editor"].exists)
+        XCTAssertFalse(app.staticTexts["aprilreed · editor"].exists)
+    }
+
+    @MainActor
+    func testDraggingOverALongNameDoesNotInviteAFriend() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-list-controls",
+            "--ui-testing-list-friends", "--ui-testing-accessibility-xxxl",
+            "--ui-testing-reduce-motion"
+        ]
+        app.launch()
+        let picker = app.navigationBars["Invite a friend"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        let view = app.buttons["Can view"].firstMatch
+        let edit = app.buttons["Can edit"].firstMatch
+        XCTAssertTrue(view.isSelected)
+        XCTAssertGreaterThanOrEqual(edit.frame.height, 44)
+        edit.tap()
+        XCTAssertTrue(edit.isSelected)
+        XCTAssertFalse(view.isSelected)
+        attachScreenshot(named: "list-choose-editor")
+        try app.performAccessibilityAudit(for: [.textClipped])
+
+        let friend = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Samira Chamberlain")).firstMatch
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.exists)
+        let bounds = list.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<8 {
+            if friend.exists, friend.isHittable, friend.frame.midY < bounds.maxY - 45 { break }
+            let point = origin.withOffset(CGVector(dx: bounds.midX, dy: bounds.maxY - 90))
+            point.press(forDuration: 0.08, thenDragTo: point.withOffset(CGVector(dx: 0, dy: -165)))
+            XCTAssertTrue(picker.exists)
+        }
+        XCTAssertTrue(friend.isHittable)
+        XCTAssertTrue(friend.label.contains("morningvisitors"))
+        // At the end of the list a tall row can contain the whole drag.
+        // Finishing inside the row must not count as a tap.
+        for _ in 0..<3 {
+            let visible = bounds.intersection(friend.frame)
+            XCTAssertGreaterThan(visible.height, 175)
+            let start = origin.withOffset(CGVector(dx: visible.midX, dy: visible.maxY - 25))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -135)))
+            XCTAssertTrue(picker.exists)
+            XCTAssertTrue(friend.isEnabled)
+        }
+        attachScreenshot(named: "list-after-drag")
+        try app.performAccessibilityAudit(for: [.textClipped])
+        friend.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["morningvisitors · editor"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["aprilreed · editor"].exists)
+    }
+
+    @MainActor
     func testPrivateCafeNoteExplainsAndRetainsWantToTry() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated"]
@@ -275,6 +374,26 @@ final class SavedCafeRedesignUITests: XCTestCase {
         detail.swipeUp()
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, "Ask for the window seat")
+    }
+
+    @MainActor
+    func testLibraryLoadingSeparatesInitialAndCachedContent() {
+        for hasCache in [false, true] {
+            let app = XCUIApplication()
+            let scenario = hasCache ? "loading-cached" : "loading-empty"
+            app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=\(scenario)"]
+            app.launch()
+            XCTAssertTrue(app.textFields["saved.search"].waitForExistence(timeout: 8))
+            attachScreenshot(named: "saved-\(scenario)")
+            XCTAssertFalse(app.staticTexts["No favorites yet"].exists)
+            XCTAssertFalse(app.buttons["Retry"].exists)
+            let initial = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Loading saved cafes"))
+            let refresh = app.staticTexts["Refreshing your cafe library…"]
+            XCTAssertEqual(initial.count, hasCache ? 0 : 1)
+            XCTAssertEqual(refresh.exists, hasCache)
+            XCTAssertEqual(app.staticTexts["Harborlight Coffee Roasters"].exists, hasCache)
+            app.terminate()
+        }
     }
 
     @MainActor
