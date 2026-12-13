@@ -1501,6 +1501,19 @@ final class NativeDesignAuditUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 4))
             let drink = name == "long-text" ? "Iced brown sugar and toasted sesame oat cortado" : "Honey oat cortado"
             XCTAssertTrue(app.staticTexts[drink].firstMatch.waitForExistence(timeout: 4))
+            if name == "photo" || name == "missing-file" {
+                let pager = app.collectionViews["Open \(drink) at Harborlight Coffee Roasters"]
+                XCTAssertTrue(pager.waitForExistence(timeout: 4))
+                let state = name == "photo" ? "Photo" : "Photo unavailable"
+                let media = pager.descendants(matching: .any).matching(NSPredicate(format: "label == %@", state))
+                XCTAssertTrue(media.firstMatch.waitForExistence(timeout: 4))
+                XCTAssertEqual(media.count, 1)
+                XCTAssertFalse(pager.images["Warning"].exists)
+                let bounds = media.firstMatch.frame
+                XCTAssertEqual(bounds.width, pager.frame.width, accuracy: 1)
+                XCTAssertEqual(bounds.height, pager.frame.height, accuracy: 1)
+                XCTAssertTrue(pager.frame.insetBy(dx: -1, dy: -1).contains(bounds))
+            }
             capture("memory-" + name, in: app)
             app.terminate()
         }
