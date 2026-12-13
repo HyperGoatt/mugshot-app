@@ -6,6 +6,14 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Leave the selected Map pin in view while opening a cafe. Reflow search,
+  location education, recommendation, friend and cluster content.
+- Separate Saved loading, failure and no results. Give each cafe a distinct
+  selection control and keep Undo visible with search. Release the previous
+  temporary row when another removal replaces Undo.
+- Explain that saving a private cafe note adds the place to Want to Try.
+  Keep personal scores visible while the cafe reflection loads. Give list
+  invitations distinct actions and explain visibility before saving.
 - Move Feed and opened sip text off photos. Keep the same cover crop when
   paging between images. Group the location, date, audience and score with the
   drink and distinguish private notes from captions. Make photo controls

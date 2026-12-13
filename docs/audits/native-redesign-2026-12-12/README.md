@@ -121,6 +121,44 @@ kept the caption and both toolbar actions in view. The comment test typed
 locally, scrolled and checked that only one composer retained the text.
 Remote recipients, external shares and server-side changes were not exercised.
 
+## Map, Saved and cafe lists
+
+The app keeps the map mounted. A result panel uses 36 percent of the
+available height while focused and up to 55 percent when browsing. Selecting
+a pin with coordinates on a compact phone starts at the existing 258 pt
+detent at standard sizes. More details, a swipe, and Close keep their
+original destination. On iPad the search panel is bounded to 484 pt.
+The camera, zoom thresholds, scores and ranking inputs are unchanged.
+
+Two rapid removals exposed a presentation bug. The first Undo timer was
+cancelled when the second took over. Its removed cafe stayed visible in
+Favorites even after undoing the second removal. Retiring that temporary row
+with its timer fixes the duplicate state. The test confirms the result after
+a relaunch. Cafe state mutations, ordering, request generations and local
+rollback are unchanged.
+
+Use the populated Saved fixture and the existing detail-loading,
+detail-error, offline-cached and save-failure scenarios. Check the known
+personal score of 4.8 during loading and failure. The Save note target
+increased from 14.5 pt to 48 pt. Its status stays above the bottom edge and
+dismisses independently of the sheet. The local test opens the note again
+and checks Want to Try.
+
+The list-control fixture includes an editor invitation, a failed refresh,
+membership, a public cafe and an invited-only list. The map-control fixture
+isolates a Friends preview and a cluster. These are production views with
+local models. The invitation and list callbacks are inert. The map fixtures
+confirm selection with a local label. Friend Close measured 9.5 pt before
+and 48 pt after. Scrolling to a friend, tapping the action, dragging the
+header up 110 pt and closing were checked separately. A swipe confined to a
+16 pt label did not cross the 50 pt gesture threshold.
+
+The signed-in loaders, friend membership,
+real directions and list mutations are outside this evidence. Source review
+covered role changes, acceptance, transfer and deletion guards. Authenticated
+For You saves retain the existing optimistic local state and separate remote
+error path. No retry or rollback contract was changed.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

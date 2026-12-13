@@ -25,6 +25,12 @@ struct MugshotRootView: View {
             if showsStandaloneMugsyStudio {
                 NavigationStack { MugsyReminderStudioView(onClose: { showsStandaloneMugsyStudio = false }) }
             } else if MugshotLaunchEnvironment.isUITesting,
+                      ProcessInfo.processInfo.arguments.contains("--ui-testing-map-controls") {
+                MapControlsPreview()
+            } else if MugshotLaunchEnvironment.isUITesting,
+                      ProcessInfo.processInfo.arguments.contains("--ui-testing-list-controls") {
+                CafeListControlsPreview()
+            } else if MugshotLaunchEnvironment.isUITesting,
                ProcessInfo.processInfo.arguments.contains("--ui-testing-activity-inbox") {
                 ActivityInboxPreviewHost()
             } else if MugshotLaunchEnvironment.isUITesting,

@@ -17,6 +17,13 @@ text remains readable regardless of crop. A photo-free sip has a compact
 illustration. Edit Sip keeps the post audience near the caption and shows
 the separate journal restriction. A failed save preserves the caption and shows the error below the toolbar.
 
+Map keeps a browsing area above a short cafe sheet on compact-width phones
+at standard text sizes. Search and location education keep manual search
+available. Saved shows cached results during recovery. Only the current
+Undo can keep a removed cafe temporarily visible. A private cafe note
+explains the existing Want to Try side effect before submission. A cafe
+reflection can load or fail independently of the personal sip average.
+
 The [native review](audits/native-redesign-2026-12-12/README.md) records
 isolated Simulator evidence and the pre-existing completed Cafe handoff
 question. Service behavior and release holds are unchanged.

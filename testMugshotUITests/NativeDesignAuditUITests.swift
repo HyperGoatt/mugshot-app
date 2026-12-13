@@ -28,6 +28,66 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
+    func testFriendPreviewAndClusterKeepPlaceAndScoreReadable() throws {
+        continueAfterFailure = true
+        for cluster in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-map-controls",
+                                   "--ui-testing-accessibility-xxxl"]
+            if cluster { app.launchArguments.append("--cluster-list") }
+            app.launch()
+            let name = "The Archive Coffee Bar Inside the Museum of Contemporary Craft"
+            let target = cluster ? app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch
+                                 : app.buttons["Swipe up or tap for cafe details"]
+            XCTAssertTrue(target.waitForExistence(timeout: 6))
+            capture(cluster ? "map-cluster" : "map-friends", in: app)
+            XCTAssertTrue(target.isHittable)
+            if cluster {
+                XCTAssertEqual(target.label.components(separatedBy: "Friends’ sip avg 4.5").count, 2)
+            }
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44)
+            if !cluster {
+                let close = app.buttons["Close friend cafe preview"]
+                XCTAssertTrue(close.isHittable)
+                XCTAssertGreaterThanOrEqual(close.frame.height, 44)
+                let info = app.scrollViews["map.friend.info"]
+                XCTAssertTrue(info.exists)
+                let friend = app.otherElements["Jordan McKenzie, 2 sips"].firstMatch
+                for _ in 0..<4 where !friend.isHittable { info.swipeUp(velocity: .slow) }
+                XCTAssertTrue(friend.isHittable)
+                capture("map-friends-scrolled", in: app)
+            }
+            try app.performAccessibilityAudit(for: [.textClipped, .hitRegion, .sufficientElementDescription])
+            target.tap()
+            XCTAssertTrue(app.staticTexts[cluster ? name : "Opened"].waitForExistence(timeout: 4))
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testFriendPreviewSupportsSwipeAndDismiss() {
+        for open in [true, false] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-map-controls"]
+            app.launch()
+            let header = app.staticTexts["Friends who logged a sip here"]
+            XCTAssertTrue(header.waitForExistence(timeout: 6))
+            let close = app.buttons["Close friend cafe preview"]
+            XCTAssertGreaterThanOrEqual(close.frame.width, 44)
+            if open {
+                capture("map-friends-standard", in: app)
+                // A swipe on the 16 pt label can travel less than the 50 pt gesture threshold.
+                let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)))
+            } else {
+                close.tap()
+            }
+            XCTAssertTrue(app.staticTexts[open ? "Opened" : "Closed"].waitForExistence(timeout: 3))
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testSavePhasesKeepSubmissionDisabled() {
         for (phase, label) in [
             ("checking", "Checking sharing"), ("saving", "Saving · Friends"),

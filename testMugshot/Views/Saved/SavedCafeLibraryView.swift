@@ -13,6 +13,11 @@ struct SavedTabView: View {
     @State private var selectedSection: SavedLibrarySection = .cafes
     @State private var selectedCategory: SavedCafeCategory = .favorites
     @State private var searchText = ""
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    @Environment(\.horizontalSizeClass) private var widthClass
+    private var reduceMotion: Bool { motionOverride ?? systemReduceMotion }
     @State private var activeSheet: SavedLibrarySheet?
     @State private var isLoading = false
     @State private var loadError: String?
@@ -107,7 +112,16 @@ struct SavedTabView: View {
                     }
                 }
             }
+            .frame(maxWidth: 712)
+            .frame(maxWidth: .infinity)
             .background(Color.creamWhite)
+            .onChange(of: selectedCategory) { _, _ in searchFocused = false }
+            .onChange(of: sortRaw) { _, _ in searchFocused = false }
+            .onChange(of: densityRaw) { _, _ in searchFocused = false }
+            .onChange(of: selectedSection) { _, _ in searchFocused = false }
+            .onChange(of: tabIsActive) { _, active in
+                if !active { searchFocused = false }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .task(id: "\(authModel.authenticatedUser?.id.uuidString ?? "guest")-\(dataManager.journalRevision)-\(tabIsActive)") {
                 guard tabIsActive else { return }
@@ -122,7 +136,7 @@ struct SavedTabView: View {
                 CafeDetailView(
                     cafe: cafe,
                     dataManager: dataManager,
-                    initialDetent: .medium,
+                    initialDetent: dynamicTypeSize.isAccessibilitySize ? .large : .medium,
                     onLogVisitRequested: onLogVisitRequested,
                     onAuthenticationRequired: onAuthenticationRequired
                 )
@@ -137,11 +151,16 @@ struct SavedTabView: View {
         }
         .overlay(alignment: .bottom) {
             if let feedback {
-                SavedLibraryFeedbackBar(feedback: feedback, onUndo: undoFeedback)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 102)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(3)
+                SavedLibraryFeedbackBar(
+                    feedback: feedback,
+                    isSyncing: feedback.cafe.map { mutationCoordinator.isSyncing($0.id) } ?? false,
+                    onUndo: undoFeedback
+                )
+                .frame(maxWidth: 600)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 116)
+                .transition(.opacity)
+                .zIndex(3)
             }
         }
     }
@@ -157,11 +176,32 @@ struct SavedTabView: View {
                     label: { $0.rawValue }
                 )
             } else {
-                MugshotSegmentedControl(
-                    options: SavedLibrarySection.allCases,
-                    selection: sectionSelection,
-                    title: { $0.rawValue }
-                )
+                HStack(spacing: 24) {
+                    ForEach(SavedLibrarySection.allCases, id: \.self) { section in
+                        let selected = selectedSection == section
+                        Button {
+                            withAnimation(reduceMotion ? nil : DesignSystem.Motion.fast) {
+                                sectionSelection.wrappedValue = section
+                            }
+                        } label: {
+                            Text(section.rawValue)
+                                .font(.body.weight(selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .overlay(alignment: .bottom) {
+                                    if selected {
+                                        Capsule().fill(Color.mugshotSageText).frame(height: 2)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
+                }
+                .overlay(alignment: .bottom) { Divider() }
+                .accessibilityElement(children: .contain)
             }
         }
         .accessibilityIdentifier("saved.section")
@@ -196,8 +236,15 @@ struct SavedTabView: View {
     private var cafeLibrary: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                MugshotScreenHeader("Saved", subtitle: "Your personal cafe library")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                MugshotScreenHeader("Saved") {
+                    let count = projectedCafes.count
+                    if count > 0 || (!displayedIsLoading && displayedLoadError == nil) {
+                        Text(count == 1 ? "1 cafe" : "\(count) cafes")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .accessibilityValue("Shown")
+                    }
+                }
 
                 Section {
                     cafeLibraryControls
@@ -221,10 +268,6 @@ struct SavedTabView: View {
                         .padding(.bottom, 8)
                     }
 
-                    Color.clear
-                        .frame(height: 4)
-                        .accessibilityHidden(true)
-
                     if displayedIsLoading, projectedCafes.isEmpty {
                         ForEach(0..<3, id: \.self) { _ in
                             SavedCafeCardPlaceholder(density: density)
@@ -232,8 +275,9 @@ struct SavedTabView: View {
                                 .padding(.bottom, 12)
                         }
                     } else if projectedCafes.isEmpty {
-                        emptyState
-                            .padding(.horizontal, 16)
+                        if displayedLoadError == nil {
+                            emptyState.padding(.horizontal, 16)
+                        }
                     } else {
                         ForEach(projectedCafes) { cafe in
                             cafeLibraryRow(cafe)
@@ -251,10 +295,11 @@ struct SavedTabView: View {
                     }
                 }
             }
-            .padding(.bottom, 108)
+            .padding(.bottom, feedback == nil ? 124 : 220)
             .accessibilityElement(children: tabIsActive ? .contain : .ignore)
             .accessibilityHidden(!tabIsActive)
         }
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await refreshLibrary() }
         .accessibilityIdentifier("saved.cafeLibrary.scroll")
     }
@@ -275,21 +320,22 @@ struct SavedTabView: View {
                         options: SavedCafeCategory.allCases,
                         selection: $selectedCategory,
                         title: { $0.rawValue },
-                        accessibilityIdentifier: { "saved.category.\($0.id)" },
-                        selectedColor: Color.mugshotMint.opacity(0.34)
+                        accessibilityIdentifier: { "saved.category.\($0.id)" }
                     )
                 }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
 
-            searchAndFilter
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-
-            libraryControls
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+            let row = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            row {
+                searchAndFilter
+                libraryControls
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
     }
 
@@ -330,24 +376,32 @@ struct SavedTabView: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundColor(.roastBrown)
                 .accessibilityHidden(true)
-            TextField(dynamicTypeSize.isAccessibilitySize ? "Search" : "Search your cafes", text: $searchText)
-                .font(dynamicTypeSize.isAccessibilitySize ? .system(size: 22) : .body)
+            TextField("Search your cafes", text: $searchText, prompt: Text("Search").foregroundColor(.roastBrown))
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 46)
                 .foregroundColor(.inputText)
+                .focused($searchFocused)
                 .submitLabel(.search)
+                .onSubmit { searchFocused = false }
                 .accessibilityIdentifier("saved.search")
             if !searchText.isEmpty {
                 Button {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.tertiaryText)
+                        .font(.system(size: 18))
+                        .foregroundColor(.roastBrown)
                         .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
         }
         .padding(.leading, 14)
-        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 52)
+        .padding(.trailing, searchText.isEmpty ? 8 : 4)
+        .frame(minHeight: 48)
         .background(Color.foamWhite)
         .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
@@ -356,34 +410,24 @@ struct SavedTabView: View {
     private var libraryControls: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 8) {
+                VStack(spacing: 4) {
                     sortMenu(accessibilityLayout: true)
-
-                    Text("\(projectedCafes.count) \(projectedCafes.count == 1 ? "cafe" : "cafes")")
-                        .font(.system(size: 20))
-                        .foregroundColor(.secondaryText)
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .accessibilityLabel("\(projectedCafes.count) cafes shown")
-
                     densityMenu(accessibilityLayout: true)
                 }
-            } else {
-                HStack(spacing: 8) {
+            } else if widthClass == .regular {
+                HStack(spacing: 12) {
                     sortMenu(accessibilityLayout: false)
-
-                    Spacer(minLength: 4)
-
-                    Text("\(projectedCafes.count) \(projectedCafes.count == 1 ? "cafe" : "cafes")")
-                        .font(.subheadline)
-                        .foregroundColor(.secondaryText)
-                        .accessibilityLabel("\(projectedCafes.count) cafes shown")
-
-                    Spacer(minLength: 4)
-
                     densityMenu(accessibilityLayout: false)
                 }
+            } else {
+                HStack(spacing: 4) {
+                    sortMenu(accessibilityLayout: false)
+                    densityMenu(accessibilityLayout: false)
+                }
+                .labelStyle(.iconOnly)
             }
         }
+        .foregroundStyle(Color.mugshotSageText)
     }
 
     private func sortMenu(accessibilityLayout: Bool) -> some View {
@@ -395,7 +439,9 @@ struct SavedTabView: View {
             }
         } label: {
             Label(sort.rawValue, systemImage: sort.systemImage)
-                .font(accessibilityLayout ? .system(size: 20, weight: .semibold) : .subheadline.weight(.semibold))
+                .font(accessibilityLayout ? .subheadline.weight(.semibold) : .body.weight(.medium))
+                .frame(minWidth: 44, minHeight: 48)
+                .contentShape(Rectangle())
                 .foregroundColor(.mugshotSageText)
                 .frame(maxWidth: accessibilityLayout ? .infinity : nil, minHeight: accessibilityLayout ? 52 : 44, alignment: .leading)
         }
@@ -412,10 +458,14 @@ struct SavedTabView: View {
             }
         } label: {
             Label(density.rawValue, systemImage: density.systemImage)
-                .font(accessibilityLayout ? .system(size: 20, weight: .semibold) : .subheadline.weight(.semibold))
+                .font(accessibilityLayout ? .subheadline.weight(.semibold) : .body.weight(.medium))
+                .frame(minWidth: 44, minHeight: 48)
+                .contentShape(Rectangle())
                 .foregroundColor(.mugshotSageText)
                 .frame(maxWidth: accessibilityLayout ? .infinity : nil, minHeight: accessibilityLayout ? 52 : 44, alignment: .leading)
         }
+        .accessibilityLabel(density.rawValue)
+        .accessibilityHint("Choose cards or compact rows")
     }
 
     private func accessibilitySelectionMenu<Option: Hashable>(
@@ -433,7 +483,7 @@ struct SavedTabView: View {
         } label: {
             HStack(spacing: 10) {
                 Text(label(selection.wrappedValue))
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 14, weight: .bold))
@@ -450,26 +500,25 @@ struct SavedTabView: View {
     private var emptyState: some View {
         let hasQuery = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 14) {
-            MugsyModelView(configuration: emptyScene.configuration)
-            .frame(width: 132, height: 132)
+            if !hasQuery {
+                MugsyModelView(configuration: emptyScene.configuration)
+                    .frame(width: 132, height: 132)
+            }
 
             Text(hasQuery ? "No cafes match" : emptyTitle)
                 .mugshotDisplay(size: 24)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundColor(.espressoBrown)
-            Text(hasQuery ? "Try clearing your search." : emptyMessage)
+            Text(hasQuery ? "Try another cafe name or clear the search above." : emptyMessage)
                 .font(.body)
                 .foregroundColor(.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if hasQuery {
-                Button("Clear search") {
-                    searchText = ""
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            } else {
+            if !hasQuery {
                 VStack(spacing: 10) {
                     Button {
-                        withAnimation(DesignSystem.Motion.base) {
+                        withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
                             tabCoordinator.selectedTab = .map
                         }
                     } label: {
@@ -480,7 +529,7 @@ struct SavedTabView: View {
                     .accessibilityHint("Switches to Map to discover cafes")
 
                     Button {
-                        withAnimation(DesignSystem.Motion.base) {
+                        withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
                             tabCoordinator.selectedTab = .add
                         }
                     } label: {
@@ -631,12 +680,20 @@ struct SavedTabView: View {
     }
 
     private func showFeedback(_ value: SavedLibraryFeedback) {
+        // Keep Undo above the keyboard even when a row is selected mid-search.
+        searchFocused = false
         feedbackTask?.cancel()
-        withAnimation(DesignSystem.Motion.base) { feedback = value }
+        withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
+            // Only the active Undo owns a temporary row. A replaced timer never fires.
+            if let previous = feedback?.cafe?.id, previous != value.cafe?.id {
+                pendingRows.removeValue(forKey: previous)
+            }
+            feedback = value
+        }
         feedbackTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
-            withAnimation(DesignSystem.Motion.base) {
+            withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
                 feedback = nil
                 if let cafeID = value.cafe?.id { pendingRows.removeValue(forKey: cafeID) }
             }
@@ -658,7 +715,7 @@ struct SavedTabView: View {
             userID: authModel.authenticatedUser?.id,
             analyticsSurface: .saved
         ) { _ in }
-        withAnimation(DesignSystem.Motion.base) { self.feedback = nil }
+        withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { self.feedback = nil }
     }
 
     private func presentLists(for cafe: Cafe) {
@@ -772,30 +829,45 @@ private struct SavedLibraryFeedback: Identifiable {
 
 private struct SavedLibraryFeedbackBar: View {
     let feedback: SavedLibraryFeedback
+    let isSyncing: Bool
     let onUndo: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(.mugshotSageText)
-            Text(feedback.message)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.espressoBrown)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 10) {
+                if isSyncing {
+                    ProgressView()
+                } else {
+                    Image(systemName: feedback.cafe == nil ? "exclamationmark.circle" : "checkmark.circle")
+                        .foregroundStyle(Color.mugshotSageText)
+                        .accessibilityHidden(true)
+                }
+                Text(isSyncing ? "Updating saved cafe…" : feedback.message)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if feedback.cafe != nil {
-                Button("Undo", action: onUndo)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(.mugshotSageText)
-                    .frame(minWidth: 44, minHeight: 44)
+                Button(action: onUndo) {
+                    Text("Undo")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minWidth: 44, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
-        .shadow(color: DesignSystem.cardShadow.color, radius: 18, y: 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, feedback.cafe == nil ? 14 : 4)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .overlay { RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine) }
+        .shadow(color: DesignSystem.cardShadow.color, radius: 12, y: 4)
         .accessibilityElement(children: .contain)
     }
 }
@@ -805,25 +877,32 @@ private struct InlineSavedLibraryStatus: View {
     let message: String
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: systemImage)
-                .foregroundColor(.mugshotSageText)
-            Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondaryText)
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Label(message, systemImage: systemImage)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.mugshotSageText)
-                    .frame(minHeight: 44)
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minWidth: 44, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12)
-        .background(Color.sandBeige.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, 8)
+        .background(Color.sandBeige.opacity(0.5), in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
     }
 }
 

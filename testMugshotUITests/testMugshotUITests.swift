@@ -723,6 +723,9 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testPolishedTabSurfacesPassAccessibilityAudit() throws {
+        // These screens are independently reachable. Report every issue on a
+        // pass so a problem on Map cannot mask one in Journal.
+        continueAfterFailure = true
         let app = launch(reset: true)
 
         app.buttons["mugshot.tab.map"].tap()
@@ -746,7 +749,14 @@ final class testMugshotUITests: XCTestCase {
 
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(app.staticTexts["Feed"].waitForExistence(timeout: 3))
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait])
+        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
+            let node = issue.element.map { "\($0.debugDescription) \($0.frame) \($0.identifier) \($0.label)" }
+            let diagnostic = XCTAttachment(string: "\(issue.detailedDescription)\n\(node ?? "Unattributed")")
+            diagnostic.name = "Feed accessibility"
+            diagnostic.lifetime = .keepAlways
+            self.add(diagnostic)
+            return false
+        }
 
         app.buttons["mugshot.tab.saved"].tap()
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 3))

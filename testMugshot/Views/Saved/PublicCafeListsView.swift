@@ -43,7 +43,7 @@ struct PublicCafeListsSection: View {
     private func listRow(title: String, lists: [PublicCafeList]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -130,39 +130,31 @@ struct PublicCafeListLinkView: View {
 
 private struct PublicCafeListTile: View {
     let list: PublicCafeList
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                Image(systemName: "globe.americas.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
-                    .frame(width: 36, height: 36)
-                    .background(Color.mugshotSage.opacity(0.12), in: Circle())
-                Spacer()
-                if list.isFollowing {
-                    Label("Following", systemImage: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.mugshotSage)
-                }
-            }
-
+            Label(list.isFollowing ? "Following" : "Public list",
+                  systemImage: list.isFollowing ? "checkmark" : "globe.americas.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
             Text(list.title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Text("by \(list.creator.visibleName)")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.secondaryText)
-                .lineLimit(1)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
             Label(
                 "\(list.cafeCount) \(list.cafeCount == 1 ? "cafe" : "cafes")",
                 systemImage: "cup.and.saucer.fill"
             )
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(.secondaryText)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
         }
-        .frame(width: 190, height: 138, alignment: .topLeading)
+        .frame(width: textSize.isAccessibilitySize ? 260 : 218, alignment: .topLeading)
+        .frame(minHeight: 116, alignment: .topLeading)
         .padding(14)
         .cardStyle()
         .accessibilityElement(children: .combine)
@@ -179,6 +171,8 @@ struct PublicCafeListDetailView: View {
     @State private var isWorking = false
     @State private var errorMessage: String?
     @State private var statusMessage: String?
+    @State private var savingCafeID: UUID?
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var commentText = ""
     @State private var presentedCafe: Cafe?
 
@@ -212,16 +206,16 @@ struct PublicCafeListDetailView: View {
                         "Inspired by \(inspiration.creator.visibleName)",
                         systemImage: "sparkles"
                     )
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                     .padding(.horizontal, 16)
                 }
 
-                if let statusMessage {
+                if let statusMessage, !isWorking, errorMessage == nil {
                     InlineCafeListNotice(
-                        title: "Cafe list updated",
+                        title: currentUserID == nil ? "Sign in to continue" : "Cafe list updated",
                         message: statusMessage,
-                        style: .success
+                        style: currentUserID == nil ? .warning : .success
                     )
                     .padding(.horizontal, 16)
                 }
@@ -242,7 +236,15 @@ struct PublicCafeListDetailView: View {
                     commentsSection
                 }
             }
+            .frame(maxWidth: 720)
             .padding(.bottom, 36)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: isWorking) { _, working in
+            if working { statusMessage = nil }
+        }
+        .onChange(of: errorMessage) { _, error in
+            if error != nil { statusMessage = nil }
         }
         .background(Color.creamWhite)
         .navigationTitle("Public cafe list")
@@ -266,18 +268,18 @@ struct PublicCafeListDetailView: View {
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.creator.visibleName)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Text("\(list.followerCount) followers · \(list.cafeCount) cafes")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
             }
             Spacer()
         }
     }
 
     private var actionRow: some View {
-        HStack(spacing: 9) {
+        CafeListActions {
             Button {
                 Task { await toggleFollowing() }
             } label: {
@@ -286,25 +288,25 @@ struct PublicCafeListDetailView: View {
                     systemImage: list.isFollowing ? "checkmark" : "plus"
                 )
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.mugshotSage)
+            .buttonStyle(PrimaryButtonStyle())
 
             Button {
                 Task { await copyList() }
             } label: {
                 Label("Copy", systemImage: "square.on.square")
             }
-            .buttonStyle(.bordered)
-            .tint(.mugshotSage)
+            .buttonStyle(SecondaryButtonStyle())
 
             if let url = MugshotShareConfiguration.load().publicBaseURL?
                 .appendingPathComponent("l")
                 .appendingPathComponent(list.slug) {
                 ShareLink(item: url) {
                     Image(systemName: "square.and.arrow.up")
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
-                .tint(.mugshotSage)
+                .buttonStyle(.plain)
+                .tint(.mugshotSageText)
                 .accessibilityLabel("Share cafe list")
             }
         }
@@ -333,8 +335,15 @@ struct PublicCafeListDetailView: View {
                             item: item,
                             isSaved: dataManager.getCafe(id: item.cafeID)?.wantToTry == true,
                             isWorking: isWorking,
+                            isSaving: savingCafeID == item.id,
                             onOpen: { open(item) },
-                            onSave: { Task { await save(item) } },
+                            onSave: {
+                                Task {
+                                    savingCafeID = item.id
+                                    defer { savingCafeID = nil }
+                                    await save(item)
+                                }
+                            },
                             onDirections: { openDirections(for: item) }
                         )
                     }
@@ -349,19 +358,27 @@ struct PublicCafeListDetailView: View {
             MugshotSectionTitle(
                 title: "Comments",
                 subtitle: list.commentsEnabled
-                    ? "Keep the planning conversation useful and kind."
+                    ? "Comments are visible to anyone who can see this public list."
                     : "The creator turned comments off."
             )
             .padding(.horizontal, 16)
 
             if list.canComment {
-                HStack(alignment: .bottom, spacing: 9) {
+                let composer = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+                composer {
                     TextField("Add a comment", text: $commentText, axis: .vertical)
                         .lineLimit(1 ... 4)
                         .textFieldStyle(.roundedBorder)
-                    Button("Post") { Task { await postComment() } }
-                        .font(.system(size: 13, weight: .bold))
-                        .disabled(commentText.remoteTrimmedNonEmpty == nil || isWorking)
+                        .frame(minHeight: 44)
+                    Button { Task { await postComment() } } label: {
+                        Text("Post")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 48, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(commentText.remoteTrimmedNonEmpty == nil || isWorking)
                 }
                 .padding(.horizontal, 16)
             }
@@ -375,10 +392,10 @@ struct PublicCafeListDetailView: View {
                     )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(comment.author.visibleName)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         Text(comment.body)
-                            .font(.system(size: 13))
+                            .font(.subheadline)
                             .foregroundColor(.primaryText)
                     }
                     Spacer(minLength: 6)
@@ -394,12 +411,14 @@ struct PublicCafeListDetailView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .foregroundColor(.secondaryText)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
+                            .foregroundStyle(Color.roastBrown)
                     }
                     .accessibilityLabel("Comment actions")
                 }
-                .padding(12)
-                .cardStyle()
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) { Divider() }
                 .padding(.horizontal, 16)
             }
         }
@@ -590,6 +609,8 @@ private struct PublicCafeListItemRow: View {
     let item: PublicCafeListItem
     let isSaved: Bool
     let isWorking: Bool
+    var isSaving = false
+    @Environment(\.dynamicTypeSize) private var textSize
     let onOpen: () -> Void
     let onSave: () -> Void
     let onDirections: () -> Void
@@ -597,7 +618,10 @@ private struct PublicCafeListItemRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                let row = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                row {
                     if let photoURL = item.photoURL?.remoteTrimmedNonEmpty {
                         RemotePhotoImageView(
                             urlString: photoURL,
@@ -609,47 +633,75 @@ private struct PublicCafeListItemRow: View {
                     } else {
                         Image(systemName: "cup.and.saucer.fill")
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(width: 62, height: 62)
                             .background(Color.mugshotSage.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.cafeName)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.headline)
                             .foregroundColor(.espressoBrown)
                         if let location = item.cafeAddress ?? item.cafeCity {
                             Text(location)
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(1)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let caption = item.caption?.remoteTrimmedNonEmpty {
                             Text(caption)
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(2)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Opens cafe details")
 
-            HStack(spacing: 9) {
+            CafeListActions {
                 Button(action: onDirections) {
-                    Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    if textSize.isAccessibilitySize {
+                        Text("Directions")
+                    } else {
+                        Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SecondaryButtonStyle())
                 Button(action: onSave) {
-                    Label(isSaved ? "Saved" : "Want to Try", systemImage: isSaved ? "checkmark" : "bookmark")
+                    if isSaving {
+                        Text("Saving…")
+                    } else if textSize.isAccessibilitySize {
+                        Text(isSaved ? "Saved" : "Want to Try")
+                    } else {
+                        Label(isSaved ? "Saved" : "Want to Try", systemImage: isSaved ? "checkmark" : "bookmark")
+                            .font(.subheadline.weight(.semibold))
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.mugshotSage)
+                .buttonStyle(PrimaryButtonStyle())
             }
-            .font(.system(size: 12, weight: .bold))
             .disabled(isWorking || isSaved)
         }
-        .padding(13)
-        .cardStyle()
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
+
+#if DEBUG
+extension PublicCafeListsSection {
+    static func sampleRow(_ person: CafeListPerson) -> some View {
+        PublicCafeListItemRow(
+            item: PublicCafeListItem(
+                id: UUID(), cafeID: UUID(), position: 1, caption: "Ask for the window seat.",
+                cafeName: "The Archive Coffee Bar Inside the Museum of Contemporary Craft",
+                cafeAddress: "150 Market Street, Mezzanine Level", cafeCity: nil, latitude: nil, longitude: nil,
+                appleMapsPlaceID: nil, legacyApplePlaceID: nil, websiteURL: nil, photoURL: nil, contributor: person
+            ),
+            isSaved: false, isWorking: false, onOpen: {}, onSave: {}, onDirections: {}
+        )
+    }
+}
+#endif

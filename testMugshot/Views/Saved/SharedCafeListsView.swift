@@ -1,7 +1,21 @@
 import MapKit
 import SwiftUI
 
+/// Keeps action labels intact when the sheet, type size or language changes.
+struct CafeListActions<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { content() }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 8) { content() }
+        }
+    }
+}
+
 struct SharedCafeListsView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @ObservedObject var dataManager: DataManager
     let currentUserID: UUID
 
@@ -28,20 +42,21 @@ struct SharedCafeListsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
+            let header = textSize >= .xLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            header {
                 MugshotSectionTitle(
                     title: "Cafe lists",
                     subtitle: "Save a route, plan a trip, or build one together."
                 )
-                Spacer(minLength: 8)
                 Button {
                     activeSheet = .create(accountID: currentUserID)
                 } label: {
                     Label("New list", systemImage: "plus")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
-                .tint(Color.mugshotSage)
+                .buttonStyle(SecondaryButtonStyle())
                 .accessibilityHint("Creates a private or shared cafe list")
             }
 
@@ -157,16 +172,16 @@ struct SharedCafeListsView: View {
             HStack(spacing: 13) {
                 Image(systemName: "rectangle.stack.badge.plus")
                     .font(.system(size: 23, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(width: 44, height: 44)
                     .background(Color.mugshotSage.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Start a cafe list")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.headline)
                         .foregroundColor(.espressoBrown)
                     Text("Try a neighborhood crawl, a trip, or a coffee date list.")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 8)
@@ -307,9 +322,14 @@ private struct CafeListInvitationCard: View {
     let onDecline: () -> Void
     let onAccept: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 11) {
+            let identity = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            identity {
                 MugshotAvatar(
                     name: list.inviter?.visibleName ?? list.owner.visibleName,
                     size: 42,
@@ -317,26 +337,22 @@ private struct CafeListInvitationCard: View {
                 )
                 VStack(alignment: .leading, spacing: 3) {
                     Text(list.title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.headline)
                         .foregroundColor(.espressoBrown)
                     Text(invitationDescription)
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
-                Spacer(minLength: 4)
-                Image(systemName: list.invitedRole == "editor" ? "pencil.and.list.clipboard" : "eye.fill")
-                    .foregroundColor(.mugshotSage)
-                    .accessibilityHidden(true)
             }
+            .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 9) {
+            CafeListActions {
                 Button("Decline", action: onDecline)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryButtonStyle())
                     .accessibilityLabel("Decline invitation to \(list.title)")
                     .accessibilityHint("Removes this invitation")
                 Button("Join", action: onAccept)
-                    .buttonStyle(.borderedProminent)
-                    .tint(.mugshotSage)
+                    .buttonStyle(PrimaryButtonStyle())
                     .accessibilityLabel("Join \(list.title)")
                     .accessibilityHint(joinAccessibilityHint)
                 if showsProgress {
@@ -344,13 +360,12 @@ private struct CafeListInvitationCard: View {
                         .controlSize(.small)
                         .accessibilityLabel("Responding to invitation to \(list.title)")
                 }
-                Spacer()
             }
-            .font(.system(size: 13, weight: .bold))
             .disabled(actionsDisabled)
         }
-        .padding(14)
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
     }
 
@@ -376,37 +391,19 @@ private struct CollaborativeCafeListTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .bottomLeading) {
-                if let photoURL = list.previewPhotoURL?.remoteTrimmedNonEmpty {
-                    RemotePhotoImageView(
-                        urlString: photoURL,
-                        placeholderSystemName: "map.fill",
-                        contentMode: .fill
-                    )
-                } else {
-                    LinearGradient(
-                        colors: [Color.mugshotMint.opacity(0.84), Color.mugshotSage.opacity(0.78)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .overlay(alignment: .trailing) {
-                        Image(systemName: "map.fill")
-                            .font(.system(size: 48, weight: .semibold))
-                            .foregroundColor(.foamWhite.opacity(0.17))
-                            .padding(.trailing, 18)
+            if let photoURL = list.previewPhotoURL?.remoteTrimmedNonEmpty {
+                Rectangle().fill(Color.sandBeige)
+                    .frame(height: 104)
+                    .overlay {
+                        RemotePhotoImageView(
+                            urlString: photoURL, placeholderSystemName: "map.fill", contentMode: .fill
+                        )
                     }
-                }
-
-                Label(list.visibility.title, systemImage: visibilityIcon)
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(.foamWhite)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 7)
-                    .background(Color.espressoBrown.opacity(0.62), in: Capsule())
-                    .padding(10)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
             }
-            .frame(minHeight: 92)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Label(list.visibility.title, systemImage: visibilityIcon)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
 
             Text(list.title)
                 .font(.headline.weight(.bold))
@@ -416,7 +413,7 @@ private struct CollaborativeCafeListTile: View {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
                             countLabels
                         }
                         Text(list.roleTitle)
@@ -429,19 +426,19 @@ private struct CollaborativeCafeListTile: View {
                     }
                 }
             }
-            .font(.caption2.weight(.semibold))
-            .foregroundColor(.secondaryText)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
             .fixedSize(horizontal: false, vertical: true)
 
             if let address = list.previewAddress?.remoteTrimmedNonEmpty {
                 Label(address, systemImage: "mappin.circle.fill")
-                    .font(.caption2.weight(.medium))
-                    .foregroundColor(.tertiaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(width: tileWidth, alignment: .leading)
-        .frame(minHeight: 222, alignment: .topLeading)
+        .frame(minHeight: 116, alignment: .topLeading)
         .padding(12)
         .cardStyle()
         .accessibilityElement(children: .combine)
@@ -458,7 +455,7 @@ private struct CollaborativeCafeListTile: View {
     }
 
     private var tileWidth: CGFloat {
-        dynamicTypeSize.isAccessibilitySize ? 260 : 198
+        dynamicTypeSize.isAccessibilitySize ? 260 : 218
     }
 
     private var accessibilitySummary: String {
@@ -496,6 +493,7 @@ private struct CollaborativeCafeListDetailView: View {
     let onRemoved: () -> Void
     let onUpdated: (CollaborativeCafeList) -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     @State private var list: CollaborativeCafeList
     @State private var isLoading = true
@@ -537,7 +535,7 @@ private struct CollaborativeCafeListDetailView: View {
                     .padding(.horizontal, 16)
                 }
 
-                if let statusMessage {
+                if let statusMessage, errorMessage == nil, !isMutating {
                     InlineCafeListNotice(
                         title: "Cafe list updated",
                         message: statusMessage,
@@ -567,6 +565,7 @@ private struct CollaborativeCafeListDetailView: View {
                     detailContent
                 }
             }
+            .frame(maxWidth: 720)
             .padding(.bottom, 40)
         }
         .background(Color.creamWhite)
@@ -665,15 +664,14 @@ private struct CollaborativeCafeListDetailView: View {
             }
 
             if list.canEditItems || list.canManage {
-                HStack(spacing: 10) {
+                CafeListActions {
                     if list.canEditItems {
                         Button {
                             activeSheet = .addCafe
                         } label: {
                             Label("Add cafe", systemImage: "plus")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.mugshotSage)
+                        .buttonStyle(PrimaryButtonStyle())
                     }
                     if list.canManage {
                         Button {
@@ -681,11 +679,9 @@ private struct CollaborativeCafeListDetailView: View {
                         } label: {
                             Label("Invite", systemImage: "person.badge.plus")
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.mugshotSage)
+                        .buttonStyle(SecondaryButtonStyle())
                     }
                     if isMutating { ProgressView().controlSize(.small) }
-                    Spacer()
                 }
                 .padding(.horizontal, 16)
                 .disabled(isMutating)
@@ -741,7 +737,7 @@ private struct CollaborativeCafeListDetailView: View {
             MugshotSectionTitle(
                 title: "People",
                 subtitle: list.canManage
-                    ? "Owners manage roles; invitations require acceptance."
+                    ? "Owners manage roles. People choose whether to join."
                     : "People who accepted this list."
             )
             .padding(.horizontal, 16)
@@ -765,16 +761,19 @@ private struct CollaborativeCafeListDetailView: View {
             }
 
             if list.resolvedMembers.isEmpty {
-                Text("Only you are on this list. Invite a friend when you’re ready to plan together.")
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondaryText)
+                Text(list.canManage ? "You can invite a friend whenever you’re ready." : "No other collaborators to show.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
                     .padding(.horizontal, 16)
             }
         }
     }
 
     private var summaryMetrics: some View {
-        HStack(spacing: 9) {
+        let layout = textSize >= .xLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        return layout {
             metric("\(list.cafeCount)", label: list.cafeCount == 1 ? "cafe" : "cafes", icon: "cup.and.saucer.fill")
             metric("\(list.collaboratorCount)", label: "collaborators", icon: "person.2.fill")
             metric(list.roleTitle, label: "your access", icon: roleIcon)
@@ -785,13 +784,13 @@ private struct CollaborativeCafeListDetailView: View {
         VStack(spacing: 12) {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 30, weight: .semibold))
-                .foregroundColor(.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
             Text("Cafe details stay private until you join")
-                .font(.system(size: 17, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
-            Text("Return to Cafe lists to accept or decline this invitation. MugShot won’t add you automatically.")
-                .font(.system(size: 13))
-                .foregroundColor(.secondaryText)
+            Text("Return to Cafe lists to accept or decline this invitation. Mugshot won’t add you automatically.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -810,18 +809,14 @@ private struct CollaborativeCafeListDetailView: View {
     private func metric(_ value: String, label: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(value, systemImage: icon)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.espressoBrown)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundColor(.secondaryText)
-                .lineLimit(1)
+                .font(.footnote)
+                .foregroundStyle(Color.roastBrown)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(11)
-        .background(Color.sandBeige.opacity(0.52), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -1057,10 +1052,15 @@ private struct CollaborativeCafeListItemRow: View {
     let onMoveDown: () -> Void
     let onRemove: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 10) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                let layout = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     Group {
                         if let photoURL = item.photoURL?.remoteTrimmedNonEmpty {
                             RemotePhotoImageView(
@@ -1088,30 +1088,32 @@ private struct CollaborativeCafeListItemRow: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.cafeName)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.headline)
                             .foregroundColor(.espressoBrown)
                             .multilineTextAlignment(.leading)
                         if let location = item.displayLocation {
                             Text(location)
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(1)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let note = item.note?.remoteTrimmedNonEmpty {
                             Text(note)
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(2)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        HStack(spacing: 6) {
-                            Text("Added by \(item.contributor.attributionName)")
-                            if item.isFavorite { Label("Favorite", systemImage: "heart.fill") }
-                            if item.wantToTry { Label("Want to Try", systemImage: "bookmark.fill") }
+                        Text("Added by \(item.contributor.attributionName)")
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                        if item.isFavorite || item.wantToTry {
+                            let states = [item.isFavorite ? "Favorite" : nil, item.wantToTry ? "Want to Try" : nil]
+                            Text(states.compactMap { $0 }.joined(separator: " · "))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.mugshotSageText)
                         }
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.tertiaryText)
-                        .lineLimit(1)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1142,19 +1144,20 @@ private struct CollaborativeCafeListItemRow: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 19))
-                        .foregroundColor(.mugshotSage)
-                        .frame(width: 42, height: 42)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Actions for \(item.cafeName)")
             } else {
                 Text("\(index + 1)")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundColor(.tertiaryText)
             }
         }
-        .padding(12)
-        .cardStyle()
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var openAccessibilityLabel: String {
@@ -1184,19 +1187,19 @@ private struct CafeListOwnerRow: View {
             MugshotAvatar(name: owner.visibleName, size: 42, imageURL: owner.avatarURL)
             VStack(alignment: .leading, spacing: 3) {
                 Text(owner.visibleName)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Text("Owner")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
             Spacer()
             Image(systemName: "crown.fill")
-                .foregroundColor(.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
                 .accessibilityLabel("List owner")
         }
-        .padding(12)
-        .cardStyle()
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -1215,11 +1218,11 @@ private struct CafeListMemberRow: View {
             )
             VStack(alignment: .leading, spacing: 3) {
                 Text(member.person.visibleName)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Text(member.isPending ? "\(member.roleTitle) · Invitation pending" : member.roleTitle)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
             Spacer()
             if member.canChangeRole || member.canRemove,
@@ -1246,22 +1249,16 @@ private struct CafeListMemberRow: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 19))
-                        .foregroundColor(.mugshotSage)
-                        .frame(width: 42, height: 42)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Actions for \(member.person.visibleName)")
-            } else if member.isPending {
-                Text("Pending")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.secondaryText)
-                    .padding(.horizontal, 8)
-                    .frame(height: 26)
-                    .background(Color.sandBeige.opacity(0.7), in: Capsule())
             }
         }
-        .padding(12)
-        .cardStyle()
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -1285,7 +1282,7 @@ private struct HydratedCafeListMapPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(alignment: .topLeading) {
             Label("List map", systemImage: "map.fill")
-                .font(.system(size: 11, weight: .bold))
+                .font(.footnote.weight(.semibold))
                 .foregroundColor(.espressoBrown)
                 .padding(.horizontal, 10)
                 .frame(height: 30)
@@ -1346,6 +1343,11 @@ private struct CafeListEditorSheet: View {
             Form {
                 Section("List") {
                     TextField("Weekend coffee crawl", text: $title)
+                        .accessibilityLabel("List name, required")
+                    let length = title.trimmingCharacters(in: .whitespacesAndNewlines).count
+                    Text(length > 80 ? "Shorten the name to 80 characters or fewer." : "Name required · \(length)/80")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                     TextField("Optional note", text: $description, axis: .vertical)
                         .lineLimit(2 ... 4)
                     HStack {
@@ -1363,8 +1365,8 @@ private struct CafeListEditorSheet: View {
                         }
                     }
                     Text(visibilityExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
 
                 if let errorMessage {
@@ -1375,6 +1377,7 @@ private struct CafeListEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle(mode.title)
@@ -1407,11 +1410,11 @@ private struct CafeListEditorSheet: View {
         case .private:
             "Only you and accepted collaborators can open it."
         case .friends:
-            "Your friends can view it. Only accepted editors can change cafes."
+            "Your friends can view the list. You and accepted editors can change cafes."
         case .invited:
-            "Only people you invite can decide whether to join."
+            "Invited people can see the cafes once they accept."
         case .public:
-            "Anyone can view it. Signed-in people can follow, copy, save, and comment."
+            "Anyone can view this list. Signed-in people can follow, copy, and save cafes. They can comment when comments are on."
         }
     }
 
@@ -1467,8 +1470,8 @@ private struct CafeListTransferSheet: View {
             List {
                 Section {
                     Text("The new owner can edit the list, manage people, transfer it again, or delete it. You’ll remain as an editor.")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
 
                 Section("Accepted collaborators") {
@@ -1488,7 +1491,7 @@ private struct CafeListTransferSheet: View {
                                         .foregroundColor(.espressoBrown)
                                     Text(member.roleTitle)
                                         .font(.caption)
-                                        .foregroundColor(.secondaryText)
+                                        .foregroundStyle(Color.roastBrown)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -1578,7 +1581,7 @@ private struct CafeListCafePicker: View {
                 Section {
                     HStack(spacing: 9) {
                         Image(systemName: "magnifyingglass")
-                            .foregroundColor(.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                         TextField("Search any city or cafe", text: $query)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
@@ -1594,7 +1597,7 @@ private struct CafeListCafePicker: View {
                     Section("Your cafes") {
                         if availableLocalCafes.isEmpty {
                             Text("Search above to add somewhere new.")
-                                .foregroundColor(.secondaryText)
+                                .foregroundStyle(Color.roastBrown)
                         } else {
                             ForEach(availableLocalCafes) { cafe in
                                 cafeButton(cafe)
@@ -1607,7 +1610,7 @@ private struct CafeListCafePicker: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 Text("Finding cafes…")
-                                    .foregroundColor(.secondaryText)
+                                    .foregroundStyle(Color.roastBrown)
                             }
                         }
                     }
@@ -1636,7 +1639,7 @@ private struct CafeListCafePicker: View {
                                             if !completion.subtitle.isEmpty {
                                                 Text(completion.subtitle)
                                                     .font(.caption)
-                                                    .foregroundColor(.secondaryText)
+                                                    .foregroundStyle(Color.roastBrown)
                                             }
                                         }
                                         Spacer()
@@ -1662,7 +1665,7 @@ private struct CafeListCafePicker: View {
                                         if !subtitle.isEmpty {
                                             Text(subtitle)
                                                 .font(.caption)
-                                                .foregroundColor(.secondaryText)
+                                                .foregroundStyle(Color.roastBrown)
                                         }
                                     }
                                 }
@@ -1673,7 +1676,7 @@ private struct CafeListCafePicker: View {
                               searchService.completions.isEmpty {
                         Section {
                             Text("No cafes matched yet. Try a full place name, neighborhood, or city.")
-                                .foregroundColor(.secondaryText)
+                                .foregroundStyle(Color.roastBrown)
                         }
                     }
                 }
@@ -1709,7 +1712,7 @@ private struct CafeListCafePicker: View {
                 if !cafe.address.isEmpty {
                     Text(cafe.address)
                         .font(.caption)
-                        .foregroundColor(.secondaryText)
+                        .foregroundStyle(Color.roastBrown)
                 }
             }
         }
@@ -1763,13 +1766,13 @@ private struct CafeListFriendPicker: View {
                         HStack(spacing: 10) {
                             ProgressView()
                             Text("Finding your friends…")
-                                .foregroundColor(.secondaryText)
+                                .foregroundStyle(Color.roastBrown)
                         }
                     } else if availableFriends.isEmpty {
                         Text(query.remoteTrimmedNonEmpty == nil
                             ? "Everyone available has already been invited."
                             : "No friends match that search.")
-                            .foregroundColor(.secondaryText)
+                            .foregroundStyle(Color.roastBrown)
                     } else {
                         ForEach(availableFriends) { friend in
                             Button {
@@ -1783,18 +1786,18 @@ private struct CafeListFriendPicker: View {
                                     )
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(friend.displayName)
-                                            .font(.system(size: 15, weight: .bold))
+                                            .font(.headline)
                                             .foregroundColor(.espressoBrown)
                                         Text("@\(friend.username)")
-                                            .font(.system(size: 12))
-                                            .foregroundColor(.secondaryText)
+                                            .font(.subheadline)
+                                            .foregroundStyle(Color.roastBrown)
                                     }
                                     Spacer()
                                     if invitingFriendID == friend.userID {
                                         ProgressView().controlSize(.small)
                                     } else {
                                         Image(systemName: "person.badge.plus")
-                                            .foregroundColor(.mugshotSage)
+                                            .foregroundStyle(Color.mugshotSageText)
                                     }
                                 }
                             }
@@ -1864,18 +1867,24 @@ struct InlineCafeListNotice: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Text(message)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
                 if let actionTitle, let action {
-                    Button(actionTitle, action: action)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.mugshotSage)
+                    Button(action: action) {
+                        Text(actionTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 44, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            Spacer(minLength: 0)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .background(
@@ -1885,3 +1894,46 @@ struct InlineCafeListNotice: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+#if DEBUG
+/// Local presentation only. No list loader, authenticated session or mutation service.
+struct CafeListControlsPreview: View {
+    private let person = CafeListPerson(
+        identityState: .visible, userID: UUID(), displayName: "Jamie Chen", username: nil, avatarURL: nil
+    )
+
+    private func sample(_ pending: Bool) -> CollaborativeCafeList {
+        CollaborativeCafeList(
+            id: UUID(), title: pending ? "Saturday with the neighborhood book club" : "A slow morning by the water",
+            description: nil, visibility: .invited, systemKind: nil, createdAt: "", updatedAt: "",
+            owner: person, accessKind: pending ? .pendingInvitation : .member,
+            currentRole: pending ? "pending" : "editor", invitedRole: "editor",
+            invitationStatus: pending ? "pending" : "accepted", inviter: person,
+            canViewItems: !pending, canEditItems: !pending, canManage: false, canLeave: !pending,
+            canDelete: false, canTransfer: false, socialActionsAvailable: true,
+            cafeCount: pending ? 0 : 5, collaboratorCount: 3, pendingCount: 0,
+            previewPhotoURL: nil, previewAddress: nil, items: nil, members: nil
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                CafeListInvitationCard(
+                    list: sample(true), actionsDisabled: false, showsProgress: false, onDecline: {}, onAccept: {}
+                )
+                InlineCafeListNotice(
+                    title: "Couldn’t refresh cafe lists", message: "Check your connection.", actionTitle: "Try again"
+                ) {}
+                CafeListMembershipSheet.sampleRow(sample(false))
+                PublicCafeListsSection.sampleRow(person)
+                CollaborativeCafeListTile(list: sample(false))
+            }
+            .padding(16)
+            .frame(maxWidth: 560)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.creamWhite)
+    }
+}
+#endif

@@ -421,7 +421,8 @@ struct FeedTabView: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 420, alignment: .leading)
+            Spacer(minLength: 0)
 
             Button {
                 withAnimation(reducesMotion ? nil : DesignSystem.Motion.fast) {
@@ -1099,9 +1100,8 @@ private struct FeedSipCount: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: true, vertical: true)
+                .accessibilityValue("Total")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(value == 1 ? "1 total sip" : "\(value) total sips")
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }

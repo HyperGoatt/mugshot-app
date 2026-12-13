@@ -120,12 +120,15 @@ struct MugsyEmptyStateView: View {
                 .mugshotDisplay(size: 22)
                 .foregroundColor(.espressoBrown)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
 
             Text(message)
-                .font(.system(size: 13))
-                .foregroundColor(.secondaryText)
+                .font(.subheadline)
+                .foregroundColor(.roastBrown)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 342)
 
             if primaryAction != nil || secondaryAction != nil {
                 VStack(spacing: 10) {
@@ -150,21 +153,10 @@ struct MugsyEmptyStateView: View {
                 .padding(.top, 4)
             }
         }
+        .frame(maxWidth: 414)
+        .padding(.vertical, 20)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
-        .padding(.horizontal, 20)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
-        .shadow(
-            color: DesignSystem.cardShadow.color,
-            radius: DesignSystem.cardShadow.radius,
-            x: DesignSystem.cardShadow.x,
-            y: DesignSystem.cardShadow.y
-        )
         .accessibilityElement(children: primaryAction == nil && secondaryAction == nil ? .combine : .contain)
     }
 

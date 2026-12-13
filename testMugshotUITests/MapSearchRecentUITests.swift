@@ -30,6 +30,7 @@ final class MapSearchRecentUITests: XCTestCase {
         type("Iced latte", into: Identifier.drinkName, in: app)
 
         let cafeSelector = element(Identifier.cafeSelector, in: app)
+        dismissKeyboardIfNeeded(in: app)
         reveal(cafeSelector, in: app)
         let searchSheet = element(Identifier.cafeSearchSheet, in: app)
         openCafeSearch(from: cafeSelector, sheet: searchSheet, in: app)
@@ -61,7 +62,15 @@ final class MapSearchRecentUITests: XCTestCase {
 
         searchField.typeText("Mugshot")
         XCTAssertEqual(searchField.value as? String, "Mugshot")
-        app.buttons["Clear search"].tap()
+        let clear = app.buttons["Clear search"]
+        let cancel = app.buttons[Identifier.mapSearchCancel]
+        attachScreenshot(named: "map-typing")
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(searchField.frame.minY, app.statusBars.firstMatch.exists ? app.statusBars.firstMatch.frame.maxY : 20)
+        clear.tap()
+        attachScreenshot(named: "map-cleared")
+        XCTAssertNotEqual(searchField.value as? String, "Mugshot")
 
         let searchResults = element(Identifier.mapSearchResults, in: app)
         XCTAssertTrue(searchResults.waitForExistence(timeout: 3))
@@ -98,13 +107,66 @@ final class MapSearchRecentUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(seedPhoto: Bool) -> XCUIApplication {
+    func testLocationEducationLeavesSearchAvailable() {
+        let app = launch(seedPhoto: false)
+        element(Identifier.mapTab, in: app).tap()
+        let locate = app.buttons["Center on my location"]
+        XCTAssertTrue(locate.waitForExistence(timeout: 6))
+        locate.tap()
+        let manual = app.buttons["Search manually"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        attachScreenshot(named: "location-choice")
+        XCTAssertGreaterThanOrEqual(manual.frame.height, 44)
+        XCTAssertTrue(manual.isHittable)
+        manual.tap()
+        let cancel = app.buttons[Identifier.mapSearchCancel]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        attachScreenshot(named: "location-search")
+        let results = element(Identifier.mapSearchResults, in: app)
+        XCTAssertLessThanOrEqual(results.frame.maxY, app.keyboards.firstMatch.frame.minY - 36)
+        cancel.tap()
+        XCTAssertTrue(waitForAbsence(of: cancel))
+        XCTAssertTrue(locate.isHittable)
+    }
+
+    @MainActor
+    func testOfflineMapSearchKeepsRetryAndTypedPlaceReachable() {
+        continueAfterFailure = true
+        let app = launch(seedPhoto: false, extra: ["--ui-testing-map-search-error"])
+        element(Identifier.mapTab, in: app).tap()
+        let field = element(Identifier.mapSearchQuery, in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Maple")
+        let panel = element(Identifier.mapSearchResults, in: app)
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        attachScreenshot(named: "map-search-error")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(app.staticTexts["We couldn’t finish that search"].frame.minY, field.frame.maxY)
+        for _ in 0..<2 where !retry.isHittable { panel.swipeUp(velocity: .slow) }
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        let useTyped = app.buttons["Use \"Maple\" as a cafe"]
+        for _ in 0..<3 where !useTyped.isHittable { panel.swipeUp(velocity: .slow) }
+        XCTAssertTrue(useTyped.isHittable)
+        XCTAssertGreaterThanOrEqual(useTyped.frame.height, 44)
+        attachScreenshot(named: "map-search-actions")
+        XCTAssertEqual(field.value as? String, "Maple")
+        app.buttons[Identifier.mapSearchCancel].tap()
+        XCTAssertTrue(waitForAbsence(of: panel))
+    }
+
+    @MainActor
+    private func launch(seedPhoto: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "--ui-testing",
             "--ui-testing-reset",
             "--ui-testing-seed-map-search-recent"
-        ] + (seedPhoto ? ["--ui-testing-seed-photo"] : [])
+        ] + extra + (seedPhoto ? ["--ui-testing-seed-photo"] : [])
         app.launch()
         XCTAssertTrue(element(Identifier.addTab, in: app).waitForExistence(timeout: 5))
         return app
@@ -165,9 +227,7 @@ final class MapSearchRecentUITests: XCTestCase {
 
     @MainActor
     private func composerScrollView(in app: XCUIApplication) -> XCUIElement {
-        app.scrollViews.allElementsBoundByIndex.max { lhs, rhs in
-            lhs.frame.height < rhs.frame.height
-        } ?? app.scrollViews.firstMatch
+        app.scrollViews["logASipV3.scroll"]
     }
 
     @MainActor

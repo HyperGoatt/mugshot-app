@@ -530,10 +530,11 @@ struct MugshotRatingBadge: View {
         .padding(.vertical, 6)
         .background(onPhoto ? Color.espressoBrown.opacity(0.72) : Color.mugshotMint.opacity(0.38))
         .clipShape(Capsule())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             String(
                 format: "%@ rated %.1f out of 5",
-                label ?? "MugShot",
+                label ?? "Mugshot",
                 score
             )
         )
@@ -633,13 +634,15 @@ struct MugshotSectionTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.espressoBrown)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundColor(.tertiaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -48,6 +48,22 @@ final class SavedCafeRedesignUITests: XCTestCase {
         XCTAssertTrue(element("map.surface", in: app).waitForExistence(timeout: 6))
         XCTAssertTrue(element("map.cafeDetail.sheet", in: app).waitForExistence(timeout: 5))
         attachScreenshot(named: "implementation-map-compact-detail")
+        let more = app.buttons["More details"]
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(more.waitForExistence(timeout: 3))
+            XCTAssertGreaterThan(app.navigationBars["Cafe details"].frame.minY, app.frame.midY)
+            XCTAssertTrue(app.buttons["Favorited"].firstMatch.isHittable)
+            more.tap()
+            XCTAssertTrue(more.waitForNonExistence(timeout: 4))
+            attachScreenshot(named: "map-medium")
+        }
+        let sheet = element("map.cafeDetail.sheet", in: app)
+        sheet.swipeUp()
+        XCTAssertTrue(app.staticTexts["Your Mugshot"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "map-expanded")
+        app.buttons["Close cafe card"].tap()
+        XCTAssertTrue(app.textFields["map.search.query"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "map-return")
     }
 
     @MainActor
@@ -76,14 +92,26 @@ final class SavedCafeRedesignUITests: XCTestCase {
 
         let favorites = element("saved.category.Favorites", in: app)
         favorites.tap()
-        let firstFavorited = app.buttons["Favorited"].firstMatch
+        let firstFavorited = app.buttons["saved.cafe.favorite.00000000-0000-4000-8010-000000000101"]
+        attachScreenshot(named: "saved-after-filter")
         XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstFavorited.isHittable)
+        XCTAssertLessThanOrEqual(firstFavorited.frame.maxY, app.buttons["mugshot.tab.saved"].frame.minY)
+        XCTAssertTrue(firstFavorited.isSelected)
         firstFavorited.tap()
         XCTAssertTrue(app.staticTexts["Removed from Favorites"].waitForExistence(timeout: 3))
         let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        attachScreenshot(named: "saved-undo")
+        XCTAssertFalse(firstFavorited.isSelected)
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertGreaterThanOrEqual(undo.frame.height, 44)
         undo.tap()
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].exists)
+        attachScreenshot(named: "saved-restored")
+        XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstFavorited.isSelected)
 
         app.terminate()
         app.launchArguments = [
@@ -92,7 +120,223 @@ final class SavedCafeRedesignUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstFavorited.isSelected)
+    }
+
+    @MainActor
+    func testSavingFailureRestoresSpecificCafeAndClearsUndo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=save-failure"]
+        app.launch()
+        let label = "Harborlight Coffee Roasters"
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        XCTAssertTrue(card.label.contains("Favorite"))
+        let favorite = app.buttons["saved.cafe.favorite.00000000-0000-4000-8010-000000000101"]
+        XCTAssertTrue(favorite.isHittable)
+        favorite.tap()
+        let failure = app.staticTexts["Could not update this cafe. Your confirmed state was restored."]
+        XCTAssertTrue(failure.waitForExistence(timeout: 5))
+        attachScreenshot(named: "saved-reverted")
+        XCTAssertTrue(card.label.contains("Favorite"))
+        XCTAssertFalse(app.buttons["Undo"].exists)
+        XCTAssertTrue(favorite.isEnabled)
+        XCTAssertTrue(favorite.isSelected)
+        XCTAssertLessThanOrEqual(failure.frame.maxY, app.buttons["mugshot.tab.saved"].frame.minY)
+    }
+
+    @MainActor
+    func testReplacingUndoReleasesOnlyPreviousRemovedRow() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated"]
+        app.launch()
+        let cards = app.buttons["Cards"].firstMatch
+        XCTAssertTrue(cards.waitForExistence(timeout: 6))
+        cards.tap()
+        app.buttons["Compact"].firstMatch.tap()
+        // Remove the lower row first. Undo occupies its former hit area on an SE.
+        let first = app.buttons["saved.cafe.favorite.00000000-0000-4000-8010-000000000103"]
+        let second = app.buttons["saved.cafe.favorite.00000000-0000-4000-8010-000000000101"]
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+        XCTAssertTrue(first.isHittable && second.isHittable)
+        first.tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 2))
+        XCTAssertFalse(first.isSelected)
+        XCTAssertTrue(second.isHittable)
+        second.tap()
+        XCTAssertFalse(second.isSelected)
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(second.isSelected)
+        XCTAssertTrue(first.waitForNonExistence(timeout: 2))
+        attachScreenshot(named: "saved-second-removal")
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--ui-testing-reset" }
+        app.launch()
+        XCTAssertTrue(second.waitForExistence(timeout: 6))
+        XCTAssertTrue(second.isSelected)
+        XCTAssertFalse(first.exists)
+    }
+
+    @MainActor
+    func testCafeSummaryDistinguishesUnknownFromLoadingAndFailure() {
+        continueAfterFailure = true
+        for scenario in ["detail-loading", "detail-error"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=\(scenario)"]
+            app.launch()
+            let cafe = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harborlight Coffee Roasters")).firstMatch
+            XCTAssertTrue(cafe.waitForExistence(timeout: 6))
+            cafe.tap()
+            let detail = element("cafe.detail.sheet", in: app)
+            XCTAssertTrue(detail.waitForExistence(timeout: 5))
+            detail.swipeUp()
+            let header = app.staticTexts["Your Mugshot"]
+            for _ in 0..<4 where !header.isHittable { detail.swipeUp(velocity: .slow) }
+            XCTAssertTrue(header.isHittable)
+            let status = scenario == "detail-loading" ? "Loading your cafe reflection…" : "Cafe relationship could not refresh."
+            let message = app.staticTexts[status]
+            XCTAssertTrue(message.waitForExistence(timeout: 3))
+            if !message.isHittable { detail.swipeUp(velocity: .slow) }
+            attachScreenshot(named: "cafe-\(scenario)")
+            XCTAssertTrue(message.isHittable)
+            XCTAssertFalse(app.staticTexts["Cafe not rated yet"].exists)
+            XCTAssertTrue(app.staticTexts["4.8"].exists)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testInvitationsAndPublicListControlsAreReadable() {
+        continueAfterFailure = true
+        for largeText in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-list-controls"]
+            if largeText { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
+            app.launch()
+            let title = "Saturday with the neighborhood book club"
+            let join = app.buttons["Join \(title)"]
+            XCTAssertTrue(join.waitForExistence(timeout: 6))
+            let suffix = largeText ? "-large-type" : ""
+            attachScreenshot(named: "list-invitation\(suffix)")
+            let consent = app.staticTexts["Jamie Chen invited you to add, remove, and reorder cafes. Cafe details stay hidden until you join."]
+            XCTAssertTrue(consent.exists)
+            for action in [join, app.buttons["Decline invitation to \(title)"], app.buttons["Try again"],
+                           app.buttons["Directions"], app.buttons["Want to Try"]] {
+                XCTAssertTrue(action.exists)
+                XCTAssertGreaterThanOrEqual(action.frame.height, 44, action.label)
+                XCTAssertGreaterThanOrEqual(action.frame.width, 44, action.label)
+            }
+            let directions = app.buttons["Directions"]
+            for _ in 0..<6 where !directions.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(directions.isHittable)
+            attachScreenshot(named: "list-cafe\(suffix)")
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testPrivateCafeNoteExplainsAndRetainsWantToTry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated"]
+        app.launch()
+        let cafe = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harborlight Coffee Roasters")).firstMatch
+        XCTAssertTrue(cafe.waitForExistence(timeout: 6))
+        XCTAssertFalse(cafe.label.contains("Want to Try"))
+        cafe.tap()
+        let detail = element("cafe.detail.sheet", in: app)
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        detail.swipeUp()
+        let save = app.buttons["Save note"].firstMatch
+        for _ in 0..<5 where !save.isHittable { detail.swipeUp(velocity: .slow) }
+        XCTAssertTrue(save.isHittable)
+        attachScreenshot(named: "cafe-note-before")
+        XCTAssertGreaterThanOrEqual(save.frame.height, 44)
+        XCTAssertTrue(app.staticTexts["Only you can see this note. Saving also adds this cafe to Want to Try."].exists)
+        let field = element("cafe.note", in: app)
+        field.tap()
+        field.typeText("Ask for the window seat")
+        for _ in 0..<3 where !save.isHittable { detail.swipeUp(velocity: .slow) }
+        XCTAssertTrue(save.isHittable)
+        save.tap()
+        let result = app.staticTexts["Saved privately on this device and added to Want to Try."]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.isHittable)
+        attachScreenshot(named: "cafe-note-saved")
+        let close = app.buttons["Dismiss note status"]
+        XCTAssertTrue(close.isHittable)
+        close.tap()
+        XCTAssertTrue(result.waitForNonExistence(timeout: 3))
+        app.buttons["Close cafe card"].tap()
+        XCTAssertTrue(cafe.waitForExistence(timeout: 5))
+        XCTAssertTrue(cafe.label.contains("Want to Try"))
+        cafe.tap()
+        XCTAssertTrue(detail.waitForExistence(timeout: 4))
+        detail.swipeUp()
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, "Ask for the window seat")
+    }
+
+    @MainActor
+    func testCachedLibraryKeepsPlacesDuringRetry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=offline-cached"]
+        app.launch()
+        let retry = app.buttons["Retry"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 6))
+        let existing = app.staticTexts["Harborlight Coffee Roasters"]
+        XCTAssertTrue(existing.exists)
+        attachScreenshot(named: "saved-offline")
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        retry.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(existing.exists)
+        XCTAssertFalse(app.staticTexts["No favorites yet"].exists)
+        attachScreenshot(named: "saved-reconnected")
+    }
+
+    @MainActor
+    func testSearchWithNoMatchesAndCompactRows() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated"]
+        app.launch()
+        let field = app.textFields["saved.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText("qqxqz")
+        let empty = app.staticTexts["No cafes match"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 4))
+        attachScreenshot(named: "saved-no-result")
+        XCTAssertTrue(empty.isHittable)
+        let clear = app.buttons.matching(identifier: "Clear search")
+        XCTAssertEqual(clear.count, 1)
+        clear.firstMatch.tap()
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 3))
+        let style = app.buttons["Cards"].firstMatch
+        XCTAssertTrue(style.waitForExistence(timeout: 5))
+        style.tap()
+        app.buttons["Compact"].firstMatch.tap()
+        let row = element("saved.cafe.row.00000000-0000-4000-8010-000000000101", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        attachScreenshot(named: "saved-compact")
+        let sort = app.buttons["Sort cafes"].firstMatch
+        sort.tap()
+        app.buttons["Cafe name"].firstMatch.tap()
+        XCTAssertEqual(sort.value as? String, "Cafe name")
+        attachScreenshot(named: "saved-sorted")
+        sort.tap()
+        let recent = app.buttons["Recent activity"].firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 4))
+        recent.tap()
+        XCTAssertTrue(recent.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(sort.value as? String, "Recent activity")
+        app.buttons["Compact"].firstMatch.tap()
+        let cards = app.buttons["Cards"].firstMatch
+        XCTAssertTrue(cards.waitForExistence(timeout: 4))
+        cards.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Harborlight Coffee Roasters"].waitForExistence(timeout: 4))
     }
 
     @MainActor
@@ -108,7 +352,9 @@ final class SavedCafeRedesignUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["Log a Sip"].firstMatch.waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["Favorited"].firstMatch.waitForExistence(timeout: 3))
+        let firstFavorited = app.buttons["saved.cafe.favorite.00000000-0000-4000-8010-000000000101"]
+        XCTAssertTrue(firstFavorited.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstFavorited.isSelected)
         attachScreenshot(named: "implementation-saved-accessibility-xxxl")
 
         let harborlightCard = app.buttons.matching(
