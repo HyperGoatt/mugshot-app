@@ -416,8 +416,9 @@ struct CafeCard: View {
     let showWantToTryTag: Bool
     let communityImageURL: String?
     let placeImageURL: String?
-    let onLogVisit: () -> Void
-    let onShowDetails: () -> Void
+    let onLogVisit: (() -> Void)?
+    let onShowDetails: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     init(
         cafe: Cafe,
@@ -425,8 +426,8 @@ struct CafeCard: View {
         showWantToTryTag: Bool,
         communityImageURL: String? = nil,
         placeImageURL: String? = nil,
-        onLogVisit: @escaping () -> Void,
-        onShowDetails: @escaping () -> Void
+        onLogVisit: (() -> Void)?,
+        onShowDetails: (() -> Void)?
     ) {
         self.cafe = cafe
         self.dataManager = dataManager
@@ -457,73 +458,60 @@ struct CafeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: onShowDetails) {
-                HStack(alignment: .top, spacing: 14) {
-                    cafeImage
-
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(cafe.consumerDisplayName)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.espressoBrown)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(1)
-
-                        if !cafe.address.isEmpty {
-                            Label(cafe.address, systemImage: "mappin.circle.fill")
-                                .font(.system(size: 13))
-                                .foregroundColor(.espressoBrown.opacity(0.62))
-                                .lineLimit(2)
-                        }
-
-                        HStack(spacing: 8) {
-                            if cafe.isFavorite {
-                                cafePill("Favorite", systemImage: "heart.fill")
-                            }
-
-                            if cafe.wantToTry || showWantToTryTag {
-                                cafePill("Want to Try", systemImage: "bookmark.fill")
-                            }
-                        }
-
-                        HStack(spacing: 8) {
-                            cafePill(
-                                "\(displayedVisitCount) \(displayedVisitCount == 1 ? "sip" : "sips")",
-                                systemImage: "cup.and.saucer.fill"
-                            )
-
-                            if let category = cafe.consumerPlaceCategory {
-                                cafePill(category, systemImage: "tag.fill")
-                            }
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 10) {
+            if let onShowDetails {
+                Button(action: onShowDetails) { summary }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens cafe details")
+            } else {
+                summary
+            }
+            if let onLogVisit {
+                Button(action: onLogVisit) {
+                    Label("Log a Sip", systemImage: "plus.circle.fill")
+                        .frame(maxWidth: .infinity)
                 }
-                .padding(12)
-                .contentShape(Rectangle())
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityHint("Opens a new sip with this cafe selected")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                "\(cafe.consumerDisplayName), \(cafe.consumerScoreLabel), \(displayedVisitCount) sips"
-            )
-            .accessibilityHint("Opens cafe details")
-
             Divider()
-                .padding(.horizontal, 12)
-
-            Button(action: onLogVisit) {
-                Label("Log a Sip", systemImage: "plus.circle.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.espressoBrown)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
-            .accessibilityHint("Opens a new sip with this cafe selected")
-            .padding(.vertical, 10)
         }
-        .cardStyle(radius: DesignSystem.Radius.card)
+        .padding(.vertical, 6)
+    }
+
+    private var summary: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
+            cafeImage
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(cafe.consumerDisplayName)
+                    .font(.system(.headline, design: .serif))
+                    .foregroundStyle(Color.espressoBrown)
+                if !cafe.address.isEmpty { Text(cafe.address) }
+
+                Text("\(cafe.consumerScoreLabel) · \(displayedVisitCount) \(displayedVisitCount == 1 ? "sip" : "sips")")
+                if let category = cafe.consumerPlaceCategory { Text(category) }
+                if cafe.isFavorite {
+                    Label("Favorite", systemImage: "heart.fill")
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+                if cafe.wantToTry || showWantToTryTag {
+                    Label("Want to Try", systemImage: "bookmark.fill")
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.roastBrown)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -531,7 +519,7 @@ struct CafeCard: View {
         Group {
             switch cafeImageSource {
             case .personalJournal(let imagePath):
-            PhotoThumbnailView(photoPath: imagePath, size: 112)
+                PhotoThumbnailView(photoPath: imagePath, size: 94)
             case .place(let url), .community(let url):
                 RemotePhotoImageView(
                     urlString: url,
@@ -552,85 +540,9 @@ struct CafeCard: View {
                 )
             }
         }
-        .frame(width: 112, height: 142)
+        .frame(width: 94, height: 94)
         .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            scoreBadge
-                .padding(6)
-        }
-    }
-
-    private var scoreBadge: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 11, weight: .semibold))
-            Text(cafe.consumerScoreLabel)
-                .font(.system(size: 13, weight: .bold))
-        }
-        .foregroundColor(.espressoBrown)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(Color.foamWhite.opacity(0.9), lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 5, x: 0, y: 2)
-    }
-
-    private var savedActionDivider: some View {
-        Rectangle()
-            .fill(Color.sandBeige.opacity(0.9))
-            .frame(width: 1, height: 22)
-    }
-
-    private func cafePill(_ title: String, systemImage: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundColor(.roastBrown.opacity(0.78))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.sandBeige.opacity(0.55))
-        .clipShape(Capsule())
-    }
-
-    private func savedCardAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-            }
-            .foregroundColor(.espressoBrown.opacity(0.76))
-            .frame(maxWidth: .infinity)
-            .frame(height: 26)
-        }
-        .buttonStyle(.plain)
-    }
-    
-    private func openInMaps() {
-        guard let location = cafe.location else { return }
-        
-        if let mapURLString = cafe.mapItemURL, let url = URL(string: mapURLString) {
-            UIApplication.shared.open(url)
-        } else {
-            let urlString = "https://maps.apple.com/?ll=\(location.latitude),\(location.longitude)&q=\(cafe.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
-            if let url = URL(string: urlString) {
-                UIApplication.shared.open(url)
-            }
-        }
-    }
-    
-    private func openWebsite(urlString: String) {
-        guard let url = URL(string: urlString) else { return }
-        UIApplication.shared.open(url)
+        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
     }
 }
 

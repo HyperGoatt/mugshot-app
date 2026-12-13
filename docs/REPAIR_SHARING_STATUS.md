@@ -12,6 +12,15 @@ of Private sips. An unavailable setting has no confirmed position. This is a
 presentation update with local Simulator evidence. Existing receipts, profile
 membership, independent hides and publication checks are unchanged.
 
+The native share sheets place format and audience information beside their
+previews. At accessibility sizes the main action follows the choices in the
+scroll. Choosing an image layout preserves the snapshot allowlist, link
+eligibility and external sharing confirmation. The shorter profile image
+leaves room for two-line favorite cafe names. Both output sizes are unchanged.
+The profile preview and incoming profile link sheet both support Done.
+No link was created, revoked or delivered in the
+[local check](audits/native-redesign-2026-12-12/README.md).
+
 ## Regression repair candidate — 2026-09-14
 
 Implemented on `codex/regression-repair-reactions`; production migration 171 and

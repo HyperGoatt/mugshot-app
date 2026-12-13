@@ -56,6 +56,22 @@ final class MugshotSettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
     }
 
+    func testPassportRetryDoesNotShowAnUnverifiedAudience() {
+        let app = open()
+        show("Audience Defaults", in: app)
+        let signIn = app.staticTexts["Sign in to manage your Taste Passport audience."].firstMatch
+        reveal(signIn, in: app)
+        let retry = app.buttons["Try again"].firstMatch
+        reveal(retry, in: app)
+        capture("passport-settings", in: app)
+        XCTAssertFalse(app.buttons["Who can see it"].exists)
+        let height = retry.frame.height
+        retry.tap()
+        XCTAssertTrue(signIn.exists)
+        XCTAssertFalse(app.buttons["Who can see it"].exists)
+        XCTAssertGreaterThanOrEqual(height + 0.001, 44)
+    }
+
     func testVisibilityAndPreferenceDestinations() {
         let app = open()
         show("Audience Defaults", in: app)

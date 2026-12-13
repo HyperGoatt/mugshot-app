@@ -13,6 +13,14 @@ Availability is checked on submission. The guest merge explanation covers
 local Home data and saved cafes. The additional signed-in tour is inactive
 outside design QA.
 
+Profile separates identity, public counts, favorite cafes and posts. Selecting
+a profile photo still starts its update immediately. Save profile applies the
+other edits. The Favorite Spots editor explains what appears publicly before
+saving. Unavailable profile sheets have a Done action. Share previews identify
+the selected output and explain what leaves Mugshot. The Taste Passport
+setting remains separate from sip visibility. Local verification uses
+synthetic profiles and artwork.
+
 People leads with requests, preserves the Search field and explains why
 someone was suggested. Private invite links are distinct from public profile
 links. Activity groups its message, unread indicator and time in one row.

@@ -261,6 +261,46 @@ component's 13 uses span Activity, People including legacy and public-profile
 fallbacks, the recipe adaptation sheet and Favorite Spots. All sit in scrolling
 content. The new layout drops the decorative symbol at accessibility sizes.
 
+## Profile, identity and sharing
+
+Use the existing Debug flags `--ui-testing-editorial-owner-profile-design-qa`
+and `--ui-testing-editorial-profile-design-qa`. Owner variations use
+`--profile-state=` with `long`, `empty`, `local`, `edit`, `spots-saving`,
+`spots-error`, `incoming`, `blocked`, `passport`, `share`, `post`, `friends` or
+`text`. These previews supply no authentication and confer no remote access.
+
+- Local stats overflowed the compact viewport. The revised counts use
+  the existing StatBox. Local Top Cafes, Favorites and Wishlist had empty
+  closures for detail and Log. Read-only rows keep the score, category,
+  address, count and status without offering an action that does nothing.
+  Saved routes with real action handlers retain both.
+- Public stats, photos, places and tabs keep their identities and loading
+  callbacks. Owner-only actions stay behind the same check. On iPad and both
+  phones, Cancel on the Block dialog left the request available. Decline
+  request grew from 16 to at least 44 pt.
+- In Favorite Spots, selection, back, reorder and cancellation are local
+  until Save. The button locks as soon as it is pressed. A pending fixture
+  disabled editing and a failure fixture retained all rows. Image selection
+  in Edit profile has its own immediate consequence.
+- Preview and friends errors used a loopback client. A URL launch opens
+  over Feed. An in-process Simulator check opened the same profile link from
+  Journal and returned to Journal. Neither path resolved a real profile.
+- At the largest size the selected Favorites segment originally started
+  23 pt outside the SE window. Scroll to the active option with larger text.
+  Consumers include Feed, capture contexts and audience, Saved, post privacy,
+  edits, profile, public filters and design previews. Scoped checks kept
+  Favorites, Everyone and Elsewhere in bounds.
+- The preview and external sharing confirmation remain separate. Fixtures
+  cannot create links. Tests cancel before delivery. Both formats retain
+  their pixel sizes. In the compact image, Bad Bunnies Coffee and Babas on
+  Meeting now fit on two lines.
+- Audience Defaults exposes the independent Taste Passport setting. The
+  regular grid has no new Passport entry. A fixture mounts the conditional
+  projection and explanation separately. Retry and the explanation measured
+  under 17 pt before. The probes require at least 44 pt. The focused profile,
+  sharing, People, Activity and safety unit run passed all 86 tests in eight
+  suites.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

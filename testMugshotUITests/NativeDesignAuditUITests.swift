@@ -493,6 +493,34 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
+    func testLargeTextSelectedScopeAndContextStayOnScreen() {
+        let app = launch(["--saved-audit-scenario=populated", "--ui-testing-accessibility-xxxl",
+                          "--ui-testing-reduce-motion"])
+        func select(_ option: XCUIElement, captureName: String) {
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            for _ in 0..<3 where option.frame.midY > app.frame.maxY - 110 {
+                app.swipeUp(velocity: .slow)
+            }
+            if option.frame.midX > app.frame.maxX - 16 {
+                let y = option.frame.midY / app.frame.height
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: y))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.10, dy: y))
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
+            option.tap()
+            XCTAssertTrue(option.isSelected)
+            capture(captureName, in: app)
+            XCTAssertGreaterThanOrEqual(option.frame.minX, app.frame.minX)
+            XCTAssertLessThanOrEqual(option.frame.maxX, app.frame.maxX)
+        }
+        XCTAssertTrue(app.buttons["saved.category.menu"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["mugshot.tab.feed"].tap()
+        select(app.buttons["Everyone"].firstMatch, captureName: "feed-everyone-large")
+        app.buttons["mugshot.tab.add"].tap()
+        select(app.buttons["logASipV3.context.elsewhere"], captureName: "add-elsewhere-large")
+    }
+
+    @MainActor
     func testLargeTextMemoriesAndCapture() {
         let app = launch([
             "--saved-audit-scenario=populated", "--journal-long-text",

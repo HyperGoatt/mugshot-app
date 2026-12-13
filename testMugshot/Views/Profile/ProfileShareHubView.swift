@@ -170,7 +170,7 @@ struct ProfileShareHubView: View {
     let publicURL: URL
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var selectedFormat: MugshotShareFormat = .story
     @State private var sharePackage: ProfileSharePackage?
     @State private var systemSharePresentation: ProfileSystemSharePresentation?
@@ -178,19 +178,30 @@ struct ProfileShareHubView: View {
     @State private var isPreparing = true
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                exportPreview
-                formatPicker
-                canonicalLinkRow
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    exportPreview
+                    formatPicker
+                    canonicalLinkRow
+                    if textSize.isAccessibilitySize { bottomAction }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 590)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, 108)
+            if !textSize.isAccessibilitySize {
+                bottomAction
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 626)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .background(Color.creamWhite)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomAction }
         .task(id: content.username) { await preparePackage() }
         .alert(
             "Couldn’t prepare this profile",
@@ -211,170 +222,67 @@ struct ProfileShareHubView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
                 Text("Share your profile")
-                    .mugshotDisplay(size: 34)
+                    .font(.system(.title, design: .serif))
                     .foregroundStyle(Color.espressoBrown)
-                Text("A public snapshot, ready to send.")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                MugshotIconButton(systemName: "xmark") { dismiss() }
+                    .accessibilityLabel("Close profile sharing")
             }
-            Spacer(minLength: 12)
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.espressoBrown)
-                    .frame(width: 40, height: 40)
-                    .background(Color.foamWhite, in: Circle())
-                    .overlay(Circle().stroke(Color.mugshotLine, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close profile sharing")
+            Text("Anyone with the link can open your public profile. They can keep or reshare this snapshot.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var exportPreview: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Public profile snapshot")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.espressoBrown)
-                Spacer()
-                Text("\(Int(selectedFormat.pixelSize.width)) × \(Int(selectedFormat.pixelSize.height))")
-                    .font(.system(size: 11, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.tertiaryText)
-            }
-
-            Group {
-                if let image = sharePackage?.artwork(for: selectedFormat) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    ZStack {
-                        Color.sandBeige.opacity(0.38)
-                        ProgressView("Building your profile…")
-                            .font(.system(size: 12, weight: .semibold))
-                            .tint(Color.mugshotSage)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(
-                selectedFormat.pixelSize.width / selectedFormat.pixelSize.height,
-                contentMode: .fit
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.mugshotLine, lineWidth: 1)
-            )
-            .shadow(color: DesignSystem.cardShadow.color, radius: 18, y: 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(selectedFormat.title) snapshot of \(content.displayName)’s public profile")
-        }
+        MugshotArtworkPreview(
+            format: selectedFormat,
+            image: sharePackage?.artwork(for: selectedFormat),
+            isPreparing: isPreparing,
+            description: "\(selectedFormat.title) snapshot of \(content.displayName)’s public profile"
+        )
     }
 
     private var formatPicker: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text("Format")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.tertiaryText)
-                .textCase(.uppercase)
-                .tracking(0.8)
-
-            HStack(spacing: 8) {
-                ForEach(MugshotShareFormat.allCases) { format in
-                    Button {
-                        withAnimation(reduceMotion ? nil : DesignSystem.Motion.fast) {
-                            selectedFormat = format
-                        }
-                    } label: {
-                        Text(format.title)
-                            .font(.system(size: 13, weight: .bold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(
-                                selectedFormat == format
-                                    ? Color.mugshotMint.opacity(0.62)
-                                    : Color.foamWhite
-                            )
-                            .foregroundStyle(Color.espressoBrown)
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule().stroke(
-                                    selectedFormat == format
-                                        ? Color.mugshotSage.opacity(0.5)
-                                        : Color.mugshotLine,
-                                    lineWidth: 1
-                                )
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selectedFormat == format ? .isSelected : [])
-                }
-            }
-        }
-        .padding(16)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
+        MugshotShareChoices(
+            title: "Format",
+            values: MugshotShareFormat.allCases,
+            selection: $selectedFormat,
+            label: \.title
         )
     }
 
     private var canonicalLinkRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "link")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.foamWhite)
-                .frame(width: 38, height: 38)
-                .background(Color.mugshotSage, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(content.shareMessage)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color.espressoBrown)
-                Text("Includes an active Mugshot profile link")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.secondaryText)
-            }
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(content.shareMessage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
+            Label("Includes the snapshot and a link to this profile.", systemImage: "link")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
         }
-        .padding(14)
-        .background(Color.mugshotMint.opacity(0.2))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var bottomAction: some View {
         Button(action: presentSystemShare) {
-            HStack(spacing: 10) {
+            Group {
                 if isPreparing {
-                    ProgressView().tint(Color.foamWhite)
+                    ProgressView("Preparing…")
                 } else {
-                    Image(systemName: "square.and.arrow.up")
+                    Label("Share profile", systemImage: "square.and.arrow.up")
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(isPreparing ? "Preparing…" : "Share profile")
-                        .font(.system(size: 15, weight: .bold))
-                    Text("Snapshot and active Mugshot link")
-                        .font(.system(size: 11, weight: .semibold))
-                        .opacity(0.78)
-                }
-                Spacer()
             }
-            .foregroundStyle(Color.foamWhite)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .padding(.horizontal, 18)
-            .background(Color.mugshotSage)
-            .clipShape(Capsule())
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryButtonStyle())
         .disabled(isPreparing || sharePackage == nil)
+        .accessibilityHint("Opens the share sheet with the snapshot and profile link")
     }
 
     private func preparePackage() async {
@@ -518,6 +426,10 @@ private struct ProfileShareSnapshotCanvas: View {
     let images: ProfileShareLoadedImages
     let logicalHeight: CGFloat
 
+    // Fixed output in points. The shorter Post also needs room for two-line
+    // cafe names and the link footer below the public profile controls.
+    private var isPost: Bool { logicalHeight < 500 }
+
     var body: some View {
         ZStack {
             Color.creamWhite
@@ -526,10 +438,10 @@ private struct ProfileShareSnapshotCanvas: View {
                     profileHeader
                     if !content.favoriteSpots.isEmpty {
                         favoriteSpots
-                            .padding(.top, 18)
+                            .padding(.top, isPost ? 12 : 18)
                     }
                     tabRail
-                        .padding(.top, 14)
+                        .padding(.top, isPost ? 10 : 14)
                     postGrid
                 }
                 .frame(width: canvas.size.width, alignment: .topLeading)
@@ -544,7 +456,7 @@ private struct ProfileShareSnapshotCanvas: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottom) {
                 shareBanner
-                    .frame(height: 112)
+                    .frame(height: isPost ? 96 : 112)
                     .clipped()
 
                 LinearGradient(
@@ -555,19 +467,19 @@ private struct ProfileShareSnapshotCanvas: View {
 
                 HStack(alignment: .bottom, spacing: 14) {
                     shareAvatar
-                        .frame(width: 104, height: 104)
+                        .frame(width: isPost ? 88 : 104, height: isPost ? 88 : 104)
                         .clipShape(Circle())
                         .overlay(Circle().stroke(Color.creamWhite, lineWidth: 5))
                         .shadow(color: .black.opacity(0.14), radius: 16, y: 7)
-                        .offset(y: 46)
+                        .offset(y: isPost ? 28 : 46)
 
                     statisticsDock
-                        .offset(y: 30)
+                        .offset(y: isPost ? 18 : 30)
                 }
                 .padding(.horizontal, 18)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: isPost ? 5 : 8) {
                 Text(content.displayName)
                     .mugshotDisplay(size: 32)
                     .foregroundStyle(Color.espressoBrown)
@@ -587,7 +499,7 @@ private struct ProfileShareSnapshotCanvas: View {
                 detailRail
             }
             .padding(.horizontal, 18)
-            .padding(.top, 58)
+            .padding(.top, isPost ? 38 : 58)
         }
     }
 
@@ -676,7 +588,7 @@ private struct ProfileShareSnapshotCanvas: View {
                 }
             }
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Color.mugshotSage)
+            .foregroundStyle(Color.mugshotSageText)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         }
     }
@@ -696,12 +608,14 @@ private struct ProfileShareSnapshotCanvas: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(spot.descriptor)
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Text(spot.cafeName)
                             .font(.system(size: 13, weight: .bold, design: .serif))
                             .foregroundStyle(Color.espressoBrown)
                             .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
                 }
@@ -747,6 +661,7 @@ private struct ProfileShareSnapshotCanvas: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .frame(height: 172)
                 .clipped()
             }
@@ -766,7 +681,7 @@ private struct ProfileShareSnapshotCanvas: View {
                     .foregroundStyle(Color.espressoBrown)
                 Text(content.atUsername)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
             }
             Spacer()
             Text("mugshotapp.co")

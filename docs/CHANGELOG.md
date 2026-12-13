@@ -6,6 +6,11 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Reflow profile names, stats and Favorite Spots with large text. Put photo
+  and public spot consequences next to their controls. Show the active share
+  format, identify the public profile preview and add Done to profile link
+  sheets. Keep the selected option in view in horizontally scrolling controls.
+  Clarify the separate Taste Passport audience.
 - Keep the page scrollable when a drag starts on an empty-state Mugsy.
   Disable gaze tracking when Reduce Motion is enabled.
 - Give People requests two distinct actions, show suggestion reasons in full

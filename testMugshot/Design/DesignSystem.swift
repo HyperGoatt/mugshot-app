@@ -359,8 +359,15 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
     var body: some View {
         Group {
             if textSize >= .xxLarge {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    optionsRow
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        optionsRow
+                    }
+                    .onChange(of: selection, initial: true) { _, selected in
+                        if options.contains(selected) {
+                            reader.scrollTo(selected, anchor: .center)
+                        }
+                    }
                 }
             } else {
                 optionsRow
@@ -398,6 +405,7 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == option ? .isSelected : [])
                 .accessibilityIdentifier(accessibilityIdentifier?(option) ?? "")
+                .id(option)
             }
         }
     }

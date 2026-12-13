@@ -660,6 +660,11 @@ struct MainTabView: View {
                     dataManager: dataManager
                 )
                 .environmentObject(authModel)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { sharedProfileRoute = nil }
+                    }
+                }
             }
         }
         .sheet(item: $publicCafeListRoute) { route in

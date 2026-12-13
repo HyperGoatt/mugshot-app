@@ -8,10 +8,26 @@ enum SharedProfileSource: Equatable {
     case share(slug: String)
 }
 
+/// A username is an exact identifier. Give long handles wrap opportunities
+/// without system hyphenation. VoiceOver always reads the original username.
+struct MugshotHandleText: View {
+    let username: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let display = textSize.isAccessibilitySize
+            ? username.map(String.init).joined(separator: "\u{200B}")
+            : username
+        Text(verbatim: "@" + display)
+            .accessibilityLabel("@" + username)
+    }
+}
+
 @MainActor
 struct SharedProfileView: View {
     let source: SharedProfileSource
     @ObservedObject var dataManager: DataManager
+    var navigationTitle = "Profile"
     var showsOwnerControls = false
     var supplementaryContent: AnyView?
     var onEditProfile: (() -> Void)?
@@ -19,6 +35,9 @@ struct SharedProfileView: View {
     var previewFixture: EditorialProfileFixture?
 
     @EnvironmentObject private var authModel: AppAuthModel
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var projection: SharedProfileProjection?
     @State private var sips: [PublicProfileVisit] = []
     @State private var cafes: [SharedProfilePublicCafe] = []
@@ -39,6 +58,10 @@ struct SharedProfileView: View {
     @State private var hiddenProfileSip: PublicProfileVisit?
     @State private var profileActionBusy = false
 
+    private var tabAnimation: Animation? {
+        (motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast
+    }
+
     var body: some View {
         Group {
             if let projection {
@@ -55,7 +78,7 @@ struct SharedProfileView: View {
             }
         }
         .background(Color.creamWhite)
-        .navigationTitle("Profile")
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: source) { await loadInitial() }
         .onChange(of: authModel.profile) { _, updatedProfile in
@@ -102,10 +125,15 @@ struct SharedProfileView: View {
                 NavigationStack {
                     SharedProfileView(
                         source: .user(ownerID, asEveryone: true),
-                        dataManager: dataManager
+                        dataManager: dataManager,
+                        navigationTitle: "Preview as Everyone"
                     )
                     .environmentObject(authModel)
-                    .navigationTitle("Preview as Everyone")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsEveryonePreview = false }
+                        }
+                    }
                 }
             }
         }
@@ -138,6 +166,7 @@ struct SharedProfileView: View {
                     )
                 }
                 .environmentObject(authModel)
+                .modifier(MugshotDebugDynamicTypeModifier())
             }
         }
     }
@@ -171,22 +200,40 @@ struct SharedProfileView: View {
 
                 if showsOwnerControls {
                     if let hiddenProfileSip {
-                        HStack {
+                        HStack(spacing: 12) {
                             Text("Hidden from your profile only.")
-                            Spacer()
-                            Button("Undo") { Task { await setProfileHidden(hiddenProfileSip, hidden: false) } }
-                                .disabled(profileActionBusy)
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                Task { await setProfileHidden(hiddenProfileSip, hidden: false) }
+                            } label: {
+                                Text("Undo")
+                                    .font(.body.weight(.semibold))
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(Color.mugshotSageText)
+                            .disabled(profileActionBusy)
                         }
-                        .font(.footnote)
-                        .padding()
+                        .padding(.horizontal, 18)
                     }
                     if let errorMessage {
-                        Text(errorMessage).font(.footnote).foregroundStyle(.red).padding(.horizontal)
+                        Label(errorMessage, systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.espressoBrown)
+                            .padding(18)
                     }
                 }
                 tabContent(projection)
+                if isLoadingMore {
+                    ProgressView("Loading more…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
             }
             .padding(.bottom, 42)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("profile.editorialAtlas")
@@ -194,87 +241,78 @@ struct SharedProfileView: View {
 
     private func editorialHeader(_ projection: SharedProfileProjection) -> some View {
         let profile = projection.profile
+        let separatesStats = textSize >= .xxLarge
         return VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottom) {
-                MugshotProfileBanner(
-                    imageURL: profile.bannerURL,
-                    height: MugshotProfileBanner.compactHeight
-                )
+            MugshotProfileBanner(imageURL: profile.bannerURL, height: MugshotProfileBanner.compactHeight)
+                .accessibilityHidden(true)
 
-                LinearGradient(
-                    colors: [.clear, Color.espressoBrown.opacity(0.16)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
+            HStack(alignment: .bottom, spacing: 12) {
+                MugshotAvatar(name: profile.displayName, size: 88, imageURL: profile.avatarURL)
+                    .overlay(Circle().stroke(Color.creamWhite, lineWidth: 4))
+                    .accessibilityHidden(true)
 
-                HStack(alignment: .bottom, spacing: 14) {
-                    MugshotAvatar(name: profile.displayName, size: 104, imageURL: profile.avatarURL)
-                        .overlay(Circle().stroke(Color.creamWhite, lineWidth: 5))
-                        .shadow(color: .black.opacity(0.14), radius: 16, y: 7)
-                        .offset(y: 46)
-
-                    statisticsDock(projection.stats)
-                        .offset(y: 30)
-                }
-                .padding(.horizontal, 18)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(profile.displayName)
-                    .mugshotDisplay(size: 32)
-                    .foregroundStyle(Color.espressoBrown)
-                Text("@\(profile.username)")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.secondaryText)
-
-                if let bio = profile.bio?.remoteTrimmedNonEmpty {
-                    Text(bio)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color.espressoBrown)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                profileDetailRail(profile)
+                if !separatesStats { statisticsDock(projection.stats) }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 58)
+            .padding(.top, -39)
+
+            VStack(alignment: .leading, spacing: 7) {
+                Text(profile.displayName)
+                    .mugshotDisplay(size: 30)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
+                MugshotHandleText(username: profile.username)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
+                if let bio = profile.bio?.remoteTrimmedNonEmpty {
+                    Text(bio)
+                        .font(.body)
+                        .foregroundStyle(Color.espressoBrown)
+                }
+                profileDetailRail(profile)
+                if separatesStats { statisticsDock(projection.stats) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
         }
     }
 
     private func statisticsDock(_ stats: SharedProfileStats) -> some View {
-        HStack(spacing: 0) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             statButton("Friends", value: stats.friends) { showsFriends = true }
-            Divider().frame(height: 36)
             statButton("Sips", value: stats.sips) {
-                withAnimation(.snappy) { selectedTab = .mugshots }
+                withAnimation(tabAnimation) { selectedTab = .mugshots }
             }
-            Divider().frame(height: 36)
             statButton("Cafes", value: stats.cafes) {
-                withAnimation(.snappy) { selectedTab = .cafes }
+                withAnimation(tabAnimation) { selectedTab = .cafes }
             }
         }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(Color.foamWhite.opacity(0.97), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.9), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
+        .padding(6)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
         .accessibilityIdentifier("profile.statisticsDock")
     }
 
     private func statButton(_ title: String, value: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+            : AnyLayout(VStackLayout(spacing: 2))
+        return Button(action: action) {
+            layout {
                 Text("\(value)")
-                    .font(.system(size: 19, weight: .bold, design: .serif))
+                    .font(.system(.headline, design: .serif))
                     .monospacedDigit()
                 Text(title)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
             .foregroundStyle(Color.espressoBrown)
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 44,
+                   alignment: textSize.isAccessibilitySize ? .leading : .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -285,30 +323,38 @@ struct SharedProfileView: View {
     private func profileDetailRail(_ profile: SupabaseUserProfile) -> some View {
         let instagramURL = InstagramProfileHandle.profileURL(for: profile.instagramHandle)
         let website = normalizedURL(profile.websiteURL)
-        if profile.location?.remoteTrimmedNonEmpty != nil
-            || profile.favoriteDrink?.remoteTrimmedNonEmpty != nil
-            || instagramURL != nil
-            || website != nil {
-            TastingLensFlowLayout(spacing: 14) {
-                if let location = profile.location?.remoteTrimmedNonEmpty {
-                    Label(location, systemImage: "mappin.and.ellipse")
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                if let favorite = profile.favoriteDrink?.remoteTrimmedNonEmpty {
-                    Label(favorite, systemImage: "cup.and.saucer.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                if let url = instagramURL {
-                    Link(destination: url) { Label("Instagram", systemImage: "camera") }
-                        .font(.system(size: 13, weight: .bold))
+        let location = profile.location?.remoteTrimmedNonEmpty
+        let drink = profile.favoriteDrink?.remoteTrimmedNonEmpty
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 16))
+        if location != nil || drink != nil {
+            layout {
+                if let location { Label(location, systemImage: "mappin.and.ellipse") }
+                if let drink { Label(drink, systemImage: "cup.and.saucer.fill") }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.roastBrown)
+        }
+        if instagramURL != nil || website != nil {
+            layout {
+                if let instagramURL {
+                    Link(destination: instagramURL) {
+                        Label("Instagram", systemImage: "camera")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
                 }
                 if let website {
-                    Link(destination: website) { Label("Website", systemImage: "globe") }
-                        .font(.system(size: 13, weight: .bold))
+                    Link(destination: website) {
+                        Label("Website", systemImage: "globe")
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
-            .foregroundStyle(Color.mugshotSage)
-            .frame(minHeight: 28)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
         }
     }
 
@@ -316,10 +362,9 @@ struct SharedProfileView: View {
         HStack(spacing: 10) {
             Button { onEditProfile?() } label: {
                 Label("Edit profile", systemImage: "pencil")
-                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.mugshotSage)
+            .buttonStyle(SecondaryButtonStyle())
 
             Menu {
                 Button("Share profile", systemImage: "square.and.arrow.up") {
@@ -329,9 +374,16 @@ struct SharedProfileView: View {
                 Button("Preview as Everyone", systemImage: "eye") { showsEveryonePreview = true }
                 Button("Settings", systemImage: "gearshape") { onOpenSettings?() }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 44, height: 42)
+                Group {
+                    if isPreparingProfileShare {
+                        ProgressView().accessibilityLabel("Preparing profile")
+                    } else {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 18, weight: .bold))
+                    }
+                }
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
                     .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -347,38 +399,44 @@ struct SharedProfileView: View {
     private func favoriteSpotsSection(_ projection: SharedProfileProjection) -> some View {
         if showsOwnerControls || !projection.favoriteSpots.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .firstTextBaseline) {
+                let titleLayout = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                titleLayout {
                     Text("Favorite Spots")
-                        .mugshotDisplay(size: 21)
+                        .mugshotDisplay(size: 22)
                         .foregroundStyle(Color.espressoBrown)
-                    Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
                     if showsOwnerControls {
-                        Button(projection.favoriteSpots.isEmpty ? "Add" : "Edit") {
-                            showsFavoriteEditor = true
+                        Button { showsFavoriteEditor = true } label: {
+                            Text(projection.favoriteSpots.isEmpty ? "Add" : "Edit")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.mugshotSageText)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the editor for favorite cafes on your public profile")
                     }
                 }
 
                 if projection.favoriteSpots.isEmpty {
                     Button { showsFavoriteEditor = true } label: {
                         Label("Name the cafes you keep coming back to", systemImage: "plus.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body)
                             .foregroundStyle(Color.espressoBrown)
-                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                            .padding(.horizontal, 13)
-                            .background(Color.sandBeige.opacity(0.48), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 } else {
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(Array(projection.favoriteSpots.enumerated()), id: \.element.id) { index, spot in
-                            if index > 0 {
-                                Divider()
-                                    .frame(height: 42)
-                                    .padding(.horizontal, 9)
-                            }
+                    let spotsLayout = textSize > .large
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+                    spotsLayout {
+                        ForEach(projection.favoriteSpots) { spot in
                             favoriteSpotLabel(spot)
                         }
                     }
@@ -391,18 +449,17 @@ struct SharedProfileView: View {
 
     private func favoriteSpotLabel(_ spot: SharedProfileFavoriteSpot) -> some View {
         Button { selectedCafe = spot.localCafe } label: {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(spot.descriptor)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
-                    .lineLimit(1)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                 Text(spot.name)
-                    .font(.system(size: 13, weight: .bold, design: .serif))
+                    .font(.system(.subheadline, design: .serif).weight(.semibold))
                     .foregroundStyle(Color.espressoBrown)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -413,16 +470,16 @@ struct SharedProfileView: View {
         HStack(spacing: 0) {
             ForEach(SharedProfileTab.allCases) { tab in
                 Button {
-                    withAnimation(.snappy(duration: 0.28)) { selectedTab = tab }
+                    withAnimation(tabAnimation) { selectedTab = tab }
                 } label: {
                     VStack(spacing: 9) {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 19, weight: selectedTab == tab ? .semibold : .regular))
                         Capsule()
-                            .fill(selectedTab == tab ? Color.mugshotSage : .clear)
+                            .fill(selectedTab == tab ? Color.mugshotSageText : .clear)
                             .frame(height: 3)
                     }
-                    .foregroundStyle(selectedTab == tab ? Color.mugshotSage : Color.secondaryText)
+                    .foregroundStyle(selectedTab == tab ? Color.mugshotSageText : Color.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .contentShape(Rectangle())
                 }
@@ -439,6 +496,17 @@ struct SharedProfileView: View {
 
     @ViewBuilder
     private func tabContent(_ projection: SharedProfileProjection) -> some View {
+        if isLoading && (selectedTab == .tagged && taggedSips.isEmpty
+            || (selectedTab == .cafes || selectedTab == .map) && cafes.isEmpty) {
+            ProgressView(selectedTab == .tagged ? "Checking tags…" : "Finding cafes…")
+                .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            selectedContent(projection)
+        }
+    }
+
+    @ViewBuilder
+    private func selectedContent(_ projection: SharedProfileProjection) -> some View {
         switch selectedTab {
         case .mugshots:
             mugshotGrid(sips, profile: projection.profile, emptyTitle: "No profile Mugshots yet", isTagged: false)
@@ -477,7 +545,7 @@ struct SharedProfileView: View {
             .frame(maxWidth: .infinity, minHeight: 280)
         } else {
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3),
+                columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: textSize.isAccessibilitySize ? 2 : 3),
                 spacing: 1
             ) {
                 ForEach(visits) { sip in
@@ -493,6 +561,7 @@ struct SharedProfileView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Open \(sip.drinkDisplayName)")
+                            .accessibilityValue(sip.cafeName?.remoteTrimmedNonEmpty ?? "")
                             .contextMenu {
                                 if showsOwnerControls, authModel.authenticatedUser?.id == profile.id {
                                     Button {
@@ -528,11 +597,22 @@ struct SharedProfileView: View {
             ?? sip.photoURLs?.first?.remoteTrimmedNonEmpty {
             RemotePhotoImageView(urlString: photo, placeholderSystemName: "cup.and.saucer.fill", contentMode: .fill)
         } else {
-            MugsyPhotoPlaceholderView(
-                scene: MugsySceneResolver.scene(for: .journalMemory, stableID: sip.id.uuidString),
-                style: .thumbnail,
-                photoDescription: "No Mugshot photo"
-            )
+            VStack(spacing: 0) {
+                MugsyPhotoPlaceholderView(
+                    scene: MugsySceneResolver.scene(for: .journalMemory, stableID: sip.id.uuidString),
+                    style: .thumbnail,
+                    photoDescription: "No Mugshot photo"
+                )
+                .clipped()
+                Text(sip.drinkDisplayName)
+                    .font(.system(.footnote, design: .serif).weight(.semibold))
+                    .foregroundStyle(Color.espressoBrown)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(6)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.foamWhite)
+            }
         }
     }
 
@@ -546,35 +626,38 @@ struct SharedProfileView: View {
                 )
                 .frame(maxWidth: .infinity, minHeight: 280)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 14) {
+                let columns = Array(
+                    repeating: GridItem(.flexible(), spacing: 14, alignment: .topLeading),
+                    count: textSize >= .xxLarge ? 1 : 2
+                )
+                LazyVGrid(columns: columns, spacing: 22) {
                     ForEach(cafes) { cafe in
                         Button { selectedCafe = cafe.localCafe } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                RemotePhotoImageView(
-                                    urlString: cafe.coverPhotoURL,
-                                    placeholderSystemName: "storefront.fill",
-                                    contentMode: .fill
-                                )
-                                .frame(maxWidth: .infinity)
-                                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Color.sandBeige
+                                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                                    .overlay {
+                                        RemotePhotoImageView(
+                                            urlString: cafe.coverPhotoURL,
+                                            placeholderSystemName: "storefront.fill",
+                                            contentMode: .fill
+                                        )
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                                    .accessibilityHidden(true)
 
                                 Text(cafe.name)
-                                    .font(.system(size: 15, weight: .bold, design: .serif))
+                                    .font(.system(.body, design: .serif).weight(.semibold))
                                     .foregroundStyle(Color.espressoBrown)
-                                    .lineLimit(2)
-                                    .frame(minHeight: 38, alignment: .topLeading)
-                                HStack {
-                                    Text(cafe.city?.remoteTrimmedNonEmpty ?? "Cafe")
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Text("\(cafe.sipCount) sip\(cafe.sipCount == 1 ? "" : "s")")
-                                }
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Color.secondaryText)
+                                let city = cafe.city?.remoteTrimmedNonEmpty ?? "Cafe"
+                                Text("\(city) · \(cafe.sipCount) sip\(cafe.sipCount == 1 ? "" : "s")")
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.roastBrown)
                             }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -925,11 +1008,11 @@ private struct ProfileExplorationMap: View {
 
                     VStack(alignment: .trailing, spacing: 12) {
                         Text("\(cafes.count) cafe\(cafes.count == 1 ? "" : "s")")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(Color.espressoBrown)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.foamWhite.opacity(0.94), in: Capsule())
+                            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
 
                         MyLocationButton(
                             locationManager: locationManager,
@@ -1002,9 +1085,10 @@ private struct SharedProfileFriendsView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 MugshotAvatar(name: friend.displayName, size: 44, imageURL: friend.avatarURL)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(friend.displayName).fontWeight(.semibold)
-                                    Text("@\(friend.username)").font(.caption).foregroundStyle(Color.secondaryText)
+                                    MugshotHandleText(username: friend.username).font(.caption).foregroundStyle(Color.secondaryText)
                                 }
                             }
                         }

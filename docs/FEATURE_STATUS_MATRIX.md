@@ -13,6 +13,12 @@ first-sip guidance use live text. The separate goal tour remains a Debug
 preview. Identity providers, password recovery mail, profile changes and
 account adoption still require authenticated acceptance.
 
+Profile, editing, Favorite Spots and sharing use adaptive layouts. Simulator
+coverage includes blocked and incoming states, cancellation, local artwork,
+pending and failed Favorite Spots and unavailable links. Confirmed profile
+mutations, live links and external handoff still require separate acceptance.
+The Taste Passport audience remains independent of sip audiences.
+
 People and Activity keep existing invitation, routing and badge policies.
 Local acceptance covers invitation cancellation and failed creation with
 no client, mixed-inbox read state, retry and unavailable reminders.

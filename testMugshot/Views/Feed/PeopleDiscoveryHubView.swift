@@ -691,7 +691,7 @@ private struct PeopleDiscoveryRow: View {
                         Text(displayName)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Color.espressoBrown)
-                        Text("@\(username)")
+                        MugshotHandleText(username: username)
                             .font(.subheadline)
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
@@ -780,7 +780,7 @@ private struct PeopleSuggestionCard: View {
                             Text(suggestion.displayName)
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(Color.espressoBrown)
-                            Text("@\(suggestion.username)")
+                            MugshotHandleText(username: suggestion.username)
                                 .font(.subheadline)
                                 .foregroundStyle(Color.roastBrown)
                         }
@@ -1040,7 +1040,7 @@ private struct ProfileQRCodeView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     Text(displayName).mugshotDisplay(size: 26)
-                    if !username.isEmpty { Text("@\(username)").foregroundStyle(Color.mugshotSageText) }
+                    if !username.isEmpty { MugshotHandleText(username: username).foregroundStyle(Color.mugshotSageText) }
                     if let url, let image = QRCodeRenderer.image(for: url.absoluteString) {
                         Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
                             .frame(maxWidth: 280).accessibilityLabel("QR code for \(url.absoluteString)")
