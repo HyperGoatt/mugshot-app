@@ -302,6 +302,100 @@ final class MapSearchRecentUITests: XCTestCase {
         )
     }
 
+#if targetEnvironment(simulator)
+    @MainActor
+    func testDecliningLocationKeepsSearchAndSettingsAboveTheMapKey() {
+        checkLocationDenial(large: false)
+    }
+
+    @MainActor
+    func testDecliningLocationAtAccessibilitySizeKeepsTheMapUsable() {
+        checkLocationDenial(large: true)
+    }
+
+    @MainActor
+    private func checkLocationDenial(large: Bool) {
+        // Only the isolated Simulator app should ever receive this response.
+        // Leave the next location-education test at the initial prompt.
+        let simulator = XCUIApplication()
+        simulator.resetAuthorizationStatus(for: .location)
+        let app = launch(seedPhoto: false, extra: ["--ui-testing-reduce-motion"]
+            + (large ? ["--ui-testing-accessibility-xxxl"] : []))
+        defer {
+            app.terminate()
+            app.resetAuthorizationStatus(for: .location)
+        }
+        let suffix = large ? "-ax" : ""
+        let map = app.buttons[Identifier.mapTab]
+        map.tap()
+        let locate = app.buttons["Center on my location"]
+        XCTAssertTrue(locate.waitForExistence(timeout: 6))
+        locate.tap()
+        let request = app.buttons["Use my location"]
+        XCTAssertTrue(request.waitForExistence(timeout: 6))
+        for _ in 0..<5 where !request.isHittable {
+            app.scrollViews.containing(.button, identifier: "Use my location").firstMatch.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(request.isHittable)
+        request.tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deny = system.alerts.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow"])
+        ).firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 8))
+        deny.tap()
+
+        let off = app.staticTexts["Location access is off"]
+        let settings = app.buttons["Settings"].firstMatch
+        let search = app.textFields[Identifier.mapSearchQuery]
+        let key = app.buttons["map.legend.details"]
+        XCTAssertTrue(off.waitForExistence(timeout: 6))
+        attachScreenshot(named: "deny-off" + suffix)
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertGreaterThanOrEqual(settings.frame.height + 0.001, 44)
+        XCTAssertTrue(search.isHittable)
+        XCTAssertTrue(locate.isHittable)
+        let legend = key.exists ? key : app.staticTexts["Your ratings"]
+        // isHittable returned true with the legend drawn over both buttons.
+        XCTAssertLessThan(settings.frame.maxY, legend.frame.minY)
+        XCTAssertLessThan(locate.frame.maxY + 24, legend.frame.minY)
+        XCTAssertLessThanOrEqual(legend.frame.maxY, map.frame.minY)
+        let initialCenter = locate.frame.midY
+        locate.tap()
+        let message = app.staticTexts["Your location is unavailable. Try searching instead."].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 2))
+        attachScreenshot(named: "deny-locate" + suffix)
+        XCTAssertLessThan(message.frame.maxY, legend.frame.minY)
+        XCTAssertEqual(locate.frame.midY, initialCenter, accuracy: 5)
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(system.alerts.firstMatch.exists)
+        XCTAssertTrue(off.exists)
+        if key.exists {
+            key.tap()
+            XCTAssertTrue(app.staticTexts["Your ratings"].waitForExistence(timeout: 4))
+            for item in ["High", "Mid", "Low", "Want to try"] {
+                XCTAssertTrue(app.staticTexts[item].exists, item)
+            }
+            attachScreenshot(named: "deny-key" + suffix)
+            tapInsideToolbarEdge(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(settings.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        }
+        search.tap()
+        let cancel = app.buttons[Identifier.mapSearchCancel]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        attachScreenshot(named: "deny-search" + suffix)
+        XCTAssertFalse(off.exists)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(off.waitForExistence(timeout: 4))
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(map.isSelected)
+        app.buttons["mugshot.tab.journal"].tap()
+        XCTAssertTrue(app.buttons["mugshot.tab.journal"].isSelected)
+    }
+#endif
+
     @MainActor
     func testLocationEducationLeavesSearchAvailable() {
         let app = launch(seedPhoto: false)
