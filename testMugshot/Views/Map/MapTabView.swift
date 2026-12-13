@@ -300,32 +300,27 @@ struct MapTabView: View {
                         )
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.trailing, 16)
+
+                        // Lay out both ends together. An independent overlay
+                        // can cover a live control without changing its hit test.
+                        if !isSearchActive {
+                            Spacer(minLength: viewport.size.height < 500 ? 16 : 48)
+                            if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
+                                forYouBottomOverlay
+                                    .frame(maxWidth: 520, maxHeight: viewport.size.height * 0.46, alignment: .bottom)
+                            } else {
+                                RatingsLegend(showsFriendContext: discoveryScope == .friends)
+                                    .frame(maxHeight: viewport.size.height * 0.24, alignment: .bottom)
+                                    .padding(.horizontal)
+                                    .transition(.opacity)
+                            }
+                        }
                     }
+                    .padding(.bottom, isSearchActive ? 0 : (viewport.size.height < 500 ? 80 : 114))
                 }
                 .transition(.opacity)
             }
 
-            // For You uses the selected recommendation overlay. Personal and
-            // friend scopes retain their familiar score legend.
-            VStack {
-                Spacer()
-                if !showCafeDetail && friendPreviewCafe == nil && !isSearchActive {
-                    if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
-                        GeometryReader { viewport in
-                            forYouBottomOverlay
-                                .frame(maxWidth: 520, maxHeight: viewport.size.height * 0.46, alignment: .bottom)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                                .padding(.bottom, 114)
-                        }
-                    } else {
-                        RatingsLegend(showsFriendContext: discoveryScope == .friends)
-                            .padding(.horizontal)
-                            .padding(.bottom, 114)
-                            .transition(.opacity)
-                    }
-                }
-            }
-            
             if let cafe = friendPreviewCafe,
                       let discoveryCafe = discoveryCafesByID[cafe.id] {
                 VStack {
@@ -442,13 +437,50 @@ struct MapTabView: View {
         VStack(spacing: 0) {
             mapDiscoveryControls
 
-            if showLocationMessage && !isSearchActive {
+            if isSearchActive {
+                SearchResultsList(
+                    searchText: $searchText,
+                    searchService: searchService,
+                    dataManager: dataManager,
+                    region: Binding(
+                        get: { effectiveRegion },
+                        set: { region = $0 }
+                    ),
+                    selectedCafe: $selectedCafe,
+                    showCafeDetail: $showCafeDetail,
+                    isSearchActive: $isSearchActive,
+                    isSearchFieldFocused: $isSearchFieldFocused
+                )
+                .frame(maxHeight: availableHeight * (isSearchFieldFocused ? 0.36 : 0.55))
+                .accessibilityIdentifier("map.search.results")
+                .transition(.opacity)
+            } else if remoteStateError != nil || (showLocationMessage && showsAreaAction) {
+                // Multiple messages or a long failure can exceed the available
+                // space. Keep search and location outside this scroll view.
+                ScrollView { mapNotices }
+                    .frame(maxHeight: availableHeight * 0.24)
+                    .scrollBounceBehavior(.basedOnSize)
+            } else {
+                mapNotices.fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var showsAreaAction: Bool {
+        hasPendingAreaSearch
+            && DiscoveryFeatureFlags.isEnabled(.mapDiscovery)
+            && (discoveryScope == .forYou || discoveryScope == .all)
+    }
+
+    private var mapNotices: some View {
+        VStack(spacing: 0) {
+            if showLocationMessage {
                 LocationBanner()
                     .padding(.horizontal, 16)
                     .transition(.opacity)
             }
 
-            if let remoteStateError, !isSearchActive {
+            if let remoteStateError {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle")
                         .accessibilityHidden(true)
@@ -474,10 +506,7 @@ struct MapTabView: View {
                 .padding(.top, 8)
             }
 
-            if hasPendingAreaSearch,
-               !isSearchActive,
-               DiscoveryFeatureFlags.isEnabled(.mapDiscovery),
-               (discoveryScope == .forYou || discoveryScope == .all) {
+            if showsAreaAction {
                 Button {
                     Task { await refreshAppleCafeDiscovery() }
                 } label: {
@@ -492,25 +521,6 @@ struct MapTabView: View {
                 .buttonStyle(.plain)
                 .padding(.top, 8)
                 .accessibilityIdentifier("map.searchThisArea")
-            }
-
-            if isSearchActive {
-                SearchResultsList(
-                    searchText: $searchText,
-                    searchService: searchService,
-                    dataManager: dataManager,
-                    region: Binding(
-                        get: { effectiveRegion },
-                        set: { region = $0 }
-                    ),
-                    selectedCafe: $selectedCafe,
-                    showCafeDetail: $showCafeDetail,
-                    isSearchActive: $isSearchActive,
-                    isSearchFieldFocused: $isSearchFieldFocused
-                )
-                .frame(maxHeight: availableHeight * (isSearchFieldFocused ? 0.36 : 0.55))
-                .accessibilityIdentifier("map.search.results")
-                .transition(.opacity)
             }
         }
     }
@@ -2870,20 +2880,69 @@ private final class MugshotAggregateAnnotationView: MKAnnotationView {
 
 struct RatingsLegend: View {
     let showsFriendContext: Bool
-    var title: String? = nil
+    @State private var showingKey = false
+
+    private var title: String { showsFriendContext ? "Friends’ ratings" : "Your ratings" }
+    private let tip = "Tap a pin to see its source and evidence."
 
     var body: some View {
+        ViewThatFits {
+            inlineKey.fixedSize()
+            Button { showingKey = true } label: {
+                Label("Ratings", systemImage: "info.circle")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 48)
+                    .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint("Explains pin colors and saved places")
+            .accessibilityIdentifier("map.legend.details")
+        }
+        .frame(maxWidth: 460)
+        .sheet(isPresented: $showingKey) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(title)
+                            .font(.system(.title2, design: .serif))
+                            .accessibilityAddTraits(.isHeader)
+                        entries
+                        Text(tip)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                    }
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(maxWidth: 440, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .background(Color.creamWhite)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    MugshotToolbarAction(placement: .cancellationAction) {
+                        Button("Done") { showingKey = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private var inlineKey: some View {
         VStack(spacing: 6) {
-            Text(title ?? (showsFriendContext ? "Friends’ ratings" : "Your ratings"))
+            Text(title)
                 .font(.footnote.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
 
-            ViewThatFits(in: .horizontal) {
-                key
-                ScrollView(.horizontal) { key }
-            }
+            HStack(spacing: 12) { entries }
+                .font(.caption.weight(.medium))
 
-            Text("Tap a pin to see its source and evidence.")
+            Text(tip)
                 .font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -2893,18 +2952,14 @@ struct RatingsLegend: View {
         .padding(.vertical, 10)
         .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
         .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
-        .frame(maxWidth: 460)
     }
 
-    private var key: some View {
-        HStack(spacing: 12) {
-            LegendItem(color: .mapPinHigh, text: "≥ 4.0", label: "High", value: "4.0 or higher")
-            LegendItem(color: .mapPinMiddle, text: "3.0–3.9", label: "Mid", value: "3.0 to 3.9")
-            LegendItem(color: .mapPinLow, text: "< 3.0", label: "Low", value: "Below 3.0")
-            LegendItem(icon: "bookmark.fill", color: .mugshotSageText, text: "Want to try", label: "Want to try")
-        }
-        .font(.caption.weight(.medium))
-        .fixedSize(horizontal: true, vertical: true)
+    @ViewBuilder
+    private var entries: some View {
+        LegendItem(color: .mapPinHigh, text: "≥ 4.0", label: "High", value: "4.0 or higher")
+        LegendItem(color: .mapPinMiddle, text: "3.0–3.9", label: "Mid", value: "3.0 to 3.9")
+        LegendItem(color: .mapPinLow, text: "< 3.0", label: "Low", value: "Below 3.0")
+        LegendItem(icon: "bookmark.fill", color: .mugshotSageText, text: "Want to try", label: "Want to try")
     }
 }
 
@@ -2939,11 +2994,18 @@ struct LocationBanner: View {
             : AnyLayout(HStackLayout(spacing: 12))
         row {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Location access is off")
-                    .font(.subheadline.weight(.semibold))
-                Text("Search by cafe, neighborhood or city.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.roastBrown)
+                if textSize.isAccessibilitySize {
+                    Text("Location off")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityLabel("Location access is off")
+                        .accessibilityHint("Search by cafe, neighborhood or city.")
+                } else {
+                    Text("Location access is off")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Search by cafe, neighborhood or city.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -2954,7 +3016,7 @@ struct LocationBanner: View {
                 }
             } label: {
                 Text("Settings")
-                    .font(.subheadline.weight(.semibold))
+                    .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
                     .foregroundStyle(Color.mugshotSageText)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -2981,20 +3043,28 @@ struct MyLocationButton: View {
     @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var showMessage = false
     @State private var showLocationEducation = false
-    
+    @ScaledMetric(relativeTo: .caption) private var feedbackLineHeight: CGFloat = 20
+    private let unavailableMessage = "Your location is unavailable. Try searching instead."
+
     var body: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 8) {
             if showMessage {
-                Text("Your location is unavailable. Try searching instead.")
-                    .font(.footnote)
-                    .foregroundColor(.espressoBrown)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.foamWhite)
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 3)
+                ViewThatFits(in: .horizontal) {
+                    Text(unavailableMessage).fixedSize()
+                    Text("Search instead").fixedSize()
+                    Text("Use search")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.espressoBrown)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
+                .padding(.leading, 16)
+                .accessibilityRepresentation { Text(unavailableMessage) }
+                .allowsHitTesting(false)
             }
-            
+
             Button(action: {
                 let status = locationManager.authorizationStatus
                 
@@ -3042,8 +3112,11 @@ struct MyLocationButton: View {
                     .contentShape(Circle())
                     .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
             }
+            .layoutPriority(1)
             .accessibilityLabel(trackingMode == .none ? "Center on my location" : "Following my location")
         }
+        // Keep the control stationary while a larger caption appears or expires.
+        .frame(minHeight: max(48, feedbackLineHeight))
         .sheet(isPresented: $showLocationEducation) {
             LocationPermissionEducationSheet(
                 onContinue: {

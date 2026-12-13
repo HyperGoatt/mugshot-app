@@ -317,14 +317,14 @@ final class MapSearchRecentUITests: XCTestCase {
     private func checkLocationDenial(large: Bool) {
         // Only the isolated Simulator app should ever receive this response.
         // Leave the next location-education test at the initial prompt.
-        let simulator = XCUIApplication()
-        simulator.resetAuthorizationStatus(for: .location)
-        let app = launch(seedPhoto: false, extra: ["--ui-testing-reduce-motion"]
-            + (large ? ["--ui-testing-accessibility-xxxl"] : []))
-        defer {
+        XCUIApplication().resetAuthorizationStatus(for: .location)
+        addTeardownBlock { @MainActor in
+            let app = XCUIApplication()
             app.terminate()
             app.resetAuthorizationStatus(for: .location)
         }
+        let app = launch(seedPhoto: false, extra: ["--ui-testing-reduce-motion"]
+            + (large ? ["--ui-testing-accessibility-xxxl", "--ui-testing-seed-adaptive-map"] : []))
         let suffix = large ? "-ax" : ""
         let map = app.buttons[Identifier.mapTab]
         map.tap()
@@ -360,16 +360,19 @@ final class MapSearchRecentUITests: XCTestCase {
         XCTAssertLessThan(settings.frame.maxY, legend.frame.minY)
         XCTAssertLessThan(locate.frame.maxY + 24, legend.frame.minY)
         XCTAssertLessThanOrEqual(legend.frame.maxY, map.frame.minY)
-        let initialCenter = locate.frame.midY
-        locate.tap()
         let message = app.staticTexts["Your location is unavailable. Try searching instead."].firstMatch
+        XCTAssertFalse(message.exists)
+        let initialFrame = locate.frame
+        locate.tap()
         XCTAssertTrue(message.waitForExistence(timeout: 2))
         attachScreenshot(named: "deny-locate" + suffix)
         XCTAssertLessThan(message.frame.maxY, legend.frame.minY)
-        XCTAssertEqual(locate.frame.midY, initialCenter, accuracy: 5)
+        XCTAssertEqual(locate.frame.midY, initialFrame.midY, accuracy: 1)
+        XCTAssertEqual(locate.frame.midX, initialFrame.midX, accuracy: 1)
         XCTAssertTrue(message.waitForNonExistence(timeout: 5))
         XCTAssertFalse(system.alerts.firstMatch.exists)
         XCTAssertTrue(off.exists)
+        if large { XCTAssertTrue(key.exists) }
         if key.exists {
             key.tap()
             XCTAssertTrue(app.staticTexts["Your ratings"].waitForExistence(timeout: 4))
@@ -391,6 +394,25 @@ final class MapSearchRecentUITests: XCTestCase {
         XCTAssertTrue(off.waitForExistence(timeout: 4))
         XCTAssertTrue(settings.isHittable)
         XCTAssertTrue(map.isSelected)
+        if large {
+            element("map.discovery.scope", in: app).tap()
+            let forYou = app.buttons["For You"]
+            XCTAssertTrue(forYou.waitForExistence(timeout: 4))
+            forYou.tap()
+            let card = element("map.forYou.card", in: app)
+            let seeAll = element("map.forYou.seeAll", in: app)
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            XCTAssertTrue(seeAll.waitForExistence(timeout: 4))
+            attachScreenshot(named: "deny-recommendation-ax")
+            XCTAssertTrue(seeAll.isHittable)
+            XCTAssertLessThan(locate.frame.maxY, card.frame.minY)
+            XCTAssertLessThanOrEqual(seeAll.frame.maxY, map.frame.minY)
+            seeAll.tap()
+            XCTAssertTrue(element("map.forYou.list", in: app).waitForExistence(timeout: 4))
+            attachScreenshot(named: "deny-picks-ax")
+            tapInsideToolbarEdge(app.buttons["Done"].firstMatch)
+            XCTAssertTrue(seeAll.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        }
         app.buttons["mugshot.tab.journal"].tap()
         XCTAssertTrue(app.buttons["mugshot.tab.journal"].isSelected)
     }
