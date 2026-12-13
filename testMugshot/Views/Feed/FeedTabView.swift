@@ -259,13 +259,16 @@ struct FeedTabView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.top, feedContentTopInset)
-                        .padding(.bottom, 116)
+                        .padding(.bottom, DesignSystem.Space.xl)
                         .accessibilityElement(children: tabIsActive ? .contain : .ignore)
                         .accessibilityHidden(!tabIsActive)
                     }
                     .background(Color.creamWhite)
                     .overlay(alignment: .top) {
-                        if tabIsActive {
+                        // Clipping the translated view still exposes child
+                        // buttons behind the header on iOS 26. Selection and
+                        // measured height live on the tab during its absence.
+                        if tabIsActive, scopeBarMotion.releaseProgress < 1 {
                             feedScopeBar
                                 .frame(maxWidth: 636)
                                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -283,8 +286,7 @@ struct FeedTabView: View {
                                     radius: 14,
                                     y: 7
                                 )
-                                .allowsHitTesting(scopeBarMotion.releaseProgress < 1)
-                                .accessibilityHidden(scopeBarMotion.releaseProgress >= 1)
+                                .transition(.identity)
                         }
                     }
                     .clipped()

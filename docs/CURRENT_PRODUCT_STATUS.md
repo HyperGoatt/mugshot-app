@@ -6,6 +6,11 @@ last_verified: 2026-12-12
 
 ## Native design review — 2026-12-12
 
+Feed, Saved and Journal scroll above the dock. Map uses the full height.
+When a session cannot be verified, Retry stays above the current tab. At
+large accessibility sizes, Session issue opens the complete message. The
+account service still owns restoration.
+
 First launch ends with account choice on the eighth live page. The Friends
 explanation includes profile publication. Sign-in keeps the provider and
 email choices together. The username preview shows how the name is formatted.

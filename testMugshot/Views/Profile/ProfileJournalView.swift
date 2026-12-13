@@ -217,7 +217,7 @@ struct JournalTabView: View {
                     journalToolsSection
                         .padding(.horizontal, 16)
                         .padding(.top, 22)
-                        .padding(.bottom, 124)
+                        .padding(.bottom, DesignSystem.Space.xl)
                 }
                 .frame(maxWidth: 720)
                 .accessibilityElement(children: tabIsActive ? .contain : .ignore)

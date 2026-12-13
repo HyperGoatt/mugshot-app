@@ -108,7 +108,7 @@ struct SavedTabView: View {
                         SharedCafeListsView(dataManager: dataManager, currentUserID: currentUserID)
                             .padding(.horizontal, 16)
                             .padding(.top, 4)
-                            .padding(.bottom, 116)
+                            .padding(.bottom, DesignSystem.Space.xl)
                     }
                 }
             }
@@ -149,7 +149,7 @@ struct SavedTabView: View {
                 )
             }
         }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let feedback {
                 SavedLibraryFeedbackBar(
                     feedback: feedback,
@@ -158,7 +158,7 @@ struct SavedTabView: View {
                 )
                 .frame(maxWidth: 600)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 116)
+                .padding(.bottom, DesignSystem.Space.sm)
                 .transition(.opacity)
                 .zIndex(3)
             }
@@ -295,7 +295,7 @@ struct SavedTabView: View {
                     }
                 }
             }
-            .padding(.bottom, feedback == nil ? 124 : 220)
+            .padding(.bottom, DesignSystem.Space.sm)
             .accessibilityElement(children: tabIsActive ? .contain : .ignore)
             .accessibilityHidden(!tabIsActive)
         }

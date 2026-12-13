@@ -6,6 +6,10 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Reserve space for the dock, session notice and Saved undo action.
+  Make the full session explanation available at large sizes. Keep
+  retracted Feed filters out of the accessibility tree. Give Journal
+  artwork and cafe links distinct labels.
 - Separate Home setup, optional measurements and private completion.
   Keep the selected entry current when logging a make. Make recipe
   versions, comparison values and the audience after posting readable.

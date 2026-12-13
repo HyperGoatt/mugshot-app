@@ -317,7 +317,8 @@ struct MugshotAdaptivePostMedia<Content: View>: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(locationAccessibilityIdentifier ?? "sip.detail.cafe")
-                    .accessibilityLabel("Open \(locationName) cafe details")
+                    .accessibilityLabel(locationName)
+                    .accessibilityValue(visibleLocality ?? "")
                     .accessibilityHint("Opens this cafe")
                 } else {
                     location
@@ -350,14 +351,19 @@ struct MugshotAdaptivePostMedia<Content: View>: View {
             Text(locationName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.mugshotSageText)
-            if let detail = locationDetail?.remoteTrimmedNonEmpty,
-               detail.caseInsensitiveCompare(locationName) != .orderedSame {
-                Text(detail)
+            if let visibleLocality {
+                Text(visibleLocality)
                     .font(.footnote)
                     .foregroundStyle(Color.roastBrown)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var visibleLocality: String? {
+        guard let detail = locationDetail?.remoteTrimmedNonEmpty,
+              detail.caseInsensitiveCompare(locationName) != .orderedSame else { return nil }
+        return detail
     }
 
     private var displayLocationName: String {

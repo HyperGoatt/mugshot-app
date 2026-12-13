@@ -74,6 +74,69 @@ struct MainTabView: View {
     }
 
     private var coreScene: some View {
+        VStack(spacing: 0) {
+            // An inset on the outer stack can overlay the fixed header
+            // inside a navigation stack. Give notices their own layout space.
+            statusBars
+            tabScene
+        }
+        .environmentObject(tabCoordinator)
+        .onPreferenceChange(MugshotBottomNavHiddenPreferenceKey.self) { isHidden in
+            withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
+                isBottomNavHidden = isHidden
+            }
+        }
+        .tint(.mugshotSage)
+        .background(Color.creamWhite.ignoresSafeArea())
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private var statusBars: some View {
+        VStack(spacing: 0) {
+            if mugsyReminders.pendingIntent?.accountID == authModel.authenticatedUser?.id,
+               mugsyReminders.pendingIntent != nil, let message = mugsyReminders.errorMessage {
+                MugsyReminderRouteStatus(message: message) {
+                    Task {
+                        await mugsyReminders.activate(accountID: authModel.authenticatedUser?.id)
+                        await handlePendingMugsyIntent()
+                    }
+                }
+            }
+            if let activeMugsyIntent {
+                MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsNotificationSettings = true },
+                    onClose: { self.activeMugsyIntent = nil })
+            }
+#if DEBUG
+            if MugshotLaunchEnvironment.isUITesting,
+               ProcessInfo.processInfo.arguments.contains("--ui-testing-offline-session") {
+                SessionUnavailableBanner(
+                    message: "Mugshot couldn’t verify your session. Check your connection and try again. Your local journal is still safe on this device.",
+                    retry: {}
+                )
+            }
+#endif
+            if let sessionMessage {
+                SessionUnavailableBanner(message: sessionMessage) {
+                    Task { await authModel.restoreSession(dataManager: dataManager) }
+                }
+            }
+            AutomaticSipRecoveryBanner(
+                state: automaticSipRecovery.state,
+                retry: automaticSipRecovery.retryNow,
+                review: { showsSipRecoveryReview = true }
+            )
+            if let action = enforcementStore.primaryAction {
+                EnforcementStatusBanner(
+                    action: action,
+                    additionalActiveCount: max(enforcementStore.activeCount - 1, 0)
+                ) {
+                    showsEnforcementCenter = true
+                }
+            }
+        }
+    }
+
+    private var tabScene: some View {
         // Capture the selected value for each mounted tab's environment and
         // accessibility state, including the transition into the composer.
         let activeTab = tabCoordinator.selectedTab
@@ -82,6 +145,10 @@ struct MainTabView: View {
                 ForEach([MugshotTab.map, .feed, .saved, .journal], id: \.self) { tab in
                     if visitedTabs.contains(tab) || activeTab == tab {
                         tabContent(tab)
+                            // Lay out scrolling tabs above the dock. The map
+                            // alone uses the area behind it for its camera.
+                            .padding(.bottom, tab == .map || isBottomNavHidden ? 0 : MugshotBottomNav.height)
+                            .ignoresSafeArea(.container, edges: tab == .map ? .bottom : [])
                             .environment(\.isMugshotTabActive, activeTab == tab)
                             .opacity(activeTab == tab ? 1 : 0)
                             .allowsHitTesting(activeTab == tab)
@@ -91,7 +158,9 @@ struct MainTabView: View {
                             }
                     }
                 }
-                if activeTab == .add { tabContent(.add) }
+                if activeTab == .add {
+                    tabContent(.add).ignoresSafeArea(.container, edges: .bottom)
+                }
             }
             .id("\(authModel.authenticatedUser?.id.uuidString ?? "guest")|\(safetyGeneration)")
             .onAppear { visitedTabs.insert(tabCoordinator.selectedTab) }
@@ -104,11 +173,8 @@ struct MainTabView: View {
                 visitedTabs = [tabCoordinator.selectedTab]
                 Task { await ProtectedImageStore.shared.switchAccount(authModel.authenticatedUser?.id.uuidString ?? "anonymous") }
             }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.creamWhite)
-                // The map and scrolling surfaces extend under the dock. Only
-                // the dock background should extend beneath the home indicator.
-                .ignoresSafeArea(.container, edges: .bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.creamWhite)
 
             if tabCoordinator.selectedTab != .add, !isBottomNavHidden {
                 MugshotBottomNav(
@@ -120,50 +186,6 @@ struct MainTabView: View {
                     .zIndex(1)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if mugsyReminders.pendingIntent?.accountID == authModel.authenticatedUser?.id,
-                   mugsyReminders.pendingIntent != nil, let message = mugsyReminders.errorMessage {
-                    MugsyReminderRouteStatus(message: message) {
-                        Task {
-                            await mugsyReminders.activate(accountID: authModel.authenticatedUser?.id)
-                            await handlePendingMugsyIntent()
-                        }
-                    }
-                }
-                if let activeMugsyIntent {
-                    MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsNotificationSettings = true },
-                        onClose: { self.activeMugsyIntent = nil })
-                }
-                if let sessionMessage {
-                    SessionUnavailableBanner(message: sessionMessage) {
-                        Task { await authModel.restoreSession(dataManager: dataManager) }
-                    }
-                }
-                AutomaticSipRecoveryBanner(
-                    state: automaticSipRecovery.state,
-                    retry: automaticSipRecovery.retryNow,
-                    review: { showsSipRecoveryReview = true }
-                )
-                if let action = enforcementStore.primaryAction {
-                    EnforcementStatusBanner(
-                        action: action,
-                        additionalActiveCount: max(enforcementStore.activeCount - 1, 0)
-                    ) {
-                        showsEnforcementCenter = true
-                    }
-                }
-            }
-        }
-        .environmentObject(tabCoordinator)
-        .onPreferenceChange(MugshotBottomNavHiddenPreferenceKey.self) { isHidden in
-            withAnimation(DesignSystem.Motion.fast) {
-                isBottomNavHidden = isHidden
-            }
-        }
-        .tint(.mugshotSage)
-        .background(Color.creamWhite.ignoresSafeArea())
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private var primaryLifecycleScene: some View {
@@ -1626,32 +1648,76 @@ private struct SessionUnavailableBanner: View {
     let message: String
     let retry: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var showingDetails = false
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.espressoBrown)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.espressoBrown)
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "wifi.exclamationmark")
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityHidden(true)
+            }
+            if textSize.isAccessibilitySize {
+                details
+            } else {
+                ViewThatFits(in: .vertical) {
+                    explanation
+                    details
+                }
+                .frame(maxWidth: .infinity, maxHeight: 136, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+            }
 
-            Spacer(minLength: 4)
-
-            Button("Retry", action: retry)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.roastBrown)
+            Button(action: retry) {
+                Text("Retry")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.roastBrown)
+                    .frame(minWidth: 60, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .frame(maxWidth: 680, alignment: .leading)
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.vertical, DesignSystem.Space.xs)
+        .frame(maxWidth: .infinity)
         .background(Color.sandBeige)
-        .overlay(alignment: .bottom) {
-            Divider().overlay(Color.mugshotLine)
-        }
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sessionUnavailableBanner")
+        .alert("Session unavailable", isPresented: $showingDetails) {
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text(message)
+        }
+    }
+
+    private var details: some View {
+        Button { showingDetails = true } label: {
+            Label("Session issue", systemImage: "info.circle")
+                .font(.footnote.weight(.medium))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.espressoBrown)
+        .accessibilityValue(message)
+        .accessibilityHint("Shows session details")
+        .accessibilityIdentifier("sessionUnavailableBanner.details")
+    }
+
+    private var explanation: some View {
+        Text(message)
+            .font(.footnote)
+            .foregroundStyle(Color.espressoBrown)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1829,8 +1895,11 @@ private struct MugshotBottomNav: View {
 
     private enum Metrics {
         static let contentHeight: CGFloat = 62
+        static let verticalInset = DesignSystem.Space.xxs
         static let lensWidth: CGFloat = 70
     }
+
+    static let height = Metrics.contentHeight + 2 * Metrics.verticalInset
 
     private let items: [MugshotTabItem] = [
         MugshotTabItem(tab: .map, title: "Map", icon: "map"),
@@ -1902,7 +1971,7 @@ private struct MugshotBottomNav: View {
         }
         .frame(maxWidth: 680, minHeight: Metrics.contentHeight, maxHeight: Metrics.contentHeight)
         .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.vertical, Metrics.verticalInset)
         .frame(maxWidth: .infinity)
         .background(Color.foamWhite.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Divider() }

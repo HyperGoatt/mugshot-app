@@ -46,6 +46,7 @@ struct JournalMemory<Artwork: View>: View {
                     .frame(width: textSize.isAccessibilitySize ? nil : artworkWidth, height: artworkWidth * 1.12)
                     .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
                     .contentShape(Rectangle())
+                    .accessibilityHint(onOpen == nil ? "" : "Opens \(drink)")
                     .accessibilityAction { onOpen?() }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -66,7 +67,9 @@ struct JournalMemory<Artwork: View>: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier(cafeIdentifier ?? "journal.cafe")
-                        .accessibilityLabel("Open \(place) cafe details")
+                        .accessibilityLabel(place)
+                        .accessibilityValue(locality == place ? "" : locality ?? "")
+                        .accessibilityHint("Opens cafe details")
                     } else {
                         location
                     }

@@ -8,6 +8,10 @@ last_verified: 2026-12-12
 
 [Surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md) distinguishes
 the current local evidence from earlier device and distribution records below.
+Local tests cover session notice placement and details, tab bounds, contrast,
+reselection and Journal labels. Account restoration and physical VoiceOver
+navigation remain separate checks.
+
 First launch, sign-in, password recovery, profile setup, guest merge and
 first-sip guidance use live text. The separate goal tour remains a Debug
 preview. Identity providers, password recovery mail, profile changes and

@@ -195,14 +195,8 @@ final class testMugshotUITests: XCTestCase {
 
         app.swipeUp()
         app.swipeUp()
-        let scrolledPastScope = XCTNSPredicateExpectation(
-            predicate: NSPredicate { object, _ in
-                guard let element = object as? XCUIElement else { return false }
-                return element.frame.maxY < startingFrame.minY
-            },
-            object: yourMix
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [scrolledPastScope], timeout: 3), .completed)
+        XCTAssertTrue(yourMix.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["feed.scope.control"].firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Feed"].exists)
 
         app.buttons["mugshot.tab.feed"].tap()

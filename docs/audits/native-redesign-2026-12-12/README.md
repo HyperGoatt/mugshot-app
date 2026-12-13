@@ -412,6 +412,31 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   A separate published post leaves the private note in the journal. The
   fixture cannot authorize an account, publish a post or confirm access.
 
+## Dock, notices and accessibility
+
+- The initial session notice covered Feed at large text sizes. Retry measured
+  33 by 14.5 pt on iPad. Notices take their own space above the active tab.
+  The full explanation opens from Session issue when it would crowd the
+  screen. The fixture checks the 44 pt minimum, title position, Add and
+  dismissal. Its Retry has no account service attached.
+- Contrast diagnostics identified text inside an apparently visible region
+  underneath the dock. The three scrolling tabs now end at the dock. Map
+  keeps its original camera bounds. Undo in Saved reserves its actual
+  height. A fully retracted Feed selector still exposed Friends under the
+  fixed header on iOS 26.3.1. Its view leaves the tree while retracted.
+  Selection and measurements stay with the tab.
+- The contrast check covers Saved, Journal, Feed, Cafe and Home. SwiftUI
+  preloads rows beyond the scroll frame. When the system flags text below
+  the viewport the test requires that specific element to become fully
+  visible and repeats the audit. Text above the viewport must match the
+  label and offset of a fully visible element in the preceding audit.
+  Unmatched warnings fail the test.
+- The Journal accessibility tree names the drink, cafe and locality,
+  audience, score, missing photo, caption and separate actions. The artwork
+  opens the matching detail. Its Mugsy pose is decorative. These checks
+  use the accessibility tree and actions. Spoken output and hardware
+  focus navigation remain unverified.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and
