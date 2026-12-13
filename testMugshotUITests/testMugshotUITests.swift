@@ -665,6 +665,19 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     func testCafeFailureKeepsAudienceAndRetriesOnceIntoJournal() throws {
+        // A center tap is exactly on the boundary between 2.5 and 3.
+        // Exercise both halves, then save the same score on every device.
+        func chooseThreeStars(_ control: XCUIElement) {
+            XCTAssertTrue(control.waitForExistence(timeout: 5))
+            XCTAssertTrue(control.isHittable)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+            let middle = control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.withOffset(CGVector(dx: -11, dy: 0)).tap()
+            XCTAssertEqual(control.value as? String, "2.5 out of 5")
+            middle.withOffset(CGVector(dx: 11, dy: 0)).tap()
+            XCTAssertEqual(control.value as? String, "3.0 out of 5")
+        }
+
         let app = launch(reset: true, extraArguments: ["--ui-testing-fail-first-save"])
         let name = "Maple cortado"
         app.buttons["Saved"].tap()
@@ -689,11 +702,11 @@ final class testMugshotUITests: XCTestCase {
         tapV3PrimaryAction(in: app)
 
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
-        tapAfterRevealing(v3Element("logASipV3.sipScore", in: app), in: app)
+        chooseThreeStars(v3Element("logASipV3.sipScore", in: app))
         attachScreenshot(named: "sip-score")
         tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the cafe?"].waitForExistence(timeout: 4))
-        tapAfterRevealing(v3Element("logASipV3.contextScore", in: app), in: app)
+        chooseThreeStars(v3Element("logASipV3.contextScore", in: app))
         attachScreenshot(named: "cafe-score")
         tapV3PrimaryAction(in: app)
 
@@ -763,6 +776,7 @@ final class testMugshotUITests: XCTestCase {
         add(tree)
         XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
         XCTAssertTrue(journal.staticTexts[note].exists)
+        XCTAssertTrue(journal.otherElements["Mugshot score 3.0 out of 5"].exists)
         tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
         attachScreenshot(named: "opened")
