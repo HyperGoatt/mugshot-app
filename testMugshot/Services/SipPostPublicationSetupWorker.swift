@@ -90,7 +90,7 @@ struct SipPostPublicationSetupWorker {
         guard canonicalAudienceReady else {
             return SipPostPublicationSetupResult(
                 submission: updatedSubmission,
-                warning: "Your MugShot is safely saved. Mugshot will retry its cafe publication without creating a duplicate."
+                warning: "This sip is already saved. Mugshot will retry the cafe visit setup without saving a second copy."
             )
         }
 
@@ -142,7 +142,7 @@ struct SipPostPublicationSetupWorker {
 
         let warning = failedActions.isEmpty
             ? nil
-            : "Your MugShot is safely published. Mugshot will retry \(failedActions.joined(separator: ", ")) without publishing a duplicate."
+            : "This sip is already saved. Mugshot will retry \(failedActions.joined(separator: ", ")) without saving a second copy."
         return SipPostPublicationSetupResult(
             submission: updatedSubmission,
             warning: warning

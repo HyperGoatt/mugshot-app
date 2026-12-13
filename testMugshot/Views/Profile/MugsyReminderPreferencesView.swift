@@ -81,24 +81,3 @@ struct MugsyReminderContextBar: View {
         .background(Color.creamWhite)
     }
 }
-
-struct MugsyReminderRouteStatus: View {
-    let message: String
-    let onRetry: () -> Void
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").accessibilityHidden(true)
-            Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onRetry) {
-                Text("Try again")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-        }
-        .foregroundStyle(Color.espressoBrown).padding(.horizontal, 20)
-        .background(Color.mugshotMint.opacity(0.45))
-        .accessibilityIdentifier("mugsy.destination.retry")
-    }
-}

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AutomaticSipRecoveryBanner: View {
     let state: AutomaticSipRecoveryState
+    let issues: [AutomaticSipRecoveryIssue]
     let retry: () -> Void
     let review: () -> Void
     @State private var isDismissed = false
@@ -52,7 +53,7 @@ struct AutomaticSipRecoveryBanner: View {
                     if state.canRetry {
                         HStack(spacing: 20) {
                             Button(action: retry) {
-                                Text(state.retryTitle).bold().frame(minWidth: 52, minHeight: 44)
+                                Text(state.allConfirmed(in: issues) ? "Finish" : "Retry").bold().frame(minWidth: 52, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityHint(retryHint)
@@ -115,8 +116,9 @@ struct AutomaticSipRecoveryBanner: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.espressoBrown)
-        case .failed(_, let published, _):
-            Image(systemName: published ? "checkmark.circle.fill" : "exclamationmark.arrow.triangle.2.circlepath")
+        case .failed:
+            Image(systemName: state.allConfirmed(in: issues)
+                  ? "checkmark.circle.fill" : "exclamationmark.arrow.triangle.2.circlepath")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.espressoBrown)
         case .localDataUnavailable:
@@ -138,8 +140,10 @@ struct AutomaticSipRecoveryBanner: View {
         case .pending: "Waiting to save"
         case .waitingForNetwork: "Waiting for a connection"
         case .recovering: "Finishing your save"
+        case .failed(let count, _, _) where count > 1:
+            "\(count) saves need attention"
         case .failed(_, let published, _):
-            published ? "Mugshot is already posted" : "Save needs attention"
+            published ? "Save confirmed" : "Save needs attention"
         case .localDataUnavailable: "Can’t check saved drafts"
         }
     }
@@ -166,10 +170,16 @@ struct AutomaticSipRecoveryBanner: View {
             countMessage(count, suffix: "will retry when you’re online.")
         case .recovering(let count):
             countMessage(count, suffix: "is being checked against your saved details.")
-        case .failed(let count, _, let message):
-            count == 1
-                ? message
-                : "\(count) saved sips need attention. \(message)"
+        case .failed(let count, let published, _) where count > 1:
+            if state.allConfirmed(in: issues) {
+                "All of these sips are saved. Some steps still need to finish."
+            } else if published {
+                "At least one sip is saved. Review the results before trying again."
+            } else {
+                "Review the results to see which saves need your help."
+            }
+        case .failed(_, _, let message):
+            message
         case .localDataUnavailable(let message):
             message
         }
@@ -178,14 +188,16 @@ struct AutomaticSipRecoveryBanner: View {
     private func countMessage(_ count: Int, suffix: String) -> String {
         let noun = count == 1 ? "sip" : "sips"
         let verb = count == 1 ? suffix : suffix.replacingOccurrences(of: "is ", with: "are ")
-        return "\(count) saved \(noun) \(verb)"
+        return "\(count) \(noun) \(verb)"
     }
 
     private var retryHint: String {
         if case .localDataUnavailable = state {
             return "Checks the protected local queue again without changing stored data"
         }
-        return "Checks the same sip before continuing the save"
+        return state.pendingCount > 1
+            ? "Checks each eligible sip and continues its original save"
+            : "Checks the same sip before continuing the save"
     }
 }
 
@@ -215,11 +227,11 @@ private extension AutomaticSipRecoveryState {
         }
     }
 
-    var retryTitle: String {
-        if case .failed(_, let published, _) = self, published {
-            return "Finish"
-        }
-        return "Retry"
+    func allConfirmed(in issues: [AutomaticSipRecoveryIssue]) -> Bool {
+        // The summary flag means at least one confirmed publication. A
+        // network or account interruption can also leave a partial report.
+        guard case .failed(let count, true, _) = self, count > 0 else { return false }
+        return issues.count == count && issues.allSatisfy(\.isPublished)
     }
 }
 
@@ -233,9 +245,15 @@ struct AutomaticSipRecoveryReviewView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Mugshot checks the original sip, account and photos before continuing. A sip that’s already posted won’t be posted again.")
+                    Text("Mugshot checks the original sip, account and photos. A confirmed sip can be Private. Recovery won’t post it again.")
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondaryText)
+                        .foregroundStyle(Color.roastBrown)
+                    if case .failed(let count, _, _) = state, count > issues.count {
+                        let remaining = count - issues.count
+                        Text(remaining == 1 ? "1 sip still needs a check." : "\(remaining) sips still need a check.")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
+                    }
                 }
 
                 if issues.isEmpty {
@@ -263,7 +281,7 @@ struct AutomaticSipRecoveryReviewView: View {
                                     .font(.caption.monospaced())
                                     .foregroundStyle(Color.roastBrown)
                                     .textSelection(.enabled)
-                                Text(issue.isPublished ? "Server publication confirmed" : "Publication not yet confirmed")
+                                Text(issue.isPublished ? "Server save confirmed" : "Save not yet confirmed")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color.mugshotSageText)
                             }
@@ -274,8 +292,7 @@ struct AutomaticSipRecoveryReviewView: View {
 
                 Section {
                     Button(
-                        !issues.isEmpty && issues.allSatisfy(\.isPublished)
-                            ? "Finish eligible saves" : "Retry eligible saves",
+                        state.allConfirmed(in: issues) ? "Finish eligible saves" : "Retry eligible saves",
                         action: onRetry
                     )
                         .fontWeight(.semibold)
@@ -284,10 +301,10 @@ struct AutomaticSipRecoveryReviewView: View {
                 }
             }
             .tint(.mugshotSageText)
-            .navigationTitle("Publication recovery")
+            .navigationTitle("Save recovery")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -319,29 +336,46 @@ struct AutomaticSipRecoveryBannerPreviewHost: View {
         if args.contains("--recovery-preview=unavailable") {
             return .localDataUnavailable(message: "Mugshot couldn’t read your saved drafts. Your local copy is unchanged.")
         }
+        if args.contains("--recovery-preview=mixed") {
+            return .failed(count: 2, published: true, message: "A saved photo is missing. Review this sip to continue.")
+        }
+        if args.contains("--recovery-preview=partial") {
+            return .failed(count: 2, published: true, message: "This sip is already saved. Finish when you reconnect.")
+        }
         if args.contains("--recovery-preview=failed") {
             return .failed(count: 1, published: false, message: "A saved photo is missing. Review this sip to continue.")
         }
         return .failed(
             count: 1, published: true,
-            message: "This sip is already published. Mugshot couldn’t clear the recovery copy on this device."
+            message: "This sip is already saved. Mugshot couldn’t clear the recovery copy on this device."
         )
     }
 
     private var previewIssues: [AutomaticSipRecoveryIssue] {
         guard case .failed(_, let published, let message) = previewState else { return [] }
-        return [AutomaticSipRecoveryIssue(
+        let mixed = ProcessInfo.processInfo.arguments.contains("--recovery-preview=mixed")
+        var issues = [AutomaticSipRecoveryIssue(
             visitID: UUID(uuidString: "6b50780a-0fd1-4182-93ea-8a33befea2ff")!,
-            category: published ? .localStorage : .missingMedia,
-            isPublished: published,
+            category: mixed || !published ? .missingMedia : .localStorage,
+            isPublished: !mixed && published,
             message: message
         )]
+        if mixed {
+            issues.append(AutomaticSipRecoveryIssue(
+                visitID: UUID(uuidString: "e19f97ac-5148-485c-8e03-5dc845f19164")!,
+                category: .localStorage,
+                isPublished: true,
+                message: "This sip is already saved. Mugshot couldn’t clear the recovery copy on this device."
+            ))
+        }
+        return issues
     }
 
     var body: some View {
         VStack(spacing: 0) {
             AutomaticSipRecoveryBanner(
                 state: previewState,
+                issues: previewIssues,
                 retry: {},
                 review: { showsReview = true }
             )

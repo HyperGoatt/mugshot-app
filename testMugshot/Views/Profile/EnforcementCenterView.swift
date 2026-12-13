@@ -8,36 +8,55 @@ struct EnforcementStatusBanner: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            if !textSize.isAccessibilitySize {
-                Image(systemName: action.actionKind.systemImage)
-                    .font(.body.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
+        Group {
+            if textSize.isAccessibilitySize {
+                Button(action: review) {
+                    HStack(spacing: DesignSystem.Space.sm) {
+                        Text(action.actionKind.title)
+                            .font(.footnote.weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Review")
+                .accessibilityInputLabels([Text(action.actionKind.title), Text("Review")])
+                .accessibilityValue("\(action.actionKind.title). \(bannerMessage)")
+                .accessibilityHint("Opens safety status and appeal options")
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: action.actionKind.systemImage)
+                        .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(action.actionKind.title)
-                    .font(.subheadline.weight(.semibold))
-                if !textSize.isAccessibilitySize {
-                    Text(bannerMessage)
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(action.actionKind.title)
+                            .font(.subheadline.weight(.semibold))
+                        Text(bannerMessage)
+                            .font(.footnote)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+
+                    Button(action: review) {
+                        Text("Review")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minWidth: 52, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Opens safety status and appeal options")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(action.actionKind.title). \(bannerMessage)")
-
-            Button(action: review) {
-                Text("Review")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minWidth: 52, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.espressoBrown)
-            .accessibilityHint("Opens safety status and appeal options")
         }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 680, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .foregroundStyle(Color.espressoBrown)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -548,9 +567,9 @@ private struct ModerationAppealSheet: View {
         NavigationStack {
             Form {
                 Section("Decision") {
-                    LabeledContent("Action", value: action.actionKind.title)
-                    LabeledContent("Reason", value: action.reasonTitle)
-                    LabeledContent("Applies to", value: action.subjectTitle)
+                    MugshotFormValue(label: "Action", value: action.actionKind.title)
+                    MugshotFormValue(label: "Reason", value: action.reasonTitle)
+                    MugshotFormValue(label: "Applies to", value: action.subjectTitle)
                 }
 
                 Section {
@@ -578,15 +597,18 @@ private struct ModerationAppealSheet: View {
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.md)
             .mugshotKeyboardControls()
             .navigationTitle("Appeal Decision")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel", action: onCancel)
                         .disabled(isSubmitting)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSubmitting ? "Submitting…" : "Submit", action: onSubmit)
                         .disabled(
                             isSubmitting
@@ -609,7 +631,7 @@ struct SafetyPresentationPreview: View {
         case report, comment, appeal
         var id: String { rawValue }
     }
-    private let action = ModerationEnforcementAction(
+    static let previewAction = ModerationEnforcementAction(
         actionID: UUID(), actionKind: .contentHidden, subjectKind: "comment", subjectID: UUID(),
         reasonCode: "spam", startsAt: "2026-01-01T00:00:00Z", endsAt: nil, revokedAt: nil,
         isActive: true, appealEligible: true, appealID: nil, appealStatus: nil,
@@ -618,14 +640,14 @@ struct SafetyPresentationPreview: View {
 
     var body: some View {
         ScrollView {
-            EnforcementStatusBanner(action: action, additionalActiveCount: 1) {
+            EnforcementStatusBanner(action: Self.previewAction, additionalActiveCount: 1) {
                 sheet = .appeal
             }
             Button("Report a comment") { sheet = .report }
                 .buttonStyle(SecondaryButtonStyle())
             Button("Edit my comment") { sheet = .comment }
                 .buttonStyle(SecondaryButtonStyle())
-            MugsyReminderRouteStatus(message: "The reminder couldn’t open. Check your connection.") {}
+            MugshotConnectionNotice(kind: .reminder, message: "The reminder couldn’t open. Check your connection.") {}
         }
         .background(Color.creamWhite)
         .sheet(item: $sheet) { selection in
@@ -637,7 +659,7 @@ struct SafetyPresentationPreview: View {
                     EditCommentSheet(initialText: "An oat latte", isSaving: false,
                                      errorMessage: "Your edit couldn’t be saved.", onSave: { _ in })
                 case .appeal:
-                    ModerationAppealSheet(action: action, statement: $statement, isSubmitting: false,
+                    ModerationAppealSheet(action: Self.previewAction, statement: $statement, isSubmitting: false,
                                           onCancel: { sheet = nil }, onSubmit: {})
                 }
             }

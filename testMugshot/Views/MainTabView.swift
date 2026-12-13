@@ -63,6 +63,10 @@ struct MainTabView: View {
     @State private var feedScrollToTopRequest = 0
     @State private var visitedTabs: Set<MugshotTab> = []
     @State private var safetyGeneration = 0
+    @State private var noticeHeight: CGFloat = 0
+#if DEBUG
+    @State private var dismissedReminderExample = false
+#endif
 
     init(dataManager: DataManager, initialTab: MugshotTab = .feed) {
         self.dataManager = dataManager
@@ -75,9 +79,25 @@ struct MainTabView: View {
 
     private var coreScene: some View {
         VStack(spacing: 0) {
-            // An inset on the outer stack can overlay the fixed header
-            // inside a navigation stack. Give notices their own layout space.
-            statusBars
+            // Keep a single instance of each notice, including the recovery
+            // banner's dismissal state. Even several simultaneous failures
+            // must leave room for the current tab and its navigation.
+            ScrollView {
+                statusBars
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        noticeHeight = height
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .containerRelativeFrame(.vertical) { available, _ in
+                min(available * 0.4, noticeHeight)
+            }
+            // A native scroll view can otherwise draw a previous action
+            // under the clock as it leaves the top of this region.
+            .clipped()
+            .accessibilityIdentifier("mugshot.statusNotices")
+            .accessibilityHidden(noticeHeight == 0)
+
             tabScene
         }
         .environmentObject(tabCoordinator)
@@ -95,7 +115,7 @@ struct MainTabView: View {
         VStack(spacing: 0) {
             if mugsyReminders.pendingIntent?.accountID == authModel.authenticatedUser?.id,
                mugsyReminders.pendingIntent != nil, let message = mugsyReminders.errorMessage {
-                MugsyReminderRouteStatus(message: message) {
+                MugshotConnectionNotice(kind: .reminder, message: message) {
                     Task {
                         await mugsyReminders.activate(accountID: authModel.authenticatedUser?.id)
                         await handlePendingMugsyIntent()
@@ -107,21 +127,31 @@ struct MainTabView: View {
                     onClose: { self.activeMugsyIntent = nil })
             }
 #if DEBUG
+            if showsNoticeExamples, !dismissedReminderExample {
+                MugshotConnectionNotice(
+                    kind: .reminder,
+                    message: "Reconnect to open this reminder. Your journal is still here."
+                ) {
+                    dismissedReminderExample = true
+                }
+            }
             if MugshotLaunchEnvironment.isUITesting,
                ProcessInfo.processInfo.arguments.contains("--ui-testing-offline-session") {
-                SessionUnavailableBanner(
+                MugshotConnectionNotice(
+                    kind: .session,
                     message: "Mugshot couldn’t verify your session. Check your connection and try again. Your local journal is still safe on this device.",
                     retry: {}
                 )
             }
 #endif
             if let sessionMessage {
-                SessionUnavailableBanner(message: sessionMessage) {
+                MugshotConnectionNotice(kind: .session, message: sessionMessage) {
                     Task { await authModel.restoreSession(dataManager: dataManager) }
                 }
             }
             AutomaticSipRecoveryBanner(
                 state: automaticSipRecovery.state,
+                issues: automaticSipRecovery.issues,
                 retry: automaticSipRecovery.retryNow,
                 review: { showsSipRecoveryReview = true }
             )
@@ -133,8 +163,22 @@ struct MainTabView: View {
                     showsEnforcementCenter = true
                 }
             }
+#if DEBUG
+            if showsNoticeExamples {
+                EnforcementStatusBanner(action: SafetyPresentationPreview.previewAction, additionalActiveCount: 1) {
+                    showsEnforcementCenter = true
+                }
+            }
+#endif
         }
     }
+
+#if DEBUG
+    private var showsNoticeExamples: Bool {
+        MugshotLaunchEnvironment.isUITesting &&
+            ProcessInfo.processInfo.arguments.contains("--ui-testing-notice-examples")
+    }
+#endif
 
     private var tabScene: some View {
         // Capture the selected value for each mounted tab's environment and
@@ -627,7 +671,7 @@ struct MainTabView: View {
                     .navigationTitle("Activity")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        MugshotToolbarAction(placement: .confirmationAction) {
                             Button("Close") { showsActivityCenter = false }
                         }
                     }
@@ -641,7 +685,7 @@ struct MainTabView: View {
                 EnforcementCenterView()
                     .environmentObject(authModel)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        MugshotToolbarAction(placement: .confirmationAction) {
                             Button("Done") { showsEnforcementCenter = false }
                         }
                     }
@@ -681,7 +725,7 @@ struct MainTabView: View {
                 )
                 .environmentObject(authModel)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { sharedProfileRoute = nil }
                     }
                 }
@@ -695,7 +739,7 @@ struct MainTabView: View {
                     currentUserID: authModel.authenticatedUser?.id
                 )
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { publicCafeListRoute = nil }
                     }
                 }
@@ -1655,7 +1699,9 @@ extension PendingPlaceImportRecovery {
     }
 }
 
-private struct SessionUnavailableBanner: View {
+struct MugshotConnectionNotice: View {
+    enum Kind { case reminder, session }
+    let kind: Kind
     let message: String
     let retry: () -> Void
 
@@ -1684,23 +1730,24 @@ private struct SessionUnavailableBanner: View {
             }
 
             Button(action: retry) {
-                Text("Retry")
+                Text(kind == .session ? "Retry" : "Try again")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.roastBrown)
                     .frame(minWidth: 60, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner.retry" : "mugsy.destination.retry")
         }
         .frame(maxWidth: 680, alignment: .leading)
         .padding(.horizontal, DesignSystem.Space.md)
         .padding(.vertical, DesignSystem.Space.xs)
         .frame(maxWidth: .infinity)
-        .background(Color.sandBeige)
+        .background(kind == .session ? Color.sandBeige : Color.mugshotMint.opacity(0.45))
         .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sessionUnavailableBanner")
-        .alert("Session unavailable", isPresented: $showingDetails) {
+        .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner" : "mugsy.destination.notice")
+        .alert(kind == .session ? "Session unavailable" : "Reminder unavailable", isPresented: $showingDetails) {
             Button("Close", role: .cancel) {}
         } message: {
             Text(message)
@@ -1709,7 +1756,7 @@ private struct SessionUnavailableBanner: View {
 
     private var details: some View {
         Button { showingDetails = true } label: {
-            Label("Session issue", systemImage: "info.circle")
+            Label(kind == .session ? "Session issue" : "Reminder issue", systemImage: "info.circle")
                 .font(.footnote.weight(.medium))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1719,8 +1766,8 @@ private struct SessionUnavailableBanner: View {
         .buttonStyle(.plain)
         .foregroundStyle(Color.espressoBrown)
         .accessibilityValue(message)
-        .accessibilityHint("Shows session details")
-        .accessibilityIdentifier("sessionUnavailableBanner.details")
+        .accessibilityHint(kind == .session ? "Shows session details" : "Shows reminder details")
+        .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner.details" : "mugsy.destination.details")
     }
 
     private var explanation: some View {
