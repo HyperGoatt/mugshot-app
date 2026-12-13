@@ -8,10 +8,12 @@ struct WeeklyPourStoryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mugshotReduceMotionOverride) private var reduceMotionOverride
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("MugshotSettings.haptics.v1") private var haptics = true
     @State private var chapterIndex = 0
     @State private var showsShare = false
     @State private var flipped = false
+    @State private var photoNeedsRetry = false
     @State private var revealed = false
     @State private var visited = Set<WeeklyPourChapter>()
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 42
@@ -24,18 +26,47 @@ struct WeeklyPourStoryView: View {
     private var quiet: Bool { story.moments.isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
+        GeometryReader { geometry in
+            pages(size: geometry.size)
+        }
+        .foregroundStyle(ink).background(canvas.ignoresSafeArea())
+        .preferredColorScheme(dark ? .dark : .light)
+        .sheet(isPresented: $showsShare) {
+            WeeklyPourSharePreview(story: story, canShare: canShare)
+                .modifier(MugshotDebugDynamicTypeModifier())
+        }
+        .task(id: chapter) {
+            let shouldAnimate = !visited.contains(chapter) && !reduced && scenePhase == .active
+            visited.insert(chapter)
+            revealed = !shouldAnimate
+            if shouldAnimate {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                withAnimation(MugshotMotion.settle) { revealed = true }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { revealed = true; showsShare = false }
+        }
+        .onChange(of: reduced) { _, value in if value { revealed = true } }
+    }
+
+    private func pages(size: CGSize) -> some View {
+        let compact = size.height < 730
+        let artScale = max(0, min((size.width - 24) / 365, compact ? (quiet ? 0.64 : 0.76) : 1))
+        return VStack(spacing: 0) {
             header
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 18) {
-                        chapterContent
+                    VStack(spacing: compact ? 14 : 20) {
+                        chapterContent(artScale: artScale, width: size.width - 40, compact: compact)
                     }
-                    .frame(maxWidth: 420)
+                    .frame(maxWidth: 500)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 24)
+                    .padding(.horizontal, 20)
+                    .padding(.top, compact ? 12 : 24)
+                    .padding(.bottom, 24)
                     .id(chapter)
-                    .transition(.opacity)
                 }
                 .onChange(of: chapterIndex) { _, _ in proxy.scrollTo(chapter, anchor: .top) }
             }
@@ -47,41 +78,31 @@ struct WeeklyPourStoryView: View {
             })
             footer
         }
-        .foregroundStyle(ink).background(canvas.ignoresSafeArea())
-        .preferredColorScheme(dark ? .dark : .light)
-        .sheet(isPresented: $showsShare) {
-            WeeklyPourSharePreview(story: story, canShare: canShare)
-        }
-        .task(id: chapter) {
-            let shouldAnimate = !visited.contains(chapter) && !reduced && scenePhase == .active
-            visited.insert(chapter)
-            revealed = !shouldAnimate
-            if shouldAnimate {
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(duration: 0.65, bounce: 0.12)) { revealed = true }
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { revealed = true; showsShare = false }
-        }
-        .onChange(of: reduced) { _, value in if value { revealed = true } }
+        .frame(maxWidth: .infinity)
     }
 
     private var header: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             HStack(spacing: 10) {
                 Button(action: onChooseWeek) {
                     HStack(spacing: 7) {
-                        Text("THE WEEKLY POUR").font(.caption2.weight(.bold)).tracking(1.8)
+                        if textSize.isAccessibilitySize {
+                            Text("Weeks").font(.caption.weight(.semibold))
+                        } else {
+                            Text("THE WEEKLY POUR").font(.caption.weight(.bold)).tracking(1.6)
+                        }
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                    }.frame(minHeight: 44)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Choose a week. Currently \(story.window.title)")
                 .accessibilityIdentifier("weeklyPour.archive")
                 Spacer(minLength: 0)
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.body.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 44, height: 44).background(ink.opacity(0.07), in: Circle())
                 }
                 .accessibilityLabel("Close Week in review").accessibilityIdentifier("weeklyPour.close")
@@ -96,21 +117,22 @@ struct WeeklyPourStoryView: View {
             .accessibilityValue(chapter.rawValue)
             .accessibilityIdentifier("weeklyPour.progress")
         }
-        .padding(.horizontal, 24).padding(.top, 8)
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 20).padding(.top, 6)
     }
 
-    @ViewBuilder private var chapterContent: some View {
+    @ViewBuilder private func chapterContent(artScale: CGFloat, width: CGFloat, compact: Bool) -> some View {
         switch chapter {
-        case .cover: cover
+        case .cover: cover(scale: artScale)
         case .moments: moments
-        case .standout: if let standout = story.standout { highlight(standout) }
+        case .standout: if let standout = story.standout { highlight(standout, compact: compact) }
         case .places: places
         case .repeatOrder: if let repeated = story.repeatedDrink { repeatOrder(repeated) }
-        case .keepsake: keepsake
+        case .keepsake: keepsake(width: width)
         }
     }
 
-    private var cover: some View {
+    private func cover(scale: CGFloat) -> some View {
         Group {
             eyebrow("\(story.window.title), \(story.window.yearLabel)")
             headline(quiet ? "A quiet week.\nStill your story." : story.moments.count == 1
@@ -130,17 +152,24 @@ struct WeeklyPourStoryView: View {
                 mugsy(quiet ? .cozyRitual : .welcomeWave, size: 228)
                     .offset(y: revealed ? -7 : 3)
             }
-            .frame(height: 275).accessibilityHidden(true)
+            .frame(width: 340, height: 275)
+            .scaleEffect(scale)
+            .frame(width: 340 * scale, height: 275 * scale)
             note(quiet ? "Nothing to recap this time.\nThere’s room here for every pace."
                  : story.moments.count == 1 ? "A little moment you kept.\nLet’s give it another sip."
                  : "\(story.moments.count) little moments.\nLet’s give them another sip.")
             Label(quiet ? "No catching up needed." : "A little story, just for you.",
                   systemImage: quiet ? "leaf" : "lock.fill")
-                .font(.caption).foregroundStyle(Color.mugshotSageText).padding(.top, 4)
+                .font(.caption).foregroundStyle(Color.mugshotSageText)
+                .fixedSize(horizontal: false, vertical: true)
             if quiet {
-                Button("Browse my earlier weeks", action: onChooseWeek)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
-                    .frame(minHeight: 44)
+                Button(action: onChooseWeek) {
+                    Text("Browse my earlier weeks")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Color.mugshotSageText)
             }
         }
     }
@@ -149,10 +178,10 @@ struct WeeklyPourStoryView: View {
         Group {
             eyebrow("The moments you kept")
             headline("A little coffee.\nA lot of life.")
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(story.moments.count)").font(.system(size: titleSize * 1.5, weight: .regular, design: .serif))
-                Text("moments\nremembered").font(.headline)
-            }.foregroundStyle(Color.mugshotSageText).accessibilityElement(children: .combine)
+            Text("\(story.moments.count) moments remembered")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.mugshotSageText)
             ZStack {
                 if let first = story.photos.first {
                     polaroid(first, width: 142, height: 174).rotationEffect(.degrees(-9)).offset(x: -68, y: -9)
@@ -162,82 +191,129 @@ struct WeeklyPourStoryView: View {
                 }
                 mugsy(.journalKeeper, size: story.photos.isEmpty ? 210 : 134)
                     .offset(y: story.photos.isEmpty ? 0 : 26)
-            }.frame(height: 205).accessibilityHidden(true)
+            }.frame(height: 205)
             VStack(spacing: 0) {
                 ForEach(story.moments) { moment in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(moment.date.formatted(.dateTime.weekday(.abbreviated).day()))
-                            .font(.caption.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
-                            .frame(width: 62, alignment: .leading)
-                        Text(moment.drink).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                        if moment.isAtHome { Image(systemName: "house").font(.caption).accessibilityLabel("At home") }
+                    let stacked = textSize >= .xxLarge
+                    let layout = stacked
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                    layout {
+                        Text(moment.date.formatted(.dateTime.weekday(stacked ? .wide : .abbreviated).day()))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: stacked ? 0 : 64, alignment: .leading)
+                            .fixedSize(horizontal: !stacked, vertical: true)
+                        Text(moment.drink)
+                            .font(.body)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if moment.isAtHome {
+                            Label("At home", systemImage: "house")
+                                .labelStyle(.iconOnly)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                        }
                     }
-                    .padding(.vertical, 11).accessibilityElement(children: .combine)
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
                     if moment.id != story.moments.last?.id { Divider().overlay(Color.mugshotLine) }
                 }
             }
         }
     }
 
-    private func highlight(_ moment: WeeklyPourMoment) -> some View {
+    private func highlight(_ moment: WeeklyPourMoment, compact: Bool) -> some View {
         Group {
             eyebrow(story.hasRatedStandout ? "Your highest-rated sip" : "A moment to come back to")
             headline(story.hasRatedStandout ? "That one\nreally good sip." : "The little things\nstay with you.")
-            Button {
-                guard moment.caption != nil else { return }
-                withAnimation(reduced ? nil : .easeInOut(duration: 0.36)) { flipped.toggle() }
-                MugshotHaptic.selection.play(isEnabled: haptics)
-            } label: {
-                WeeklyPourTurningMemory(moment: moment, ownerID: story.ownerID, flipped: flipped,
-                                        reduced: reduced)
-            }
-            .buttonStyle(.plain).disabled(moment.caption == nil)
-            .accessibilityLabel(flipped ? "Saved caption: \(moment.caption ?? ""). Return to photo."
-                                : "\(moment.drink)\(moment.caption == nil ? "" : ". Read saved caption.")")
-            .accessibilityIdentifier("weeklyPour.turnMemory")
+            WeeklyPourTurningMemory(
+                moment: moment, ownerID: story.ownerID, flipped: flipped,
+                reduced: reduced, height: compact ? 216 : 270,
+                photoNeedsRetry: $photoNeedsRetry, turn: turnMemory
+            )
             VStack(alignment: .leading, spacing: 7) {
-                Text(moment.drink).font(.system(.title2, design: .serif))
+                let stacked = textSize >= .xxLarge
+                let layout = stacked
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                layout {
+                    Text(moment.drink)
+                        .font(.system(.title2, design: .serif))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let rating = moment.recordedRating {
+                        Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                            .font(.subheadline.weight(.medium))
+                            .fixedSize()
+                            .accessibilityLabel("\(rating.formatted()) out of 5")
+                    }
+                }
                 Text("\(moment.location) · \(moment.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))")
-                    .font(.subheadline).foregroundStyle(Color.creamWhite)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    .font(.subheadline)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if moment.caption != nil {
-                Label(flipped ? "A memory worth turning over." : "Tap the photo. There’s a memory on the back.",
-                      systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption).foregroundStyle(Color.mugshotMint)
-                    .fixedSize(horizontal: false, vertical: true)
+                if photoNeedsRetry && !flipped {
+                    Button(action: turnMemory) {
+                        Label("Read saved caption", systemImage: "quote.opening")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Color.mugshotMint)
+                    .accessibilityIdentifier("weeklyPour.turnMemory")
+                } else {
+                    Label(flipped ? "Tap to turn the memory back." : "Tap the memory to read your caption.",
+                          systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption).foregroundStyle(Color.mugshotMint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
+    }
+
+    private func turnMemory() {
+        guard story.standout?.caption != nil else { return }
+        withAnimation(reduced ? nil : MugshotMotion.reveal) { flipped.toggle() }
+        MugshotHaptic.selection.play(isEnabled: haptics)
     }
 
     private var places: some View {
         Group {
             eyebrow("Out & about. Or right at home.")
             headline(story.places.isEmpty ? "Some good ones\nstay at home." : "Your little\ncoffee circuit.")
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 14))
             ForEach(story.places) { place in
-                HStack(spacing: 14) {
+                layout {
                     if let moment = place.moments.first {
                         WeeklyPourPhotoView(moment: moment, ownerID: story.ownerID)
-                            .frame(width: 76, height: 86).clipShape(RoundedRectangle(cornerRadius: 12))
+                            .frame(width: textSize.isAccessibilitySize ? 140 : 90,
+                                   height: textSize.isAccessibilitySize ? 140 : 96)
+                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
                     }
                     VStack(alignment: .leading, spacing: 7) {
                         Text(place.name).font(.system(.title3, design: .serif))
                         Label("\(place.count) \(place.count == 1 ? "sip" : "sips")", systemImage: "mappin")
                             .font(.subheadline).foregroundStyle(Color.mugshotSageText)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
-                .padding(14).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityElement(children: .combine)
+                Divider()
             }
             if story.homeCount > 0 {
-                HStack(spacing: 6) {
-                    mugsy(.cozyRitual, size: 102)
+                layout {
+                    mugsy(.cozyRitual, size: 92)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(story.homeCount) at-home \(story.homeCount == 1 ? "sip" : "sips").")
                             .font(.system(.title3, design: .serif))
                         Text("Your own little ritual.").font(.subheadline).foregroundStyle(Color.roastBrown)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(12).background(Color.mugshotMint.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -250,71 +326,104 @@ struct WeeklyPourStoryView: View {
                 Text("\(repeated.moments.count)")
                     .font(.system(size: 180, weight: .regular, design: .serif))
                     .foregroundStyle(Color.mugshotSageText.opacity(0.22)).offset(x: -82, y: -20)
+                    .accessibilityHidden(true)
                 if let first = repeated.moments.first {
                     polaroid(first, width: 185, height: 212).rotationEffect(.degrees(-8)).offset(x: 22, y: -12)
                 }
                 mugsy(.firstSipCelebration, size: 122).offset(x: -94, y: 76)
-            }.frame(height: 270).accessibilityHidden(true)
-            HStack(spacing: 14) {
+            }.frame(height: 270)
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 14))
+            layout {
                 ForEach(repeated.moments.prefix(4)) { moment in
                     Text(moment.date.formatted(.dateTime.weekday(.abbreviated).day()))
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }.padding(16).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityElement(children: .combine)
             note("You came back to it \(repeated.moments.count == 2 ? "twice" : "\(repeated.moments.count) times").\nSome things just become your thing.")
         }
     }
 
-    private var keepsake: some View {
+    private func keepsake(width: CGFloat) -> some View {
         Group {
             eyebrow("That was your Weekly Pour")
             headline("A week\nworth keeping.")
-            WeeklyPourKeepsakeCard(summary: story.shareSummary(includePrivate: true))
+            WeeklyPourCardPreview(summary: story.shareSummary(includePrivate: true), width: width)
                 .rotationEffect(.degrees(reduced ? 0 : -2)).padding(.vertical, 8)
-            HStack(spacing: 2) {
-                mugsy(.journalKeeper, size: 88)
-                Text("The little moments.\nAll here when you want them.")
-                    .font(.system(.headline, design: .serif)).foregroundStyle(Color.roastBrown)
-            }
+            Text("Only you see this recap. You can choose which counts go on a separate share card.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 if canShare() { showsShare = true }
             } label: {
                 Label("Make a share card", systemImage: "square.and.arrow.up")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
                     .frame(minHeight: 44)
-            }.accessibilityIdentifier("weeklyPour.sharePreview")
-            Text("Private until you choose to share.").font(.caption).foregroundStyle(Color.roastBrown)
+            }
+            .accessibilityIdentifier("weeklyPour.sharePreview")
         }
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        let last = quiet || chapter == .keepsake
+        return HStack(spacing: 12) {
             if chapterIndex > 0 {
                 Button { select(chapterIndex - 1) } label: {
                     Image(systemName: "arrow.left").font(.body.weight(.semibold))
-                        .frame(width: 52, height: 54).background(ink.opacity(0.07), in: Circle())
-                }.accessibilityLabel("Previous chapter").accessibilityIdentifier("weeklyPour.previous")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .frame(width: 52, height: 52).background(ink.opacity(0.07), in: Circle())
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Previous chapter")
+                .accessibilityIdentifier("weeklyPour.previous")
             }
             Button(action: next) {
                 HStack(spacing: 10) {
-                    Text(quiet || chapter == .keepsake ? "Back to my journal"
-                         : chapter == .cover ? "Let’s rewind" : "Next little moment")
-                    if !quiet && chapter != .keepsake { Image(systemName: "arrow.right") }
+                    ViewThatFits(in: .horizontal) {
+                        Text(last ? "Back to my journal" : chapter == .cover ? "Let’s rewind" : "Next")
+                            .fixedSize()
+                        Text(last ? "Journal" : "Next")
+                    }
+                    if !last {
+                        Image(systemName: "arrow.right").dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
                 }
-                .font(.body.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 16)
+                .font(.body.weight(.semibold))
+                .contentTransition(.identity)
+                .padding(.horizontal, 12).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .foregroundStyle(dark ? Color.espressoBrown : .foamWhite)
                 .background(dark ? Color.mugshotMint : .espressoBrown, in: Capsule())
-            }.accessibilityIdentifier("weeklyPour.next")
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("weeklyPour.next")
+            .transaction(value: chapter) { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
         }
-        .buttonStyle(.plain).padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 14)
+        .buttonStyle(.plain)
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 20).padding(.vertical, 10)
         .background(canvas)
     }
 
     private func select(_ index: Int) {
         guard story.chapters.indices.contains(index), index != chapterIndex else { return }
-        flipped = false
-        withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { chapterIndex = index }
+        // A button's release must not crossfade chapter labels or mix
+        // light and dark text. The cover owns its own reveal.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            flipped = false
+            photoNeedsRetry = false
+            chapterIndex = index
+        }
         MugshotHaptic.selection.play(isEnabled: haptics)
     }
     private func next() {
@@ -327,7 +436,9 @@ struct WeeklyPourStoryView: View {
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
     private func headline(_ text: String) -> some View {
-        Text(text).font(.system(size: titleSize, weight: .regular, design: .serif)).tracking(-0.8)
+        Text(textSize.isAccessibilitySize ? text.replacingOccurrences(of: "\n", with: " ") : text)
+            .font(textSize.isAccessibilitySize ? .system(.title2, design: .serif) : .system(size: titleSize, design: .serif))
+            .tracking(-0.8)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
@@ -339,7 +450,7 @@ struct WeeklyPourStoryView: View {
         MugsyCatalogView(pose: pose, rendering: .artwork).frame(width: size, height: size).accessibilityHidden(true)
     }
     private func polaroid(_ moment: WeeklyPourMoment, width: CGFloat, height: CGFloat) -> some View {
-        WeeklyPourPhotoView(moment: moment, ownerID: story.ownerID)
+        WeeklyPourPhotoView(moment: moment, ownerID: story.ownerID, decorative: true)
             .frame(width: width - 14, height: height - 25).clipped()
             .padding(.horizontal, 7).padding(.top, 7).padding(.bottom, 18)
             .background(Color.foamWhite)
@@ -347,37 +458,62 @@ struct WeeklyPourStoryView: View {
     }
 }
 
+/// Keep the photo mounted through a turn so the authorized media task does
+/// not restart. Its Retry button is a sibling of the caption control.
 private struct WeeklyPourTurningMemory: View {
     let moment: WeeklyPourMoment
     let ownerID: UUID
     let flipped: Bool
     let reduced: Bool
+    let height: CGFloat
+    @Binding var photoNeedsRetry: Bool
+    let turn: () -> Void
 
     var body: some View {
-        ZStack {
-            WeeklyPourPhotoView(moment: moment, ownerID: ownerID)
-                .overlay(alignment: .topTrailing) {
-                    if let rating = moment.recordedRating {
-                        Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
-                            .font(.headline).padding(.horizontal, 14).padding(.vertical, 10)
-                            .foregroundStyle(Color.espressoBrown).background(Color.creamWhite, in: Capsule())
-                            .padding(16).accessibilityLabel("\(rating.formatted()) out of 5")
+        ZStack(alignment: .top) {
+            if photoNeedsRetry && !flipped {
+                Color.sandBeige.frame(height: height)
+            } else {
+                Button(action: turn) {
+                    Group {
+                        if flipped {
+                            caption
+                        } else {
+                            Color.clear
+                        }
                     }
+                    .frame(maxWidth: .infinity, minHeight: height)
+                    .contentShape(Rectangle())
                 }
-                .opacity(flipped ? 0 : 1)
-            VStack(spacing: 18) {
-                Image(systemName: "quote.opening").font(.title).foregroundStyle(Color.mugshotSageText)
-                Text(moment.caption ?? "").font(.system(.title2, design: .serif))
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                Label("YOUR SAVED CAPTION", systemImage: "lock")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(Color.roastBrown)
+                .buttonStyle(.plain)
+                .disabled(moment.caption == nil)
+                .accessibilityLabel(flipped ? "Saved caption: \(moment.caption ?? ""). Return to memory."
+                                    : "\(moment.drink)\(moment.caption == nil ? "" : ". Read saved caption.")")
+                .accessibilityIdentifier("weeklyPour.turnMemory")
             }
-            .padding(24).frame(maxWidth: .infinity, minHeight: 270)
-            .background(Color.sandBeige).foregroundStyle(Color.espressoBrown)
-            .rotation3DEffect(.degrees(reduced ? 0 : 180), axis: (x: 0, y: 1, z: 0))
-            .opacity(flipped ? 1 : 0)
+            WeeklyPourPhotoView(moment: moment, ownerID: ownerID, onRetryVisibilityChange: { photoNeedsRetry = $0 })
+                .frame(height: height)
+                .opacity(flipped ? 0 : 1)
+                .accessibilityHidden(flipped)
+                .allowsHitTesting(!flipped)
         }
-        .frame(minHeight: 270).clipShape(RoundedRectangle(cornerRadius: 20))
+        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard))
         .rotation3DEffect(.degrees(reduced || !flipped ? 0 : 180), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+    }
+
+    private var caption: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "quote.opening").font(.title).foregroundStyle(Color.mugshotSageText)
+            Text(moment.caption ?? "")
+                .font(.system(.title2, design: .serif))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Your saved caption").font(.caption.weight(.semibold)).foregroundStyle(Color.roastBrown)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, minHeight: height)
+        .background(Color.sandBeige)
+        .foregroundStyle(Color.espressoBrown)
+        .rotation3DEffect(.degrees(reduced ? 0 : 180), axis: (x: 0, y: 1, z: 0))
     }
 }

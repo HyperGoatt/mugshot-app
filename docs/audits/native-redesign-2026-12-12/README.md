@@ -301,6 +301,65 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   sharing, People, Activity and safety unit run passed all 86 tests in eight
   suites.
 
+## Archive and reflection
+
+- A six-entry account projection supplies two months and the same date a
+  year earlier. The Home entry has a saved bookmark. A private note contains
+  “bookshelf”. All three Simulators found the relevant drink without printing
+  the note, showed a distinct miss for “bookshelfzzz” and cleared it with
+  the keyboard open. A full-screen Archive hides the underlying Journal.
+- At maximum text size, scrolling the old Journal on iPad stopped responding.
+  A local sample showed main-thread SwiftUI layout repeatedly placing lazy
+  children. Mount the bounded recent sections together. Keep Archive months
+  lazy. Size each horizontal strip from up to eight Archive captions or ten
+  reflection captions. Start a photo when it first enters view. Later swipes
+  no longer stall in the same fixture. Opening the monthly sheet hides the
+  underlying dock. Closing the sheet restores the Journal tab.
+- The mode and coffee controls measured 32 and 36 pt respectively before
+  the change. Tests require at least 44 pt and retain Cafe while switching
+  timeline, calendar and map. The native calendar owns individual date cells.
+- An in-flight bookmark disables the row action and menu item. A failed
+  removal keeps the confirmed entry in place and offers another tap.
+  Three unit tests exercised concurrent rows, retries and duplicate begins.
+  The service method and its account and visit arguments are unchanged.
+  Reopening after a signed-in change still depends on the next canonical read.
+- The anniversary test originally looked for Close sip on a pushed page.
+  That control belongs to the post-save route. The corrected check waits
+  for Retry on the loopback read and uses Back. The starting memory remained
+  visible on return. It does not establish a successful remote read.
+- The monthly screen exposes a direct explanation of what is shared. The
+  image uses regular serif Mugshot text and the existing journal pose.
+  Confirmed the actual local image with a synthetic 36-sip summary. Year
+  and tagged-person samples are separate Debug states. Five search,
+  milestone and reflection projection tests passed.
+
+## Weekly Pour
+
+- The baseline SE cover's privacy line ended below the footer. The AX5
+  next button grew to 157.5 pt on SE and over 219 pt on the Max and lost
+  part of its label. Larger screens also split weekdays into letters.
+  The revised control fits in 100 pt or less in these tests, the date
+  moves above its drink, and chapter labels change without crossfading.
+- Compare the same five fictional sips. At standard size the standout
+  drink, score, place and caption cue fit on the SE. Photo-free art no
+  longer asks the reader to tap a photo. The tall caption only occupies
+  space on its own face. Swipe back and forward resets it. An unavailable
+  photo never uses the photo-free illustration. Simulated retry restored
+  the image without turning the memory or losing the caption. A follow-up
+  accessibility check found overlapping target frames while Retry was on
+  screen. The reader can now open and close the saved caption before retrying.
+  The separate controls have nonintersecting frames.
+- With all five sips private the initial card cannot be shared. At maximum
+  size the original placement left a sliver of the switch above the SE
+  footer. The final test checks its full bounds, includes those five counts,
+  closes the preview and verifies a fresh disabled state. A mixed preview
+  goes from three to five. The renderer receives the same aggregate model.
+- 39 of 39 UI checks passed across three Simulators. After the retry and
+  caption split, all 15 affected checks passed again. The separate
+  pure runner passed all 34 checks covering intervals, account ownership,
+  privacy, invalidation and retries. Data-source tests used local requests.
+  OS sharing, authenticating and real protected reads remain outside this run.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

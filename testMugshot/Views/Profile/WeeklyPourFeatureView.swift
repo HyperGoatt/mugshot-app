@@ -7,23 +7,31 @@ struct WeeklyPourPresentation: Identifiable {
 
 struct WeeklyPourInvitation: View {
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 9) {
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("THE WEEKLY POUR")
-                        .font(.caption2.weight(.bold)).tracking(1.8)
-                    Text("Your week,\nfreshly remembered.")
-                        .font(.system(.title, design: .serif)).tracking(-0.4)
+                        .font(.caption.weight(.bold)).tracking(1.4)
+                    Text("Your week in sips.")
+                        .font(.system(.title2, design: .serif))
                         .fixedSize(horizontal: false, vertical: true)
                     Label("Open my week", systemImage: "arrow.right")
-                        .font(.subheadline.weight(.semibold)).padding(.top, 4)
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 MugsyCatalogView(pose: .journalKeeper, rendering: .artwork)
-                    .frame(width: 102, height: 128).accessibilityHidden(true)
+                    .frame(width: 92, height: 104)
+                    .accessibilityHidden(true)
             }
+            .multilineTextAlignment(.leading)
             .foregroundStyle(Color.espressoBrown)
             .padding(20)
             .background(Color.mugshotMint.opacity(0.5), in: RoundedRectangle(cornerRadius: 20))
@@ -61,7 +69,12 @@ struct WeeklyPourFeatureView: View {
                     canShare: { ownsPresentation && scenePhase == .active })
                     .id(story.window)
             } else {
-                loadingOrFailure
+                WeeklyPourLoadingView(
+                    failure: store.failure,
+                    onClose: { dismiss() },
+                    onRetry: { retry += 1 },
+                    onChoose: { showsArchive = true }
+                )
             }
         }
         .background(Color.creamWhite)
@@ -69,6 +82,7 @@ struct WeeklyPourFeatureView: View {
         .task(id: "\(window.end.timeIntervalSince1970)|\(retry)") { await load() }
         .sheet(isPresented: $showsArchive) {
             WeeklyPourArchiveView(selected: window) { selected in window = selected }
+                .modifier(MugshotDebugDynamicTypeModifier())
         }
         .onChange(of: authModel.authenticatedUser?.id) { _, account in
             if account != ownerID { store.invalidate(); dismiss() }
@@ -78,32 +92,6 @@ struct WeeklyPourFeatureView: View {
             retry += 1
         }
         .onDisappear { store.invalidate() }
-    }
-
-    private var loadingOrFailure: some View {
-        VStack(spacing: 20) {
-            HStack {
-                Text("THE WEEKLY POUR").font(.caption.weight(.bold)).tracking(1.8)
-                Spacer()
-                Button("Close", systemImage: "xmark") { dismiss() }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
-            }
-            Spacer()
-            if let failure = store.failure {
-                Image(systemName: "wifi.exclamationmark").font(.largeTitle)
-                Text("A moment to reconnect.").font(.system(.title, design: .serif))
-                Text(failure).font(.body).multilineTextAlignment(.center)
-                    .foregroundStyle(Color.roastBrown)
-                Button("Try again") { retry += 1 }.buttonStyle(.borderedProminent).tint(.mugshotSageText)
-                    .accessibilityIdentifier("weeklyPour.retry")
-                Button("Choose another week") { showsArchive = true }
-                    .foregroundStyle(Color.mugshotSageText).frame(minHeight: 44)
-            } else {
-                ProgressView("Gathering your week…").tint(.mugshotSageText)
-            }
-            Spacer()
-        }
-        .padding(24).foregroundStyle(Color.espressoBrown)
     }
 
     @MainActor private func load() async {
@@ -128,7 +116,58 @@ struct WeeklyPourFeatureView: View {
     }
 }
 
+struct WeeklyPourLoadingView: View {
+    let failure: String?
+    let onClose: () -> Void
+    let onRetry: () -> Void
+    let onChoose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Weekly Pour").font(.headline)
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close")
+            }
+            if let failure {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        Image(systemName: "wifi.exclamationmark").font(.title).accessibilityHidden(true)
+                        Text("A moment to reconnect.")
+                            .font(.system(.title2, design: .serif))
+                            .accessibilityAddTraits(.isHeader)
+                        Text(failure).font(.body).foregroundStyle(Color.roastBrown)
+                        Button("Try again", action: onRetry)
+                            .buttonStyle(PrimaryButtonStyle())
+                            .accessibilityIdentifier("weeklyPour.retry")
+                        Button("Choose another week", action: onChoose)
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                }
+            } else {
+                ProgressView("Gathering your week…")
+                    .tint(.mugshotSageText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 20)
+        .foregroundStyle(Color.espressoBrown)
+        .frame(maxWidth: .infinity)
+    }
+}
+
 struct WeeklyPourArchiveView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let selected: WeeklyPourWindow
     let onSelect: (WeeklyPourWindow) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -157,7 +196,14 @@ struct WeeklyPourArchiveView: View {
                     }
                 }
                 Section("A little further back") {
-                    DatePicker("Choose a date", selection: $chosenDate, in: ...latest.end, displayedComponents: .date)
+                    if textSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Choose a date").accessibilityHidden(true)
+                            datePicker.labelsHidden()
+                        }
+                    } else {
+                        datePicker
+                    }
                     Button("Open that week") {
                         let dayEnd = Calendar.current.startOfDay(for: chosenDate).addingTimeInterval(86399)
                         choose(.latestCompleted(at: min(dayEnd, latest.end)))
@@ -170,6 +216,10 @@ struct WeeklyPourArchiveView: View {
         }
         .preferredColorScheme(.light)
         .onAppear { chosenDate = min(selected.end, latest.end) }
+    }
+
+    private var datePicker: some View {
+        DatePicker("Choose a date", selection: $chosenDate, in: ...latest.end, displayedComponents: .date)
     }
 
     private func choose(_ week: WeeklyPourWindow) { onSelect(week); dismiss() }

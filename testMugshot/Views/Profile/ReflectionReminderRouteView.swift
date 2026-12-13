@@ -27,7 +27,7 @@ struct ReflectionReminderRouteView: View {
                     ContentUnavailableView(
                         "Memory unavailable",
                         systemImage: "book.closed",
-                        description: Text(errorMessage ?? "This MugShot is no longer available to this account.")
+                        description: Text(errorMessage ?? "This sip is no longer available to this account.")
                     )
                 }
             }
@@ -55,7 +55,7 @@ struct ReflectionReminderRouteView: View {
             ).fetchOwnedVisitSummary(visitId: visitID, userId: route.accountID)
             guard summary?.visit.uploadState == VisitUploadState.complete.rawValue else {
                 summary = nil
-                errorMessage = "This MugShot has not finished publishing."
+                errorMessage = "This sip hasn’t finished publishing."
                 isLoading = false
                 return
             }

@@ -19,6 +19,14 @@ pending and failed Favorite Spots and unavailable links. Confirmed profile
 mutations, live links and external handoff still require separate acceptance.
 The Taste Passport audience remains independent of sip audiences.
 
+Archive, On This Sip, reflection layout and share artwork have fixture coverage
+on compact and large phones and iPad. An unavailable anniversary returns to
+Journal. Live bookmark persistence and external sharing are unverified.
+
+Weekly Pour preserves the Sunday boundary, owner checks and counts-only
+projection. All 13 focused UI journeys passed on each of three Simulators.
+The failure and retry fixtures do not verify live media access.
+
 People and Activity keep existing invitation, routing and badge policies.
 Local acceptance covers invitation cancellation and failed creation with
 no client, mixed-inbox read state, retry and unavailable reminders.

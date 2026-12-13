@@ -143,3 +143,46 @@ struct JournalMemory<Artwork: View>: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+/// The archive and reflection strips describe the drink below the image, so
+/// a long name or an unavailable image never obscures the other.
+struct JournalPhotoCaption: View {
+    let entry: JournalEntryProjection
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    // Size the strip from all captions, but defer each photo until the
+    // first time it enters the viewport. Keep its loader across scrolling.
+    @State private var hasBeenVisible = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Color.sandBeige
+                .overlay {
+                    if hasBeenVisible {
+                        RemotePhotoImageView(
+                            urlString: entry.summary.visit.posterPhotoURL,
+                            placeholderSystemName: "cup.and.saucer.fill",
+                            contentMode: .fill
+                        )
+                    } else {
+                        ProgressView().tint(Color.mugshotSageText)
+                    }
+                }
+                .frame(height: textSize.isAccessibilitySize ? 126 : 108)
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            Text(entry.date.formatted(.dateTime.month(.abbreviated).day()))
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
+            Text(entry.summary.visit.drinkDisplayName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: textSize.isAccessibilitySize ? 245 : 145, alignment: .topLeading)
+        .onScrollVisibilityChange(threshold: 0.01) { visible in
+            if visible { hasBeenVisible = true }
+        }
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
+    }
+}

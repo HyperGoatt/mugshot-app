@@ -42,6 +42,18 @@ before the score details. The save action identifies the audience, retry or
 remaining post-publication work. The receipt shows what was saved. Friends posts
 can appear on eligible public profiles and stay out of Everyone Feed.
 
+Archive covers account sips. Searching can match the owner's note without
+showing it on the row. A pending bookmark change keeps the prior selection
+until confirmation. Reflections opens the current month. The share image
+uses the period, favorite and counts, which can include Private sips. The
+companion text uses the period and headline. Individual notes, photos and
+tagged people stay out of both. The separate year preview remains Debug only.
+
+The Weekly Pour uses a shorter footer, adaptive chapter layouts and a
+separate photo retry control. The private recap counts all eligible memories.
+The share preview starts with Private counts excluded. It can only pass
+dates and aggregate counts to the exported image.
+
 Feed and detail separate the drink and place from the photograph so the
 text remains readable regardless of crop. A photo-free sip has a compact
 illustration. Edit Sip keeps the post audience near the caption and shows

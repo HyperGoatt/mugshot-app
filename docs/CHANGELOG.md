@@ -6,6 +6,14 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Keep Weekly Pour chapter controls clear of the story. Let long drink
+  names and dates wrap. Separate photo retry from turning a caption over.
+  Put the private-count switch before the share preview and keep it off
+  each time the preview opens.
+- Move Archive bookmarks off the score and show pending and failed updates.
+  Preserve confirmed filter membership during a write. Distinguish a search
+  miss from an empty Journal. Add the original place to On This Sip.
+  Explain private contributions before sharing a reflection.
 - Reflow profile names, stats and Favorite Spots with large text. Put photo
   and public spot consequences next to their controls. Show the active share
   format, identify the public profile preview and add Done to profile link

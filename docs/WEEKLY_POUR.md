@@ -1,10 +1,31 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-24
+last_verified: 2026-12-12
 ---
 
 # The Weekly Pour
+
+## Native presentation review — 2026-12-12
+
+The Journal invitation adapts to text size. Short displays use a smaller
+cover composition. Chapter text changes directly so readable labels do not
+overlap. Touch and swipe navigation remain available. The current photo
+stays mounted through a caption turn. A failed load has a separate retry
+target. Missing ownership shows unavailable media without a retry action.
+
+The keepsake in the story includes the owner's entire week. The separate
+preview puts **Include private counts** first and starts with that switch
+off on each presentation. The printed card uses its existing 340 pt layout.
+At accessibility sizes a separate scalable transcription presents the
+date and counts. The exported image and projection remain unchanged.
+
+All 13 WeeklyPourUITests passed individually on iPhone SE, iPhone 17 Pro Max
+and iPad Pro 11 Simulators. The data-source suite passed six tests and the
+pure Swift runner passed 34 checks. The preview, simulated media failure,
+local no-session state and synthetic retry do not establish live delivery.
+The earlier hardware record below only applies to its recorded build.
+[Native review](audits/native-redesign-2026-12-12/README.md)
 
 ## Goal and implementation plan
 
