@@ -1,8 +1,17 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-12
 ---
+
+## Native preference presentation — 2026-12-12
+
+The notification shortcut still opens the inline Settings group. Both switch
+labels can activate their respective groups. A load failure announces
+unavailability. Retry uses the existing coordinator and confirmed revision.
+The local fixture injected a failure, verified the other choice stayed
+unchanged and retried successfully. It requested no device permission and
+sent no push. See [surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md).
 
 ## Smart logging copy and occasions — November 30
 

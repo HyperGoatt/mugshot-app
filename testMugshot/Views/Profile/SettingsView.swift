@@ -93,6 +93,7 @@ enum SettingsDestination: CaseIterable {
 
 struct SettingsView: View {
     @ObservedObject var dataManager: DataManager
+    @Environment(\.dynamicTypeSize) private var textSize
     var scrollToNotifications = false
     var notificationCoordinator: NotificationGroupsCoordinator = .shared
     var notificationAccountID: UUID? = nil
@@ -119,42 +120,39 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        header
 
-                    if usesPhase6Settings {
-                        phase6SettingsHub
-                    } else {
-                        preferencesSection
-                        notificationsSection
-                        helpLegalSection
-                        accountSection
-                    }
+                        if usesPhase6Settings {
+                            phase6SettingsHub
+                        } else {
+                            preferencesSection
+                            notificationsSection
+                            helpLegalSection
+                            accountSection
+                        }
 
 #if DEBUG
-                    developerSection
+                        developerSection
 #endif
 
-                    if copiedSupportEmail {
-                        Text("Support email copied")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.mugshotSage)
+                        Text(versionText)
+                            .font(.footnote)
+                            .foregroundColor(.roastBrown)
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
-
-                    Text(versionText)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.tertiaryText)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 24)
                 }
-                .padding(20)
-            }
-            .background(Color.creamWhite)
-            .onAppear {
-                if scrollToNotifications {
-                    DispatchQueue.main.async { proxy.scrollTo("notification-settings-section", anchor: .top) }
+                .background(Color.creamWhite)
+                .onAppear {
+                    if scrollToNotifications {
+                        DispatchQueue.main.async { proxy.scrollTo("notification-settings-section", anchor: .top) }
+                    }
                 }
-            }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -204,58 +202,60 @@ struct SettingsView: View {
     }
 
     private var phase6SettingsHub: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            settingsGroup("Account and Profile") {
+        VStack(alignment: .leading, spacing: 24) {
+            settingsGroup("Account") {
                 if let profile = authModel.profile {
                     NavigationLink {
                         EditProfileView(profile: profile, dataManager: dataManager)
                     } label: {
                         settingsRow("Edit Profile", systemImage: "person.crop.circle")
                     }
-                    Divider().padding(.leading, 60)
+                    Divider().padding(.leading, 52)
                 }
                 NavigationLink {
                     DataOwnershipSettingsView(dataManager: dataManager).environmentObject(authModel)
                 } label: {
                     settingsRow("Account and Sign In", systemImage: "person.badge.key.fill")
                 }
+                Divider().padding(.leading, 52)
+                NavigationLink {
+                    DataOwnershipSettingsView(dataManager: dataManager).environmentObject(authModel)
+                } label: {
+                    settingsRow("Data and Cloud Health", systemImage: "externaldrive.badge.icloud")
+                }
             }
 
-            settingsGroup("Journal and Capture Defaults") {
+            settingsGroup("Journal and privacy") {
                 NavigationLink {
                     CapturePreferencesView(allowsSkipping: false).environmentObject(authModel)
                 } label: {
                     settingsRow("Coffee Preferences", systemImage: "slider.horizontal.3")
                 }
-            }
-
-            settingsGroup("Privacy and Visibility") {
+                Divider().padding(.leading, 52)
                 NavigationLink { PrivacyVisibilitySettingsView() } label: {
                     settingsRow("Audience Defaults", systemImage: "lock.shield.fill")
                 }
-            }
-
-            settingsGroup("Friends and Discoverability") {
+                Divider().padding(.leading, 52)
                 NavigationLink { FriendsDiscoverabilitySettingsView() } label: {
                     settingsRow("Friend Discovery", systemImage: "person.2.fill")
                 }
             }
 
-            settingsGroup("Safety and Account Status") {
+            settingsGroup("Safety") {
                 NavigationLink {
                     ContentScreeningView()
                         .environmentObject(authModel)
                 } label: {
                     settingsRow("Shared Content Status", systemImage: "text.badge.checkmark")
                 }
-                Divider().padding(.leading, 60)
+                Divider().padding(.leading, 52)
                 NavigationLink {
                     EnforcementCenterView()
                         .environmentObject(authModel)
                 } label: {
                     settingsRow("Safety and Account Status", systemImage: "checkmark.shield.fill")
                 }
-                Divider().padding(.leading, 60)
+                Divider().padding(.leading, 52)
                 NavigationLink {
                     BlockedUsersSettingsView(dataManager: dataManager)
                         .environmentObject(authModel)
@@ -264,29 +264,19 @@ struct SettingsView: View {
                 }
             }
 
-            settingsGroup("Map, Location, and Distance Units") {
+            settingsGroup("App") {
                 NavigationLink { MapLocationSettingsView(dataManager: dataManager) } label: {
                     settingsRow("Map and Location", systemImage: "location.fill")
                 }
-            }
-
-            notificationsSection
-
-            settingsGroup("Data Export, Backup, and Account Deletion") {
-                NavigationLink {
-                    DataOwnershipSettingsView(dataManager: dataManager).environmentObject(authModel)
-                } label: {
-                    settingsRow("Data and Cloud Health", systemImage: "externaldrive.badge.icloud")
-                }
-            }
-
-            settingsGroup("Appearance and Accessibility") {
+                Divider().padding(.leading, 52)
                 NavigationLink { AppearanceAccessibilitySettingsView() } label: {
                     settingsRow("Display and Accessibility", systemImage: "textformat.size")
                 }
             }
 
-            settingsGroup("Help, Feedback, Legal, and About") {
+            notificationsSection
+
+            settingsGroup("Help and policies") {
                 helpLegalRows
             }
         }
@@ -297,12 +287,13 @@ struct SettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(0.7)
-                .foregroundColor(.tertiaryText)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 4)
-            VStack(spacing: 0) { content() }.cardStyle()
+            VStack(spacing: 0) { content() }
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
         }
     }
 
@@ -315,19 +306,19 @@ struct SettingsView: View {
         NavigationLink { AboutMugshotView() } label: {
             settingsRow("About Mugshot", systemImage: "info.circle")
         }
-        Divider().padding(.leading, 60)
+        Divider().padding(.leading, 52)
         NavigationLink {
             PolicyDocumentView(title: "Privacy", subtitle: "How Mugshot handles your journal.", url: privacyURL, sections: PrivacyDocument.sections)
         } label: {
             settingsRow("Privacy", systemImage: "hand.raised.fill")
         }
-        Divider().padding(.leading, 60)
+        Divider().padding(.leading, 52)
         NavigationLink {
             PolicyDocumentView(title: "Terms", subtitle: "The ground rules for Mugshot.", url: termsURL, sections: TermsDocument.sections)
         } label: {
             settingsRow("Terms", systemImage: "doc.text.fill")
         }
-        Divider().padding(.leading, 60)
+        Divider().padding(.leading, 52)
         NavigationLink {
             SupportView(supportEmail: supportEmail, didCopy: $copiedSupportEmail)
         } label: {
@@ -336,15 +327,10 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Settings")
-                .mugshotDisplay(size: 30)
-                .foregroundColor(.espressoBrown)
-            Text("Your preferences, account, privacy, and support.")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.tertiaryText)
-        }
-        .padding(.top, 8)
+        Text("Settings")
+            .mugshotDisplay(size: 32)
+            .foregroundColor(.espressoBrown)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var preferencesSection: some View {
@@ -715,22 +701,28 @@ struct SettingsView: View {
     }
 
     private func settingsRow(_ title: String, systemImage: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.mugshotSage)
-                .frame(width: 34, height: 34)
-                .background(Color.mugshotSage.opacity(0.16))
-                .clipShape(Circle())
-
+        HStack(spacing: 10) {
+            if !textSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.medium))
+                    .foregroundColor(.mugshotSageText)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+            }
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.body)
                 .foregroundColor(.espressoBrown)
-
-            Spacer()
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
 
@@ -752,18 +744,20 @@ private struct AboutMugshotView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 Text("Mugshot")
+                    .accessibilityAddTraits(.isHeader)
                     .mugshotDisplay(size: 34)
                     .foregroundColor(.espressoBrown)
 
                 Text("Mugshot is a personal coffee memory book. Save the drinks you loved, the cafes worth returning to, and the details that make each sip yours.")
-                    .font(.system(size: 16))
-                    .foregroundColor(.secondaryText)
+                    .font(.body)
+                    .foregroundColor(.roastBrown)
 
                 Text("Photo-backed visits, private notes, and saved cafes are tied to your Mugshot account so they stay with you across devices.")
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondaryText)
+                    .font(.subheadline)
+                    .foregroundColor(.roastBrown)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 600, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(20)
         }
         .background(Color.creamWhite)
@@ -777,37 +771,45 @@ private struct SupportView: View {
     @Binding var didCopy: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Need a hand?")
-                .mugshotDisplay(size: 30)
-                .foregroundColor(.espressoBrown)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Need a hand?")
+                    .mugshotDisplay(size: 30)
+                    .foregroundColor(.espressoBrown)
 
-            Text("Email us for account, privacy, or beta support. If Mail is not set up on this device, copy the address and use the email app you prefer.")
-                .font(.system(size: 15))
-                .foregroundColor(.secondaryText)
+                Text("Email us for account, privacy, or beta support. If Mail is not set up on this device, copy the address and use the email app you prefer.")
+                    .font(.body)
+                    .foregroundColor(.roastBrown)
 
-            Text(supportEmail)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.espressoBrown)
-                .textSelection(.enabled)
+                Text(supportEmail)
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.espressoBrown)
+                    .textSelection(.enabled)
 
-            Link(destination: URL(string: "mailto:\(supportEmail)")!) {
-                Label("Email Support", systemImage: "envelope.fill")
-                    .frame(maxWidth: .infinity)
+                Link(destination: URL(string: "mailto:\(supportEmail)")!) {
+                    Label("Email Support", systemImage: "envelope.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+
+                Button {
+                    UIPasteboard.general.string = supportEmail
+                    didCopy = true
+                } label: {
+                    Label("Copy Email Address", systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                if didCopy {
+                    Label("Support email copied", systemImage: "checkmark")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.mugshotSageText)
+                }
             }
-            .buttonStyle(PrimaryButtonStyle())
-
-            Button {
-                UIPasteboard.general.string = supportEmail
-                didCopy = true
-            } label: {
-                Label("Copy Email Address", systemImage: "doc.on.doc")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(SecondaryButtonStyle())
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(20)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
         .background(Color.creamWhite)
         .navigationTitle("Support")
         .navigationBarTitleDisplayMode(.inline)
@@ -824,17 +826,18 @@ private struct PolicyDocumentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text(subtitle)
-                    .font(.system(size: 16))
-                    .foregroundColor(.secondaryText)
+                    .font(.body)
+                    .foregroundColor(.roastBrown)
 
                 ForEach(sections, id: \.0) { section in
                     VStack(alignment: .leading, spacing: 7) {
                         Text(section.0)
-                            .font(.system(size: 17, weight: .bold))
+                            .accessibilityAddTraits(.isHeader)
+                            .font(.headline.weight(.bold))
                             .foregroundColor(.espressoBrown)
                         Text(section.1)
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondaryText)
+                            .font(.subheadline)
+                            .foregroundColor(.roastBrown)
                     }
                 }
 
@@ -876,26 +879,26 @@ struct AccountDeletionVerificationView: View {
                         Text("Verify it’s you")
                             .mugshotDisplay(size: 30)
                             .foregroundColor(.espressoBrown)
-                        Text("Mugshot will first create a one-time security challenge. A fresh sign-in then authorizes deletion for this account only.")
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondaryText)
+                        Text("Verifying below permanently deletes this account and its journal. Choose Cancel to keep your account.")
+                            .font(.subheadline)
+                            .foregroundColor(.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Account to delete")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(.tertiaryText)
-                            .textCase(.uppercase)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundColor(.roastBrown)
+                            .accessibilityAddTraits(.isHeader)
 
                         HStack(spacing: 10) {
                             Image(systemName: "lock.fill")
                                 .foregroundColor(.mugshotSage)
                                 .accessibilityHidden(true)
                             Text(context.accountLabel)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .foregroundColor(.espressoBrown)
-                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
                         .padding(14)
@@ -907,6 +910,7 @@ struct AccountDeletionVerificationView: View {
                             )
                         )
                         .privacySensitive()
+                        .accessibilityElement(children: .combine)
                         .accessibilityLabel("Locked account, \(context.accountLabel)")
                     }
 
@@ -915,7 +919,7 @@ struct AccountDeletionVerificationView: View {
                        !email.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Password")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.espressoBrown)
                             SecureField("Password for \(email)", text: $password)
                                 .textContentType(.password)
@@ -939,20 +943,16 @@ struct AccountDeletionVerificationView: View {
                             }
                             .buttonStyle(SecondaryButtonStyle())
                             .disabled(!canSubmitPassword)
-                            .opacity(canSubmitPassword ? 1 : 0.55)
                             .accessibilityHint("Permanently deletes the locked account after a fresh sign-in")
                         }
 
                     }
 
                     if context.verificationMethodCount > 1 {
-                        HStack(spacing: 10) {
-                            Rectangle().fill(Color.mugshotLine).frame(height: 1)
-                            Text("or use another sign-in method")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.tertiaryText)
-                            Rectangle().fill(Color.mugshotLine).frame(height: 1)
-                        }
+                        Text("Or use another sign-in method")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .frame(maxWidth: .infinity)
                     }
 
                     if context.canVerifyWithGoogle {
@@ -989,8 +989,8 @@ struct AccountDeletionVerificationView: View {
 
                     if let message {
                         Text(message)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.red.opacity(0.9))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1005,12 +1005,15 @@ struct AccountDeletionVerificationView: View {
                     }
 
                     Text("Nothing is deleted if verification is canceled, expires, uses another account, or cannot be confirmed. Mugshot does not store the password or provider credential used for this check.")
-                        .font(.system(size: 12))
-                        .foregroundColor(.tertiaryText)
+                        .font(.footnote)
+                        .foregroundColor(.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.creamWhite)
             .navigationTitle("Delete Account")
             .navigationBarTitleDisplayMode(.inline)
@@ -1130,11 +1133,11 @@ private enum PrivacyDocument {
         ("Effective date", "This summary applies to the current Mugshot app release. The full, current policy is always available from the link below."),
         ("What Mugshot stores", "Mugshot stores your profile, journal, photos, private notes, ratings, recipes, saved cafes and lists, social interactions, activity history, and safety reports to provide the app."),
         ("How it is used", "Your information keeps your journal in sync and shows each post, recipe, list, and social interaction only to its permitted audience. Private journal notes are not used as social copy."),
-        ("Optional reminders", "If you choose Mugsy reminders, Mugshot uses minimal save times, reminder choices, and recent app activity to choose useful moments and avoid sending too much. Private notes, photos, drink details, and precise location are not included in reminder analytics. You can change the pace, pause, or turn reminders off in Notifications."),
+        ("Optional reminders", "If you choose Mugsy reminders, Mugshot uses minimal save times, reminder choices, and recent app activity to choose useful moments and avoid sending too much. Private notes, photos, drink details, and precise location are not included in reminder analytics. You can turn reminders on or off in Notifications."),
         ("Content moderation", "Mugshot checks shared text against basic blocked terms. Shared photos, posts, comments, and profiles can be reported for human review. You can block abusive accounts. Private journal entries and private notes are excluded."),
         ("External processing", "Mugshot does not send content to OpenAI. Reports, review decisions, and appeals are handled by Mugshot."),
-        ("Review and appeals", "Shared content may be held while screening or human review is pending. Automated checks can make mistakes; Mugshot reviewers decide flagged cases. Passing screening does not expand your selected audience or public-profile consent. You can view shared-content status, request reconsideration, and appeal enforcement decisions in the native app’s Safety and Account Status settings."),
-        ("Your choices", "You can manage post and recipe audiences, public-profile sharing; push preferences; blocked accounts; appeals; data export; sign-out; and account deletion from Settings."),
+        ("Review and appeals", "Shared content may be held while screening or human review is pending. Automated checks can make mistakes. Mugshot reviewers decide flagged cases. Passing screening does not expand your selected audience or public-profile consent. You can view shared-content status, request reconsideration, and appeal enforcement decisions in the native app’s Safety and Account Status settings."),
+        ("Your choices", "Settings includes audience defaults, public-profile sharing, push preferences, blocked accounts, appeals, data export, sign-out and account deletion."),
         ("Deletion and safety records", "Deleting your account removes your profile, journal, media, social access, and account access. Limited safety evidence and deletion receipts may remain in restricted records to prevent abuse and prove completion.")
     ]
 }
@@ -1143,7 +1146,7 @@ private enum TermsDocument {
     static let sections = [
         ("Effective date", "This summary applies to the current Mugshot app release. The full, current terms are available from the link below."),
         ("Your content", "Only share photos, notes, and comments you have the right to use. Keep the coffee community respectful."),
-        ("Safety review", "Shared content may be held for automated safety screening or human review. Mugshot may restrict content or accounts that violate community rules. Automated flags are not final enforcement decisions; use Safety and Account Status to request reconsideration or appeal."),
+        ("Safety review", "Shared content may be held for automated safety screening or human review. Mugshot may restrict content or accounts that violate community rules. Automated flags are not final enforcement decisions. Use Safety and Account Status to request reconsideration or appeal."),
         ("Your account", "You are responsible for keeping your account credentials private and for the audience you choose for each visit."),
         ("Questions", "Contact Mugshot support if you have questions about these terms or your account.")
     ]

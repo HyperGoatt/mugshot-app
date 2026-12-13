@@ -1,8 +1,18 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-12
 ---
+
+## Native Settings and Journal presentation — 2026-12-12
+
+The only preference switches are Reminders and Friend activity. The Journal
+invitation opens these controls. The memory prompt opens the existing composer.
+The card scrolls with the Journal and leaves the Feed header clear. Both
+the card and an unavailable destination provide larger action targets.
+The local fixture covers appearance, taps and dismissal. Account eligibility,
+frequency, push delivery, activation and tap attribution are unchanged.
+See [native evidence](audits/native-redesign-2026-12-12/README.md).
 
 ## Smart reminder expansion — November 30
 

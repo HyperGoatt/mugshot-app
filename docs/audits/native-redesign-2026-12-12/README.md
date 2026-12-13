@@ -201,6 +201,32 @@ run at the largest system category measured 57.5 pt and reached Later.
 The native modal prevents taps on the tabs underneath it. They can still
 appear in the automation hierarchy. Spoken focus requires VoiceOver acceptance.
 
+## Settings, reminders and safety
+
+Open the real Settings stack with the two-switch Debug preview. Use
+`--ui-testing-mugsy-reminders` and `--mugsy-reminders-state=` with
+`save-failure`, `unavailable`, `verification` or `safety` for the additional
+states. The first two use the local notification backend. Verification
+renders sample providers. Safety presents real report, comment and appeal
+forms with synthetic data and inert submission handlers. The main Settings
+account is signed out, so those screens do not imply a connected owner.
+
+The original account page equated an empty local queue with a current cloud
+journal. A focused test reproduced that claim for two scopes. The page now
+reads the snapshot once per render and lists drafts, unfinished saves,
+photo cleanup and analysis separately. The existing retry handler processes
+only cleanup and analysis. The export warning names private notes and safety
+history before preparation. Both cancellation points precede any deletion.
+
+The two switches use confirmed values. A failed initial load labels choices
+unavailable and disables editing. A failed write can retry using the same
+coordinator. Independent finger taps on the switch and label were checked
+on the three Simulators. The Journal prompt previously had an 18 pt action.
+A blank tablet Journal fit without scrolling, so the movement check now uses
+populated data. A synthetic safety banner reproduced a 14.5 pt Review button.
+Keyboard and cancellation checks include a failed comment edit and unsent
+report. Operator decisions and authenticated recovery remain separate gates.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

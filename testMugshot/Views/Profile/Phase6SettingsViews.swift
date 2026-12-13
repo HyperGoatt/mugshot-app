@@ -8,64 +8,72 @@ struct PrivacyVisibilitySettingsView: View {
     @State private var hasLoadedVisibility = false
     @State private var showsFriendsOnProfile = false
     @State private var hasLoadedProfileVisibility = false
-    @State private var showPublicProfileConsent = false
     @State private var isSavingProfileVisibility = false
     @State private var profileVisibilityError: String?
 
     var body: some View {
         Form {
-            Section("Cafe sips") {
+            Section {
                 Picker("Default audience", selection: $cafeVisibility) {
                     Text("Private").tag(VisitVisibility.private.rawValue)
                     Text("Friends").tag(VisitVisibility.friends.rawValue)
                     Text("Everyone").tag(VisitVisibility.everyone.rawValue)
                 }
-                Text("Mugshot remembers your latest Cafe audience. Everyone still requires a photo or intentional text-only confirmation.")
+            } header: {
+                Text("Cafe sips")
+            } footer: {
+                Text("Mugshot remembers your last Cafe audience. Everyone requires a photo or your confirmation to share without one.")
             }
-            Section("Public profile") {
-                Toggle("Show Friends Mugshots", isOn: Binding(
-                    get: { showsFriendsOnProfile },
-                    set: { enabled in
-                        updateProfileVisibility(enabled)
-                    }
-                ))
-                .disabled(isSavingProfileVisibility || !hasLoadedProfileVisibility)
 
-                if isSavingProfileVisibility {
-                    HStack(spacing: 9) {
-                        ProgressView().controlSize(.small)
-                        Text("Saving profile visibility…")
+            Section {
+                if hasLoadedProfileVisibility {
+                    Toggle("Show Friends Mugshots", isOn: Binding(
+                        get: { showsFriendsOnProfile },
+                        set: { updateProfileVisibility($0) }
+                    ))
+                    .disabled(isSavingProfileVisibility)
+                    .frame(minHeight: 44)
+                    if isSavingProfileVisibility {
+                        ProgressView("Saving profile visibility…")
                     }
-                    .font(.caption)
-                    .foregroundStyle(Color.secondaryText)
+                } else if authModel.authenticatedUser == nil {
+                    LabeledContent("Show Friends Mugshots", value: "Sign in to check")
+                } else if profileVisibilityError == nil {
+                    ProgressView("Checking profile visibility…")
                 }
-
-                Text("Friends posts can appear on your public profile after you acknowledge the sharing notice. Historical posts keep their existing choices unless you include them. Turning this off hides Friends posts from your profile only; tagged friends control their own profiles. Private posts never appear.")
-
                 if let profileVisibilityError {
-                    Label(profileVisibilityError, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(Color.red)
+                    Label(profileVisibilityError, systemImage: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.espressoBrown)
                 }
+
+                Text("Friends sips, including older ones, can appear on your public profile and tagged friends’ public profiles by default. They stay out of Everyone Feed.")
+                Text("Turning this off hides Friends sips on your profile only. Tagged friends control their own profiles. Hidden sips stay hidden. Private sips never appear.")
+            } header: {
+                Text("Public profile")
             }
-            TastePassportVisibilitySettingsSection()
+
             Section("Home and Recipe") {
-                LabeledContent("Default audience", value: "Private")
-                Text("Home and Recipe entries always begin Private. You make any sharing decision inside the sip composer.")
-            }
-            Section("Shared-content screening") {
-                Text("Shared text uses basic blocked-term filtering. Report shared posts, photos, or profiles for human review. Private journal content is excluded; Mugshot does not send content to OpenAI.")
-                Text("Screening or review may delay sharing. Passing does not change your audience. See Shared Content Status in Settings for decisions and reconsideration.")
+                LabeledContent("Starting audience", value: "Private")
+                Text("Choose whether to share each sip when you log it.")
             }
             Section("Private notes") {
-                Label("Never included in Feed or sharing", systemImage: "lock.shield.fill")
-                    .foregroundStyle(Color.mugshotSage)
-                Text("Private notes are stored separately from the social caption and drink analysis.")
+                Label("Only you can read these notes", systemImage: "lock.shield")
+                    .foregroundStyle(Color.mugshotSageText)
+                Text("They stay separate from the caption and drink analysis and never appear in Feed or sharing.")
+            }
+
+            TastePassportVisibilitySettingsSection()
+            Section("Shared-content screening") {
+                Text("Mugshot checks shared text for blocked terms. You can report shared posts, photos or profiles for human review. Private journal content is excluded. Mugshot does not send content to OpenAI.")
+                Text("Review may delay sharing. Passing keeps your chosen audience. Open Shared Content Status to see decisions or request another review.")
             }
         }
+        .tint(.mugshotSageText)
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
-        .navigationTitle("Privacy and Visibility")
+        .navigationTitle("Audience Defaults")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: authModel.authenticatedUser?.id) {
             let scope = LocalAccountScope.forUserID(authModel.authenticatedUser?.id)
             cafeVisibility = CafeVisibilityPreferenceStore.shared
@@ -98,7 +106,7 @@ struct PrivacyVisibilitySettingsView: View {
             profileVisibilityError = nil
         } catch {
             guard authModel.authenticatedUser?.id == ownerID else { return }
-            profileVisibilityError = "Mugshot couldn’t load this setting."
+            profileVisibilityError = "Mugshot couldn’t check your profile setting. Reopen Audience Defaults to try again."
         }
     }
 
@@ -136,31 +144,43 @@ struct FriendsDiscoverabilitySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Let contacts find me by email", isOn: preferenceBinding(\.emailDiscoverable, name: "email"))
-                Toggle("People suggestions", isOn: preferenceBinding(\.suggestionsEnabled, name: "suggestions"))
-                Toggle("Show mutual-friend reasons", isOn: preferenceBinding(\.mutualExplanationsEnabled, name: "mutual_explanations"))
+                if isLoading {
+                    ProgressView("Loading settings…")
+                } else if preferences != nil, errorMessage == nil {
+                    Toggle("Let contacts find me by email", isOn: preferenceBinding(\.emailDiscoverable, name: "email"))
+                        .frame(minHeight: 44)
+                    Toggle("People suggestions", isOn: preferenceBinding(\.suggestionsEnabled, name: "suggestions"))
+                        .frame(minHeight: 44)
+                    Toggle("Show mutual-friend reasons", isOn: preferenceBinding(\.mutualExplanationsEnabled, name: "mutual_explanations"))
+                        .frame(minHeight: 44)
+                    if isSaving { ProgressView("Saving…") }
+                } else if let errorMessage {
+                    Text(errorMessage)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.espressoBrown)
+                    Text("Reopen Friend Discovery to check your choices.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                }
             } header: {
                 Text("Discovery")
             } footer: {
-                Text("Email discoverability is optional and separate from contact invitations. Contact invitations keep the chosen phone number on your iPhone.")
+                Text("Letting people find you by email is optional. You can still invite a contact when it’s off.")
             }
 
             Section("How suggestions work") {
-                Text("Suggestions use visible shared Mugshots, mutual friendships, recent visible interactions, and shared cafe lists. They never reveal Private sips, private lists, contact names, phone numbers, or another person’s address book.")
-                Text("Inviting a contact prepares one message on your iPhone. Mugshot never uploads their phone number, and nothing is sent until you tap Send in Messages.")
+                Text("Suggestions use shared Mugshots you can see, mutual friends, recent visible interactions and shared cafe lists.")
+                Text("Private sips, private lists, contact names, phone numbers and other people’s address books stay hidden.")
             }
-
-            if isLoading || isSaving {
-                Section { ProgressView(isLoading ? "Loading settings…" : "Saving…") }
-            }
-            if let errorMessage {
-                Section { Text(errorMessage).foregroundStyle(.red) }
+            Section("Invitations") {
+                Text("Choosing a contact prepares one message on your device. Mugshot never uploads the phone number. You decide whether to tap Send in Messages.")
             }
         }
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
-        .navigationTitle("Friends and Discoverability")
+        .navigationTitle("Friend Discovery")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .disabled(isLoading || isSaving)
     }
@@ -188,7 +208,7 @@ struct FriendsDiscoverabilitySettingsView: View {
             preferences = try await service().preferences()
             errorMessage = nil
         } catch {
-            errorMessage = "Mugshot couldn’t load your discovery settings. Please try again."
+            errorMessage = "Mugshot couldn’t load your discovery settings."
         }
     }
 
@@ -241,6 +261,7 @@ struct MapLocationSettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
         .navigationTitle("Map and Location")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var permissionLabel: String {
@@ -266,15 +287,17 @@ struct AppearanceAccessibilitySettingsView: View {
             }
             Section("Accessibility") {
                 Toggle("Rating haptics", isOn: $haptics)
+                    .frame(minHeight: 44)
                 LabeledContent("Reduce Motion", value: reduceMotion ? "On" : "Off")
                 LabeledContent("Text size", value: "Follows iOS")
-                Text("Mugshot follows Dynamic Type, VoiceOver, contrast, and Reduce Motion settings from iOS.")
+                Text("Change text size, VoiceOver, contrast and Reduce Motion in iOS Settings under Accessibility.")
             }
         }
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
-        .navigationTitle("Appearance and Accessibility")
+        .navigationTitle("Display and Accessibility")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -289,60 +312,69 @@ struct DataOwnershipSettingsView: View {
     @State private var deletionVerification: AccountDeletionVerificationContext?
     @State private var isRetrying = false
 
-    private var syncSnapshot: SyncHealthSnapshot {
-        SyncHealthSnapshot(userID: authModel.authenticatedUser?.id)
-    }
-
     var body: some View {
+        let snapshot = SyncHealthSnapshot(userID: authModel.authenticatedUser?.id)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(syncSnapshot.title, systemImage: syncSnapshot.systemImage)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                    Text(syncSnapshot.detail)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondaryText)
-                    if syncSnapshot.pendingItemCount > 0 {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(snapshot.title, systemImage: snapshot.systemImage)
+                        .font(.headline)
+                        .foregroundStyle(Color.espressoBrown)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(snapshot.detail)
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+                    if snapshot.pendingItemCount > 0 {
                         Button(isRetrying ? "Retrying…" : "Retry cloud work") { retryCloudWork() }
                             .buttonStyle(SecondaryButtonStyle())
                             .disabled(isRetrying)
+                        Text("Retry checks photo cleanup and drink analysis. To review unfinished saves, open Log a Sip.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
-                .padding(16)
-                .cardStyle()
+                Divider()
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Your data")
-                        .mugshotDisplay(size: 24)
-                        .foregroundColor(.espressoBrown)
-                    Text("Export machine-readable journal data, private notes, recipes, Taste Passport evidence, saved and collaborative lists, social and safety receipts, your appeal statements, preferences, pending MugShots, media references, and available photos.")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondaryText)
-                    Button(isPreparingExport ? "Preparing export…" : "Prepare Mugshot export") { prepareExport() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isPreparingExport)
+                    Text("Export your data")
+                        .mugshotDisplay(size: 26)
+                        .foregroundStyle(Color.espressoBrown)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Get a machine-readable copy of your journal, recipes, Taste Passport evidence, saved and shared lists, preferences, pending MugShots, photo references and available photos.")
+                        .foregroundStyle(Color.roastBrown)
+                    Label("The export also includes private notes, social and safety receipts and appeal statements. Share it carefully.", systemImage: "lock")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.espressoBrown)
+                    Button {
+                        prepareExport()
+                    } label: {
+                        Text(isPreparingExport ? "Preparing export…" : "Prepare Mugshot export")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isPreparingExport)
                     if let exportPackage {
                         Text("Packaged \(exportPackage.packagedMediaCount) media files. \(exportPackage.unavailableMediaCount) unavailable files remain listed by reference in the JSON export.")
-                            .font(.system(size: 12))
-                            .foregroundColor(.tertiaryText)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
                         if exportPackage.completeness == .partial {
-                            Text("This export is partial: \(exportPackage.omittedCollections.joined(separator: ", ")).")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.roastBrown)
-                                .accessibilityLabel("Partial export. Missing: \(exportPackage.omittedCollections.joined(separator: ", "))")
+                            Text("Partial export. Missing \(exportPackage.omittedCollections.joined(separator: ", ")).")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.espressoBrown)
                         }
                     }
                     if let exportError {
-                        Text(exportError)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.red)
+                        Label(exportError, systemImage: "exclamationmark.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.espressoBrown)
                     }
                 }
-                .padding(16)
-                .cardStyle()
+                Divider()
 
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Account")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
                     Button {
                         Task { await authModel.signOut(dataManager: dataManager) }
                     } label: {
@@ -350,18 +382,24 @@ struct DataOwnershipSettingsView: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
 
+                    Text("Deleting your account permanently removes your journal. You’ll need to verify your identity first.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .padding(.top, 8)
                     Button(role: .destructive) { showDeleteConfirmation = true } label: {
                         Label("Delete Account", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .tint(.red)
                 }
             }
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
             .padding(20)
         }
         .background(Color.creamWhite)
-        .navigationTitle("Data, Backup, and Account")
+        .navigationTitle("Data and account")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $exportPackage, onDismiss: discardPreparedExport) { package in
             ActivityShareView(items: package.shareURLs)
         }
@@ -477,29 +515,37 @@ struct SyncHealthSnapshot: Equatable {
     var hasLocalReadIssues: Bool { localReadIssueCount > 0 }
     var systemImage: String {
         if hasLocalReadIssues { return "exclamationmark.triangle.fill" }
-        return pendingItemCount == 0
-            ? "checkmark.icloud.fill"
-            : "arrow.triangle.2.circlepath.icloud.fill"
+        return pendingItemCount == 0 ? "internaldrive" : "arrow.triangle.2.circlepath.icloud.fill"
     }
     var title: String {
         if hasLocalReadIssues { return "Local journal data needs attention" }
         return pendingItemCount == 0
-            ? "Cloud journal is up to date"
-            : "Your journal has safe retry work"
+            ? "No pending work on this device"
+            : "Some journal work is pending"
     }
     var detail: String {
-        let draftText = draftCount == 1 ? "1 local draft" : "\(draftCount) local drafts"
+        let drafts = draftCount == 1 ? "1 local draft" : "\(draftCount) local drafts"
         if hasLocalReadIssues {
             let verb = draftCount == 1 ? "is" : "are"
-            return "Mugshot couldn’t verify every local draft or protected MugShot. Stored data was left unchanged. Reopen the app and retry; if this remains, keep Mugshot installed so the data can be recovered. \(draftText) \(verb) readable."
+            return "Mugshot couldn’t verify every local draft or protected MugShot. Stored data was left unchanged. Reopen the app and try again. If the issue continues, keep Mugshot installed for recovery. \(drafts) \(verb) readable."
         }
+        let draftLine = draftCount == 0
+            ? "No local drafts."
+            : "\(drafts) \(draftCount == 1 ? "stays" : "stay") on this device until you save or discard \(draftCount == 1 ? "it" : "them")."
         guard pendingItemCount > 0 else {
-            let verb = draftCount == 1 ? "stays" : "stay"
-            let pronoun = draftCount == 1 ? "it" : "them"
-            return "Cloud-backed journal data is current. \(draftText) \(verb) on this device until you publish or discard \(pronoun)."
+            return "\(draftLine) Mugshot checks this device for unfinished saves, photo cleanup and drink analysis. It can’t confirm the latest cloud changes."
         }
-        let verb = draftCount == 1 ? "remains" : "remain"
-        return "\(pendingItemCount) cloud items will retry without discarding your sip. \(draftText) \(verb) available locally."
+        var items = [String]()
+        if pendingSubmissionCount > 0 {
+            items.append(pendingSubmissionCount == 1 ? "1 unfinished save" : "\(pendingSubmissionCount) unfinished saves")
+        }
+        if analysisRetryCount > 0 {
+            items.append(analysisRetryCount == 1 ? "1 drink analysis" : "\(analysisRetryCount) drink analyses")
+        }
+        if mediaCleanupCount > 0 {
+            items.append(mediaCleanupCount == 1 ? "1 photo cleanup" : "\(mediaCleanupCount) photo cleanups")
+        }
+        return "\(items.formatted(.list(type: .and))). \(draftLine)"
     }
 }
 

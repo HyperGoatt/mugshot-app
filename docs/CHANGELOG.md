@@ -6,6 +6,12 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Group account, privacy, safety and help choices in Settings. Explain
+  historical Friends posts and the scope of profile changes. Separate
+  unavailable choices from Off and local work from cloud freshness.
+- Put export contents and deletion consequences before their actions.
+  Keep report, edit and appeal controls accessible with large text and the
+  keyboard. Preserve both notification switches and the reminder routes.
 - Replace the first-launch image buttons with eight live pages, a readable
   audience explanation and explicit account choices. Keep the extra signed-in
   tour behind its existing Debug gate.

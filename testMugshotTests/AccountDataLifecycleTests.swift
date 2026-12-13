@@ -981,6 +981,42 @@ struct AccountDataLifecycleTests {
         #expect(draftManifest.count == 1)
     }
 
+    @Test func emptyLocalQueuesDoNotConfirmCloudFreshness() throws {
+        let resources = try makePendingResources(named: "EmptySyncQueue")
+        defer { resources.cleanup() }
+        let drafts = SipDraftStore(baseDirectory: resources.directory.appendingPathComponent("Drafts"))
+        for owner in [nil, UUID()] {
+            let snapshot = SyncHealthSnapshot(userID: owner, draftStore: drafts, pendingStore: resources.store)
+            #expect(!snapshot.hasLocalReadIssues)
+            #expect(snapshot.pendingItemCount == 0)
+            #expect(snapshot.title == "No pending work on this device")
+            #expect(!snapshot.detail.contains("data is current"))
+            #expect(!snapshot.systemImage.contains("checkmark"))
+        }
+    }
+
+    @Test func pendingWorkIsSpecificToTheOwnerAndDoesNotPromiseAutomaticRetry() throws {
+        let resources = try makePendingResources(named: "ScopedSyncQueue")
+        defer { resources.cleanup() }
+        let owner = UUID()
+        let drafts = SipDraftStore(baseDirectory: resources.directory.appendingPathComponent("Drafts"))
+        _ = try drafts.save(
+            SipDraft(ownerUserID: owner, context: .home, drinkName: "Local tea", visibility: .private),
+            images: [], in: .user(owner)
+        )
+        _ = try preparePending(store: resources.store, userID: owner, image: image(.purple))
+        let mine = SyncHealthSnapshot(userID: owner, draftStore: drafts, pendingStore: resources.store)
+        #expect(mine.pendingSubmissionCount == 1)
+        #expect(mine.draftCount == 1)
+        #expect(mine.detail.contains("1 unfinished save"))
+        #expect(mine.detail.contains("1 local draft stays"))
+        #expect(!mine.detail.contains("will retry"))
+        let another = SyncHealthSnapshot(userID: UUID(), draftStore: drafts, pendingStore: resources.store)
+        #expect(another.draftCount == 0)
+        #expect(another.pendingItemCount == 0)
+        #expect(try resources.store.loadAll(userId: owner).count == 1)
+    }
+
     @Test func unreadableLocalRecoveryDataMakesExportPartialWithoutChangingBytes() async throws {
         let resources = try makePendingResources(named: "UnreadableLocalExport")
         defer { resources.cleanup() }

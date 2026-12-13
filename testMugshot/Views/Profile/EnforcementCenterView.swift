@@ -5,36 +5,44 @@ struct EnforcementStatusBanner: View {
     let additionalActiveCount: Int
     let review: () -> Void
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: action.actionKind.systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.espressoBrown)
-                .accessibilityHidden(true)
+    @Environment(\.dynamicTypeSize) private var textSize
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(action.actionKind.title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.espressoBrown)
-                Text(bannerMessage)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.espressoBrown)
-                    .fixedSize(horizontal: false, vertical: true)
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if !textSize.isAccessibilitySize {
+                Image(systemName: action.actionKind.systemImage)
+                    .font(.body.weight(.semibold))
+                    .accessibilityHidden(true)
             }
 
-            Spacer(minLength: 4)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(action.actionKind.title)
+                    .font(.subheadline.weight(.semibold))
+                if !textSize.isAccessibilitySize {
+                    Text(bannerMessage)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(action.actionKind.title). \(bannerMessage)")
 
-            Button("Review", action: review)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.roastBrown)
-                .accessibilityHint("Opens safety status and appeal options")
+            Button(action: review) {
+                Text("Review")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 52, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.espressoBrown)
+            .accessibilityHint("Opens safety status and appeal options")
         }
+        .foregroundStyle(Color.espressoBrown)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(Color.sandBeige)
-        .overlay(alignment: .bottom) {
-            Divider().overlay(Color.mugshotLine)
-        }
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("enforcementStatusBanner")
     }
@@ -55,6 +63,7 @@ struct EnforcementStatusBanner: View {
 }
 
 struct EnforcementCenterView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var actions: [ModerationEnforcementAction] = []
     @State private var reportReceipts: [SafeReportReceipt] = []
@@ -94,7 +103,7 @@ struct EnforcementCenterView: View {
             if let errorMessage, !actions.isEmpty || !reportReceipts.isEmpty {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.espressoBrown)
                         .accessibilityElement(children: .combine)
                 }
             }
@@ -102,10 +111,11 @@ struct EnforcementCenterView: View {
             enforcementSection
             reportsSection
         }
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
         .navigationTitle("Safety and Account Status")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: authModel.authenticatedUser?.id) { _, accountID in
             resetAccountBoundState(for: accountID)
         }
@@ -158,7 +168,8 @@ struct EnforcementCenterView: View {
         } header: {
             Text("Enforcement decisions")
         } footer: {
-            Text("Appeals are reviewed by Mugshot. Status and any user-facing resolution appear here; reporter identity, evidence, and internal review notes stay private. There is no guaranteed response time during alpha.")
+            Text("Mugshot reviews appeals. Status and any decision for you appear here. Reporter identity, evidence and internal review notes stay private. During alpha, response times can vary.")
+                .foregroundStyle(Color.roastBrown)
         }
     }
 
@@ -188,11 +199,14 @@ struct EnforcementCenterView: View {
                 }
                 ForEach(reportReceipts) { receipt in
                     VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline) {
+                        let header = textSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                        header {
                             Text(reportTargetTitle(receipt.targetKind))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(Color.espressoBrown)
-                            Spacer(minLength: 8)
+                            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
                             Text(reportStatusTitle(receipt.status))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(Color.mugshotSageText)
@@ -203,7 +217,7 @@ struct EnforcementCenterView: View {
                         if let date = ModerationDateParser.date(from: receipt.createdAt) {
                             Text(date.formatted(date: .abbreviated, time: .omitted))
                                 .font(.caption)
-                                .foregroundStyle(Color.tertiaryText)
+                                .foregroundStyle(Color.roastBrown)
                         }
                         if let resolution = receipt.resolutionCode,
                            !resolution.isEmpty {
@@ -226,19 +240,22 @@ struct EnforcementCenterView: View {
     private func enforcementRow(_ action: ModerationEnforcementAction) -> some View {
         let pending = pendingAppeal(for: action)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+            let header = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            header {
                 Image(systemName: action.actionKind.systemImage)
-                    .foregroundStyle(action.isActive ? Color.red : Color.tertiaryText)
+                    .foregroundStyle(action.isActive ? Color.espressoBrown : Color.roastBrown)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(action.actionKind.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Color.espressoBrown)
                     Text(action.isActive ? "Active" : "No longer active")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(action.isActive ? Color.red : Color.secondaryText)
+                        .foregroundStyle(action.isActive ? Color.espressoBrown : Color.roastBrown)
                 }
-                Spacer(minLength: 8)
+                if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
                 Text(action.subjectTitle)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.secondaryText)
@@ -254,7 +271,7 @@ struct EnforcementCenterView: View {
             if let endsAt = ModerationDateParser.date(from: action.endsAt) {
                 Text("Scheduled to end \(endsAt.formatted(date: .abbreviated, time: .shortened)).")
                     .font(.caption)
-                    .foregroundStyle(Color.tertiaryText)
+                    .foregroundStyle(Color.roastBrown)
             }
 
             if let status = action.appealStatus {
@@ -275,13 +292,14 @@ struct EnforcementCenterView: View {
                     systemImage: "wifi.exclamationmark"
                 )
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Color.espressoBrown)
                 Text("Retry sends the exact saved appeal with the same receipt, so it cannot create a duplicate.")
                     .font(.caption)
                     .foregroundStyle(Color.secondaryText)
                 Button(submittingActionID == action.id ? "Retrying…" : "Retry Appeal") {
                     Task { await retryAppeal(pending, for: action) }
                 }
+                .buttonStyle(SecondaryButtonStyle())
                 .disabled(submittingActionID != nil)
             } else if action.canAppeal {
                 Divider()
@@ -289,7 +307,7 @@ struct EnforcementCenterView: View {
                     appealText = ""
                     appealRequest = action
                 }
-                .font(.footnote.weight(.semibold))
+                .buttonStyle(SecondaryButtonStyle())
             }
         }
         .padding(.vertical, 5)
@@ -314,6 +332,7 @@ struct EnforcementCenterView: View {
                 .font(.footnote)
                 .foregroundStyle(Color.secondaryText)
             Button("Try again") { Task { await load() } }
+                .buttonStyle(SecondaryButtonStyle())
         }
         .padding(.vertical, 8)
     }
@@ -322,11 +341,12 @@ struct EnforcementCenterView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: "wifi.exclamationmark")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Color.espressoBrown)
             Text("Showing the last information loaded for this account. \(message)")
                 .font(.caption)
                 .foregroundStyle(Color.secondaryText)
             Button("Try again") { Task { await load() } }
+                .buttonStyle(SecondaryButtonStyle())
                 .font(.footnote.weight(.semibold))
         }
         .padding(.vertical, 4)
@@ -535,17 +555,18 @@ private struct ModerationAppealSheet: View {
 
                 Section {
                     TextEditor(text: $statement)
+                        .mugshotInput()
                         .frame(minHeight: 150)
                         .accessibilityLabel("Appeal statement")
                     Text("\(statement.count) of 2,000 characters")
                         .font(.caption)
                         .foregroundStyle(
-                            statement.count > 2000 ? Color.red : Color.tertiaryText
+                            statement.count > 2000 ? Color.espressoBrown : Color.roastBrown
                         )
                 } header: {
                     Text("What should the reviewer know?")
                 } footer: {
-                    Text("Include context that may change the decision. Do not include passwords, payment details, or other sensitive information.")
+                    Text("Use 10 to 2,000 characters. Include context that may change the decision. Leave out passwords, payment details and other sensitive information.")
                 }
 
                 Section {
@@ -556,6 +577,8 @@ private struct ModerationAppealSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
+            .scrollDismissesKeyboard(.interactively)
+            .mugshotKeyboardControls()
             .navigationTitle("Appeal Decision")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -576,3 +599,50 @@ private struct ModerationAppealSheet: View {
         }
     }
 }
+
+#if DEBUG
+/// Exercises presentation and cancellation with synthetic data and no account.
+struct SafetyPresentationPreview: View {
+    @State private var sheet: Selection?
+    @State private var statement = ""
+    private enum Selection: String, Identifiable {
+        case report, comment, appeal
+        var id: String { rawValue }
+    }
+    private let action = ModerationEnforcementAction(
+        actionID: UUID(), actionKind: .contentHidden, subjectKind: "comment", subjectID: UUID(),
+        reasonCode: "spam", startsAt: "2026-01-01T00:00:00Z", endsAt: nil, revokedAt: nil,
+        isActive: true, appealEligible: true, appealID: nil, appealStatus: nil,
+        appealSubmittedAt: nil, appealReviewedAt: nil, appealResolutionSummary: nil
+    )
+
+    var body: some View {
+        ScrollView {
+            EnforcementStatusBanner(action: action, additionalActiveCount: 1) {
+                sheet = .appeal
+            }
+            Button("Report a comment") { sheet = .report }
+                .buttonStyle(SecondaryButtonStyle())
+            Button("Edit my comment") { sheet = .comment }
+                .buttonStyle(SecondaryButtonStyle())
+            MugsyReminderRouteStatus(message: "The reminder couldn’t open. Check your connection.") {}
+        }
+        .background(Color.creamWhite)
+        .sheet(item: $sheet) { selection in
+            Group {
+                switch selection {
+                case .report:
+                    SafetyReportDetailsSheet(targetLabel: "comment", onSubmit: { _ in })
+                case .comment:
+                    EditCommentSheet(initialText: "An oat latte", isSaving: false,
+                                     errorMessage: "Your edit couldn’t be saved.", onSave: { _ in })
+                case .appeal:
+                    ModerationAppealSheet(action: action, statement: $statement, isSubmitting: false,
+                                          onCancel: { sheet = nil }, onSubmit: {})
+                }
+            }
+            .modifier(MugshotDebugDynamicTypeModifier())
+        }
+    }
+}
+#endif

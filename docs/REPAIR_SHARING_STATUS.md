@@ -1,8 +1,16 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-14
+last_verified: 2026-12-12
 ---
+
+## Native disclosure — 2026-12-12
+
+Audience Defaults now describes the [public profile behavior](#public-profile-behavior)
+below, including older Friends posts, per-profile controls and the exclusion
+of Private sips. An unavailable setting has no confirmed position. This is a
+presentation update with local Simulator evidence. Existing receipts, profile
+membership, independent hides and publication checks are unchanged.
 
 ## Regression repair candidate — 2026-09-14
 

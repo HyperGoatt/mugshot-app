@@ -13,6 +13,14 @@ Availability is checked on submission. The guest merge explanation covers
 local Home data and saved cafes. The additional signed-in tour is inactive
 outside design QA.
 
+Settings keeps both account shortcuts, two independent notification groups,
+private export details and the existing verification step before deletion.
+Data and Cloud Health describes this device's work and read failures.
+It cannot confirm remote freshness. Audience Defaults includes older Friends
+posts in its explanation of profile visibility. Friend Discovery shows
+unavailability on a failed read. Live preference changes, deletion, export,
+notification delivery and privileged moderation are outside the local run.
+
 Journal pairs each drink with its place and photo, then gives the caption the
 full reading width. Review shows the audience and separate raw note setting
 before the score details. The save action identifies the audience, retry or
