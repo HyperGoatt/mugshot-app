@@ -71,7 +71,6 @@ struct HomeRecipeHeading: View {
                 Text(content.displaySummary).font(.subheadline).foregroundStyle(Color.roastBrown)
             }
         }
-        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -92,7 +91,6 @@ struct HomeRecipeDetailScreen: View {
                 Section {
                     HomeRecipeHeading(content: version.content, credit: "Your recipe · Version \(version.number)")
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
                     if version.content.isActionable {
                         Button("Make this", systemImage: "play.fill") { onMake(recipe) }
@@ -209,7 +207,11 @@ struct HomeLinkedRecipeDetail: View {
                 }
             }
             .navigationTitle("Linked recipe").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .homeRecipePage()
         }
     }
@@ -339,10 +341,8 @@ struct HomeAttemptDetailScreen: View {
                         Text(attempt.createdAt, style: .date).font(.subheadline).foregroundStyle(Color.roastBrown)
                         postStatus(attempt)
                     }
-                    .padding(.vertical, 6)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
                     ForEach(attempt.photoNames, id: \.self) { name in
                         if let image = store.photo(name) {
                             Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 16))
@@ -511,7 +511,11 @@ private struct HomeAttemptComparisonScreen: View {
             }
             .accessibilityIdentifier("home.make.comparison")
             .navigationTitle("Compare makes").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .homeRecipePage()
         }
     }
@@ -771,7 +775,7 @@ struct HomePreparationScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Make").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Cancel") { confirmsDiscard = true }
                 }
             }
@@ -878,7 +882,11 @@ private struct HomeLinkedPreparationScreen: View {
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Prepare component").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Close") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Close") { dismiss() }
+                }
+            }
             .homeRecipePage()
         }
     }

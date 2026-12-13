@@ -54,7 +54,11 @@ struct HomeSharedRecipeScreen: View {
             }
             .navigationTitle("Recipe").navigationBarTitleDisplayMode(.inline)
             .homeRecipePage()
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .task(id: versionID) { await load() }
             .onChange(of: store.scope) { _, scope in
                 if scope.userID != ownerID {
@@ -180,7 +184,11 @@ struct HomePostRecipeList: View {
                 .homeRecipePage()
                 .navigationTitle("Attached recipes")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
+                .toolbar {
+                    MugshotToolbarAction(placement: .automatic) {
+                        Button("Done") { dismiss() }
+                    }
+                }
                 .task {
                     do {
                         recipes = try await HomeRecipeWorkspaceService(client: SupabaseClientProvider.shared.client()).postRecipes(visitID: visitID)
@@ -240,7 +248,6 @@ struct HomeSharedRecipeActions: View {
                 credit: "Version \(projection.versionNumber) · \(projection.owner?.personLabel ?? "Mugshot recipe")"
             )
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             if !canKeepInstructions {
                 Label("Follow the original here. Only your result goes into your journal.", systemImage: "lock.fill")

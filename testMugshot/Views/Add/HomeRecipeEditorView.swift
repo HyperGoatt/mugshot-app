@@ -244,9 +244,9 @@ struct HomeRecipeEditorView: View {
         .navigationTitle(draft.recipeID == nil ? "New recipe" : "Edit recipe")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            MugshotToolbarAction(placement: .cancellationAction) { Button("Close") { dismiss() } }
             ToolbarItem(placement: .primaryAction) { EditButton() }
-            ToolbarItem(placement: .confirmationAction) {
+            MugshotToolbarAction(placement: .confirmationAction) {
                 Button("Save", action: save)
                     .fontWeight(.semibold)
                     .disabled(didSave || draft.content.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -443,7 +443,7 @@ private struct HomeRecipeLinkPicker: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Link a recipe")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .homeRecipePage()
             .sheet(item: $preview) { item in HomeLinkedRecipeDetail(store: store, reference: item.reference) }
         }
@@ -504,7 +504,7 @@ struct HomeRecipeTemplateChooser: View {
         .background(Color.creamWhite)
         .navigationTitle("New recipe")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Close") { dismiss() } } }
     }
 
     private func description(for template: HomeRecipeTemplate) -> String {

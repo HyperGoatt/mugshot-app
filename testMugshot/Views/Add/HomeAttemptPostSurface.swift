@@ -117,7 +117,7 @@ struct HomeRecipeSharingConsent: View {
                 .homeRecipePage()
                 .navigationTitle("Share instructions?")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 .task {
                     guard let ownerID else { error = "Sign in before attaching recipe instructions."; return }
                     let store = HomeRecipeWorkspaceStore.shared
@@ -153,34 +153,36 @@ struct HomeRecipeSharingTerms: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             HomeRecipeValue("Current audience", value: projection.visibilityValue.capitalized)
             HomeRecipeValue("After posting", value: projection.visibilityValue == "everyone" ? "Everyone (unchanged)" : audience.rawValue)
                 .font(.body.weight(.semibold))
         }
         Section {
-            Label("This choice applies to this version. Instructions for linked components stay separate.",
+            Label("This covers one version. Linked instructions stay separate.",
                   systemImage: "link")
             if mayAttach && audience == .everyone {
-                Label("Anyone can save and adapt this version. Copies may remain available if you change visibility later.",
+                Label("Anyone can save and adapt it. Copies may remain after you change visibility.",
                       systemImage: "person.2")
+            }
+            if mayAttach {
+                VStack(alignment: .leading, spacing: DesignSystem.Space.sm) {
+                    Text("Access changes only after publishing.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Confirm and attach", action: confirm)
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                .padding(.vertical, 4)
+            } else {
+                Label("This source cannot share instructions with Everyone. Choose Friends or leave it unattached.",
+                      systemImage: "lock.fill")
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } header: {
             Text("Recipe instructions")
-        }
-        if mayAttach {
-            Section {
-                Text("The audience changes only after the post is published.")
-                    .font(.subheadline).foregroundStyle(Color.roastBrown)
-                Button("Confirm and attach", action: confirm)
-                    .buttonStyle(PrimaryButtonStyle())
-            }
-        } else {
-            Label("This source cannot share instructions with Everyone. Choose Friends or leave it unattached.",
-                  systemImage: "lock.fill")
-                .foregroundStyle(Color.roastBrown)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

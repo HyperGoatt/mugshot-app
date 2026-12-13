@@ -5,7 +5,7 @@ import SwiftUI
 /// projections can authorize a request, change an audience or publish.
 struct HomeRecipePreviewHost: View {
     enum Sample: String {
-        case shared, reference, unavailable, permission, restricted, guest
+        case shared, reference, unavailable, permission, restricted, alreadyPublic, guest
         case failedPost, published, version, missing, comparison
         case checking, empty, failed, attached
     }
@@ -42,10 +42,10 @@ struct HomeRecipePreviewHost: View {
     private var projection: RemoteVisitRecipeProjection {
         RemoteVisitRecipeProjection(
             recipeIdentityID: recipeID, recipeVersionID: versionID, recipeName: content.name,
-            versionNumber: 2, versionLabel: nil, visibilityValue: sample == .shared ? "everyone" : "friends",
+            versionNumber: 2, versionLabel: nil, visibilityValue: sample == .shared || sample == .alreadyPublic ? "everyone" : "friends",
             sourceKindValue: sample == .restricted ? "external" : "original", sourceRecipeVersionID: nil,
             owner: RemoteRecipeOwnerProjection(id: authorID, displayName: "Sam Rivera", username: "sam", avatarURL: nil),
-            brewMethod: "Espresso", equipment: nil, brewDetails: .empty, canSaveAndAdapt: sample == .shared
+            brewMethod: "Espresso", equipment: nil, brewDetails: .empty, canSaveAndAdapt: sample == .shared || sample == .alreadyPublic
         )
     }
 
@@ -56,15 +56,18 @@ struct HomeRecipePreviewHost: View {
                 HomeRecipeSharingConsent(reference: reference, audience: .friends, ownerID: nil) { _ in }
             case .unavailable:
                 HomeSharedRecipeScreen(versionID: versionID, ownerID: nil) { _ in }
-            case .permission, .restricted:
+            case .permission, .restricted, .alreadyPublic:
                 NavigationStack {
                     List {
-                        HomeRecipeSharingTerms(projection: projection, audience: .everyone) {}
+                        HomeRecipeSharingTerms(
+                            projection: projection,
+                            audience: sample == .alreadyPublic ? .friends : .everyone
+                        ) {}
                     }
                     .homeRecipePage()
                     .navigationTitle("Share instructions?")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") {} } }
+                    .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") {} } }
                 }
             case .shared, .reference:
                 NavigationStack {

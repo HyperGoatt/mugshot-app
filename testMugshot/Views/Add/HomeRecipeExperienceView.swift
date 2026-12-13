@@ -105,7 +105,7 @@ struct HomeRecipeExperienceView: View {
             .homeRecipePage()
             .navigationTitle("Home")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button(onBackToJournal == nil ? "Done" : "Journal") {
                         if let onExit { onExit() }
                         else if let onBackToJournal { onBackToJournal() }
@@ -263,7 +263,8 @@ struct HomeRecipeExperienceView: View {
                         Text(local.attempt.name).font(.headline)
                         Text("This device and another device saved different progress. Both copies are preserved until you choose.")
                             .font(.caption).foregroundStyle(Color.roastBrown)
-                        Text("This device: step \(local.stepIndex + 1), \(local.completedIngredientIDs.count) ingredients checked")
+                        let checked = local.completedIngredientIDs.count
+                        Text("This device · Step \(local.stepIndex + 1), \(checked) \(checked == 1 ? "ingredient" : "ingredients") checked")
                             .font(.caption)
                         Button("Keep this device’s progress") {
                             perform {
@@ -631,7 +632,7 @@ struct HomeQuickLogScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
+            MugshotToolbarAction(placement: .cancellationAction) {
                 Button("Cancel") {
                     if attempt.hasMeaningfulDraftContent { confirmsDiscard = true }
                     else { discard() }

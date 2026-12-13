@@ -732,7 +732,7 @@ struct HomeSipRecipePicker: View {
             .scrollContentBackground(.hidden).background(Color.creamWhite)
             .navigationTitle("Choose a recipe")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 
@@ -842,7 +842,7 @@ private struct HomeMethodPicker: View {
             .background(Color.creamWhite)
             .navigationTitle("Choose a method")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }
@@ -882,8 +882,8 @@ private struct HomeQuickRecipeSheet: View {
             .navigationTitle("New recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Save") {
                         do {
                             var content = HomeRecipeContent()
@@ -951,7 +951,7 @@ private struct HomeTodaySetupSheet: View {
             .navigationTitle("Today's setup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.fontWeight(.bold)
                 }
             }

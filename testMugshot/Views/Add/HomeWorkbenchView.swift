@@ -550,9 +550,12 @@ struct HomeWorkbenchView: View {
                             .foregroundStyle(Color.roastBrown)
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .tint(Color.mugshotSageText)
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .background(Color.foamWhite)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
             .overlay(
@@ -818,9 +821,12 @@ struct HomeBrewActualsView: View {
             } label: {
                 Label("Dial-in actuals", systemImage: "slider.horizontal.3")
                     .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .tint(Color.mugshotSageText)
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
             .background(Color.foamWhite)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine, lineWidth: 1))
@@ -1356,7 +1362,7 @@ private struct HomeCoffeeBagEditorSheet: View {
                     bagField(.process, title: "Process", text: $bag.process, placeholder: "Washed, natural, honey…")
                     bagField(.tastingNotes, title: "Tasting notes", text: $bag.tastingNotes, placeholder: "What the roaster noticed")
 
-                    DisclosureGroup("More bag details", isExpanded: $showsMore) {
+                    DisclosureGroup(isExpanded: $showsMore) {
                         VStack(spacing: 12) {
                             bagField(.producer, title: "Producer", text: $bag.producer, placeholder: "Farm or washing station")
                             bagField(.variety, title: "Variety", text: $bag.variety, placeholder: "Coffee variety")
@@ -1394,6 +1400,10 @@ private struct HomeCoffeeBagEditorSheet: View {
                             }
                         }
                         .padding(.top, 12)
+                    } label: {
+                        Text("More bag details")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .font(.subheadline.weight(.semibold))
                     .tint(Color.mugshotSageText)
@@ -1423,10 +1433,10 @@ private struct HomeCoffeeBagEditorSheet: View {
             .navigationTitle(configuration.mode == .edit ? "Edit coffee" : "Add coffee")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Save", action: save)
                         .fontWeight(.bold)
                         .disabled(!canSave || isScanning)
@@ -1711,10 +1721,10 @@ private struct HomeEquipmentEditorSheet: View {
             .navigationTitle(configuration.equipment == nil ? "Add gear" : "Edit gear")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Save", action: save)
                         .fontWeight(.bold)
                         .disabled(!canSave)
