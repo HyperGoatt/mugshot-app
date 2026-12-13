@@ -189,10 +189,9 @@ struct MainTabView: View {
                 ForEach([MugshotTab.map, .feed, .saved, .journal], id: \.self) { tab in
                     if visitedTabs.contains(tab) || activeTab == tab {
                         tabContent(tab)
-                            // Lay out scrolling tabs above the dock. The map
-                            // alone uses the area behind it for its camera.
+                            // Map draws its camera edge to edge but positions
+                            // controls above the dock and system safe area.
                             .padding(.bottom, tab == .map || isBottomNavHidden ? 0 : MugshotBottomNav.height)
-                            .ignoresSafeArea(.container, edges: tab == .map ? .bottom : [])
                             .environment(\.isMugshotTabActive, activeTab == tab)
                             .opacity(activeTab == tab ? 1 : 0)
                             .allowsHitTesting(activeTab == tab)
@@ -884,6 +883,7 @@ struct MainTabView: View {
             MapTabView(
                 dataManager: dataManager,
                 locationManager: mapLocationManager,
+                dockHeight: MugshotBottomNav.height,
                 hidesUserLocation: productTourStep == .map,
                 onLogVisitRequested: beginCafeSip,
                 onAuthenticationRequired: requestAuthentication

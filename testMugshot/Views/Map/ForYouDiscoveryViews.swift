@@ -60,7 +60,7 @@ struct ForYouRecommendationCard: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(recommendation.candidate.name)
-                            .font(.system(.title3, design: .serif))
+                            .font(.system(textSize.isAccessibilitySize ? .body : .title3, design: .serif))
                             .foregroundStyle(Color.espressoBrown)
                         if !travelSummary.isEmpty {
                             Text(travelSummary)

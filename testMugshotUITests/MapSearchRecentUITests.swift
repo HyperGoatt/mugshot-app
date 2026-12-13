@@ -436,9 +436,30 @@ final class MapSearchRecentUITests: XCTestCase {
             let seeAll = element("map.forYou.seeAll", in: app)
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             XCTAssertTrue(seeAll.waitForExistence(timeout: 4))
+            let issue = app.buttons["map.error.details"]
+            let retry = app.buttons["map.error.retry"]
+            XCTAssertTrue(issue.waitForExistence(timeout: 6))
             attachScreenshot(named: "deny-recommendation-ax")
+            XCTAssertTrue(issue.isHittable)
+            XCTAssertTrue(retry.isHittable)
+            // Keep the error and its action on one line, including on SE.
+            XCTAssertLessThanOrEqual(issue.frame.height, retry.frame.height + 6)
+            XCTAssertLessThanOrEqual(settings.frame.maxY, issue.frame.minY)
+            XCTAssertLessThanOrEqual(retry.frame.maxY, locate.frame.minY)
+            let explanation = issue.value as? String
+            XCTAssertFalse(explanation?.isEmpty ?? true)
+            issue.tap()
+            let alert = app.alerts["Map issue"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 4))
+            XCTAssertTrue(alert.staticTexts[explanation ?? ""].exists)
+            attachScreenshot(named: "deny-explanation-ax")
+            alert.buttons["Close"].tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 4))
+            retry.tap()
             XCTAssertTrue(seeAll.isHittable)
             XCTAssertLessThan(locate.frame.maxY, card.frame.minY)
+            // At this size the seeded cafe name can take two lines.
+            XCTAssertGreaterThanOrEqual(seeAll.frame.minY - card.frame.minY, 130)
             XCTAssertLessThanOrEqual(seeAll.frame.maxY, map.frame.minY)
             seeAll.tap()
             XCTAssertTrue(element("map.forYou.list", in: app).waitForExistence(timeout: 4))
@@ -512,6 +533,9 @@ final class MapSearchRecentUITests: XCTestCase {
             "--ui-testing-reset",
             "--ui-testing-seed-map-search-recent"
         ] + extra + (seedPhoto ? ["--ui-testing-seed-photo"] : [])
+        // A For You read must fail locally even when built with a linked config.
+        app.launchEnvironment["MUGSHOT_SUPABASE_URL"] = "http://127.0.0.1:1"
+        app.launchEnvironment["MUGSHOT_SUPABASE_PUBLISHABLE_KEY"] = "fixture-only"
         app.launch()
         XCTAssertTrue(element(Identifier.addTab, in: app).waitForExistence(timeout: 5))
         return app

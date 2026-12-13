@@ -107,6 +107,7 @@ enum MapDiscoveryEligibility {
 struct MapTabView: View {
     @ObservedObject var dataManager: DataManager
     @ObservedObject var locationManager: LocationManager
+    let dockHeight: CGFloat
     var hidesUserLocation = false
     var onLogVisitRequested: ((Cafe) -> Void)? = nil
     var onAuthenticationRequired: ((_ title: String, _ message: String) -> Void)? = nil
@@ -134,6 +135,7 @@ struct MapTabView: View {
     @State private var hasInitializedLocation = false
     @State private var showLocationMessage = false
     @State private var remoteStateError: String?
+    @State private var showingMapIssue = false
     @State private var remoteMapPins: [RemoteMapPin] = []
     @State private var remoteMapPinUserId: UUID?
     @State private var activeMapLoadID: UUID?
@@ -304,7 +306,7 @@ struct MapTabView: View {
                         // Lay out both ends together. An independent overlay
                         // can cover a live control without changing its hit test.
                         if !isSearchActive {
-                            Spacer(minLength: viewport.size.height < 500 ? 16 : 48)
+                            Spacer(minLength: viewport.size.height < 500 ? 16 : 36)
                             if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
                                 forYouBottomOverlay
                                     .frame(maxWidth: 520, maxHeight: viewport.size.height * 0.46, alignment: .bottom)
@@ -316,7 +318,7 @@ struct MapTabView: View {
                             }
                         }
                     }
-                    .padding(.bottom, isSearchActive ? 0 : (viewport.size.height < 500 ? 80 : 114))
+                    .padding(.bottom, isSearchActive ? 0 : dockHeight + 10)
                 }
                 .transition(.opacity)
             }
@@ -454,15 +456,21 @@ struct MapTabView: View {
                 .frame(maxHeight: availableHeight * (isSearchFieldFocused ? 0.36 : 0.55))
                 .accessibilityIdentifier("map.search.results")
                 .transition(.opacity)
-            } else if remoteStateError != nil || (showLocationMessage && showsAreaAction) {
-                // Multiple messages or a long failure can exceed the available
-                // space. Keep search and location outside this scroll view.
-                ScrollView { mapNotices }
-                    .frame(maxHeight: availableHeight * 0.24)
-                    .scrollBounceBehavior(.basedOnSize)
-            } else {
-                mapNotices.fixedSize(horizontal: false, vertical: true)
+            } else if showLocationMessage || remoteStateError != nil || showsAreaAction {
+                // Leave search and location fixed if a third action or a long
+                // error needs to scroll. A lone notice uses its own height.
+                ViewThatFits(in: .vertical) {
+                    mapNotices.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { mapNotices }
+                }
+                .frame(maxHeight: availableHeight * 0.24, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .alert("Map issue", isPresented: $showingMapIssue, presenting: remoteStateError) { _ in
+            Button("Close", role: .cancel) {}
+        } message: { message in
+            Text(message)
         }
     }
 
@@ -481,26 +489,52 @@ struct MapTabView: View {
             }
 
             if let remoteStateError {
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .accessibilityHidden(true)
-                    Text(remoteStateError)
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if textSize.isAccessibilitySize {
+                        Button { showingMapIssue = true } label: {
+                            HStack(spacing: 6) {
+                                ViewThatFits(in: .horizontal) {
+                                    Text("Map issue").fixedSize()
+                                    Text("Issue")
+                                }
+                                .font(.caption2.weight(.semibold))
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Map issue")
+                        .accessibilityValue(remoteStateError)
+                        .accessibilityHint("Shows the full message")
+                        .accessibilityIdentifier("map.error.details")
+                    } else {
+                        Image(systemName: "exclamationmark.triangle")
+                            .accessibilityHidden(true)
+                        Text(remoteStateError)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: 0)
                     Button {
                         Task { await loadRemoteMapPins() }
                     } label: {
                         Text("Retry")
-                            .font(.subheadline.weight(.semibold))
+                            .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
                             .foregroundStyle(Color.mugshotSageText)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .fixedSize()
+                            .frame(minWidth: 44, minHeight: 48)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("map.error.retry")
                 }
                 .foregroundStyle(Color.roastBrown)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
                 .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -2989,7 +3023,7 @@ struct LocationBanner: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let row = textSize >= .xxLarge
+        let row = textSize >= .xxLarge && !textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
         row {
@@ -3009,19 +3043,25 @@ struct LocationBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(textSize.isAccessibilitySize ? 1 : 0)
 
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
             } label: {
-                Text("Settings")
-                    .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
-                    .foregroundStyle(Color.mugshotSageText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                ViewThatFits(in: .horizontal) {
+                    Text("Settings").fixedSize()
+                    Image(systemName: "gearshape")
+                }
+                .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minWidth: 48, minHeight: 48)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+            .accessibilityHint("Opens Mugshot in Settings")
         }
         .foregroundStyle(Color.espressoBrown)
         .padding(12)
@@ -4190,7 +4230,7 @@ struct SearchResultsList: View {
                 if !searchService.recents.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            SearchSectionTitle(title: "Recent", subtitle: "Pick up where you left off")
+                            SearchSectionTitle(title: "Recent", subtitle: nil)
                             Spacer()
                             Button {
                                 searchService.removeAllRecents()
@@ -4672,6 +4712,7 @@ private struct SearchSectionTitle: View {
 }
 
 private struct SearchLandingRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let icon: String
     let title: String
     let subtitle: String
@@ -4686,12 +4727,14 @@ private struct SearchLandingRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(.mugshotSageText)
-                .accessibilityHidden(true)
-                .frame(width: 34, height: 34)
-                .background(Color.mugshotMint.opacity(0.18), in: Circle())
+            if !textSize.isAccessibilitySize {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(.mugshotSageText)
+                    .accessibilityHidden(true)
+                    .frame(width: 34, height: 34)
+                    .background(Color.mugshotMint.opacity(0.18), in: Circle())
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.medium))
@@ -4712,8 +4755,8 @@ private struct SearchLandingRow: View {
             } else {
                 Image(systemName: "chevron.right")
                     .accessibilityHidden(true)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(.tertiaryText)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.roastBrown)
             }
         }
         .padding(.vertical, 8)
