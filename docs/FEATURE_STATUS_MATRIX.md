@@ -40,6 +40,11 @@ the available workspace. The missing make offers no content or sharing
 action and leaves no attempt draft. This does not exercise a real account
 transition.
 
+The Cafe interruption check uses a local photo set on the first launch
+only. Both phones and iPad restored the three photos, chosen cover and
+audiences through two interruptions and one confirmed local retry. Real
+session recovery and a remote upload are outside the fixture.
+
 Archive, On This Sip, reflection layout and share artwork have fixture coverage
 on compact and large phones and iPad. An unavailable anniversary returns to
 Journal. Live bookmark persistence and external sharing are unverified.

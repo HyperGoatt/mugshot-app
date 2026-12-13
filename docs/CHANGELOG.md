@@ -6,6 +6,9 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Verify a Cafe draft with three photos through a simulated sign-in
+  interruption and a separate failed save. Confirm the cover, caption,
+  audience and private raw note after both relaunches.
 - Label private Home makes in Journal. Open the saved make in the Home
   library and keep the unavailable state separate from draft recovery.
   Let the title, privacy label and date wrap independently.

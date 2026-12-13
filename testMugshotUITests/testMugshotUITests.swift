@@ -453,6 +453,71 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testCafePhotosAndCoverSurviveAnInterruptionAndAFailedSave() {
+        let app = launch(reset: true, extraArguments: [
+            "--ui-testing-photo-set", "--ui-testing-interrupt-auth-once"
+        ])
+        let name = "Chai cortado"
+        openV3SavedCafeDraftToPublish(in: app, drinkName: name, chooseSecondPhoto: true)
+        let onlyMe = app.buttons["logASipV3.visibility.audience.private"]
+        let friends = app.buttons["logASipV3.visibility.audience.friends"]
+        let photos = v3Element("logASipV3.publish.edit.photos", in: app)
+        let caption = v3Element("logASipV3.caption", in: app)
+        let receipt = v3Element("logASipV3.shareHub", in: app)
+        if !onlyMe.isSelected { tapAfterRevealing(onlyMe, in: app) }
+        XCTAssertTrue(onlyMe.isSelected)
+        XCTAssertEqual(photos.value as? String, "3 photos")
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["Sign back in to save. Your draft will stay here."].waitForExistence(timeout: 5))
+        XCTAssertFalse(receipt.exists)
+        XCTAssertTrue(onlyMe.isSelected)
+        attachScreenshot(named: "session-interrupted")
+
+        // Neither relaunch supplies photos. The three images and cover
+        // must come from the saved draft and stay with this sip.
+        for retry in [false, true] {
+            relaunchAndOpenFreshAdd(in: app, extraArguments: ["--ui-testing-fail-first-save"])
+            XCTAssertFalse(app.buttons["logASipV3.photos.thumbnail.0"].exists)
+            let resume = app.buttons["logASipV3.resumeDraft"]
+            XCTAssertTrue(resume.waitForExistence(timeout: 5))
+            resume.tap()
+            XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+            attachScreenshot(named: retry ? "photos-retry" : "photos-restored")
+            XCTAssertEqual(photos.value as? String, "3 photos")
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Cover")).firstMatch.exists)
+            XCTAssertEqual(caption.value as? String, "Cafe memory: \(name)")
+            XCTAssertTrue(app.staticTexts[name].firstMatch.exists)
+            XCTAssertTrue(app.buttons["logASipV3.visibility.rawNote.private"].isSelected)
+            if retry {
+                XCTAssertTrue(friends.isSelected)
+                XCTAssertTrue(v3Element("logASipV3.primaryAction", in: app).label.contains("Retry · Friends"))
+            } else {
+                XCTAssertTrue(onlyMe.isSelected)
+                tapAfterRevealing(friends, in: app)
+                XCTAssertTrue(friends.isSelected)
+                tapV3PrimaryAction(in: app)
+                XCTAssertTrue(app.staticTexts["We couldn’t finish this save. Your sip is safe—try again."].waitForExistence(timeout: 5))
+                XCTAssertFalse(receipt.exists)
+                XCTAssertTrue(friends.isSelected)
+                attachScreenshot(named: "photos-save-failed")
+            }
+        }
+        publishV3(in: app, audience: "Friends")
+        XCTAssertTrue(app.staticTexts["logASipV3.confirmedAudience"].label.hasPrefix("Friends"))
+        finishSuccessfulV3Sip(in: app)
+        app.buttons["mugshot.tab.journal"].tap()
+        let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
+        XCTAssertTrue(journal.staticTexts["Cafe memory: \(name)"].exists)
+        attachScreenshot(named: "photos-journal")
+        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
+        attachScreenshot(named: "photos-detail")
+        XCTAssertTrue(v3Element("sip.detail.photo.0", in: app).waitForExistence(timeout: 4))
+    }
+
+    @MainActor
     func testCafeFailureKeepsAudienceAndRetriesOnceIntoJournal() throws {
         let app = launch(reset: true, extraArguments: ["--ui-testing-fail-first-save"])
         let name = "Maple cortado"
@@ -965,7 +1030,8 @@ final class testMugshotUITests: XCTestCase {
     @MainActor
     private func openV3SavedCafeDraftToPublish(
         in app: XCUIApplication,
-        drinkName: String
+        drinkName: String,
+        chooseSecondPhoto: Bool = false
     ) {
         app.buttons["Saved"].tap()
         XCTAssertTrue(app.staticTexts["Mugshot Test Cafe"].waitForExistence(timeout: 3))
@@ -974,13 +1040,14 @@ final class testMugshotUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(cafeCardAction.waitForExistence(timeout: 3))
         tapAfterRevealing(cafeCardAction, in: app)
-        completeCurrentV3CafeDraftToPublish(in: app, drinkName: drinkName)
+        completeCurrentV3CafeDraftToPublish(in: app, drinkName: drinkName, chooseSecondPhoto: chooseSecondPhoto)
     }
 
     @MainActor
     private func completeCurrentV3CafeDraftToPublish(
         in app: XCUIApplication,
-        drinkName: String
+        drinkName: String,
+        chooseSecondPhoto: Bool = false
     ) {
         let cafe = v3Element("logASipV3.context.cafe", in: app)
         XCTAssertTrue(cafe.waitForExistence(timeout: 3))
@@ -990,9 +1057,17 @@ final class testMugshotUITests: XCTestCase {
             "Mugshot Test Cafe"
         )
 
-        let missedPhoto = v3Element("logASipV3.photoFallback.missed", in: app)
-        XCTAssertTrue(missedPhoto.waitForExistence(timeout: 2))
-        missedPhoto.tap()
+        if chooseSecondPhoto {
+            let second = app.buttons["logASipV3.photos.thumbnail.1"]
+            XCTAssertTrue(second.waitForExistence(timeout: 5))
+            second.tap()
+            XCTAssertEqual(second.value as? String, "Cover")
+            attachScreenshot(named: "photos-selected")
+        } else {
+            let missedPhoto = v3Element("logASipV3.photoFallback.missed", in: app)
+            XCTAssertTrue(missedPhoto.waitForExistence(timeout: 2))
+            missedPhoto.tap()
+        }
 
         let drinkField = v3Element("logASipV3.drinkName", in: app)
         tapAfterRevealing(drinkField, in: app)

@@ -76,6 +76,23 @@ photo and one that could not be loaded.
 5. Separately start another drink from a confirmed Cafe receipt. Two different
    drinks should appear once each at the same place.
 
+### Restoring photos through two interruptions
+
+Run the Cafe photo and cover test in a fresh fixture. Only the first
+launch supplies three photographs. Choose the second as cover, enter
+Chai cortado, choose Private and inject an authentication interruption.
+The warning appears without a receipt. Relaunch without any photo seed,
+verify a blank Add, then explicitly resume. The caption, three photos,
+cover and Private audience return. Select Friends, force a failed save and
+relaunch again. The raw note stays Private. Retry names Friends. Only the
+successful local retry shows a receipt.
+
+Both phones and iPad showed one Journal entry. Visual comparison of the
+second thumbnail, the two review screens, Journal and the first of three
+photos in detail showed the same table by the window. This is fixture
+evidence for the UI and persisted local draft. No session credentials were
+changed and no remote photo upload was attempted.
+
 ### Relaunch and interrupted confirmation
 
 The former
