@@ -6,6 +6,9 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Correct the [Journal comparison](audits/native-redesign-2026-12-12/README.md#recognition-experiment).
+  The first prototype used 132 pt for a missing photo and 225 pt for a
+  photograph. This correction leaves the selected layout unchanged.
 - Keep the active tab in reach when reminder, session and safety notices
   arrive together. Let people scroll the notices, open the full explanation
   or review a safety decision at the largest text size.
