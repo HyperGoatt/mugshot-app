@@ -127,10 +127,11 @@ struct RequiredProfileSetupView: View {
                         Text("Bio")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.espressoBrown)
+                            .accessibilityHidden(true)
                         TextField("What are you sipping lately?", text: $bio, axis: .vertical)
-                            .mugshotInput()
+                            .accessibilityLabel("Bio")
                             .lineLimit(3...5)
-                            .mugshotFormField()
+                            .mugshotEditableFormField()
                     }
 
                     if let error = authModel.profileSetupError ?? authModel.profileUpdateError {
@@ -163,10 +164,13 @@ struct RequiredProfileSetupView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
             .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .navigationTitle("Set up profile")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
         }
         .interactiveDismissDisabled(true)
         .onAppear(perform: seedProfile)
@@ -251,11 +255,13 @@ struct RequiredProfileSetupView: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.espressoBrown)
+                .accessibilityHidden(true)
             TextField(placeholder, text: text)
-                .mugshotInput()
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(placeholder)
                 .textInputAutocapitalization(capitalization)
                 .autocorrectionDisabled(autocorrectionDisabled)
-                .mugshotFormField()
+                .mugshotEditableFormField()
         }
     }
 

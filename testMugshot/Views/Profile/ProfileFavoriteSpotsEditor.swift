@@ -115,11 +115,11 @@ struct ProfileFavoriteSpotsEditor: View {
             .navigationTitle("Favorite Spots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
                         guard !isSaving, isValid else { return }
                         isSaving = true
@@ -414,7 +414,7 @@ private struct ProfileFavoriteCafePicker: View {
             .navigationTitle("Choose a cafe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button(cancellationTitle) {
                         if let onCancel { onCancel() } else { dismiss() }
                     }
@@ -522,11 +522,9 @@ private struct ProfileSpotDescriptorPicker: View {
                                 .font(.headline)
                                 .foregroundStyle(Color.espressoBrown)
                             TextField("e.g. Best people-watching", text: $customDescriptor)
-                                .mugshotInput()
-                                .textFieldStyle(.roundedBorder)
                                 .textInputAutocapitalization(.sentences)
                                 .submitLabel(.done)
-                                .focused($isCustomDescriptorFocused)
+                                .mugshotEditableFormField(focus: $isCustomDescriptorFocused)
                                 .onChange(of: customDescriptor) { _, value in
                                     let limited = String(value.prefix(ProfileFavoriteSpotPolicy.descriptorLimit))
                                     if limited != value { customDescriptor = limited }
@@ -550,8 +548,8 @@ private struct ProfileSpotDescriptorPicker: View {
                                             .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
                                             .accessibilityHidden(true)
                                         Text(suggestion)
-                                            .font(.body.weight(selected ? .semibold : .regular))
-                                            .foregroundStyle(Color.espressoBrown)
+                                            .font(.body)
+                                            .foregroundStyle(selected ? Color.mugshotSageText : Color.espressoBrown)
                                     }
                                     .multilineTextAlignment(.leading)
                                     .padding(.vertical, 6)
@@ -569,14 +567,15 @@ private struct ProfileSpotDescriptorPicker: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
             .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .tint(.mugshotSageText)
             .navigationTitle("Description")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(primaryActionTitle) {
                         guard let normalized = ProfileFavoriteSpotPolicy.normalizedDescriptor(descriptor) else { return }
                         onSave(normalized)

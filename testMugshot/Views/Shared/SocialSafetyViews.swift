@@ -7,6 +7,7 @@ struct SafetyReportDetailsSheet: View {
     let onSubmit: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var details = ""
 
     private var trimmedDetails: String {
@@ -23,7 +24,7 @@ struct SafetyReportDetailsSheet: View {
                         axis: .vertical
                     )
                     .mugshotInput()
-                    .lineLimit(4...8)
+                    .lineLimit((textSize.isAccessibilitySize ? 3 : 4)...8)
                     .accessibilityLabel("Report details")
                     .onChange(of: details) { _, value in
                         guard value.count > Self.maximumDetailsLength else { return }
@@ -42,16 +43,19 @@ struct SafetyReportDetailsSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.md)
             .mugshotKeyboardControls()
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle("Add report details")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Submit") {
                         let value = trimmedDetails
                         dismiss()
@@ -111,17 +115,20 @@ struct EditCommentSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.md)
             .mugshotKeyboardControls()
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle("Edit comment")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
                         onSave(trimmedText)
                     }

@@ -138,6 +138,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Design/BrandColors.swift,
+				Design/MugshotToolbarAction.swift,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
 		};

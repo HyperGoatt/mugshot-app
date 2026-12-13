@@ -155,8 +155,11 @@ struct AuthEntryView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
 
-                        TextField("you@example.com", text: $email)
-                            .mugshotInput()
+                        TextField(
+                            "you@example.com",
+                            text: $email,
+                            prompt: Text(verbatim: "you@example.com").foregroundColor(.roastBrown)
+                        )
                             .keyboardType(.emailAddress)
                             .textContentType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -164,7 +167,7 @@ struct AuthEntryView: View {
                             .accessibilityLabel("Email")
                             .submitLabel(.next)
                             .onSubmit { passwordFocused = true }
-                            .authFieldStyle()
+                            .mugshotEditableFormField()
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -173,10 +176,8 @@ struct AuthEntryView: View {
                             .foregroundColor(.espressoBrown)
 
                         SecureField("Password", text: $password)
-                            .mugshotInput()
                             .textContentType(isCreatingAccount ? .newPassword : .password)
-                            .focused($passwordFocused)
-                            .authFieldStyle()
+                            .mugshotEditableFormField(focus: $passwordFocused)
 
                         if isCreatingAccount {
                             Text("Use at least eight characters.")
@@ -245,7 +246,7 @@ struct AuthEntryView: View {
                 .accessibilityHidden(true)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaPadding(.bottom, DesignSystem.Space.lg)
+        .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
         .mugshotKeyboardControls()
         .background(Color.creamWhite.ignoresSafeArea())
         .onAppear {
@@ -427,11 +428,10 @@ struct PasswordRecoveryView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         SecureField("New password", text: $password)
-                            .mugshotInput()
                             .textContentType(.newPassword)
                             .submitLabel(.next)
                             .onSubmit { confirmationFocused = true }
-                            .authFieldStyle()
+                            .mugshotEditableFormField()
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -439,10 +439,8 @@ struct PasswordRecoveryView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         SecureField("Confirm password", text: $confirmation)
-                            .mugshotInput()
                             .textContentType(.newPassword)
-                            .focused($confirmationFocused)
-                            .authFieldStyle()
+                            .mugshotEditableFormField(focus: $confirmationFocused)
                     }
 
                     if let validationMessage {
@@ -489,7 +487,7 @@ struct PasswordRecoveryView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaPadding(.bottom, DesignSystem.Space.lg)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
             .mugshotKeyboardControls()
             .background(Color.creamWhite.ignoresSafeArea())
             .navigationTitle("Password recovery")
@@ -588,11 +586,5 @@ struct AuthLoadingView: View {
                 showsMugsy = true
             }
         }
-    }
-}
-
-private extension View {
-    func authFieldStyle() -> some View {
-        mugshotFormField()
     }
 }

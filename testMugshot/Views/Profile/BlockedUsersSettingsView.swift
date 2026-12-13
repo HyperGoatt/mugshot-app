@@ -63,30 +63,18 @@ struct BlockedUsersSettingsView: View {
                     )
                 } else {
                     ForEach(blockedUsers) { person in
-                        let layout = textSize.isAccessibilitySize
-                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                            : AnyLayout(HStackLayout(spacing: 12))
-                        layout {
-                            MugshotAvatar(
-                                name: person.displayName,
-                                size: 44,
-                                imageURL: person.avatarURL
-                            )
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(person.displayName)
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(Color.espressoBrown)
-                                Text("@\(person.username)")
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.secondaryText)
+                        ViewThatFits(in: .horizontal) {
+                            if !textSize.isAccessibilitySize {
+                                HStack(spacing: DesignSystem.Space.sm) {
+                                    identity(person).fixedSize()
+                                    Spacer(minLength: 0)
+                                    unblockButton(person).fixedSize()
+                                }
                             }
-                            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                            Button(unblockingUserID == person.userID ? "Unblocking…" : "Unblock") {
-                                pendingUnblock = person
+                            VStack(alignment: .leading, spacing: DesignSystem.Space.sm) {
+                                identity(person)
+                                unblockButton(person)
                             }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(unblockingUserID != nil)
-                            .accessibilityLabel("Unblock @\(person.username)")
                         }
                         .padding(.vertical, 4)
                     }
@@ -127,6 +115,41 @@ struct BlockedUsersSettingsView: View {
         } message: { _ in
             Text(SocialSafetyCopy.unblockConsequences)
         }
+    }
+
+    private func identity(_ person: SocialConnection) -> some View {
+        HStack(spacing: DesignSystem.Space.sm) {
+            if !textSize.isAccessibilitySize {
+                MugshotAvatar(name: person.displayName, size: 44, imageURL: person.avatarURL)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.displayName)
+                    .font(.headline)
+                    .foregroundStyle(Color.espressoBrown)
+                Text("@\(person.username)")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func unblockButton(_ person: SocialConnection) -> some View {
+        let pending = unblockingUserID == person.userID
+        return Button {
+            pendingUnblock = person
+        } label: {
+            Text("Unblock")
+                .opacity(pending ? 0 : 1)
+                .overlay {
+                    if pending { ProgressView().tint(Color.mugshotSageText) }
+                }
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        .disabled(unblockingUserID != nil)
+        .accessibilityLabel("Unblock @\(person.username)")
+        .accessibilityValue(pending ? "Unblocking…" : "")
     }
 
     @MainActor

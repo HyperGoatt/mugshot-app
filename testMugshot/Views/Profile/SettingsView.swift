@@ -156,7 +156,7 @@ struct SettingsView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -923,9 +923,8 @@ struct AccountDeletionVerificationView: View {
                                 .foregroundColor(.espressoBrown)
                             SecureField("Password for \(email)", text: $password)
                                 .textContentType(.password)
-                                .focused($passwordIsFocused)
                                 .submitLabel(.continue)
-                                .mugshotFormField()
+                                .mugshotEditableFormField(focus: $passwordIsFocused)
                                 .privacySensitive()
                                 .accessibilityIdentifier("accountDeletionPassword")
                                 .onSubmit(submitPassword)
@@ -1014,11 +1013,13 @@ struct AccountDeletionVerificationView: View {
                 .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .navigationTitle("Delete Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isWorking)
                 }

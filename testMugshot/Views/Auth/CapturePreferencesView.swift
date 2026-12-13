@@ -77,7 +77,7 @@ struct CapturePreferencesView: View {
             .background(Color.creamWhite)
             .toolbar {
                 if !allowsSkipping {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    MugshotToolbarAction(placement: .topBarTrailing) {
                         Button("Cancel") { dismiss() }
                     }
                 }

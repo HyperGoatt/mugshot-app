@@ -14,7 +14,10 @@ struct PrivacyVisibilitySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Default audience", selection: $cafeVisibility) {
+                MugshotFormPicker(
+                    title: "Default audience", selection: $cafeVisibility,
+                    selectedTitle: cafeVisibility
+                ) {
                     Text("Private").tag(VisitVisibility.private.rawValue)
                     Text("Friends").tag(VisitVisibility.friends.rawValue)
                     Text("Everyone").tag(VisitVisibility.everyone.rawValue)
@@ -22,7 +25,12 @@ struct PrivacyVisibilitySettingsView: View {
             } header: {
                 Text("Cafe sips")
             } footer: {
-                Text("Mugshot remembers your last Cafe audience. Everyone requires a photo or your confirmation to share without one.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Mugshot remembers your last choice for new cafe sips. Choose “I missed the photo” to continue without a photo.")
+                    Text("When signed in, Pour another one uses the cafe visit’s audience. A Private choice can still lead to a public sip.")
+                        .foregroundStyle(Color.roastBrown)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
@@ -37,7 +45,7 @@ struct PrivacyVisibilitySettingsView: View {
                         ProgressView("Saving profile visibility…")
                     }
                 } else if authModel.authenticatedUser == nil {
-                    LabeledContent("Show Friends Mugshots", value: "Sign in to check")
+                    MugshotFormValue(label: "Show Friends Mugshots", value: "Sign in to check")
                 } else if profileVisibilityError == nil {
                     ProgressView("Checking profile visibility…")
                 }
@@ -54,19 +62,19 @@ struct PrivacyVisibilitySettingsView: View {
             }
 
             Section("Home and Recipe") {
-                LabeledContent("Starting audience", value: "Private")
-                Text("Choose whether to share each sip when you log it.")
+                MugshotFormValue(label: "Saved make", value: "Private")
+                Text("Sharing opens a separate post. New posts start with Friends. You can choose Everyone before posting.")
             }
-            Section("Private notes") {
-                Label("Only you can read these notes", systemImage: "lock.shield")
+            Section("Journal notes") {
+                Text("The Raw note audience covers your sip and place notes together. It starts Private. At review, you can share them with the sip’s audience or a smaller one.")
+                Label("Private notes stay out of Feed, sharing and drink analysis. Your Home make notes stay private when you share a sip.", systemImage: "lock.shield")
                     .foregroundStyle(Color.mugshotSageText)
-                Text("They stay separate from the caption and drink analysis and never appear in Feed or sharing.")
             }
 
             TastePassportVisibilitySettingsSection()
             Section("Shared-content screening") {
                 Text("Mugshot checks shared text for blocked terms. You can report shared posts, photos or profiles for human review. Private journal content is excluded. Mugshot does not send content to OpenAI.")
-                Text("Review may delay sharing. Passing keeps your chosen audience. Open Shared Content Status to see decisions or request another review.")
+                Text("Review may delay sharing. Open Shared Content Status to see decisions or request another review.")
             }
         }
         .tint(.mugshotSageText)
@@ -247,14 +255,17 @@ struct MapLocationSettingsView: View {
     var body: some View {
         Form {
             Section("Distance") {
-                Picker("Distance units", selection: $distanceUnit) {
+                MugshotFormPicker(
+                    title: "Distance units", selection: $distanceUnit,
+                    selectedTitle: DistanceUnitPreference.stored(distanceUnit).menuTitle()
+                ) {
                     ForEach(DistanceUnitPreference.allCases) { preference in
                         Text(preference.menuTitle()).tag(preference.rawValue)
                     }
                 }
             }
             Section("Location") {
-                LabeledContent("Permission", value: permissionLabel)
+                MugshotFormValue(label: "Permission", value: permissionLabel)
                 Text("Location is requested only when you ask for nearby cafes or center the Map. Search remains available without it.")
             }
         }
@@ -282,14 +293,14 @@ struct AppearanceAccessibilitySettingsView: View {
     var body: some View {
         Form {
             Section("Appearance") {
-                LabeledContent("Color scheme", value: "Warm light")
-                LabeledContent("Photo legibility", value: "Automatic")
+                MugshotFormValue(label: "Color scheme", value: "Warm light")
+                MugshotFormValue(label: "Photo legibility", value: "Automatic")
             }
             Section("Accessibility") {
                 Toggle("Rating haptics", isOn: $haptics)
                     .frame(minHeight: 44)
-                LabeledContent("Reduce Motion", value: reduceMotion ? "On" : "Off")
-                LabeledContent("Text size", value: "Follows iOS")
+                MugshotFormValue(label: "Reduce Motion", value: reduceMotion ? "On" : "Off")
+                MugshotFormValue(label: "Text size", value: "Follows iOS")
                 Text("Change text size, VoiceOver, contrast and Reduce Motion in iOS Settings under Accessibility.")
             }
         }

@@ -100,20 +100,6 @@ private struct ModerationCaseDetailView: View {
         (1...reasonLimit).contains(resolution.trimmingCharacters(in: .whitespacesAndNewlines).count)
     }
 
-    @ViewBuilder
-    private func detail(_ label: String, value: String) -> some View {
-        if textSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.subheadline).foregroundStyle(Color.roastBrown)
-                Text(value)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-        } else {
-            LabeledContent(label, value: value)
-        }
-    }
-
     private func outcomes(for item: ModerationReviewCase) -> [ModerationChoice.Option] {
         var options: [ModerationChoice.Option]
         if item.kind == "report" {
@@ -168,8 +154,8 @@ private struct ModerationCaseDetailView: View {
             if let message { Text(message).foregroundStyle(Color.roastBrown) }
             if let current {
                 Section("Case") {
-                    detail("Status", value: current.status.capitalized)
-                    detail("Reason", value: current.reason.replacingOccurrences(of: "_", with: " "))
+                    MugshotFormValue(label: "Status", value: current.status.capitalized)
+                    MugshotFormValue(label: "Reason", value: current.reason.replacingOccurrences(of: "_", with: " "))
                     if let statement = current.statement { Text(statement) }
                     if let text = current.subject_text, !text.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -178,14 +164,14 @@ private struct ModerationCaseDetailView: View {
                         }
                     }
                     if let action = current.action_kind {
-                        detail("Enforcement", value: action.replacingOccurrences(of: "_", with: " "))
+                        MugshotFormValue(label: "Enforcement", value: action.replacingOccurrences(of: "_", with: " "))
                     }
                     if let ends = current.ends_at, let date = ModerationDateParser.date(from: ends) {
-                        detail("Ends", value: date.formatted(date: .abbreviated, time: .shortened))
+                        MugshotFormValue(label: "Ends", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
                     if current.revoked_at != nil { Text("This enforcement action has been revoked.") }
                     if let resolution = current.resolution {
-                        detail("Resolution", value: resolution)
+                        MugshotFormValue(label: "Resolution", value: resolution)
                     }
                     if current.kind == "report" {
                         if let currentContent {
@@ -327,34 +313,14 @@ struct ModerationChoice: View {
     }
 
     var body: some View {
-        Menu {
-            Picker(title, selection: $selection) {
-                ForEach(options, id: \.code) { option in
-                    Text(option.title).tag(option.code)
-                }
+        MugshotFormPicker(
+            title: title, selection: $selection,
+            selectedTitle: selectedTitle, alwaysStacked: true
+        ) {
+            ForEach(options, id: \.code) { option in
+                Text(option.title).tag(option.code)
             }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.roastBrown)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.footnote.weight(.medium))
-                        .accessibilityHidden(true)
-                }
-                Text(selectedTitle)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Color.mugshotSageText)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .multilineTextAlignment(.leading)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .accessibilityLabel(title)
-        .accessibilityValue(selectedTitle)
     }
 }
 

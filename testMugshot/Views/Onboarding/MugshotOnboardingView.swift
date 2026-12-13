@@ -65,7 +65,7 @@ struct MugsyGuestIntroductionView: View {
             }
             .background(Color.creamWhite)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Close", action: onContinue)
                         .accessibilityLabel("Close introduction")
                 }

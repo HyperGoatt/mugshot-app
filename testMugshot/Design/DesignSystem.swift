@@ -273,6 +273,7 @@ struct MugshotIconButton: View {
 
 struct MugshotScreenHeader<Trailing: View>: View {
     let title: String
+    let titleIdentifier: String
     let subtitle: String?
     let subtitleLineLimit: Int?
     let subtitleMinimumScaleFactor: CGFloat
@@ -282,6 +283,7 @@ struct MugshotScreenHeader<Trailing: View>: View {
 
     init(
         _ title: String,
+        titleIdentifier: String? = nil,
         subtitle: String? = nil,
         subtitleLineLimit: Int? = nil,
         subtitleMinimumScaleFactor: CGFloat = 1,
@@ -290,6 +292,7 @@ struct MugshotScreenHeader<Trailing: View>: View {
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.title = title
+        self.titleIdentifier = titleIdentifier ?? "mugshot.screen.title.\(title.lowercased())"
         self.subtitle = subtitle
         self.subtitleLineLimit = subtitleLineLimit
         self.subtitleMinimumScaleFactor = subtitleMinimumScaleFactor
@@ -312,7 +315,7 @@ struct MugshotScreenHeader<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .foregroundColor(.espressoBrown)
-                    .accessibilityIdentifier("mugshot.screen.title.\(title.lowercased())")
+                    .accessibilityIdentifier(titleIdentifier)
 
                 if let subtitle {
                     Group {
@@ -594,6 +597,42 @@ struct MugshotAvatar: View {
     }
 }
 
+struct MugshotPersonChoice: View {
+    let displayName: String
+    let username: String
+    let avatarURL: String?
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DesignSystem.Space.sm) {
+                if !textSize.isAccessibilitySize {
+                    MugshotAvatar(name: displayName, size: 38, imageURL: avatarURL)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayName).font(.headline)
+                    Text("@\(username)")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? Color.mugshotSageText : Color.roastBrown)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(displayName), @\(username)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 struct MugshotProfileBanner: View {
     static let compactHeight: CGFloat = 112
 
@@ -721,16 +760,39 @@ struct MugshotStatusCard: View {
 struct MugshotFormError: View {
     let message: String
     let identifier: String
+    var title = "Save issue"
+    @State private var showingDetails = false
 
     var body: some View {
         ViewThatFits(in: .vertical) {
             explanation
-            ScrollView { explanation }
-                .scrollBounceBehavior(.basedOnSize)
+            Button { showingDetails = true } label: {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.footnote.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "info.circle").accessibilityHidden(true)
+                }
+                .foregroundStyle(Color.roastBrown)
+                .padding(.horizontal, DesignSystem.Space.md)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+            .accessibilityValue(message)
+            .accessibilityHint("Shows the full message")
         }
         .frame(maxWidth: .infinity, maxHeight: 148, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(Color.sandBeige)
+        .alert(title, isPresented: $showingDetails) {
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text(message)
+        }
     }
 
     private var explanation: some View {
@@ -825,6 +887,7 @@ private struct MugshotKeyboardControls: ViewModifier {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Dismisses the keyboard")
+                    .accessibilityIdentifier("mugshot.keyboard.done")
                     .foregroundStyle(Color.mugshotSageText)
                     .padding(.horizontal, DesignSystem.Space.lg)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -845,6 +908,83 @@ extension View {
     }
 }
 
+/// Keep the same options and binding when the system's side-by-side
+/// picker label would leave too little room for the current value.
+struct MugshotFormPicker<Selection: Hashable, Options: View>: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    let title: String
+    @Binding var selection: Selection
+    let selectedTitle: String
+    var alwaysStacked = false
+    @ViewBuilder let options: () -> Options
+
+    var body: some View {
+        if alwaysStacked || textSize >= .xxLarge {
+            Picker(selection: $selection, content: options) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.footnote.weight(.medium))
+                            .accessibilityHidden(true)
+                    }
+                    Text(selectedTitle)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            } currentValueLabel: {
+                // The label above shows the value at full width.
+                EmptyView()
+            }
+            .menuIndicator(.hidden)
+        } else {
+            Picker(title, selection: $selection, content: options)
+        }
+    }
+}
+
+struct MugshotFormValue: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    let label: String
+    let value: String
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(.subheadline).foregroundStyle(Color.roastBrown)
+                Text(value)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        } else {
+            LabeledContent(label, value: value)
+        }
+    }
+}
+
+/// Include the inset around a single text input in its tap target.
+/// Reuse the form's focus binding when Return advances to another field.
+private struct MugshotInsetInput: ViewModifier {
+    let externalFocus: FocusState<Bool>.Binding?
+    @FocusState private var localFocus: Bool
+
+    func body(content: Content) -> some View {
+        let focus = externalFocus ?? $localFocus
+        content
+            .focused(focus)
+            .mugshotInput()
+            .contentShape(Rectangle())
+            .onTapGesture { focus.wrappedValue = true }
+    }
+}
+
 struct MugshotFormFieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -861,6 +1001,14 @@ struct MugshotFormFieldStyle: ViewModifier {
 }
 
 extension View {
+    func mugshotInsetInput(focus: FocusState<Bool>.Binding? = nil) -> some View {
+        modifier(MugshotInsetInput(externalFocus: focus))
+    }
+
+    func mugshotEditableFormField(focus: FocusState<Bool>.Binding? = nil) -> some View {
+        mugshotFormField().mugshotInsetInput(focus: focus)
+    }
+
     func mugshotFormField() -> some View {
         modifier(MugshotFormFieldStyle())
     }

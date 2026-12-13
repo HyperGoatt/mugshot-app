@@ -260,13 +260,14 @@ private struct ShareImportView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if model.state != .saved {
-                    ToolbarItem(placement: .cancellationAction) {
+                    MugshotToolbarAction(placement: .cancellationAction) {
                         Button("Cancel", action: onFinished)
                     }
                 }
                 if editing != nil {
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { editing = nil }
+                            .fontWeight(.semibold)
                             .accessibilityHint("Dismisses the keyboard")
                     }
                 }
