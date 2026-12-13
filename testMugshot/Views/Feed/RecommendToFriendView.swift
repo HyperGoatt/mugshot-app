@@ -9,73 +9,103 @@ struct RecommendToFriendView: View {
     @State private var friends: [SocialConnection] = []
     @State private var selectedFriend: SocialConnection?
     @State private var note = ""
-    @State private var isLoading = false
+    @FocusState private var noteFocused: Bool
+    @State private var isLoading = true
     @State private var isSending = false
-    @State private var errorMessage: String?
+    @State private var loadError: String?
+    @State private var sendError: String?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Recommend")
-                            .font(.caption.weight(.bold))
-                            .foregroundColor(.mugshotSage)
-                        Text(title)
-                            .font(.headline)
-                            .foregroundColor(.espressoBrown)
-                    }
-                    .padding(.vertical, 4)
+                    MugshotSectionTitle(
+                        title: title,
+                        subtitle: "Only the friend you choose receives this recommendation and your note."
+                    )
+                    .listRowBackground(Color.clear)
                 }
 
                 Section("Choose a friend") {
                     if isLoading {
                         ProgressView("Loading friends…")
+                    } else if let loadError, friends.isEmpty {
+                        VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+                            Text("Couldn’t load friends").font(.headline)
+                            Text(loadError)
+                            Text("Reopen this sheet to try again.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     } else if friends.isEmpty {
-                        Text("Add a friend first. Mugshot recommendations are person-to-person, not public broadcasts.")
-                            .foregroundColor(.secondaryText)
+                        Text("Add a friend to send a recommendation.")
+                            .foregroundStyle(Color.roastBrown)
                     } else {
                         ForEach(friends) { friend in
-                            Button {
+                            MugshotPersonChoice(
+                                displayName: friend.displayName,
+                                username: friend.username,
+                                avatarURL: friend.avatarURL,
+                                isSelected: selectedFriend?.userID == friend.userID
+                            ) {
                                 selectedFriend = friend
-                            } label: {
-                                HStack {
-                                    MugshotAvatar(name: friend.displayName, size: 38, imageURL: friend.avatarURL)
-                                    VStack(alignment: .leading) {
-                                        Text(friend.displayName).fontWeight(.semibold)
-                                        Text("@\(friend.username)").font(.caption).foregroundColor(.secondaryText)
-                                    }
-                                    Spacer()
-                                    if selectedFriend?.userID == friend.userID {
-                                        Image(systemName: "checkmark.circle.fill").foregroundColor(.mugshotSage)
-                                    }
-                                }
                             }
-                            .buttonStyle(.plain)
+                            .disabled(isSending)
                         }
                     }
                 }
 
                 Section("Optional note") {
                     TextField("Why they might like it", text: $note, axis: .vertical)
+                        .focused($noteFocused)
                         .lineLimit(2...4)
-                }
-
-                if let errorMessage {
-                    Text(errorMessage).foregroundColor(.red)
+                        .frame(minHeight: 44)
+                        .disabled(isSending)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
+            .foregroundStyle(Color.espressoBrown)
+            .tint(.mugshotSageText)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if isSending, let selectedFriend {
+                    VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+                        Text("Sending to @\(selectedFriend.username)")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Closing won’t cancel this request.")
+                            .font(.footnote)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, DesignSystem.Space.md)
+                    .padding(.vertical, DesignSystem.Space.sm)
+                    .background(Color.sandBeige)
+                } else if let sendError {
+                    MugshotFormError(
+                        message: sendError,
+                        identifier: "recommendation.error",
+                        title: "Check delivery"
+                    )
+                }
+            }
             .navigationTitle("Share with a friend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                MugshotToolbarAction(placement: .cancellationAction) {
+                    Button(isSending ? "Close" : "Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSending ? "Sending…" : "Send") {
-                        Task { await send() }
+                        guard let selectedFriend, !isSending else { return }
+                        let submittedNote = note
+                        noteFocused = false
+                        sendError = nil
+                        isSending = true
+                        Task { await send(to: selectedFriend, note: submittedNote) }
                     }
                     .disabled(selectedFriend == nil || isSending)
                 }
@@ -87,21 +117,19 @@ struct RecommendToFriendView: View {
     @MainActor
     private func loadFriends() async {
         isLoading = true
+        loadError = nil
         defer { isLoading = false }
         do {
             friends = try await SocialDiscoveryService(
                 client: try SupabaseClientProvider.shared.client()
             ).connections(kind: "friends")
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .loading)
+            loadError = MugshotUserFacingError.message(for: error, context: .loading)
         }
     }
 
     @MainActor
-    private func send() async {
-        guard let selectedFriend else { return }
-        isSending = true
-        defer { isSending = false }
+    private func send(to selectedFriend: SocialConnection, note: String) async {
         do {
             _ = try await SocialDiscoveryService(
                 client: try SupabaseClientProvider.shared.client()
@@ -114,7 +142,13 @@ struct RecommendToFriendView: View {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             dismiss()
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            isSending = false
+            if let interruption = error as? URLError,
+               [.timedOut, .networkConnectionLost].contains(interruption.code) {
+                sendError = "Delivery unconfirmed. Check with @\(selectedFriend.username) before sending again."
+            } else {
+                sendError = MugshotUserFacingError.message(for: error, context: .social)
+            }
         }
     }
 }

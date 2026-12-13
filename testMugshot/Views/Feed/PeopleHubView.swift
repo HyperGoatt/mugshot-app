@@ -53,7 +53,7 @@ struct PeopleHubView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Search username or name")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                MugshotToolbarAction(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -360,6 +360,7 @@ struct PublicProfileView: View {
     let route: PeopleProfileRoute
     @ObservedObject var dataManager: DataManager
     let onRelationshipChanged: () async -> Void
+    private let previewFixture: EditorialProfileFixture?
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var payload: PublicProfilePayload?
     @State private var state: FriendshipState
@@ -383,8 +384,10 @@ struct PublicProfileView: View {
     init(
         route: PeopleProfileRoute,
         dataManager: DataManager,
-        onRelationshipChanged: @escaping () async -> Void
+        onRelationshipChanged: @escaping () async -> Void,
+        previewFixture: EditorialProfileFixture? = nil
     ) {
+        self.previewFixture = previewFixture
         self.route = route
         self.dataManager = dataManager
         self.onRelationshipChanged = onRelationshipChanged
@@ -399,7 +402,8 @@ struct PublicProfileView: View {
                 SharedProfileView(
                     source: .user(route.id, asEveryone: false),
                     dataManager: dataManager,
-                    supplementaryContent: AnyView(sharedProfileSocialControls)
+                    supplementaryContent: AnyView(sharedProfileSocialControls),
+                    previewFixture: previewFixture
                 )
             }
         }
@@ -407,7 +411,9 @@ struct PublicProfileView: View {
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { safetyToolbar }
-            .task(id: authModel.authenticatedUser?.id) { await load() }
+            .task(id: authModel.authenticatedUser?.id) {
+                if previewFixture == nil { await load() }
+            }
             .onChange(of: authModel.authenticatedUser?.id) { _, accountID in
                 resetForAccountChange(accountID: accountID)
             }
@@ -487,13 +493,22 @@ struct PublicProfileView: View {
 
             relationshipButton
 
-            if state == .incoming {
-                Button("Decline request", role: .destructive) {
-                    Task { await declineRequest() }
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .disabled(isWorking)
+            declineRequestButton
+        }
+    }
+
+    @ViewBuilder
+    private var declineRequestButton: some View {
+        if state == .incoming {
+            Button(role: .destructive) {
+                Task { await declineRequest() }
+            } label: {
+                Text("Decline request")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .disabled(isWorking)
         }
     }
 
@@ -531,13 +546,7 @@ struct PublicProfileView: View {
                     relationshipButton
                         .padding(.horizontal)
 
-                    if state == .incoming {
-                        Button("Decline request", role: .destructive) {
-                            Task { await declineRequest() }
-                        }
-                        .font(.system(size: 13, weight: .semibold))
-                        .disabled(isWorking)
-                    }
+                    declineRequestButton
 
                     if payload.visits.contains(where: { $0.cafe != nil }) {
                         profileMap(payload.visits)
@@ -575,42 +584,43 @@ struct PublicProfileView: View {
     }
 
     private var profileHeader: some View {
-        ZStack(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: 8) {
             MugshotProfileBanner(
                 imageURL: payload?.profile.bannerURL,
                 height: MugshotProfileBanner.compactHeight
             )
-            LinearGradient(
-                colors: [.clear, Color.espressoBrown.opacity(0.56)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            HStack(alignment: .bottom, spacing: 12) {
+            .padding(.bottom, 36)
+            .overlay(alignment: .bottomLeading) {
                 MugshotAvatar(
                     name: payload?.profile.displayName ?? route.displayName,
                     size: 72,
                     imageURL: payload?.profile.avatarURL
                 )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(payload?.profile.displayName ?? route.displayName)
-                        .font(.system(size: 21, weight: .bold))
-                    Text("@\(payload?.profile.username ?? route.username)")
-                        .font(.system(size: 13, weight: .semibold))
-                    if let location = payload?.profile.location {
-                        Text(location).font(.system(size: 12))
-                    }
-                }
-                .foregroundColor(.foamWhite)
-                Spacer()
+                .overlay(Circle().stroke(Color.creamWhite, lineWidth: 4))
+                .padding(.leading, 18)
+                .accessibilityHidden(true)
             }
-            .padding(16)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(payload?.profile.displayName ?? route.displayName)
+                    .mugshotDisplay(size: 27)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
+                MugshotHandleText(username: payload?.profile.username ?? route.username)
+                    .font(.subheadline.weight(.semibold))
+                if let location = payload?.profile.location {
+                    Text(location).font(.subheadline)
+                }
+            }
+            .foregroundStyle(Color.roastBrown)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
         }
     }
 
     @ToolbarContentBuilder
     private var safetyToolbar: some ToolbarContent {
         if state != .self && state != .blocked {
-            ToolbarItem(placement: .topBarTrailing) {
+            MugshotToolbarAction(placement: .topBarTrailing) {
                 Menu {
                     ForEach(ReportReason.allCases) { reason in
                         Button("Report: \(reason.title)", role: .destructive) {
@@ -620,7 +630,12 @@ struct PublicProfileView: View {
                     Button("Block user", role: .destructive) {
                         showBlockConfirmation = true
                     }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
                 .accessibilityLabel("Profile safety actions")
             }
         }
@@ -1085,7 +1100,11 @@ private struct SharedRecipeDetailView: View {
             .background(Color.creamWhite)
             .navigationTitle("Shared recipe")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 

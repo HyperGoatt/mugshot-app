@@ -4,6 +4,7 @@ struct CapturePreferencesView: View {
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.dynamicTypeSize) private var textSize
     let allowsSkipping: Bool
 
     @State private var usualDrinkFamilies: Set<String> = []
@@ -30,14 +31,16 @@ struct CapturePreferencesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     header
-                    preferenceImpactPreview
                     drinkSection
+                    Divider()
                     habitSection
+                    Divider()
                     discoverySection
+                    preferenceImpactPreview
 
                     if let error = authModel.capturePreferencesError {
                         Text(error)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.body.weight(.medium))
                             .foregroundColor(.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Preference save error. \(error)")
@@ -46,7 +49,7 @@ struct CapturePreferencesView: View {
                     saveButton
 
                     if allowsSkipping {
-                        Button("Skip for now") {
+                        Button {
                             Task {
                                 if await authModel.skipCapturePreferences() {
                                     MugshotAnalytics.shared.capture(
@@ -55,13 +58,18 @@ struct CapturePreferencesView: View {
                                     dismiss()
                                 }
                             }
+                        } label: {
+                            Text("Skip for now")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.roastBrown)
-                        .frame(maxWidth: .infinity)
                         .disabled(authModel.isSavingCapturePreferences)
                     }
                 }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20)
                 .padding(.top, 24)
                 .padding(.bottom, 36)
@@ -69,7 +77,7 @@ struct CapturePreferencesView: View {
             .background(Color.creamWhite)
             .toolbar {
                 if !allowsSkipping {
-                    ToolbarItem(placement: .cancellationAction) {
+                    MugshotToolbarAction(placement: .topBarTrailing) {
                         Button("Cancel") { dismiss() }
                     }
                 }
@@ -90,24 +98,28 @@ struct CapturePreferencesView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(allowsSkipping ? "Make Mugshot yours" : "Your coffee preferences")
-                .mugshotDisplay(size: 34)
+                .mugshotDisplay(size: 30)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundColor(.espressoBrown)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("Three optional choices help shape Your Mix and suggested journal details. Change them anytime.")
-                .font(.system(size: 15))
-                .foregroundColor(.secondaryText)
+            Text("Your choices help shape Your Mix and suggested journal details. Everything here is optional.")
+                .font(.body)
+                .foregroundColor(.roastBrown)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var drinkSection: some View {
-        preferenceCard(number: "01", title: "What do you usually drink?", subtitle: "Choose any that feel familiar.") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 10)], alignment: .leading, spacing: 10) {
+        preferenceSection(title: "What do you drink?", subtitle: "Choose as many as you like.") {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 26), count: textSize.isAccessibilitySize ? 1 : 2),
+                alignment: .leading,
+                spacing: 2
+            ) {
                 ForEach(drinkFamilies, id: \.self) { family in
-                    selectionChip(
-                        title: family,
-                        systemImage: drinkIcon(for: family),
+                    optionRow(
+                        PreferenceOption(id: family, title: family, icon: drinkIcon(for: family)),
                         isSelected: usualDrinkFamilies.contains(family)
                     ) {
                         toggle(family, in: &usualDrinkFamilies)
@@ -118,8 +130,8 @@ struct CapturePreferencesView: View {
     }
 
     private var habitSection: some View {
-        preferenceCard(number: "02", title: "Where does coffee fit?", subtitle: "This only changes useful defaults.") {
-            VStack(spacing: 9) {
+        preferenceSection(title: "Where do you usually sip?", subtitle: "Choose one. Tap it again to clear it.") {
+            VStack(spacing: 2) {
                 ForEach(habits) { option in
                     optionRow(option, isSelected: cafeHomeHabit == option.id) {
                         cafeHomeHabit = cafeHomeHabit == option.id ? nil : option.id
@@ -130,8 +142,8 @@ struct CapturePreferencesView: View {
     }
 
     private var discoverySection: some View {
-        preferenceCard(number: "03", title: "What would you like to discover?", subtitle: "Choose any, or leave this open.") {
-            VStack(spacing: 9) {
+        preferenceSection(title: "What interests you?", subtitle: "Choose as many as you like.") {
+            VStack(spacing: 2) {
                 ForEach(intents) { option in
                     optionRow(option, isSelected: discoveryIntents.contains(option.id)) {
                         toggle(option.id, in: &discoveryIntents)
@@ -167,7 +179,6 @@ struct CapturePreferencesView: View {
                     ProgressView().tint(.foamWhite)
                 }
                 Text("Save preferences")
-                    .font(.system(size: 16, weight: .semibold))
             }
             .frame(maxWidth: .infinity)
         }
@@ -175,96 +186,61 @@ struct CapturePreferencesView: View {
         .disabled(authModel.isSavingCapturePreferences)
     }
 
-    private func preferenceCard<Content: View>(
-        number: String,
+    private func preferenceSection<Content: View>(
         title: String,
         subtitle: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                Text(number)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.mugshotSage)
-                    .frame(width: 38, height: 38)
-                    .background(Color.mugshotSage.opacity(0.14))
-                    .clipShape(Circle())
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundColor(.tertiaryText)
-                }
-            }
-
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
             content()
         }
-        .padding(16)
-        .cardStyle()
     }
 
     private var preferenceImpactPreview: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: impactIcon)
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(.foamWhite)
-                .frame(width: 48, height: 48)
-                .background(Color.mugshotSage, in: Circle())
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("YOUR FIRST MUGSHOT")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.1)
-                    .foregroundColor(.mugshotSage)
-                Text(impactTitle)
-                    .font(.system(size: 18, weight: .bold, design: .serif))
-                    .foregroundColor(.espressoBrown)
-                Text(impactMessage)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Preview", systemImage: impactIcon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+            Text(impactTitle)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+            Text(impactMessage)
+                .font(.body)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .background(
-            LinearGradient(
-                colors: [Color.mugshotMint.opacity(0.42), Color.sandBeige.opacity(0.58)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous)
-                .stroke(Color.mugshotSage.opacity(0.18), lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
         .accessibilityElement(children: .combine)
     }
 
     private var impactTitle: String {
-        if discoveryIntents.contains("nearby") { return "Map starts with nearby cafes" }
-        if discoveryIntents.contains("friends") { return "Your Mix starts with trusted finds" }
-        if discoveryIntents.contains("taste") { return "Journal starts building your taste story" }
-        if discoveryIntents.contains("home") { return "Home brew details stay close" }
-        return "A calm, open-ended coffee journal"
+        if discoveryIntents.contains("nearby") { return "Find cafes on the Map" }
+        if discoveryIntents.contains("friends") { return "Find friends’ picks in Your Mix" }
+        if discoveryIntents.contains("taste") { return "See how your taste changes" }
+        if discoveryIntents.contains("home") { return "Keep track of home brews" }
+        return "Keep a journal of your sips"
     }
 
     private var impactMessage: String {
         var details: [String] = []
         if !usualDrinkFamilies.isEmpty {
-            details.append("Familiar drinks: \(usualDrinkFamilies.sorted().joined(separator: ", "))")
+            details.append("Drinks · \(usualDrinkFamilies.sorted().joined(separator: ", "))")
         }
         if let cafeHomeHabit {
             let habit = habits.first(where: { $0.id == cafeHomeHabit })?.title ?? cafeHomeHabit
             details.append(habit)
         }
         return details.isEmpty
-            ? "Choose only what feels useful. Mugshot will explain every recommendation from real journal evidence."
+            ? "Add drink or location preferences to see them here."
             : details.joined(separator: " · ")
     }
 
@@ -285,56 +261,30 @@ struct CapturePreferencesView: View {
         }
     }
 
-    private func selectionChip(
-        title: String,
-        systemImage: String? = nil,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12, weight: .bold))
-                }
-                Text(title)
-            }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(isSelected ? .foamWhite : .espressoBrown)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .padding(.horizontal, 8)
-                .background(isSelected ? Color.mugshotSage : Color.sandBeige.opacity(0.58))
-                .clipShape(Capsule())
-                .overlay {
-                    Capsule().stroke(isSelected ? Color.clear : Color.roastBrown.opacity(0.12), lineWidth: 1)
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     private func optionRow(_ option: PreferenceOption, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: option.icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(isSelected ? .foamWhite : .mugshotSage)
-                    .frame(width: 34, height: 34)
-                    .background(isSelected ? Color.mugshotSage : Color.mugshotSage.opacity(0.13))
-                    .clipShape(Circle())
-
+            HStack(spacing: 10) {
+                if textSize <= .xLarge {
+                    Image(systemName: option.icon)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+                }
                 Text(option.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
-                Spacer()
+                    .font(.body)
+                    .foregroundStyle(Color.espressoBrown)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(isSelected ? .mugshotSage : .tertiaryText.opacity(0.6))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHidden(true)
             }
+            .padding(.vertical, 6)
             .frame(minHeight: 48)
-            .padding(.horizontal, 12)
-            .background(isSelected ? Color.mugshotMint.opacity(0.45) : Color.sandBeige.opacity(0.46))
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

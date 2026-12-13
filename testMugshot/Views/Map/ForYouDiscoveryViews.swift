@@ -27,18 +27,8 @@ struct MapDiscoveryScopeMenu: View {
                 .foregroundColor(.mugshotSageText)
                 .frame(width: 52, height: 52)
                 .contentShape(Circle())
-                .mugshotGlassSurface(
-                    radius: 26,
-                    tint: .creamWhite,
-                    stroke: Color.foamWhite.opacity(0.78),
-                    shadow: DesignSystem.Shadow(
-                        color: .black.opacity(0.10),
-                        radius: 16,
-                        x: 0,
-                        y: 6
-                    ),
-                    interactive: true
-                )
+                .background(Color.foamWhite, in: Circle())
+                .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
         }
         .accessibilityIdentifier("map.discovery.scope")
         .accessibilityLabel("Map view: \(selection.rawValue)")
@@ -62,115 +52,81 @@ struct ForYouRecommendationCard: View {
         return formatter.string(from: Measurement(value: meters, unit: UnitLength.meters))
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Button(action: onOpen) {
-                HStack(alignment: .top, spacing: 14) {
-                    placeholder
-
-                    VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(recommendation.candidate.name)
-                            .font(.system(size: 23, weight: .regular, design: .serif))
-                            .foregroundColor(.espressoBrown)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-
-                        HStack(spacing: 7) {
-                            if recommendation.candidate.availability == .verifiedOpen {
-                                Circle()
-                                    .fill(Color.mugshotSage)
-                                    .frame(width: 8, height: 8)
-                                Text("Open")
-                                    .foregroundColor(.mugshotSageText)
-                            }
-                            if let distanceText {
-                                if recommendation.candidate.availability == .verifiedOpen {
-                                    Text("·")
-                                }
-                                Text(distanceText)
-                            }
-                            if let walkingMinutes {
-                                if distanceText != nil || recommendation.candidate.availability == .verifiedOpen {
-                                    Text("·")
-                                }
-                                Image(systemName: "figure.walk")
-                                Text("\(walkingMinutes) min walk")
-                            }
+                            .font(.system(textSize.isAccessibilitySize ? .body : .title3, design: .serif))
+                            .foregroundStyle(Color.espressoBrown)
+                        if !travelSummary.isEmpty {
+                            Text(travelSummary)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
                         }
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondaryText)
-
                         Label(recommendation.reason, systemImage: evidenceIcon)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.espressoBrown)
-                            .lineLimit(2)
-
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.mugshotSageText)
                         if !practicalTags.isEmpty {
                             Text(practicalTags.joined(separator: " · "))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.mugshotSageText)
-                                .lineLimit(1)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
                         }
                     }
-
-                    Spacer(minLength: 0)
-
-                    Image(systemName: recommendation.candidate.isWantToTry ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.roastBrown)
-                        .frame(width: 38, height: 38)
-                        .background(Color.sandBeige.opacity(0.62), in: Circle())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.roastBrown)
+                        .accessibilityHidden(true)
                 }
+                .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("map.forYou.card")
             .accessibilityHint("Shows cafe details")
 
-            HStack(spacing: 10) {
+            let row = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 8))
+            row {
                 Button(action: onDirections) {
                     Label("Directions", systemImage: "arrow.turn.up.right")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 48)
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.foamWhite)
-                .background(Color.mugshotSage, in: Capsule())
+                .buttonStyle(SecondaryButtonStyle())
 
+                let saved = recommendation.candidate.isWantToTry
                 Button(action: onWantToTry) {
-                    Label(
-                        recommendation.candidate.isWantToTry ? "Saved" : "Want to Try",
-                        systemImage: recommendation.candidate.isWantToTry ? "bookmark.fill" : "bookmark"
-                    )
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                    Label(saved ? "Saved" : "Want to Try", systemImage: saved ? "bookmark.fill" : "bookmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.roastBrown)
-                .overlay(Capsule().stroke(Color.roastBrown.opacity(0.65), lineWidth: 1))
+                .accessibilityAddTraits(saved ? .isSelected : [])
+                .accessibilityHint(saved ? "Removes from Want to Try" : "Adds to Want to Try")
             }
         }
         .padding(16)
-        .background(Color.foamWhite.opacity(0.97), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(Color.foamWhite, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.13), radius: 22, x: 0, y: 9)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
+        .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
     }
 
-    private var placeholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.sandBeige)
-            Image(systemName: "cup.and.saucer.fill")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundColor(.mugshotSage)
-        }
-        .frame(width: 82, height: 96)
-        .accessibilityHidden(true)
+    private var travelSummary: String {
+        [
+            recommendation.candidate.availability == .verifiedOpen ? "Open" : nil,
+            distanceText,
+            walkingMinutes.map { "\($0) min walk" }
+        ]
+        .compactMap { $0 }
+        .joined(separator: " · ")
     }
 
     private var evidenceIcon: String {
@@ -259,10 +215,11 @@ struct ForYouListSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("For You")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -278,28 +235,30 @@ private struct ForYouRecommendationRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.foamWhite)
-                .frame(width: 38, height: 38)
-                .background(Color.mugshotSage, in: Circle())
+            Image(systemName: recommendation.candidate.isWantToTry ? "bookmark.fill" : "mappin")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(width: 24)
+                .accessibilityLabel(recommendation.candidate.isWantToTry ? "Saved" : "Cafe")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(recommendation.candidate.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.headline)
                     .foregroundColor(.espressoBrown)
                 Text(recommendation.reason)
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundColor(.secondaryText)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.tertiaryText)
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 5)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 }
@@ -314,10 +273,10 @@ struct StillLearningDiscoveryView: View {
                 .background(Color.mugshotMint.opacity(0.32), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text("Mugshot is still learning your taste")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Text("Nearby cafes are ready now. Your picks get more personal as you log Mugshots and save places.")
-                    .font(.system(size: 12))
+                    .font(.footnote)
                     .foregroundColor(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }

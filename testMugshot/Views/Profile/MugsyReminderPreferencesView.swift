@@ -5,23 +5,45 @@ struct MugsyReminderCard: View {
     let onOpen: () -> Void
     let onDismiss: () -> Void
     var onViewed: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var textSize
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            MugsyCatalogView(pose: invitation ? .welcomeWave : .journalKeeper, rendering: .artwork)
-                .frame(width: 62, height: 76).accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 12) {
+            if !textSize.isAccessibilitySize {
+                MugsyCatalogView(pose: invitation ? .welcomeWave : .journalKeeper, rendering: .artwork)
+                    .frame(width: 62, height: 76)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 6) {
-                Text(invitation ? "A little nudge from Mugsy?" : "Mugsy saved you a seat.")
-                    .font(.system(.headline, design: .serif)).foregroundStyle(Color.espressoBrown)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(invitation ? "A little nudge from Mugsy?" : "Mugsy saved you a seat.")
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.medium))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityLabel(invitation ? "Not now" : "Dismiss reminder")
+                    .accessibilityIdentifier("mugsy.card.dismiss")
+                }
                 Text(invitation ? "Occasional reminders. Three a week at most." :
                     "Had a sip worth keeping? There’s no catching up to do.")
-                    .font(.caption).foregroundStyle(Color.roastBrown)
-                Button(invitation ? "Choose reminders" : "Keep a memory", action: onOpen)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
-                    .frame(minHeight: 44).accessibilityIdentifier("mugsy.card.open")
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onDismiss) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                .foregroundStyle(Color.roastBrown).accessibilityLabel(invitation ? "Not now" : "Dismiss reminder")
-                .accessibilityIdentifier("mugsy.card.dismiss")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: onOpen) {
+                    Text(invitation ? "Choose reminders" : "Keep a memory")
+                        .font(.body.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Color.mugshotSageText)
+                .accessibilityIdentifier("mugsy.card.open")
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Color.mugshotMint.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
@@ -48,26 +70,14 @@ struct MugsyReminderContextBar: View {
                     .font(.caption.weight(.semibold)).frame(minHeight: 44)
             }.accessibilityIdentifier("mugsy.destination.controls")
             Spacer()
-            Button(action: onClose) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
                 .accessibilityLabel("Dismiss reminder controls")
         }
         .foregroundStyle(Color.mugshotSageText).padding(.horizontal, 20)
         .background(Color.creamWhite)
-    }
-}
-
-struct MugsyReminderRouteStatus: View {
-    let message: String
-    let onRetry: () -> Void
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").accessibilityHidden(true)
-            Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Try again", action: onRetry).font(.caption.weight(.semibold)).frame(minHeight: 44)
-        }
-        .foregroundStyle(Color.espressoBrown).padding(.horizontal, 20)
-        .background(Color.mugshotMint.opacity(0.45))
-        .accessibilityIdentifier("mugsy.destination.retry")
     }
 }

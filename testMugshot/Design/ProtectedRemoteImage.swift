@@ -2,12 +2,24 @@ import SwiftUI
 
 struct ProtectedRemoteImage<Content: View>: View {
     let storedValue: String
-    @ViewBuilder let content: (UIImage?) -> Content
+    private let content: (UIImage?, Bool) -> Content
+
+    init(storedValue: String, @ViewBuilder content: @escaping (UIImage?) -> Content) {
+        self.storedValue = storedValue
+        self.content = { image, _ in content(image) }
+    }
+
+    init(storedValue: String, @ViewBuilder content: @escaping (UIImage?, Bool) -> Content) {
+        self.storedValue = storedValue
+        self.content = content
+    }
+
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isMugshotTabActive) private var tabIsActive
     @State private var image: UIImage?
     @State private var loadedScope: String?
+    @State private var failedScope: String?
     @State private var safetyGeneration = 0
     @State private var authorizedUntil = Date.distantPast
 
@@ -18,7 +30,10 @@ struct ProtectedRemoteImage<Content: View>: View {
     var body: some View {
         ZStack {
             Color.clear
-            content(loadedScope == scope && scenePhase != .background && authorizedUntil > Date() ? image : nil)
+            content(
+                loadedScope == scope && scenePhase != .background && authorizedUntil > Date() ? image : nil,
+                visible && failedScope == scope
+            )
         }
             .onReceive(NotificationCenter.default.publisher(for: .mugshotSafetyAccessChanged)) { _ in
                 image = nil; loadedScope = nil; safetyGeneration += 1
@@ -36,6 +51,7 @@ struct ProtectedRemoteImage<Content: View>: View {
             .task(id: "\(scope)|\(visible)") {
                 guard visible else { return }
                 let expected = scope
+                failedScope = nil
                 var renew = false
                 do {
                     while !Task.isCancelled {
@@ -51,6 +67,8 @@ struct ProtectedRemoteImage<Content: View>: View {
                 } catch {
                     guard !Task.isCancelled, scope == expected else { return }
                     image = nil; loadedScope = nil
+                    // Do not expose the reason a protected resource could not be retrieved.
+                    failedScope = expected
                 }
             }
     }

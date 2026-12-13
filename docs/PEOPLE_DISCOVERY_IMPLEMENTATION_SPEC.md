@@ -1,10 +1,24 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-17
+last_verified: 2026-12-12
 ---
 
 # People discovery implementation spec
+
+## Native presentation review — 2026-12-12
+
+Requests stay above the invitation actions. Both responses are unavailable
+while the same person is pending. At larger text sizes the response buttons
+and private invitation explanation stack. Suggestions have a separate hide
+control, a complete reason and a visible Add action. Create invite link opens
+the private invitation flow. Share profile and My QR refer to the public
+profile. The contact explanation describes device-only selection and the
+separate Send action in Messages. No permission timing, queries, invitation
+lifetime, ranking, analytics or relationship semantics changed.
+
+[Local verification](audits/native-redesign-2026-12-12/README.md) uses
+fictional people and no live handoff. Historical release evidence follows.
 
 ## Status and scope
 

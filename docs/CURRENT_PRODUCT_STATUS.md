@@ -1,8 +1,204 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-12-12
 ---
+
+## Native design review — 2026-12-12
+
+The small Quick Sip widget opens Cafe. Medium keeps Cafe, Home, Repeat
+and Camera. The share extension shows who can see a cafe added to a list
+and keeps the note private. Ready to import confirms the local request.
+Opening Mugshot allows the existing coordinator to process it for the
+matching account. If the list becomes unavailable, the first recovery
+action reflects whether Want to Try was selected. Not now leaves the
+request queued.
+
+Before the first response, Feed, Journal, lists and the cafe library
+identify the loading section for assistive technology. The cafe library
+keeps its cached places visible during refresh. Retry text and the action
+scale independently of the loading state. The form and navigation actions
+keep their original validation and confirmation logic.
+
+Feed, Saved and Journal scroll above the dock. Map uses the full height.
+When a session cannot be verified, Retry stays above the current tab. At
+large accessibility sizes, Session issue and Reminder issue open their
+complete messages. The entire safety row opens Review. Multiple notices
+can scroll within the top 40 percent of the available height. Switching
+tabs and clearing a notice leave the current tab usable. The account
+service still owns restoration.
+
+First launch ends with account choice on the eighth live page. The Friends
+explanation includes profile publication. Sign-in keeps the provider and
+email choices together. The username preview shows how the name is formatted.
+Availability is checked on submission. The guest merge explanation covers
+local Home data and saved cafes. The additional signed-in tour is inactive
+outside design QA.
+
+Sign-in and password recovery keep the Next key for moving between
+fields. Done dismisses the keyboard without submitting. In account
+verification this leaves the password and locked account in the sheet.
+Cancel still closes verification. Setup and Edit profile lead with the
+required name and username. The full input border accepts taps. A
+filled field keeps its accessibility label.
+
+Profile separates identity, public counts, favorite cafes and posts. Selecting
+a profile photo still starts its update immediately. Save profile applies the
+other edits. The Favorite Spots editor explains what appears publicly before
+saving. Unavailable profile sheets have a Done action. Share previews identify
+the selected output and explain what leaves Mugshot. The Taste Passport
+setting remains separate from sip visibility. Local verification uses
+synthetic profiles and artwork.
+
+People leads with requests, preserves the Search field and explains why
+someone was suggested. Private invite links are distinct from public profile
+links. Activity groups its message, unread indicator and time in one row.
+The device badge still counts social activity only. These presentation changes
+were checked locally without creating an invitation, opening Contacts,
+sending a message or delivering a notification.
+
+A pending recommendation identifies the friend and keeps the selected
+person and note fixed until the result. A timeout prompts a delivery
+check before resending. An unavailable reaction count stays unknown.
+Blocked Accounts keeps each handle with its Unblock action.
+
+Settings keeps both account shortcuts, two independent notification groups,
+private export details and the existing verification step before deletion.
+Data and Cloud Health describes this device's work and read failures.
+It cannot confirm remote freshness. Audience Defaults includes older Friends
+posts in its explanation of profile visibility. Friend Discovery shows
+unavailability on a failed read. Live preference changes, deletion, export,
+notification delivery and privileged moderation are outside the local run.
+
+Content Status explains what Mugshot checks. Reviewers see the full
+action and who receives the result. The content owner can read a reason
+for rejection. A report receipt shows the status. Enforcement reasons
+and appeal results can reach the affected member. The isolated preview
+uses synthetic cases without access to a moderation service.
+
+Journal pairs each drink with its place and photo, then gives the caption the
+full reading width. Review shows the audience and separate raw note setting
+before the score details. The save action identifies the audience, retry or
+remaining post-publication work. The receipt shows what was saved. Friends posts
+can appear on eligible public profiles and stay out of Everyone Feed.
+The first-save notice names the action and identifies an existing profile
+opt-out. Raw note applies to the sip and place notes together. Its audience
+can match or narrow the selected sip audience. Private Home make notes
+stay separate.
+
+Edit on Review can change the drink or place, or open the score editor.
+Add my own sits beside the suggestion count for both sip and place.
+Cancel in the criterion alert leaves the editor open. Done returns to
+the same Review. Cancelling a new cafe choice keeps the original cafe.
+Scrolling past Add and Rename leaves both prompts closed. On large
+accessibility settings the audience summary sits above the publish
+button and stays in its accessible name.
+
+For a signed-in member, Pour another one uses the cafe visit audience
+once the added sip joins it. An earlier Everyone visit can make a sip
+public even with Private selected. Review warns about this and offers
+guidance on starting a separate sip. The receipt distinguishes a selected
+audience from the last matching saved result. The
+[underlying rule](audits/native-redesign-2026-12-12/README.md#additional-cafe-sip-audience)
+remains a privacy decision. Local previews and a read-only comparison of
+function definitions do not establish signed-in acceptance.
+
+Elsewhere requires a setting name. The setting score and precise location
+are optional. The receipt points to Journal. Recovery counts interrupted
+saves and reserves Finish for a fully confirmed set. Review lists the
+outcome by sip and reports any that still need a check.
+
+Home keeps the setup and quick log paths distinct. The Journal library
+retains recipe versions, linked preparations and resumable makes. My make
+separates the private note from the state of a separate post. Attachment
+review shows the current audience and what publishing would change for this
+version. A new post starts with Friends. An existing draft can keep a
+different selection. Full details can expose the saved instructions
+to Everyone even when the recipe in the post is Private. A Friends
+approval leaves an already public version public. Review names both
+decisions. [Attachment scope](audits/native-redesign-2026-12-12/README.md#two-recipe-audiences)
+covers the service definition and local verification boundary.
+
+Recent sips identifies a private Home make and shows the state of a
+separate post when applicable. The profile count still counts sip posts.
+Opening a make goes to My make in Home. The active library resolves the
+identifier. A missing make shows Make unavailable.
+
+Archive covers account sips. Searching can match the owner's note without
+showing it on the row. A pending bookmark change keeps the prior selection
+until confirmation. Reflections opens the current month. The share image
+uses the period, favorite and counts, which can include Private sips. The
+companion text uses the period and headline. Individual notes, photos and
+tagged people stay out of both. The separate year preview remains Debug only.
+
+The Weekly Pour uses a shorter footer, adaptive chapter layouts and a
+separate photo retry control. The private recap counts all eligible memories.
+The share preview starts with Private counts excluded. It can only pass
+dates and aggregate counts to the exported image.
+
+Feed and detail separate the drink and place from the photograph so the
+text remains readable regardless of crop. A photo-free sip has a compact
+illustration. A photo’s accessible area follows the crop. Loading has a
+separate label. Denial and a failed download share the same unavailable
+state to avoid disclosing the cause.
+
+Editing an existing post keeps the audience near the
+caption and shows the separate journal restriction. Local edits change
+this device’s copy. The local form explains that boundary and why an empty
+caption prevents saving. Both forms keep input on failure and show the error
+below the toolbar. Audience and distance pickers give the selected value
+a full line when larger text would squeeze the two columns together.
+
+Map and Choose a cafe share a search field with a separate Clear button.
+Review distinguishes a failed tag search from a search with no matches.
+Only Done applies the selection. Recipe permissions and the sip audience
+are separate decisions on the same review screen.
+
+Map keeps a browsing area above a short cafe sheet on compact-width phones
+at standard text sizes. Search and location education keep manual search
+available. With location off, the center control offers search guidance
+and stays in place. At larger text sizes, Ratings opens the full key
+and Map issue opens the error beside Retry. Recent places keep the
+first cafe name visible above the keyboard.
+
+Saved shows cached results during recovery. Only the current
+Undo can keep a removed cafe temporarily visible. A private cafe note
+explains the existing Want to Try side effect before submission. A cafe
+reflection can load or fail independently of the personal sip average.
+
+List editing shows who can open and change a list. A new list still
+starts private. If publication fails, a private copy could already
+exist in Saved. The editor preserves the submitted values. Transfer
+requires a separate confirmation and an accepted collaborator with
+a user ID. A long error opens from Transfer issue.
+
+For an existing list, the publication call after a Friends or Invited
+only request can return Private. The editor warns before Save.
+The detail shows the returned audience and flags a mismatch, even if
+the list has a note. Choosing Public asks to turn on comments. Moving
+away from Public can revoke the link. The service sequence remains
+unchanged. See the [catalog comparison and limitations](audits/native-redesign-2026-12-12/README.md#saved-list-visibility).
+
+A list summary can include counts before individual cafes or people
+are available. The empty illustration is for a loaded list with zero
+cafes. A failed lookup and a search without matches have different
+messages. Can view is the default invitation role. Dismissing the
+picker while an invitation is pending keeps the response with the list.
+
+The public list keeps a confirmed Follow and a newly refreshed comment
+when an older read finishes. A missing list can still offer Reload while
+showing a Follow receipt or a sign-in prompt. An older response cannot
+dismiss a newer action error. Pending comment text stays intact until a
+successful response. A confirmed addition or deletion followed by a
+failed read offers Reload without repeating the change. The evidence
+uses synthetic people and local responses.
+
+Central Add starts fresh. Quitting on a receipt before Done can leave a
+resumable copy. Journal labels it Also in Journal when a loaded entry
+matches the same sip and owner. Resume draft can still open the review
+screen for that copy. The [native review](audits/native-redesign-2026-12-12/README.md)
+records the local duplicate check. Service behavior and release holds are
+unchanged.
 
 ## Mugsy reminders — 2026-11-25 candidate
 

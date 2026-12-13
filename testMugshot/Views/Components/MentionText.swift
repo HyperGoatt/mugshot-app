@@ -45,8 +45,8 @@ enum MentionTextFormatter {
         
         for (range, _) in mentionRanges {
             if let swiftRange = Range(range, in: attributed) {
-                attributed[swiftRange].foregroundColor = .mugshotMint
-                attributed[swiftRange].font = .system(size: 14, weight: .semibold)
+                attributed[swiftRange].foregroundColor = .mugshotSageText
+                attributed[swiftRange].font = .body.weight(.semibold)
             }
         }
         

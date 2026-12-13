@@ -316,8 +316,21 @@ struct AutomaticSipRecoveryCoordinatorTests {
         }
         #expect(count == 1)
         #expect(published)
-        #expect(message.contains("already published"))
+        #expect(message.contains("already saved"))
+        #expect(!message.localizedCaseInsensitiveContains("published"))
         #expect(!message.localizedCaseInsensitiveContains("online"))
+    }
+
+    @Test func recoveryCopySeparatesTheServerSaveFromSharing() {
+        let failure = URLError(.cannotConnectToHost)
+        let open = AutomaticSipRecoveryError.userMessage(for: failure)
+        #expect(open.contains("not confirmed"))
+        #expect(!open.contains("is saved"))
+        for cause in [failure, URLError(.timedOut)] {
+            let confirmed = AutomaticSipRecoveryError.userMessage(for: cause, published: true)
+            #expect(confirmed.contains("already saved"))
+            #expect(!confirmed.localizedCaseInsensitiveContains("published"))
+        }
     }
 
     @MainActor

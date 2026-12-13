@@ -20,49 +20,45 @@ struct HomeSharedRecipeScreen: View {
         NavigationStack {
             List {
                 if let projection, let content {
-                    Section {
-                        HomeRecipeRow(content: content)
-                        Text("Version \(projection.versionNumber) · \(projection.owner?.personLabel ?? "Mugshot recipe")")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if content.isActionable {
-                            Button("Make this") { start(content, guided: true) }
-                                .buttonStyle(.borderedProminent).tint(.mugshotSage)
-                        }
-                        Button("Log a make") { start(content, guided: false) }
-                        if !canKeepInstructions {
-                            Text("Follow the original instructions here, then log your result. Instructions are not copied into your journal.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button(isSaved ? "Saved in your library" : "Save to my library") { saveReference(projection) }
-                            .disabled(isSaved || ownerID == nil)
-                        if canKeepInstructions {
-                            Button("Adapt my own recipe") {
-                                var copy = content
-                                copy.sourceVersionID = projection.recipeVersionID
-                                copy.creatorCredit = projection.owner?.personLabel ?? content.creatorCredit
-                                // Component instructions are not copied with the parent.
-                                // Retain ingredient names/amounts; the source stays credited.
-                                copy.ingredients = copy.ingredients.map { var ingredient = $0; ingredient.recipe = nil; return ingredient }
-                                editor = HomeRecipeEditorDraft(content: copy)
-                            }
-                        }
+                    HomeSharedRecipeActions(
+                        projection: projection, content: content, canKeepInstructions: canKeepInstructions,
+                        isSaved: isSaved, signedIn: ownerID != nil,
+                        make: { start(content, guided: true) },
+                        log: { start(content, guided: false) },
+                        save: { saveReference(projection) }
+                    ) {
+                        var copy = content
+                        copy.sourceVersionID = projection.recipeVersionID
+                        copy.creatorCredit = projection.owner?.personLabel ?? content.creatorCredit
+                        // Component instructions are not copied with the parent.
+                        // Retain ingredient names/amounts; the source stays credited.
+                        copy.ingredients = copy.ingredients.map { var ingredient = $0; ingredient.recipe = nil; return ingredient }
+                        editor = HomeRecipeEditorDraft(content: copy)
+                    }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Color.roastBrown)
                     }
                     HomeRecipeInformation(content: content) { reference in linked = HomeLinkedRecipeSheet(reference: reference) }
                     if let legacy = content.legacyDetails {
                         Section("Original recipe record") {
-                            Text("These older values are preserved as recorded, not assumed to be targets or measured results.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let dose = legacy.doseGrams { LabeledContent("Coffee", value: "\(HomeRecipeContent.number(dose)) g") }
-                            if let yield = legacy.yieldGrams { LabeledContent("Yield", value: "\(HomeRecipeContent.number(yield)) g") }
-                            if let seconds = legacy.brewTimeSeconds { LabeledContent("Time", value: "\(seconds) sec") }
+                            Text("These are the original values. This record doesn’t say whether they were targets or measurements.")
+                                .font(.subheadline).foregroundStyle(Color.roastBrown)
+                            if let dose = legacy.doseGrams { HomeRecipeValue("Coffee", value: "\(HomeRecipeContent.number(dose)) g") }
+                            if let yield = legacy.yieldGrams { HomeRecipeValue("Yield", value: "\(HomeRecipeContent.number(yield)) g") }
+                            if let seconds = legacy.brewTimeSeconds { HomeRecipeValue("Time", value: "\(seconds) sec") }
                         }
                     }
                 } else if let error { ContentUnavailableView(error, systemImage: "book.closed") }
                 else { ProgressView("Opening recipe…") }
             }
             .navigationTitle("Recipe").navigationBarTitleDisplayMode(.inline)
-            .scrollContentBackground(.hidden).background(Color.creamWhite)
-            .toolbar { Button("Done") { dismiss() } }
+            .homeRecipePage()
+            .toolbar {
+                MugshotToolbarAction(placement: .automatic) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .task(id: versionID) { await load() }
             .onChange(of: store.scope) { _, scope in
                 if scope.userID != ownerID {
@@ -127,6 +123,7 @@ struct HomeSharedRecipeScreen: View {
         } catch { self.error = "This recipe is unavailable. It may be private, removed, or offline." }
     }
     private func saveReference(_ recipe: RemoteVisitRecipeProjection) {
+        error = nil
         do {
             try store.mutate { workspace in
                 var references = workspace.savedReferences ?? []
@@ -139,6 +136,7 @@ struct HomeSharedRecipeScreen: View {
     }
     private func start(_ content: HomeRecipeContent, guided: Bool, owned: HomeRecipeRecord? = nil) {
         guard let ownerID, store.scope == .user(ownerID) else { return }
+        error = nil
         var attempt = HomeAttemptRecord.fresh(from: owned)
         if owned == nil {
             attempt.name = content.name
@@ -172,24 +170,107 @@ struct HomePostRecipeList: View {
     let visitID: UUID
     let ownerID: UUID?
     let onShare: (SipDraft) -> Void
-    @State private var recipes: [HomeSavedRecipeReference] = []
+    @Environment(\.dismiss) private var dismiss
+    @State private var recipes: [HomeSavedRecipeReference]?
     @State private var selected: HomeLinkedRecipeSheet?
     @State private var error: String?
     var body: some View {
         NavigationStack {
             List {
-                ForEach(recipes) { recipe in
-                    Button(recipe.name) { selected = HomeLinkedRecipeSheet(reference: HomeRecipeReference(recipeID: recipe.recipeID, versionID: recipe.versionID)) }
+                HomePostRecipeRows(recipes: recipes, error: error) { recipe in
+                    selected = HomeLinkedRecipeSheet(reference: HomeRecipeReference(recipeID: recipe.recipeID, versionID: recipe.versionID))
                 }
-                if recipes.isEmpty { Text(error ?? "No accessible recipe attachments.").foregroundStyle(.secondary) }
-            }.navigationTitle("Attached recipes")
+            }
+                .homeRecipePage()
+                .navigationTitle("Attached recipes")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    MugshotToolbarAction(placement: .automatic) {
+                        Button("Done") { dismiss() }
+                    }
+                }
                 .task {
-                    do { recipes = try await HomeRecipeWorkspaceService(client: SupabaseClientProvider.shared.client()).postRecipes(visitID: visitID) }
+                    do {
+                        recipes = try await HomeRecipeWorkspaceService(client: SupabaseClientProvider.shared.client()).postRecipes(visitID: visitID)
+                        error = nil
+                    }
                     catch { self.error = "Recipe attachments could not be loaded." }
                 }
                 .sheet(item: $selected) { recipe in
                     HomeSharedRecipeScreen(versionID: recipe.reference.versionID, ownerID: ownerID, onShare: onShare)
                 }
+        }
+    }
+}
+
+struct HomePostRecipeRows: View {
+    let recipes: [HomeSavedRecipeReference]?
+    let error: String?
+    let select: (HomeSavedRecipeReference) -> Void
+
+    var body: some View {
+        if let recipes, !recipes.isEmpty {
+            ForEach(recipes) { recipe in
+                Button { select(recipe) } label: {
+                    Label(recipe.name, systemImage: "book")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44)
+                }
+            }
+        } else if let error {
+            Label(error, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Color.roastBrown)
+        } else if recipes == nil {
+            ProgressView("Checking recipe access…")
+        } else {
+            Label("No accessible recipe attachments.", systemImage: "book.closed")
+                .foregroundStyle(Color.roastBrown)
+        }
+    }
+}
+
+struct HomeSharedRecipeActions: View {
+    let projection: RemoteVisitRecipeProjection
+    let content: HomeRecipeContent
+    let canKeepInstructions: Bool
+    let isSaved: Bool
+    let signedIn: Bool
+    let make: () -> Void
+    let log: () -> Void
+    let save: () -> Void
+    let adapt: () -> Void
+
+    var body: some View {
+        Section {
+            HomeRecipeHeading(
+                content: content,
+                credit: "Version \(projection.versionNumber) · \(projection.owner?.personLabel ?? "Mugshot recipe")"
+            )
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            if !canKeepInstructions {
+                Label("Follow the original here. Only your result goes into your journal.", systemImage: "lock.fill")
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
+            }
+            if content.isActionable {
+                Button("Make this", systemImage: "play.fill", action: make)
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+            Button("Log a make", systemImage: "plus", action: log)
+        }
+        Section {
+            Button(isSaved ? "Saved in your library" : "Save to my library",
+                   systemImage: isSaved ? "bookmark.fill" : "bookmark", action: save)
+                .disabled(isSaved || !signedIn)
+            if canKeepInstructions {
+                Button("Adapt my own recipe", systemImage: "square.and.pencil", action: adapt)
+            }
+        } footer: {
+            Text(canKeepInstructions
+                 ? "Save a link to this version or adapt a copy with the creator credited."
+                 : "Saving a link keeps this version in your library while you have access.")
+                .foregroundStyle(Color.roastBrown)
         }
     }
 }

@@ -72,7 +72,7 @@ struct MugsyPhotoPlaceholderView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(photoDescription). \(scene.accessibilityLabel)")
+        .accessibilityLabel(photoDescription)
     }
 
     @ViewBuilder
@@ -83,9 +83,11 @@ struct MugsyPhotoPlaceholderView: View {
                 tapBehavior: scene.family.tapBehavior
             )
             .frame(width: size, height: size)
+            .accessibilityHidden(true)
         } else {
             MugsyModelView(configuration: scene.configuration)
                 .frame(width: size, height: size)
+                .accessibilityHidden(true)
         }
     }
 

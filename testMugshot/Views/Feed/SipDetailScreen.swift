@@ -914,27 +914,20 @@ struct SipDetailToolbarTitle: View {
     let drinkName: String
     let progress: CGFloat
 
-    private var normalizedProgress: CGFloat {
-        min(max(progress, 0), 1)
-    }
-
     var body: some View {
-        ZStack {
+        // Never crossfade two readable titles on top of one another.
+        if progress < 0.5 {
             Text("MUGSHOT")
                 .font(.system(size: 12, weight: .black))
                 .tracking(2.2)
-                .foregroundStyle(Color.mugshotSage)
-                .opacity(1 - normalizedProgress)
-                .accessibilityHidden(normalizedProgress > 0.5)
-
+                .foregroundStyle(Color.mugshotSageText)
+        } else {
             Text(drinkName)
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(Color.espressoBrown)
                 .lineLimit(1)
-                .opacity(normalizedProgress)
-                .accessibilityHidden(normalizedProgress <= 0.5)
+                .truncationMode(.tail)
         }
-        .animation(.easeOut(duration: 0.16), value: normalizedProgress)
     }
 }
 
@@ -966,7 +959,7 @@ struct SipDetailScreen: View {
     let onRemoveOwnTag: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var heroHeight: CGFloat = 0
     @State private var isTasteExpanded = false
     @State private var isJournalExpanded = false
     @State private var isComposerPresented = false
@@ -976,46 +969,50 @@ struct SipDetailScreen: View {
     private let commentsAnchor = "sip-detail-comments"
 
     var body: some View {
-        GeometryReader { viewport in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        SipDetailHero(
-                            model: presentation.content,
-                            selectedPhotoIndex: $selectedPhotoIndex,
-                            onPhotoTap: onPhotoTap,
-                            onAuthorTap: onAuthorTap,
-                            onCafeTap: onCafeTap
-                        )
-                        .id(heroAnchor)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    SipDetailHero(
+                        model: presentation.content,
+                        selectedPhotoIndex: $selectedPhotoIndex,
+                        onPhotoTap: onPhotoTap,
+                        onAuthorTap: onAuthorTap,
+                        onCafeTap: onCafeTap
+                    )
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        guard height > 0, abs(heroHeight - height) > 0.5 else { return }
+                        heroHeight = height
+                    }
+                    .id(heroAnchor)
 
-                        contentSurface(proxy: proxy)
-                    }
+                    contentSurface(proxy: proxy)
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.contentOffset.y + geometry.contentInsets.top
-                } action: { _, offset in
-                    let collapseDistance = max(heroHeight(for: viewport.size.width) - 84, 1)
-                    toolbarProgress = MugshotMotion.normalized(max(offset, 0) / collapseDistance)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                let collapseDistance = max(heroHeight - 84, 1)
+                toolbarProgress = MugshotMotion.normalized(max(offset, 0) / collapseDistance)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isComposerPresented {
+                    SipDetailComposerBar(
+                        text: $commentText,
+                        replyingToUsername: presentation.content.replyingToUsername,
+                        isWorking: isWorking,
+                        mentionSuggestions: mentionSuggestions,
+                        mentionTokens: composerMentionTokens,
+                        focus: commentFocus,
+                        onCancelReply: onCancelReply,
+                        onSelectMention: onSelectMention,
+                        onSubmit: onSubmitComment
+                    )
+                    .frame(maxWidth: 680)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if isComposerPresented {
-                        SipDetailComposerBar(
-                            text: $commentText,
-                            replyingToUsername: presentation.content.replyingToUsername,
-                            isWorking: isWorking,
-                            mentionSuggestions: mentionSuggestions,
-                            mentionTokens: composerMentionTokens,
-                            focus: commentFocus,
-                            onCancelReply: onCancelReply,
-                            onSelectMention: onSelectMention,
-                            onSubmit: onSubmitComment
-                        )
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .background(Color.creamWhite)
             }
         }
         .background(Color.creamWhite)
@@ -1029,24 +1026,11 @@ struct SipDetailScreen: View {
         }
     }
 
-    private func heroHeight(for width: CGFloat) -> CGFloat {
-        let authorHeight: CGFloat = dynamicTypeSize.isAccessibilitySize ? 116 : 82
-        let source = presentation.content.photos.first?.postMediaSource
-            ?? .placeholder(
-                usesMugsyFallback: presentation.content.usesMugsyPhotoFallback,
-                stableID: presentation.content.id.uuidString
-            )
-        let ratio = MugshotPostAspectRatioCache.shared.ratio(for: source.cacheKey)
-            ?? MugshotPostAspectRatioPolicy.fallback
-        let mediaHeight = max(width - 40, 1) / ratio
-        return authorHeight + mediaHeight + 12
-    }
-
     private func contentSurface(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SipDetailPostSummary(model: presentation.content)
                 .padding(.horizontal, 22)
-                .padding(.top, 24)
+                .padding(.top, 16)
 
             if let rawNote = presentation.content.sharedRawNote {
                 SipSharedRawNoteSection(
@@ -1230,7 +1214,7 @@ private struct SipDetailRecipeSection: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: model.accessState == .locked ? "lock.fill" : "book.pages.fill")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(width: 38, height: 38)
                     .background(Color.mugshotMint.opacity(0.34), in: Circle())
 
@@ -1433,9 +1417,14 @@ private struct SipDetailTaggedPeopleSection: View {
     let onOpenProfile: (UUID) -> Void
     let onRemoveOwnTag: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: -8) {
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            HStack(spacing: 2) {
                 ForEach(accounts.prefix(3)) { account in
                     Button {
                         onOpenProfile(account.userID)
@@ -1445,7 +1434,8 @@ private struct SipDetailTaggedPeopleSection: View {
                             size: 36,
                             imageURL: account.avatarURL
                         )
-                        .overlay(Circle().stroke(Color.creamWhite, lineWidth: 2))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open \(account.displayName)’s profile")
@@ -1458,20 +1448,18 @@ private struct SipDetailTaggedPeopleSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if accounts.contains(where: \.isCurrentUser) {
-                Button("Remove", role: .destructive) {
-                    onRemoveOwnTag()
+                Button(role: .destructive, action: onRemoveOwnTag) {
+                    Text("Remove")
+                        .font(.footnote.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 12, weight: .bold))
                 .buttonStyle(.plain)
                 .disabled(isWorking)
                 .accessibilityHint("Removes your name without changing this post's audience")
             }
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Color.mugshotSage)
-                .accessibilityHidden(true)
         }
+        .padding(.vertical, 8)
         .frame(minHeight: 58)
         .overlay(alignment: .top) { Divider().foregroundStyle(Color.mugshotLine) }
         .overlay(alignment: .bottom) { Divider().foregroundStyle(Color.mugshotLine) }
@@ -1498,44 +1486,21 @@ private struct SipDetailHero: View {
     let onPhotoTap: (Int) -> Void
     let onAuthorTap: () -> Void
     let onCafeTap: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: onAuthorTap) {
-                HStack(spacing: 12) {
-                    MugshotAvatar(
-                        name: model.authorName,
-                        size: 44,
-                        imageURL: model.authorAvatarURL
-                    )
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.authorName)
-                            .font(.system(.subheadline, design: .default, weight: .bold))
-                            .foregroundStyle(Color.espressoBrown)
-                        Text("\(model.authorUsername) · \(model.timestamp)")
-                            .font(.system(.caption, design: .default, weight: .medium))
-                            .foregroundStyle(Color.secondaryText)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens this creator’s profile")
-            .padding(.horizontal, 22)
-            .frame(
-                maxWidth: .infinity,
-                minHeight: dynamicTypeSize.isAccessibilitySize ? 116 : 82,
-                maxHeight: dynamicTypeSize.isAccessibilitySize ? 116 : 82,
-                alignment: .leading
+        VStack(alignment: .leading, spacing: 14) {
+            MugshotPostAuthor(
+                name: model.authorName,
+                handle: model.authorUsername,
+                avatar: model.authorAvatarURL,
+                timestamp: model.timestamp,
+                badge: model.visibility,
+                action: onAuthorTap
             )
-            .background(Color.creamWhite)
+            .accessibilityHint("Opens this creator’s profile")
 
             MugshotAdaptivePostMedia(
-                ratioCacheKey: firstMediaSource.cacheKey,
+                cover: firstMediaSource,
                 drinkName: model.drinkName,
                 locationName: model.locationName,
                 locationDetail: model.locationSubtitle,
@@ -1544,16 +1509,13 @@ private struct SipDetailHero: View {
             ) {
                 SipDetailPhotoPager(
                     photos: model.photos,
-                    usesMugsyFallback: model.usesMugsyPhotoFallback,
-                    stableID: model.id.uuidString,
                     selectedIndex: $selectedPhotoIndex,
                     onTap: onPhotoTap
                 )
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
         }
-        .clipped()
+        .padding(.horizontal, 22)
+        .padding(.top, 12)
         .accessibilityElement(children: .contain)
     }
 
@@ -1568,44 +1530,40 @@ private struct SipDetailHero: View {
 
 private struct SipDetailPhotoPager: View {
     let photos: [SipDetailPhotoSource]
-    let usesMugsyFallback: Bool
-    let stableID: String
     @Binding var selectedIndex: Int
     let onTap: (Int) -> Void
 
     var body: some View {
-        Group {
-            if photos.isEmpty {
-                SipDetailNoPhotoSurface(
-                    usesMugsyFallback: usesMugsyFallback,
-                    stableID: stableID
-                )
-            } else {
-                TabView(selection: $selectedIndex) {
-                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, source in
-                        SipDetailPhoto(source: source, reportsImageSize: index == 0)
-                            .tag(index)
-                            .contentShape(Rectangle())
-                            .onTapGesture { onTap(index) }
-                            .overlay(alignment: .topTrailing) {
-                                if photos.count > 1 {
-                                    Text("\(selectedIndex + 1)/\(photos.count)")
-                                        .font(.system(.caption, design: .default, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(.black.opacity(0.54), in: Capsule())
-                                        .padding(.top, 16)
-                                        .padding(.trailing, 18)
-                                }
-                            }
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .automatic : .never))
+        TabView(selection: $selectedIndex) {
+            ForEach(Array(photos.enumerated()), id: \.element.id) { index, source in
+                SipDetailPhoto(source: source, reportsImageSize: index == 0)
+                    .tag(index)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTap(index) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("sip.detail.photo.\(index)")
+                    .accessibilityHint("Open photo \(index + 1) of \(photos.count) full screen")
+                    .accessibilityAction { onTap(index) }
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .automatic : .never))
+        .overlay(alignment: .topTrailing) {
+            if photos.count > 1 {
+                Text("\(selectedIndex + 1)/\(photos.count)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.foamWhite)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Color.espressoBrown.opacity(0.82), in: Capsule())
+                    .padding(12)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Photo \(selectedIndex + 1) of \(photos.count)")
             }
         }
         .accessibilityAction(named: "Open photo full screen") {
-            guard !photos.isEmpty else { return }
+            guard photos.indices.contains(selectedIndex) else { return }
             onTap(selectedIndex)
         }
     }
@@ -1621,18 +1579,19 @@ private struct SipDetailPhoto: View {
         case .local(let path):
             PhotoImageView(photoPath: path)
                 .environment(\.mugshotImageSizeReporter, reportsImageSize ? reportImageSize : nil)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
         case .remote(let url):
             RemotePhotoImageView(urlString: url, placeholderSystemName: "photo.on.rectangle")
                 .environment(\.mugshotImageSizeReporter, reportsImageSize ? reportImageSize : nil)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
         case .asset(let name):
             Image(name)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel("Photo")
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
                 .onAppear {
                     guard reportsImageSize, let size = UIImage(named: name)?.size else { return }
@@ -1643,6 +1602,8 @@ private struct SipDetailPhoto: View {
 }
 
 struct SipDetailPhotoViewer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     let presentation: SipDetailPhotoViewerPresentation
     @Environment(\.dismiss) private var dismiss
     @State private var selectedIndex: Int
@@ -1692,7 +1653,7 @@ struct SipDetailPhotoViewer: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .frame(height: 60)
+                .frame(minHeight: 60)
 
                 TabView(selection: $selectedIndex) {
                     ForEach(Array(presentation.photos.enumerated()), id: \.element.id) { index, source in
@@ -1715,7 +1676,7 @@ struct SipDetailPhotoViewer: View {
                         HStack(spacing: 10) {
                             ForEach(Array(presentation.photos.enumerated()), id: \.element.id) { index, source in
                                 Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
                                         selectedIndex = index
                                     }
                                 } label: {
@@ -1732,6 +1693,7 @@ struct SipDetailPhotoViewer: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Show photo \(index + 1)")
+                                .accessibilityAddTraits(index == selectedIndex ? .isSelected : [])
                             }
                         }
                         .padding(.horizontal, 18)
@@ -1741,7 +1703,7 @@ struct SipDetailPhotoViewer: View {
 
                 Text("\(presentation.drinkName)  ·  \(presentation.locationName)")
                     .font(.system(.footnote, design: .serif, weight: .regular))
-                    .foregroundStyle(Color.creamWhite.opacity(0.78))
+                    .foregroundStyle(Color.creamWhite)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
@@ -1760,6 +1722,8 @@ private struct SipDetailViewerPhoto: View {
     let resetToken: Int
     let onZoomStateChange: (Bool) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var scale: CGFloat = 1
     @State private var settledScale: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -1776,7 +1740,7 @@ private struct SipDetailViewerPhoto: View {
                 .simultaneousGesture(magnificationGesture(in: proxy.size))
                 .highPriorityGesture(panGesture(in: proxy.size))
                 .onTapGesture(count: 2) {
-                    withAnimation(.easeInOut(duration: 0.22)) {
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) {
                         if scale > 1.01 {
                             reset()
                         } else {
@@ -1789,7 +1753,7 @@ private struct SipDetailViewerPhoto: View {
                     }
                 }
                 .onChange(of: resetToken) { _, _ in
-                    withAnimation(.easeInOut(duration: 0.2)) { reset() }
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) { reset() }
                 }
         }
     }
@@ -1869,28 +1833,6 @@ private struct SipDetailViewerPhoto: View {
     }
 }
 
-private struct SipDetailNoPhotoSurface: View {
-    let usesMugsyFallback: Bool
-    let stableID: String
-
-    var body: some View {
-        MugsyPhotoPlaceholderView(
-            scene: MugsySceneResolver.scene(
-                for: usesMugsyFallback ? .missedSipPhoto : .sipMemory,
-                stableID: stableID
-            ),
-            style: .poster,
-            photoDescription: usesMugsyFallback ? "Missed sip photo" : "No sip photo"
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.mugshotLine.opacity(0.8), lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 // MARK: - Content sections
 
 private struct SipDetailPostSummary: View {
@@ -1928,12 +1870,13 @@ private struct SipDetailActionDock: View {
                         VStack(alignment: .trailing, spacing: 6) { reactionTotals(state) }
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                     .padding(.vertical, 6)
-                    .frame(minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("See all \(state.totalCount) reactions")
+                .accessibilityLabel(state.totalCount == 1 ? "See 1 reaction" : "See all \(state.totalCount) reactions")
                 .accessibilityIdentifier("sip.detail.reactionPeople")
             }
 
@@ -2034,9 +1977,9 @@ private struct SipDetailActionDock: View {
 
     private func accessibilityLabel(_ action: SipDetailAction) -> String {
         switch action {
-        case .like where model.isLiked: "Remove reaction, \(model.likeCount) reactions"
-        case .like: "Like sip, \(model.likeCount) reactions"
-        case .comment: "Comment, \(model.comments.count) comments"
+        case .like where model.isLiked: "Remove reaction, \(MugshotCount.reactions(model.likeCount))"
+        case .like: "Like sip, \(MugshotCount.reactions(model.likeCount))"
+        case .comment: "Comment, \(MugshotCount.comments(model.comments.count))"
         case .saveCafe where model.isCafeSaved: "Cafe saved"
         case .recommend: "Recommend this sip"
         default: action.title
@@ -2055,14 +1998,13 @@ struct SipDetailDockLabel: View {
         HStack(spacing: 5) {
             Image(systemName: activeSystemImage)
                 .font(.system(size: 22, weight: .medium))
-                .symbolEffect(.bounce, value: isActive)
             if let value {
                 Text(value)
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
             }
         }
-        .foregroundStyle(isActive ? Color.mugshotSage : Color.espressoBrown)
+        .foregroundStyle(isActive ? Color.mugshotSageText : Color.espressoBrown)
         .frame(minWidth: 44, minHeight: 44)
         .padding(.horizontal, value == nil ? 0 : 5)
         .contentShape(Rectangle())
@@ -2138,7 +2080,7 @@ private struct SipTasteEvidenceSection: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "leaf")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                     Text("What shaped this Mugshot?")
                         .font(.system(.title3, design: .serif, weight: .semibold))
                         .foregroundStyle(Color.espressoBrown)
@@ -2146,7 +2088,7 @@ private struct SipTasteEvidenceSection: View {
                     if hasExpandableDetails {
                         Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                             .font(.system(.footnote, design: .default, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                     }
                 }
                 .frame(minHeight: 44)
@@ -2238,12 +2180,20 @@ private struct SipEvidenceScoreStrip: View {
     let contextScore: Double?
     let mugshotScore: Double
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 0) {
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             scoreColumn(label: "Sip", score: sipScore)
 
-            Divider()
-                .frame(height: 56)
+            if textSize >= .xxLarge {
+                Divider()
+            } else {
+                Divider().frame(height: 56)
+            }
 
             scoreColumn(
                 label: contextScore == nil ? "Mugshot" : contextLabel,
@@ -2275,7 +2225,7 @@ private struct SipEvidenceScoreStrip: View {
                             .font(.system(size: 9, weight: .semibold))
                     }
                 }
-                .foregroundStyle(Color.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
                 .accessibilityHidden(true)
             }
         }
@@ -2313,7 +2263,7 @@ private struct SipEvidenceGroup: View {
                         Spacer(minLength: 12)
                         Text(rating.score.formatted(.number.precision(.fractionLength(1))))
                             .fontWeight(.bold)
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                             .monospacedDigit()
                     }
                     .font(.system(.footnote, design: .default, weight: .semibold))
@@ -2420,10 +2370,8 @@ private struct SipPrivateNoteSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Private journal note", systemImage: "lock.fill")
-                .font(.system(.caption2, design: .default, weight: .bold))
-                .textCase(.uppercase)
-                .tracking(1.2)
-                .foregroundStyle(Color.mugshotSage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
             Text(text)
                 .font(.system(.subheadline, design: .serif, weight: .regular))
                 .foregroundStyle(Color.espressoBrown)
@@ -2445,6 +2393,18 @@ private struct SipSharedRawNoteSection: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    // A real excerpt reflows at any type size. Expanding restores the exact
+    // note, including section breaks, and its audience description.
+    private var excerpt: String {
+        let compact = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let prefix = compact.prefix(textSize.isAccessibilitySize ? 42 : 96)
+        guard prefix.endIndex < compact.endIndex else { return compact }
+        let lastWord = prefix.lastIndex(of: " ") ?? prefix.endIndex
+        return String(prefix[..<lastWord]) + "…"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -2452,22 +2412,20 @@ private struct SipSharedRawNoteSection: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "text.book.closed")
-                        .font(.system(.body, design: .default, weight: .medium))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(width: 24)
 
                     VStack(alignment: .leading, spacing: 5) {
                         Text(title)
-                            .font(.system(.caption2, design: .default, weight: .bold))
-                            .textCase(.uppercase)
-                            .tracking(1.25)
-                            .foregroundStyle(Color.mugshotSage)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(.footnote, design: .default, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                 }
                 .padding(.vertical, 16)
                 .contentShape(Rectangle())
@@ -2477,18 +2435,21 @@ private struct SipSharedRawNoteSection: View {
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if !isExpanded {
-                Text(text)
+                Text(excerpt)
                     .font(.system(.subheadline, design: .serif, weight: .regular))
                     .foregroundStyle(Color.espressoBrown)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(3)
                     .padding(.bottom, 8)
 
-                Button("Read journal note", action: toggle)
-                    .font(.system(.footnote, design: .default, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
-                    .frame(minHeight: 36)
-                    .buttonStyle(.plain)
+                Button(action: toggle) {
+                    Text("Read journal note")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             if isExpanded {
@@ -2509,7 +2470,7 @@ private struct SipSharedRawNoteSection: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(section.title)
                                         .font(.system(.subheadline, design: .serif, weight: .bold))
-                                        .foregroundStyle(Color.mugshotMint)
+                                        .foregroundStyle(Color.mugshotSageText)
                                     Text(section.text)
                                         .font(.system(.subheadline, design: .serif, weight: .regular))
                                         .foregroundStyle(Color.espressoBrown)
@@ -2529,7 +2490,7 @@ private struct SipSharedRawNoteSection: View {
                     Button(action: toggle) {
                         Label("Collapse note", systemImage: "chevron.up")
                             .font(.system(.footnote, design: .default, weight: .semibold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
@@ -2584,7 +2545,7 @@ private struct SipDetailCreatorCard: View {
                     .font(.system(.caption2, design: .default, weight: .bold))
                     .textCase(.uppercase)
                     .tracking(1.1)
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                 Text(model.authorName)
                     .font(.system(.headline, design: .serif, weight: .semibold))
                     .foregroundStyle(Color.espressoBrown)
@@ -2595,7 +2556,7 @@ private struct SipDetailCreatorCard: View {
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(Color.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2626,14 +2587,12 @@ private struct SipConversationSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Conversation")
-                    .font(.system(.title2, design: .default, weight: .bold))
+                    .font(.system(.title2, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("\(comments.count)")
                     .font(.system(.caption, design: .default, weight: .bold))
-                    .foregroundStyle(Color.tertiaryText)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Color.sandBeige.opacity(0.58), in: Capsule())
+                    .foregroundStyle(Color.roastBrown)
             }
 
             if !comments.isEmpty {
@@ -2662,7 +2621,7 @@ private struct SipConversationSection: View {
                         Text(comments.isEmpty ? "Be the first to comment" : "Add a thought")
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "arrow.up.circle.fill")
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                     }
                     .font(.system(.body, design: .default, weight: .semibold))
                     .foregroundStyle(Color.espressoBrown)
@@ -2688,6 +2647,8 @@ private struct SipDetailCommentRow: View {
     let onAuthor: (UUID) -> Void
     let onAction: (UUID, SipDetailCommentAction) -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             if depth > 0 {
@@ -2697,7 +2658,7 @@ private struct SipDetailCommentRow: View {
                         .frame(width: 2, height: 20)
                     Image(systemName: "arrow.turn.down.right")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                 }
                 .frame(width: 18)
                 .accessibilityHidden(true)
@@ -2705,23 +2666,31 @@ private struct SipDetailCommentRow: View {
 
             Button { if let id = comment.authorID { onAuthor(id) } } label: {
                 MugshotAvatar(name: comment.authorName, size: 36, imageURL: comment.avatarURL)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(comment.authorID == nil)
             .accessibilityLabel("Open \(comment.authorName)'s profile")
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline) {
+                let heading = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                heading {
                     Button { if let id = comment.authorID { onAuthor(id) } } label: {
                         Text(comment.authorName)
-                            .font(.system(.subheadline, design: .default, weight: .bold))
+                            .font(.subheadline.weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(comment.authorID == nil)
                     Text(comment.timestamp)
                         .font(.caption2)
-                        .foregroundStyle(Color.tertiaryText)
-                    Spacer(minLength: 8)
+                        .foregroundStyle(Color.roastBrown)
+                    if textSize < .xxLarge { Spacer(minLength: 8) }
                     if !comment.actions.isEmpty {
                         Menu {
                             ForEach(comment.actions) { action in
@@ -2744,7 +2713,7 @@ private struct SipDetailCommentRow: View {
                     .font(.body)
                     .foregroundStyle(Color.espressoBrown)
                     .fixedSize(horizontal: false, vertical: true)
-                    .tint(Color.mugshotMint)
+                    .tint(Color.mugshotSageText)
                     .environment(\.openURL, OpenURLAction { url in
                         guard url.scheme == "mugshot-mention",
                               let userID = UUID(uuidString: url.lastPathComponent) else {
@@ -2754,10 +2723,16 @@ private struct SipDetailCommentRow: View {
                         return .handled
                     })
                 if comment.canReply {
-                    Button("Reply") { onReply(comment.id) }
-                        .font(.system(.caption, design: .default, weight: .semibold))
-                        .foregroundStyle(Color.mugshotSage)
-                        .frame(minHeight: 36)
+                    Button {
+                        onReply(comment.id)
+                    } label: {
+                        Text("Reply")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 0)
@@ -2784,11 +2759,15 @@ private struct SipDetailComposerBar: View {
                 HStack {
                     Text("Replying to \(replyingToUsername)")
                         .font(.system(.caption, design: .default, weight: .semibold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                     Spacer()
-                    Button("Cancel", action: onCancelReply)
-                        .font(.system(.caption, design: .default, weight: .semibold))
-                        .foregroundStyle(Color.espressoBrown)
+                    Button(action: onCancelReply) {
+                        Text("Cancel")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
 
@@ -2816,12 +2795,12 @@ private struct SipDetailComposerBar: View {
                                     if suggestion.isFriend {
                                         Image(systemName: "person.2.fill")
                                             .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(Color.mugshotSage)
+                                            .foregroundStyle(Color.mugshotSageText)
                                             .accessibilityLabel("Friend")
                                     }
                                 }
                                 .padding(.horizontal, 9)
-                                .frame(minHeight: 42)
+                                .frame(minHeight: 44)
                                 .background(Color.creamWhite, in: Capsule())
                                 .overlay(Capsule().stroke(Color.mugshotLine, lineWidth: 1))
                             }
@@ -2859,10 +2838,10 @@ private struct SipDetailComposerBar: View {
 
                 Button(action: onSubmit) {
                     Image(systemName: isWorking ? "hourglass" : "arrow.up")
-                        .font(.system(.body, design: .default, weight: .bold))
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.creamWhite)
                         .frame(width: 46, height: 46)
-                        .background(Color.mugshotSage, in: Circle())
+                        .background(Color.mugshotSageText, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(text.remoteTrimmedNonEmpty == nil || isWorking)
@@ -3126,7 +3105,7 @@ struct SipDetailErrorView: View {
                     .frame(minHeight: 50)
                 Button("Close", action: onClose)
                     .font(.system(.body, design: .default, weight: .semibold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(minHeight: 44)
             }
             .frame(maxWidth: .infinity)
@@ -3231,18 +3210,27 @@ struct SipDetailEditForm: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SipEditSummaryRow(summary: summary)
-                        .padding(.bottom, 22)
+                        .padding(.bottom, DesignSystem.Space.lg)
 
                     editSection(
                         title: "Caption",
-                        helper: "Public text shown below the photos",
+                        helper: "Saved with the sip. Your journal notes stay separate.",
                         placeholder: "Write a caption",
+                        identifier: "localEdit.caption",
                         text: $publicNote
                     )
 
+                    if let captionValidationError {
+                        Label(captionValidationError.localizedDescription, systemImage: "exclamationmark.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8)
+                    }
+
                     Text("\(publicCaptionCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
                         .font(.caption)
-                        .foregroundStyle(captionValidationError == nil ? Color.tertiaryText : Color.red)
+                        .foregroundStyle(Color.roastBrown)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.top, 6)
 
@@ -3252,7 +3240,8 @@ struct SipDetailEditForm: View {
                         editSection(
                             title: "Private journal note",
                             helper: "Only visible to you",
-                            placeholder: "Only visible to you",
+                            placeholder: "What do you want to remember?",
+                            identifier: "localEdit.privateNote",
                             text: $privateNote
                         )
                     } else {
@@ -3271,47 +3260,55 @@ struct SipDetailEditForm: View {
                             .font(.system(.caption, design: .default, weight: .bold))
                             .textCase(.uppercase)
                             .tracking(0.8)
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                         MugshotSegmentedControl(
                             options: [VisitVisibility.private, .friends, .everyone],
                             selection: $visibility,
-                            title: { $0.rawValue }
+                            title: { $0.rawValue },
+                            accessibilityIdentifier: { "localEdit.audience.\($0.rawValue.lowercased())" }
                         )
-                    }
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.system(.footnote, design: .default, weight: .semibold))
-                            .foregroundStyle(Color.red)
-                            .padding(.top, 16)
+                        Text(audienceExplanation)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Button(action: save) {
                         HStack {
-                            if isSaving { ProgressView().tint(.white) }
-                            Text("Save sip").frame(maxWidth: .infinity)
+                            if isSaving { ProgressView().tint(Color.mugshotSageText) }
+                            Text(isSaving ? "Saving…" : "Save sip")
                         }
-                        .font(.system(.body, design: .default, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(height: 52)
-                        .background(Color.mugshotSage, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(isSaving || captionValidationError != nil)
-                    .padding(.top, 28)
+                    .padding(.top, 24)
                 }
                 .padding(20)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+                .disabled(isSaving)
             }
             .scrollDismissesKeyboard(.interactively)
+            // Keep the full field border clear of the 44 pt Done row,
+            // including when the keyboard adds a prediction strip.
+            .safeAreaPadding(.bottom, 44)
+            .mugshotKeyboardControls()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage {
+                    MugshotFormError(message: errorMessage, identifier: "localEdit.error")
+                }
+            }
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Edit sip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save", action: save)
                         .disabled(isSaving || captionValidationError != nil)
                 }
@@ -3319,10 +3316,19 @@ struct SipDetailEditForm: View {
         }
     }
 
+    private var audienceExplanation: String {
+        switch visibility {
+        case .private: visibility.postAudienceExplanation
+        case .friends: "Friends means confirmed friends. A shared sip can also appear on public profiles, depending on profile settings."
+        case .everyone: "Everyone means public, including people outside your friends."
+        }
+    }
+
     private func editSection(
         title: String,
         helper: String,
         placeholder: String,
+        identifier: String,
         text: Binding<String>
     ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -3330,19 +3336,17 @@ struct SipDetailEditForm: View {
                 .font(.system(.caption, design: .default, weight: .bold))
                 .textCase(.uppercase)
                 .tracking(0.8)
-                .foregroundStyle(Color.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
+                .accessibilityAddTraits(.isHeader)
             TextField(placeholder, text: text, axis: .vertical)
                 .lineLimit(3...6)
-                .font(.body)
-                .padding(14)
-                .background(Color.creamWhite)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(Color.mugshotLine, lineWidth: 1)
-                )
+                .editSipField()
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(identifier)
             Text(helper)
                 .font(.caption)
-                .foregroundStyle(Color.tertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.roastBrown)
         }
     }
 
@@ -3352,9 +3356,9 @@ struct SipDetailEditForm: View {
             errorMessage = captionValidationError?.localizedDescription
             return
         }
+        isSaving = true
+        errorMessage = nil
         Task { @MainActor in
-            isSaving = true
-            errorMessage = nil
             let result = await onSave(normalizedCaption, privateNote, visibility)
             isSaving = false
             switch result {
@@ -3377,9 +3381,13 @@ struct SipDetailEditForm: View {
 
 private struct SipEditSummaryRow: View {
     let summary: SipDetailContentModel
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             if let source = summary.photos.first {
                 SipDetailPhoto(source: source)
                     .frame(width: 64, height: 82)
@@ -3388,22 +3396,25 @@ private struct SipEditSummaryRow: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.sandBeige)
                     .frame(width: 64, height: 82)
-                    .overlay(Image(systemName: "cup.and.saucer").foregroundStyle(Color.mugshotSage))
+                    .overlay(Image(systemName: "cup.and.saucer").foregroundStyle(Color.mugshotSageText))
             }
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(summary.drinkName)
                     .font(.system(.title2, design: .serif, weight: .regular))
                     .foregroundStyle(Color.espressoBrown)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(summary.locationName)
-                    .font(.system(.callout, design: .default, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(Color.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label("Edits stay on this device. Shared posts won’t change.", systemImage: "iphone")
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.bottom, 20)
-        .overlay(alignment: .bottom) { Divider() }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -3413,6 +3424,9 @@ private struct SipEditSummaryRow: View {
 extension SipDetailPresentation {
     static var previewOwner: SipDetailPresentation {
         let id = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let arguments = ProcessInfo.processInfo.arguments
+        let cover = arguments.contains("--preview-crop=portrait") ? "V3TastePassportBackdrop"
+            : arguments.contains("--preview-crop=wide") ? "V3OrangeCreamsicleHeroV2" : "V3CreamyLatte"
         let content = SipDetailContentModel(
             id: id,
             authorName: "Your sip",
@@ -3456,7 +3470,7 @@ extension SipDetailPresentation {
             ],
             photos: MugshotLaunchEnvironment.shouldShowSipDetailPhotoDesignQA
                 ? [
-                    .asset("V3CreamyLatte"),
+                    .asset(cover),
                     .asset("V3QuietCafeCorner"),
                     .asset("V3OrangeCitrusDetail")
                 ]

@@ -37,7 +37,7 @@ struct CanonicalMugshotLinkRouteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.creamWhite)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }

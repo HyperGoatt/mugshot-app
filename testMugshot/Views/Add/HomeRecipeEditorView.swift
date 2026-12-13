@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeRecipeEditorView: View {
     @ObservedObject var store: HomeRecipeWorkspaceStore
+    @Environment(\.dynamicTypeSize) private var textSize
     @State var draft: HomeRecipeEditorDraft
     let onSaved: (UUID) -> Void
     private let originalScope: LocalAccountScope
@@ -44,19 +45,29 @@ struct HomeRecipeEditorView: View {
         Form {
             Section {
                 TextField("Recipe name", text: $draft.content.name)
+                    .mugshotInput()
                     .accessibilityIdentifier("home.recipe.name")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(.title3, design: .serif))
+                    .accessibilityHint("Required to save")
                 Picker("Recipe type", selection: Binding(
                     get: { draft.content.template },
                     set: { changeTemplate(to: $0) }
                 )) {
-                    ForEach(HomeRecipeTemplate.allCases.filter { $0 != .coffee }) { Text($0.title).tag($0) }
+                    ForEach(HomeRecipeTemplate.allCases.filter { $0 != .coffee }) { template in
+                        Text(template == .component ? "Component" : template.title).tag(template)
+                    }
                 }
                 DisclosureGroup("Inspiration & credit", isExpanded: $sourceExpanded) {
                     TextField("Instagram, TikTok, or website link", text: $draft.content.sourceURL)
+                        .mugshotInput()
                         .textInputAutocapitalization(.never).keyboardType(.URL)
                     TextField("Creator credit (optional)", text: $draft.content.creatorCredit)
+                        .mugshotInput()
                 }
+            } header: {
+                Text("Recipe name · required")
+            } footer: {
+                Text("Save to your private library. You can add the rest later.")
             }
             if draft.content.template == .coffee || draft.content.template == .preparation {
                 Section("Preparation") {
@@ -70,9 +81,10 @@ struct HomeRecipeEditorView: View {
                     .accessibilityIdentifier("home.recipe.method")
                     if draft.content.method == .other {
                         TextField("Custom method name", text: $draft.content.customMethodName)
+                            .mugshotInput()
                             .accessibilityIdentifier("home.recipe.customMethodName")
                         Text("Add any text, number, duration, or choice fields below. Mugshot keeps this method name exactly as written.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.roastBrown)
                     }
                     if draft.content.metricConfiguration != nil {
                         HomeConfiguredTargetsEditor(content: $draft.content)
@@ -85,114 +97,131 @@ struct HomeRecipeEditorView: View {
                 }
                 if showCoffeeLibrary {
                     Section("Beans and equipment") {
-                    let library = HomeLibraryStore.shared.load(in: store.scope)
-                    Menu(draft.content.coffee?.displayName ?? "Choose coffee (optional)") {
-                        Button("None") { draft.content.coffee = nil }
-                        ForEach(library.bags.filter { $0.status.isCurrent }) { bag in
-                            Button(bag.displayName) { draft.content.coffee = bag.safeSnapshot }
+                        let library = HomeLibraryStore.shared.load(in: store.scope)
+                        Menu(draft.content.coffee?.displayName ?? "Choose coffee (optional)") {
+                            Button("None") { draft.content.coffee = nil }
+                            ForEach(library.bags.filter { $0.status.isCurrent }) { bag in
+                                Button(bag.displayName) { draft.content.coffee = bag.safeSnapshot }
+                            }
+                        }
+                        ForEach(library.equipment.filter { $0.archivedAt == nil }) { gear in
+                            Toggle(gear.displayName, isOn: Binding(get: {
+                                draft.content.equipment.contains(gear.snapshot)
+                            }, set: { selected in
+                                draft.content.equipment.removeAll { $0 == gear.snapshot }
+                                if selected { draft.content.equipment.append(gear.snapshot) }
+                            }))
                         }
                     }
-                    ForEach(library.equipment.filter { $0.archivedAt == nil }) { gear in
-                        Toggle(gear.displayName, isOn: Binding(get: {
-                            draft.content.equipment.contains(gear.snapshot)
-                        }, set: { selected in
-                            draft.content.equipment.removeAll { $0 == gear.snapshot }
-                            if selected { draft.content.equipment.append(gear.snapshot) }
-                        }))
-                    }
-                }
                 }
             }
             if showIngredients {
                 Section("Ingredients") {
-                ForEach($draft.content.ingredients) { $ingredient in
-                    VStack(alignment: .leading) {
-                        TextField("Ingredient", text: $ingredient.name)
-                        HStack {
-                            HomeNumberField(title: "Amount", value: $ingredient.amount)
-                            TextField("Unit", text: $ingredient.unit).frame(maxWidth: 85)
-                        }
-                        if ingredient.recipe != nil {
-                            Label("Linked recipe version", systemImage: "link").font(.caption).foregroundStyle(.secondary)
-                            Button("Use as plain ingredient") { ingredient.recipe = nil }
+                    ForEach($draft.content.ingredients) { $ingredient in
+                        VStack(alignment: .leading) {
+                            TextField("Ingredient", text: $ingredient.name)
+                                .mugshotInput()
+                                .frame(minHeight: 44)
+                            let quantity = textSize >= .xxLarge
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                : AnyLayout(HStackLayout(spacing: 8))
+                            quantity {
+                                HomeNumberField(title: "Amount", value: $ingredient.amount)
+                                TextField("Unit", text: $ingredient.unit)
+                                    .mugshotInput()
+                                    .frame(maxWidth: textSize >= .xxLarge ? .infinity : 78, minHeight: 44)
+                                    .accessibilityLabel("Ingredient unit")
+                            }
+                            if ingredient.recipe != nil {
+                                Label("Linked recipe version", systemImage: "link").font(.caption).foregroundStyle(Color.roastBrown)
+                                Button("Use as plain ingredient") { ingredient.recipe = nil }
+                                    .buttonStyle(SecondaryButtonStyle())
+                            }
                         }
                     }
+                    .onDelete { draft.content.ingredients.remove(atOffsets: $0) }
+                    .onMove { draft.content.ingredients.move(fromOffsets: $0, toOffset: $1) }
+                    Button("Add ingredient", systemImage: "plus") { draft.content.ingredients.append(HomeRecipeIngredient()) }
+                    Button("Link a saved recipe", systemImage: "link") { linkedPicker = HomeRecipeLinkPickerPresentation() }
+                        .accessibilityIdentifier("home.recipe.link")
                 }
-                .onDelete { draft.content.ingredients.remove(atOffsets: $0) }
-                .onMove { draft.content.ingredients.move(fromOffsets: $0, toOffset: $1) }
-                Button("Add ingredient", systemImage: "plus") { draft.content.ingredients.append(HomeRecipeIngredient()) }
-                Button("Link a saved recipe", systemImage: "link") { linkedPicker = HomeRecipeLinkPickerPresentation() }
-                    .accessibilityIdentifier("home.recipe.link")
-            }
             }
             if showSteps {
                 Section(draft.content.method == .pourOver ? "Pouring steps" : "Instructions") {
-                ForEach($draft.content.steps) { $step in
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Instruction", text: $step.instruction, axis: .vertical)
-                        Toggle("Show when making", isOn: Binding(get: { step.isHidden != true }, set: { step.isHidden = !$0 }))
-                        HomeNumberField(title: "Start at (seconds)", value: $step.startSeconds)
-                        HomeNumberField(title: "Wait (seconds)", value: $step.waitSeconds)
-                        if draft.content.method == .pourOver {
-                            Picker("Water", selection: $step.waterMode) {
-                                ForEach(HomeWaterTargetMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach($draft.content.steps) { $step in
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Instruction", text: $step.instruction, axis: .vertical)
+                                .mugshotInput()
+                            Toggle("Show when making", isOn: Binding(get: { step.isHidden != true }, set: { step.isHidden = !$0 }))
+                            HomeNumberField(title: "Start at (seconds)", value: $step.startSeconds)
+                            HomeNumberField(title: "Wait (seconds)", value: $step.waitSeconds)
+                            if draft.content.method == .pourOver {
+                                Picker("Water", selection: $step.waterMode) {
+                                    ForEach(HomeWaterTargetMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                                }
+                                HomeNumberField(title: "Water (g)", value: $step.waterGrams)
                             }
-                            HomeNumberField(title: "Water (g)", value: $step.waterGrams)
                         }
                     }
+                    .onDelete { draft.content.steps.remove(atOffsets: $0) }
+                    .onMove { draft.content.steps.move(fromOffsets: $0, toOffset: $1) }
+                    Button("Add step", systemImage: "plus") { draft.content.steps.append(HomePreparationStep()) }
                 }
-                .onDelete { draft.content.steps.remove(atOffsets: $0) }
-                .onMove { draft.content.steps.move(fromOffsets: $0, toOffset: $1) }
-                Button("Add step", systemImage: "plus") { draft.content.steps.append(HomePreparationStep()) }
-            }
             }
             if showOrganization {
                 Section("Yield and organization") {
-                TextField("Servings", value: $draft.content.servings, format: .number).keyboardType(.decimalPad)
-                TextField("Yield, e.g. one bottle", text: $draft.content.yieldDescription)
-                TextField("Tags, separated by commas", text: $tagsText)
-                    .onChange(of: tagsText) { _, value in
-                        draft.content.tags = value.split(separator: ",", omittingEmptySubsequences: true)
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                    }
-                TextField("Preparation notes", text: $draft.content.notes, axis: .vertical)
-            }
+                    TextField("Servings", value: $draft.content.servings, format: .number).keyboardType(.decimalPad)
+                        .mugshotInput()
+                    TextField("Yield, e.g. one bottle", text: $draft.content.yieldDescription)
+                        .mugshotInput()
+                    TextField("Tags, separated by commas", text: $tagsText)
+                        .mugshotInput()
+                        .onChange(of: tagsText) { _, value in
+                            draft.content.tags = value.split(separator: ",", omittingEmptySubsequences: true)
+                                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                        }
+                    TextField("Preparation notes", text: $draft.content.notes, axis: .vertical)
+                        .mugshotInput()
+                }
             }
             if showCustomFields {
                 Section("Custom fields") {
-                ForEach($draft.content.fields) { $field in
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Field name", text: $field.label)
-                        Picker("Type", selection: $field.kind) {
-                            ForEach(HomeCustomFieldKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        if field.kind == .choice {
-                            TextField("Choices, separated by commas", text: Binding(
-                                get: { choicesText[field.id] ?? field.choices.joined(separator: ", ") },
-                                set: { value in
-                                    choicesText[field.id] = value
-                                    field.choices = value.split(separator: ",", omittingEmptySubsequences: true)
-                                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                                    if !field.value.isEmpty, !field.choices.contains(field.value) { field.value = "" }
-                                }
-                            ))
-                            Picker("Value", selection: $field.value) {
-                                Text("Not set").tag("")
-                                ForEach(field.choices, id: \.self) { Text($0).tag($0) }
+                    ForEach($draft.content.fields) { $field in
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Field name", text: $field.label)
+                                .mugshotInput()
+                            Picker("Type", selection: $field.kind) {
+                                ForEach(HomeCustomFieldKind.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
-                        } else {
-                            TextField("Value", text: $field.value)
-                                .keyboardType(field.kind == .number || field.kind == .duration ? .decimalPad : .default)
-                            if field.kind == .number { TextField("Unit", text: $field.unit) }
-                            if field.kind == .duration { Text("Duration in seconds").font(.caption).foregroundStyle(.secondary) }
+                            if field.kind == .choice {
+                                TextField("Choices, separated by commas", text: Binding(
+                                    get: { choicesText[field.id] ?? field.choices.joined(separator: ", ") },
+                                    set: { value in
+                                        choicesText[field.id] = value
+                                        field.choices = value.split(separator: ",", omittingEmptySubsequences: true)
+                                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                                        if !field.value.isEmpty, !field.choices.contains(field.value) { field.value = "" }
+                                    }
+                                ))
+                                .mugshotInput()
+                                Picker("Value", selection: $field.value) {
+                                    Text("Not set").tag("")
+                                    ForEach(field.choices, id: \.self) { Text($0).tag($0) }
+                                }
+                            } else {
+                                TextField("Value", text: $field.value)
+                                    .mugshotInput()
+                                    .keyboardType(field.kind == .number || field.kind == .duration ? .decimalPad : .default)
+                                if field.kind == .number { TextField("Unit", text: $field.unit) }
+                                if field.kind == .duration { Text("Duration in seconds").font(.caption).foregroundStyle(Color.roastBrown) }
+                            }
+                            Toggle("Show when making", isOn: $field.isVisible)
                         }
-                        Toggle("Show when making", isOn: $field.isVisible)
                     }
+                    .onDelete { draft.content.fields.remove(atOffsets: $0) }
+                    .onMove { draft.content.fields.move(fromOffsets: $0, toOffset: $1) }
+                    Button("Add custom field", systemImage: "plus") { draft.content.fields.append(HomeCustomField()) }
                 }
-                .onDelete { draft.content.fields.remove(atOffsets: $0) }
-                .onMove { draft.content.fields.move(fromOffsets: $0, toOffset: $1) }
-                Button("Add custom field", systemImage: "plus") { draft.content.fields.append(HomeCustomField()) }
-            }
             }
             if optionalSectionsRemain {
                 Section("Add to this recipe") {
@@ -207,27 +236,34 @@ struct HomeRecipeEditorView: View {
                     if !showCustomFields { Button("Custom field", systemImage: "slider.horizontal.3") { showCustomFields = true } }
                 }
             }
-            if let error { Section { Text(error).foregroundStyle(.red) } }
         }
-        .scrollContentBackground(.hidden).background(Color.creamWhite)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let error { MugshotFormError(message: error, identifier: "home.recipe.error") }
+        }
+        .homeRecipePage()
         .navigationTitle(draft.recipeID == nil ? "New recipe" : "Edit recipe")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            MugshotToolbarAction(placement: .cancellationAction) { Button("Close") { dismiss() } }
             ToolbarItem(placement: .primaryAction) { EditButton() }
+            MugshotToolbarAction(placement: .confirmationAction) {
+                Button("Save", action: save)
+                    .fontWeight(.semibold)
+                    .disabled(didSave || draft.content.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Save recipe")
+                    .accessibilityIdentifier("home.recipe.save")
+            }
         }
-        .safeAreaInset(edge: .bottom) {
-            Button("Save recipe") { save() }
-                .buttonStyle(PrimaryButtonStyle())
-                .frame(maxWidth: .infinity)
-                .disabled(draft.content.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("home.recipe.save")
-                .padding(.horizontal, DesignSystem.Space.md)
-                .padding(.vertical, DesignSystem.Space.sm)
-                .background(.ultraThinMaterial)
-        }
+        // Form scrolls only the caret clear of the keyboard. Reserve
+        // enough room for the label and bottom of a numeric row as well.
+        .safeAreaPadding(.bottom, DesignSystem.Space.xl)
+        .mugshotKeyboardControls()
+        .tint(.mugshotSageText)
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: draft) { _, value in
+        .onChange(of: draft) { previous, value in
+            if let error, error == previous.content.validationMessage, error != value.content.validationMessage {
+                self.error = nil
+            }
             autosaveTask?.cancel()
             autosaveTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -271,12 +307,20 @@ struct HomeRecipeEditorView: View {
         }
     }
     private func save() {
+        guard !didSave else { return }
         guard store.scope == originalScope else {
             error = "Your account changed. This recipe was not moved to another account."
             return
         }
-        do { let id = try store.saveRecipe(draft); didSave = true; onSaved(id); dismiss() }
-        catch { self.error = error.localizedDescription }
+        do {
+            let id = try store.saveRecipe(draft)
+            didSave = true
+            autosaveTask?.cancel()
+            onSaved(id)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 
@@ -284,7 +328,45 @@ private struct HomeRecipeLinkPickerPresentation: Identifiable {
     let id = UUID()
 }
 
+/// Both lists offer these exact four choices. The caller still owns
+/// the matching rules and, in the library, per-account scene restoration.
+struct HomeRecipeKindFilter: View {
+    @Binding var selection: HomeRecipeTemplate?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                option("All", value: nil)
+                option("Coffee", value: .coffee)
+                option("Components", value: .component)
+                option("Drinks", value: .drink)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Recipe kind")
+    }
+
+    private func option(_ title: String, value: HomeRecipeTemplate?) -> some View {
+        let selected = selection == value
+        return Button {
+            selection = value
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                .frame(minWidth: 44, minHeight: 44)
+                .overlay(alignment: .bottom) {
+                    if selected { Rectangle().fill(Color.mugshotSageText).frame(height: 2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 private struct HomeRecipeLinkPicker: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @ObservedObject var store: HomeRecipeWorkspaceStore
     let excluding: UUID?
     let onSelect: (HomeRecipeRecord, HomeRecipeVersion) -> Void
@@ -321,13 +403,9 @@ private struct HomeRecipeLinkPicker: View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Recipe kind", selection: $filter) {
-                        Text("All").tag(nil as HomeRecipeTemplate?)
-                        Text("Coffee").tag(HomeRecipeTemplate.coffee as HomeRecipeTemplate?)
-                        Text("Components").tag(HomeRecipeTemplate.component as HomeRecipeTemplate?)
-                        Text("Drinks").tag(HomeRecipeTemplate.drink as HomeRecipeTemplate?)
-                    }
-                    .pickerStyle(.segmented)
+                    HomeRecipeKindFilter(selection: $filter)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 if recipes.isEmpty {
                     ContentUnavailableView("No matching recipes", systemImage: "book.closed",
@@ -338,18 +416,20 @@ private struct HomeRecipeLinkPicker: View {
                             if let version = record.current {
                                 VStack(alignment: .leading, spacing: 8) {
                                     HomeRecipeRow(content: version.content)
-                                    HStack {
+                                    let actions = textSize >= .xxLarge
+                                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                        : AnyLayout(HStackLayout(spacing: 12))
+                                    actions {
                                         Button("Preview") {
                                             preview = HomeLinkedRecipeSheet(reference: HomeRecipeReference(recipeID: record.id, versionID: version.id))
                                         }
-                                        .buttonStyle(.borderless)
-                                        Spacer()
+                                        .buttonStyle(SecondaryButtonStyle())
+                                        if textSize < .xxLarge { Spacer(minLength: 0) }
                                         Button("Link version \(version.number)") {
                                             onSelect(record, version)
                                             dismiss()
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .tint(.mugshotSage)
+                                        .buttonStyle(PrimaryButtonStyle())
                                         .accessibilityIdentifier("home.recipe.link.\(version.id.uuidString)")
                                     }
                                 }
@@ -359,18 +439,19 @@ private struct HomeRecipeLinkPicker: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Search recipes, tags, beans, or gear")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Link a recipe")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .scrollContentBackground(.hidden)
-            .background(Color.creamWhite)
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .homeRecipePage()
             .sheet(item: $preview) { item in HomeLinkedRecipeDetail(store: store, reference: item.reference) }
         }
     }
 }
 
 struct HomeRecipeTemplateChooser: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let onSelect: (HomeRecipeTemplate) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -381,41 +462,49 @@ struct HomeRecipeTemplateChooser: View {
                     Text("What are you saving?")
                         .mugshotDisplay(size: 32)
                         .foregroundStyle(Color.espressoBrown)
-                    Text("Choose a useful starting point. You can add or remove any field later.")
-                        .foregroundStyle(Color.secondaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Start with a name. Add the details you’ll want next time.")
+                        .foregroundStyle(Color.roastBrown)
                 }
                 .padding(.bottom, DesignSystem.Space.xs)
 
                 ForEach(HomeRecipeTemplate.allCases.filter { $0 != .coffee }) { template in
+                    Divider()
                     Button { onSelect(template) } label: {
                         HStack(alignment: .top, spacing: DesignSystem.Space.md) {
-                            Image(systemName: template.symbol)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(Color.mugshotSageText)
-                                .frame(width: 42, height: 42)
-                                .background(Color.mugshotMint.opacity(0.3), in: Circle())
+                            if !textSize.isAccessibilitySize {
+                                Image(systemName: template.symbol)
+                                    .font(.title2.weight(.medium))
+                                    .foregroundStyle(Color.mugshotSageText)
+                                    .frame(width: 32)
+                                    .accessibilityHidden(true)
+                            }
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(template.title).font(.headline).foregroundStyle(Color.espressoBrown)
-                                Text(description(for: template)).font(.subheadline).foregroundStyle(Color.secondaryText)
+                                Text(description(for: template)).font(.subheadline).foregroundStyle(Color.roastBrown)
                                     .multilineTextAlignment(.leading)
                             }
                             Spacer(minLength: 4)
                             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color.mugshotSageText)
                         }
-                        .padding(DesignSystem.Space.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .cardStyle(shadow: DesignSystem.subtleShadow)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("home.recipe.template.\(template.rawValue)")
                 }
             }
             .padding(DesignSystem.Space.md)
+            .frame(maxWidth: 620, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .background(Color.creamWhite)
         .navigationTitle("New recipe")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Close") { dismiss() } } }
     }
 
     private func description(for template: HomeRecipeTemplate) -> String {
@@ -430,6 +519,8 @@ struct HomeRecipeTemplateChooser: View {
 }
 
 struct HomeRecipeCreationFlow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @ObservedObject var store: HomeRecipeWorkspaceStore
     let onSaved: (UUID) -> Void
     @State private var selectedTemplate: HomeRecipeTemplate?
@@ -444,7 +535,7 @@ struct HomeRecipeCreationFlow: View {
                 )
             } else {
                 HomeRecipeTemplateChooser { template in
-                    withAnimation(DesignSystem.Motion.base) { selectedTemplate = template }
+                    withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) { selectedTemplate = template }
                 }
             }
         }
@@ -466,11 +557,12 @@ private struct HomeRecipeFieldConfigurationScreen: View {
         List {
             Section {
                 Text("Rename, hide, or reorder fields for this recipe. Hiding a field keeps its saved value and calculations.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Color.roastBrown)
             }
             ForEach(fields) { $field in
                 VStack(alignment: .leading) {
                     TextField(field.metric.label, text: $field.label)
+                        .mugshotInput()
                         .accessibilityLabel("Label for \(field.metric.label)")
                     Toggle("Show field", isOn: $field.isVisible)
                 }
@@ -482,9 +574,10 @@ private struct HomeRecipeFieldConfigurationScreen: View {
             }
             Button("Use method defaults") { content.metricConfiguration = nil }
         }
+        .mugshotKeyboardControls()
         .navigationTitle("Preparation fields")
         .toolbar { EditButton() }
-        .scrollContentBackground(.hidden).background(Color.creamWhite)
+        .homeRecipePage()
     }
 }
 
@@ -500,18 +593,20 @@ struct HomeConfiguredTargetsEditor: View {
         if content.targets.calculation == .ratio {
             HomeNumberField(title: "Ratio · 1 to", value: $content.targets.ratio)
         } else {
-            LabeledContent("Calculated ratio", value: content.targets.resolvedRatio.map { "1:\(HomeRecipeContent.number($0))" } ?? "Not set")
+            HomeRecipeValue("Calculated ratio", value: content.targets.resolvedRatio.map { "1:\(HomeRecipeContent.number($0))" } ?? "Not set")
         }
         ForEach(content.configuredMetrics.filter(\.isVisible)) { field in
             let label = field.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? field.metric.label : field.label
             if field.metric == .output, content.targets.calculation == .ratio {
-                LabeledContent(label, value: content.targets.resolvedOutput.map { "\(HomeRecipeContent.number($0)) g" } ?? "Not set")
+                HomeRecipeValue(label, value: content.targets.resolvedOutput.map { "\(HomeRecipeContent.number($0)) g" } ?? "Not set")
             } else if let keyPath = field.metric.numericKeyPath {
                 HomeNumberField(title: label, value: Binding(get: { content.targets[keyPath: keyPath] }, set: { content.targets[keyPath: keyPath] = $0 }))
             } else if field.metric == .grind {
                 TextField(label, text: $content.targets.grind)
+                    .mugshotInput()
             } else if field.metric == .dilution {
                 TextField(label, text: $content.targets.dilution)
+                    .mugshotInput()
             }
         }
     }
@@ -520,14 +615,34 @@ struct HomeConfiguredTargetsEditor: View {
 struct HomeNumberField: View {
     let title: String
     @Binding var value: Double?
+    var format: FloatingPointFormatStyle<Double> = .number
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    @FocusState private var isEditing: Bool
+
     var body: some View {
-        HStack {
+        let stacked = textSize >= .xxLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             Text(title)
-            Spacer()
-            TextField("Optional", value: $value, format: .number)
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            TextField("Optional", value: $value, format: format)
+                .focused($isEditing)
+                .mugshotInput()
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+                .frame(minWidth: 88, maxWidth: stacked ? .infinity : 108, minHeight: 44)
                 .accessibilityLabel(title)
+                .accessibilityHint("Optional")
         }
+        // Form announces the whole row as the field. Keep the label
+        // tappable as well as the trailing numeric editor.
+        .contentShape(Rectangle())
+        .onTapGesture { isEditing = true }
     }
 }
 
@@ -552,7 +667,7 @@ struct HomeTargetsEditor: View {
         }
         if targets.calculation == .ratio {
             HomeNumberField(title: "Ratio · 1 to", value: $targets.ratio)
-            LabeledContent(method == .espresso ? "Target yield" : "Total water", value: targets.resolvedOutput.map { "\(HomeRecipeContent.number($0)) g" } ?? "Not set")
+            HomeRecipeValue(method == .espresso ? "Target yield" : "Total water", value: targets.resolvedOutput.map { "\(HomeRecipeContent.number($0)) g" } ?? "Not set")
         } else {
             HomeNumberField(
                 title: method == .espresso
@@ -560,11 +675,12 @@ struct HomeTargetsEditor: View {
                     : "\(method.outputLabel) (\(method.outputUnit))",
                 value: $targets.output
             )
-            LabeledContent("Ratio", value: targets.resolvedRatio.map { "1:\(HomeRecipeContent.number($0))" } ?? "Not set")
+            HomeRecipeValue("Ratio", value: targets.resolvedRatio.map { "1:\(HomeRecipeContent.number($0))" } ?? "Not set")
         }
         if method == .coldBrew {
             HomeNumberField(title: "Steep duration (hours)", value: Binding(get: { targets.steepSeconds.map { $0 / 3600 } }, set: { targets.steepSeconds = $0.map { $0 * 3600 } }))
             TextField("Serving dilution (optional)", text: $targets.dilution)
+                .mugshotInput()
         } else if method == .frenchPress || method == .immersion {
             HomeNumberField(title: "Steep time (minutes)", value: Binding(
                 get: { targets.steepSeconds.map { $0 / 60 } },
@@ -577,6 +693,7 @@ struct HomeTargetsEditor: View {
         DisclosureGroup("More details", isExpanded: $advanced) {
             if method == .pod { HomeNumberField(title: "Coffee dose (g)", value: $targets.dose) }
             TextField("Grinder setting", text: $targets.grind)
+                .mugshotInput()
             HomeNumberField(title: "Temperature (°C)", value: $targets.temperature)
             if method == .espresso {
                 HomeNumberField(title: "Preinfusion (seconds)", value: $targets.preinfusion)
@@ -589,21 +706,31 @@ struct HomeTargetsEditor: View {
 }
 
 struct HomeRecipeRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let content: HomeRecipeContent
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
             if content.template == .coffee || content.template == .preparation {
                 HomeMethodIconView(method: content.method, size: 24)
                     .frame(width: 32)
                     .accessibilityLabel(content.methodDisplayName)
             } else {
                 Image(systemName: content.template.symbol)
-                    .font(.title3).foregroundStyle(Color.mugshotSage).frame(width: 32)
+                    .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 32)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(content.name).font(.headline).foregroundStyle(Color.espressoBrown)
-                Text(content.summary.isEmpty ? "Saved reference" : content.summary).font(.caption).foregroundStyle(.secondary)
+                Text(content.displaySummary.isEmpty ? "Saved reference" : content.displaySummary)
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
             }
-        }.padding(.vertical, 5)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }

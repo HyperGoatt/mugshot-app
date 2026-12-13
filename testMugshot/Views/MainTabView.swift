@@ -11,6 +11,8 @@ struct MainTabView: View {
     @ObservedObject var dataManager: DataManager
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @AppStorage(MugshotGuestIntroductionPolicy.storageKey) private var hasSeenGuestIntroduction = false
     @StateObject private var tabCoordinator: TabCoordinator
     @StateObject private var mapLocationManager = LocationManager()
@@ -61,6 +63,10 @@ struct MainTabView: View {
     @State private var feedScrollToTopRequest = 0
     @State private var visitedTabs: Set<MugshotTab> = []
     @State private var safetyGeneration = 0
+    @State private var noticeHeight: CGFloat = 0
+#if DEBUG
+    @State private var dismissedReminderExample = false
+#endif
 
     init(dataManager: DataManager, initialTab: MugshotTab = .feed) {
         self.dataManager = dataManager
@@ -72,21 +78,132 @@ struct MainTabView: View {
     }
 
     private var coreScene: some View {
-        ZStack(alignment: .bottom) {
+        VStack(spacing: 0) {
+            // Keep a single instance of each notice, including the recovery
+            // banner's dismissal state. Even several simultaneous failures
+            // must leave room for the current tab and its navigation.
+            ScrollView {
+                statusBars
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        noticeHeight = height
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .containerRelativeFrame(.vertical) { available, _ in
+                min(available * 0.4, noticeHeight)
+            }
+            // A native scroll view can otherwise draw a previous action
+            // under the clock as it leaves the top of this region.
+            .clipped()
+            .accessibilityIdentifier("mugshot.statusNotices")
+            .accessibilityHidden(noticeHeight == 0)
+
+            tabScene
+        }
+        .environmentObject(tabCoordinator)
+        .onPreferenceChange(MugshotBottomNavHiddenPreferenceKey.self) { isHidden in
+            withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
+                isBottomNavHidden = isHidden
+            }
+        }
+        .tint(.mugshotSage)
+        .background(Color.creamWhite.ignoresSafeArea())
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private var statusBars: some View {
+        VStack(spacing: 0) {
+            if mugsyReminders.pendingIntent?.accountID == authModel.authenticatedUser?.id,
+               mugsyReminders.pendingIntent != nil, let message = mugsyReminders.errorMessage {
+                MugshotConnectionNotice(kind: .reminder, message: message) {
+                    Task {
+                        await mugsyReminders.activate(accountID: authModel.authenticatedUser?.id)
+                        await handlePendingMugsyIntent()
+                    }
+                }
+            }
+            if let activeMugsyIntent {
+                MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsNotificationSettings = true },
+                    onClose: { self.activeMugsyIntent = nil })
+            }
+#if DEBUG
+            if showsNoticeExamples, !dismissedReminderExample {
+                MugshotConnectionNotice(
+                    kind: .reminder,
+                    message: "Reconnect to open this reminder. Your journal is still here."
+                ) {
+                    dismissedReminderExample = true
+                }
+            }
+            if MugshotLaunchEnvironment.isUITesting,
+               ProcessInfo.processInfo.arguments.contains("--ui-testing-offline-session") {
+                MugshotConnectionNotice(
+                    kind: .session,
+                    message: "Mugshot couldn’t verify your session. Check your connection and try again. Your local journal is still safe on this device.",
+                    retry: {}
+                )
+            }
+#endif
+            if let sessionMessage {
+                MugshotConnectionNotice(kind: .session, message: sessionMessage) {
+                    Task { await authModel.restoreSession(dataManager: dataManager) }
+                }
+            }
+            AutomaticSipRecoveryBanner(
+                state: automaticSipRecovery.state,
+                issues: automaticSipRecovery.issues,
+                retry: automaticSipRecovery.retryNow,
+                review: { showsSipRecoveryReview = true }
+            )
+            if let action = enforcementStore.primaryAction {
+                EnforcementStatusBanner(
+                    action: action,
+                    additionalActiveCount: max(enforcementStore.activeCount - 1, 0)
+                ) {
+                    showsEnforcementCenter = true
+                }
+            }
+#if DEBUG
+            if showsNoticeExamples {
+                EnforcementStatusBanner(action: SafetyPresentationPreview.previewAction, additionalActiveCount: 1) {
+                    showsEnforcementCenter = true
+                }
+            }
+#endif
+        }
+    }
+
+#if DEBUG
+    private var showsNoticeExamples: Bool {
+        MugshotLaunchEnvironment.isUITesting &&
+            ProcessInfo.processInfo.arguments.contains("--ui-testing-notice-examples")
+    }
+#endif
+
+    private var tabScene: some View {
+        // Capture the selected value for each mounted tab's environment and
+        // accessibility state, including the transition into the composer.
+        let activeTab = tabCoordinator.selectedTab
+        return ZStack(alignment: .bottom) {
             ZStack {
                 ForEach([MugshotTab.map, .feed, .saved, .journal], id: \.self) { tab in
-                    if visitedTabs.contains(tab) || tabCoordinator.selectedTab == tab {
+                    if visitedTabs.contains(tab) || activeTab == tab {
                         tabContent(tab)
-                            .environment(\.isMugshotTabActive, tabCoordinator.selectedTab == tab)
-                            .opacity(tabCoordinator.selectedTab == tab ? 1 : 0)
-                            .allowsHitTesting(tabCoordinator.selectedTab == tab)
-                            .accessibilityHidden(tabCoordinator.selectedTab != tab)
+                            // Map draws its camera edge to edge but positions
+                            // controls above the dock and system safe area.
+                            .padding(.bottom, tab == .map || isBottomNavHidden ? 0 : MugshotBottomNav.height)
+                            .environment(\.isMugshotTabActive, activeTab == tab)
+                            .opacity(activeTab == tab ? 1 : 0)
+                            .allowsHitTesting(activeTab == tab)
+                            .accessibilityHidden(activeTab != tab)
                             .transformPreference(MugshotBottomNavHiddenPreferenceKey.self) { hidden in
-                                if tabCoordinator.selectedTab != tab { hidden = false }
+                                if activeTab != tab { hidden = false }
                             }
                     }
                 }
-                if tabCoordinator.selectedTab == .add { tabContent(.add) }
+                if activeTab == .add {
+                    tabContent(.add).ignoresSafeArea(.container, edges: .bottom)
+                }
             }
             .id("\(authModel.authenticatedUser?.id.uuidString ?? "guest")|\(safetyGeneration)")
             .onAppear { visitedTabs.insert(tabCoordinator.selectedTab) }
@@ -99,80 +216,19 @@ struct MainTabView: View {
                 visitedTabs = [tabCoordinator.selectedTab]
                 Task { await ProtectedImageStore.shared.switchAccount(authModel.authenticatedUser?.id.uuidString ?? "anonymous") }
             }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.creamWhite)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.creamWhite)
 
             if tabCoordinator.selectedTab != .add, !isBottomNavHidden {
                 MugshotBottomNav(
-                    selectedTab: gatedTabSelection,
+                    selectedTab: activeTab,
+                    onSelect: { gatedTabSelection.wrappedValue = $0 },
                     onReselect: handleTabReselection
                 )
                     .transition(.opacity)
                     .zIndex(1)
             }
-
-            if let productTourStep {
-                MugshotProductTourOverlay(
-                    step: productTourStep,
-                    isWorking: isCompletingProductTour,
-                    errorMessage: authModel.capturePreferencesError,
-                    onNext: advanceProductTour,
-                    onBack: goBackInProductTour,
-                    onSkip: skipProductTour,
-                    onStartFirstSip: { completeProductTour(startsFirstSip: true) },
-                    onLater: { completeProductTour(startsFirstSip: false) }
-                )
-                .zIndex(5)
-            }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if mugsyReminders.pendingIntent?.accountID == authModel.authenticatedUser?.id,
-                   mugsyReminders.pendingIntent != nil, let message = mugsyReminders.errorMessage {
-                    MugsyReminderRouteStatus(message: message) {
-                        Task {
-                            await mugsyReminders.activate(accountID: authModel.authenticatedUser?.id)
-                            await handlePendingMugsyIntent()
-                        }
-                    }
-                }
-                if let activeMugsyIntent {
-                    MugsyReminderContextBar(intent: activeMugsyIntent, onSettings: { showsNotificationSettings = true },
-                        onClose: { self.activeMugsyIntent = nil })
-                }
-                if let sessionMessage {
-                    SessionUnavailableBanner(message: sessionMessage) {
-                        Task { await authModel.restoreSession(dataManager: dataManager) }
-                    }
-                }
-                AutomaticSipRecoveryBanner(
-                    state: automaticSipRecovery.state,
-                    retry: automaticSipRecovery.retryNow,
-                    review: { showsSipRecoveryReview = true }
-                )
-                if let action = enforcementStore.primaryAction {
-                    EnforcementStatusBanner(
-                        action: action,
-                        additionalActiveCount: max(enforcementStore.activeCount - 1, 0)
-                    ) {
-                        showsEnforcementCenter = true
-                    }
-                }
-            }
-        }
-        .environmentObject(tabCoordinator)
-        .onPreferenceChange(MugshotBottomNavHiddenPreferenceKey.self) { isHidden in
-            withAnimation(DesignSystem.Motion.fast) {
-                isBottomNavHidden = isHidden
-            }
-        }
-        .tint(.mugshotSage)
-        .background(Color.creamWhite.ignoresSafeArea())
-        // The dock deliberately extends through the container safe area so it
-        // sits with the home indicator instead of hovering a full safe-area
-        // height above it.
-        .ignoresSafeArea(.container, edges: .bottom)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private var primaryLifecycleScene: some View {
@@ -358,7 +414,7 @@ struct MainTabView: View {
             ),
             presenting: placeImportCoordinator.recovery
         ) { recovery in
-            Button("Keep in Want to Try") {
+            Button(recovery.keepActionTitle) {
                 Task {
                     await placeImportCoordinator.keepInWantToTry(
                         recovery.command,
@@ -383,9 +439,7 @@ struct MainTabView: View {
                 placeImportCoordinator.dismissRecovery()
             }
         } message: { recovery in
-            Text(
-                "\(recovery.command.name) is saved to Want to Try, but \(recovery.command.destinationListTitle ?? "the selected list") is no longer writable."
-            )
+            Text(recovery.destinationMessage)
         }
     }
 
@@ -534,19 +588,42 @@ struct MainTabView: View {
                 .interactiveDismissDisabled(authModel.isMergingGuestSaved)
         }
         .fullScreenCover(isPresented: signedInOnboardingPresentation) {
-            MugshotSignedInOnboardingView(
-                initialGoal: authModel.capturePreferences.onboardingGoal ?? productTourGoal,
-                initialStep: signedInOnboardingInitialStep,
-                onStarted: {
-                    if signedInOnboardingStartedAt == nil {
-                        signedInOnboardingStartedAt = .now
-                    }
-                },
-                onBeginTour: beginProductTour,
-                onSkip: {
-                    await skipSignedInOnboarding()
+            // Keep one modal accessibility boundary while moving between
+            // introduction and live tabs. The mounted tabs keep their own state.
+            Group {
+                if let productTourStep {
+                    MugshotProductTourOverlay(
+                        step: productTourStep,
+                        destination: tabCoordinator.selectedTab,
+                        isWorking: isCompletingProductTour,
+                        errorMessage: authModel.capturePreferencesError,
+                        onNext: advanceProductTour,
+                        onBack: goBackInProductTour,
+                        onSkip: skipProductTour,
+                        onStartFirstSip: { completeProductTour(startsFirstSip: true) },
+                        onLater: { completeProductTour(startsFirstSip: false) }
+                    )
+                    .presentationBackground(.clear)
+                    .interactiveDismissDisabled(true)
+                } else {
+                    MugshotSignedInOnboardingView(
+                        initialGoal: authModel.capturePreferences.onboardingGoal ?? productTourGoal,
+                        initialStep: signedInOnboardingInitialStep,
+                        onStarted: {
+                            if signedInOnboardingStartedAt == nil {
+                                signedInOnboardingStartedAt = .now
+                            }
+                        },
+                        onBeginTour: beginProductTour,
+                        onSkip: {
+                            await skipSignedInOnboarding()
+                        }
+                    )
                 }
-            )
+            }
+            // The cover uses a separate hosting controller. Apply the same
+            // Debug text-size override to its root as to the tabs beneath it.
+            .modifier(MugshotDebugDynamicTypeModifier())
         }
         .sheet(isPresented: $showsActivityCenter, onDismiss: {
             guard let reminder = pendingInboxReminder else { return }
@@ -593,7 +670,7 @@ struct MainTabView: View {
                     .navigationTitle("Activity")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        MugshotToolbarAction(placement: .confirmationAction) {
                             Button("Close") { showsActivityCenter = false }
                         }
                     }
@@ -607,7 +684,7 @@ struct MainTabView: View {
                 EnforcementCenterView()
                     .environmentObject(authModel)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
+                        MugshotToolbarAction(placement: .confirmationAction) {
                             Button("Done") { showsEnforcementCenter = false }
                         }
                     }
@@ -646,6 +723,11 @@ struct MainTabView: View {
                     dataManager: dataManager
                 )
                 .environmentObject(authModel)
+                .toolbar {
+                    MugshotToolbarAction(placement: .confirmationAction) {
+                        Button("Done") { sharedProfileRoute = nil }
+                    }
+                }
             }
         }
         .sheet(item: $publicCafeListRoute) { route in
@@ -656,7 +738,7 @@ struct MainTabView: View {
                     currentUserID: authModel.authenticatedUser?.id
                 )
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    MugshotToolbarAction(placement: .confirmationAction) {
                         Button("Done") { publicCafeListRoute = nil }
                     }
                 }
@@ -801,6 +883,7 @@ struct MainTabView: View {
             MapTabView(
                 dataManager: dataManager,
                 locationManager: mapLocationManager,
+                dockHeight: MugshotBottomNav.height,
                 hidesUserLocation: productTourStep == .map,
                 onLogVisitRequested: beginCafeSip,
                 onAuthenticationRequired: requestAuthentication
@@ -964,7 +1047,7 @@ struct MainTabView: View {
     private func requestDraftAuthentication() {
         requestAuthentication(
             title: "Save this draft to your journal",
-            message: "Your draft is safe on this device. Sign in or create an account to keep it in your journal. Nothing publishes until you return and tap Publish.",
+            message: "Your draft stays on this device. Sign in or create an account, then review the audience. Nothing publishes until you return and confirm.",
             analyticsSource: "guest_publish"
         )
     }
@@ -1351,7 +1434,7 @@ struct MainTabView: View {
     }
 
     private func setProductTourStep(_ step: MugshotProductTourStep) {
-        withAnimation(DesignSystem.Motion.slow) {
+        withAnimation((motionOverride ?? reduceMotion) ? nil : MugshotMotion.reveal) {
             tabCoordinator.selectedTab = step.tab
             productTourStep = step
         }
@@ -1485,9 +1568,7 @@ struct MainTabView: View {
         completedProductTourSteps = []
         signedInOnboardingInitialStep = .welcome
         signedInOnboardingStartedAt = .now
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            showsSignedInOnboarding = true
-        }
+        showsSignedInOnboarding = true
 #endif
     }
 
@@ -1504,7 +1585,8 @@ struct MainTabView: View {
     private var requiresSignedInOnboarding: Bool {
 #if DEBUG
         if MugshotLaunchEnvironment.shouldShowSignedInOnboardingDesignQA {
-            return true
+            // Once presented, the introduction and tour own the cover.
+            return !didPresentOnboardingDesignQA
         }
 #endif
         return false
@@ -1512,7 +1594,7 @@ struct MainTabView: View {
 
     private var signedInOnboardingPresentation: Binding<Bool> {
         Binding(
-            get: { showsSignedInOnboarding || requiresSignedInOnboarding },
+            get: { showsSignedInOnboarding || productTourStep != nil || requiresSignedInOnboarding },
             set: { isPresented in
                 if isPresented {
                     showsSignedInOnboarding = true
@@ -1604,36 +1686,96 @@ struct MainTabView: View {
     }
 }
 
-private struct SessionUnavailableBanner: View {
+extension PendingPlaceImportRecovery {
+    var keepActionTitle: String {
+        command.wantToTry ? "Keep in Want to Try" : "Finish without a list"
+    }
+
+    var destinationMessage: String {
+        let destination = command.destinationListTitle ?? "the selected list"
+        let message = "Mugshot couldn’t add \(command.name) to \(destination)."
+        let visibility = eligibleLists.isEmpty ? "" : " People who can view a list can see the cafe."
+        return "\(message)\(visibility) Not now leaves the request queued."
+    }
+}
+
+struct MugshotConnectionNotice: View {
+    enum Kind { case reminder, session }
+    let kind: Kind
     let message: String
     let retry: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var showingDetails = false
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.espressoBrown)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.espressoBrown)
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "wifi.exclamationmark")
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityHidden(true)
+            }
+            if textSize.isAccessibilitySize {
+                details
+            } else {
+                ViewThatFits(in: .vertical) {
+                    explanation
+                    details
+                }
+                .frame(maxWidth: .infinity, maxHeight: 136, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+            }
 
-            Spacer(minLength: 4)
-
-            Button("Retry", action: retry)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.roastBrown)
+            Button(action: retry) {
+                Text(kind == .session ? "Retry" : "Try again")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.roastBrown)
+                    .frame(minWidth: 60, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner.retry" : "mugsy.destination.retry")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color.sandBeige)
-        .overlay(alignment: .bottom) {
-            Divider().overlay(Color.mugshotLine)
-        }
+        .frame(maxWidth: 680, alignment: .leading)
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.vertical, DesignSystem.Space.xs)
+        .frame(maxWidth: .infinity)
+        .background(kind == .session ? Color.sandBeige : Color.mugshotMint.opacity(0.45))
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sessionUnavailableBanner")
+        .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner" : "mugsy.destination.notice")
+        .alert(kind == .session ? "Session unavailable" : "Reminder unavailable", isPresented: $showingDetails) {
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text(message)
+        }
+    }
+
+    private var details: some View {
+        Button { showingDetails = true } label: {
+            Label(kind == .session ? "Session issue" : "Reminder issue", systemImage: "info.circle")
+                .font(.footnote.weight(.medium))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.espressoBrown)
+        .accessibilityValue(message)
+        .accessibilityHint(kind == .session ? "Shows session details" : "Shows reminder details")
+        .accessibilityIdentifier(kind == .session ? "sessionUnavailableBanner.details" : "mugsy.destination.details")
+    }
+
+    private var explanation: some View {
+        Text(message)
+            .font(.footnote)
+            .foregroundStyle(Color.espressoBrown)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1657,12 +1799,22 @@ private struct AuthenticationPrompt: Identifiable {
     let message: String
 }
 
-private struct GuestSavedMergeView: View {
+struct GuestSavedMergeView: View {
     @ObservedObject var dataManager: DataManager
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var cafes: [Cafe] { authModel.pendingGuestSavedCafes }
+    private var cafes: [Cafe] {
+#if DEBUG
+        if MugshotLaunchEnvironment.isUITesting, ProcessInfo.processInfo.arguments.contains("--ui-testing-entry=merge") {
+            return SavedAuditFixtures.appData(for: .populated, signedOut: true).cafes
+                .filter { $0.isFavorite || $0.wantToTry }
+        }
+#endif
+        return authModel.pendingGuestSavedCafes
+    }
+
     private var favoriteCount: Int { cafes.filter(\.isFavorite).count }
     private var wantToTryCount: Int { cafes.filter(\.wantToTry).count }
 
@@ -1671,53 +1823,65 @@ private struct GuestSavedMergeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Bring your guest saves with you?")
+                        Text("Merge your guest saves?")
                             .mugshotDisplay(size: 30)
                             .foregroundColor(.espressoBrown)
-                        Text("Mugshot found cafes you saved before signing in. Review the count, then merge them into this account or leave them safely on this device.")
-                            .font(.system(size: 14))
+                        Text("Bring these cafes into this account. A cafe can be in both groups.")
+                            .font(.body)
                             .foregroundColor(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    HStack(spacing: 12) {
+                    let stats = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    stats {
                         mergeStat(title: "Favorites", value: favoriteCount, icon: "heart.fill")
                         mergeStat(title: "Want to Try", value: wantToTryCount, icon: "bookmark.fill")
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(cafes.prefix(4)) { cafe in
                             HStack(spacing: 10) {
                                 Image(systemName: cafe.isFavorite ? "heart.fill" : "bookmark.fill")
-                                    .foregroundColor(.mugshotSage)
+                                    .accessibilityLabel(cafe.isFavorite && cafe.wantToTry
+                                        ? "Favorite and Want to Try"
+                                        : (cafe.isFavorite ? "Favorite" : "Want to Try"))
+                                    .foregroundStyle(Color.mugshotSageText)
                                     .frame(width: 28)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(cafe.name)
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.body.weight(.semibold))
                                         .foregroundColor(.espressoBrown)
                                     if !cafe.address.isEmpty {
                                         Text(cafe.address)
-                                            .font(.system(size: 12))
-                                            .foregroundColor(.tertiaryText)
-                                            .lineLimit(1)
+                                            .font(.footnote)
+                                            .foregroundStyle(Color.roastBrown)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                     }
                                 }
-                                Spacer()
+                                Spacer(minLength: 0)
                             }
+                            .accessibilityElement(children: .combine)
                         }
 
                         if cafes.count > 4 {
                             Text("And \(cafes.count - 4) more")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.secondaryText)
                         }
                     }
-                    .padding(16)
-                    .cardStyle()
+
+                    Divider()
+                    Text("Merging moves any guest Home recipes, makes, drafts, beans and equipment to this account on this device before the cafes sync. Choose Not now to keep guest saves separate.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     if let error = authModel.guestSavedMergeError {
                         Text(error)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.subheadline)
                             .foregroundColor(.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1734,24 +1898,30 @@ private struct GuestSavedMergeView: View {
                                 ProgressView().tint(.foamWhite)
                             }
                             Text("Merge \(cafes.count) cafe\(cafes.count == 1 ? "" : "s")")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(authModel.isMergingGuestSaved)
 
-                    Button("Not now") {
+                    Button {
                         authModel.postponeGuestSavedMerge()
                         dismiss()
+                    } label: {
+                        Text("Not now")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.roastBrown)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.roastBrown)
-                    .frame(maxWidth: .infinity)
                     .disabled(authModel.isMergingGuestSaved)
                 }
-                .padding(22)
+                .padding(20)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
+            .clipped()
             .background(Color.creamWhite)
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -1760,38 +1930,34 @@ private struct GuestSavedMergeView: View {
     private func mergeStat(title: String, value: Int, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.secondaryText)
             Text("\(value)")
-                .font(.system(size: 24, weight: .bold))
+                .font(.title2.weight(.semibold))
                 .foregroundColor(.espressoBrown)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color.sandBeige.opacity(0.58))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct MugshotBottomNav: View {
-    @Binding var selectedTab: MugshotTab
+    let selectedTab: MugshotTab
+    let onSelect: (MugshotTab) -> Void
     let onReselect: (MugshotTab) -> Void
     @State private var dragPosition: CGFloat?
-    @State private var isSettlingSelection = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var lastReselectedTab: MugshotTab?
     @State private var lastReselectionAt = Date.distantPast
 
     private enum Metrics {
         static let contentHeight: CGFloat = 62
-        static let standardItemWidth: CGFloat = 60
-        static let addControlDiameter: CGFloat = 52
+        static let verticalInset = DesignSystem.Space.xxs
         static let lensWidth: CGFloat = 70
-        static let lensHeight: CGFloat = 66
-        static let lensCornerRadius: CGFloat = 25
-        static let iconSize: CGFloat = 20
-        static let addIconSize: CGFloat = 22
-        static let labelSize: CGFloat = 11
     }
+
+    static let height = Metrics.contentHeight + 2 * Metrics.verticalInset
 
     private let items: [MugshotTabItem] = [
         MugshotTabItem(tab: .map, title: "Map", icon: "map"),
@@ -1802,255 +1968,77 @@ private struct MugshotBottomNav: View {
     ]
 
     var body: some View {
-        ZStack {
-            glassNavigationLayer
-
-            addForegroundIconLayer
-                .frame(height: Metrics.contentHeight)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            if showsRestingSelection {
-                restingSelectedLayer
-                    .frame(height: Metrics.contentHeight)
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let itemWidth = width / CGFloat(items.count)
+            ZStack {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
+                    .fill(Color.sandBeige)
+                    .frame(width: max(0, min(itemWidth - 4, Metrics.lensWidth)), height: 56)
+                    .position(x: activeLensPosition(width: width), y: proxy.size.height / 2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.top, 6)
-        .padding(.bottom, 7)
-        .modifier(MugshotBottomNavGlassStyle())
-        .padding(.horizontal, 12)
-        .padding(.bottom, 16)
-    }
 
-    @ViewBuilder
-    private var glassNavigationLayer: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 14) {
-                navItems
-            }
-        } else {
-            navItems
-        }
-    }
-
-    private var navItems: some View {
-        GeometryReader { proxy in
-            let lensPosition = activeLensPosition(width: proxy.size.width)
-
-            ZStack {
-                HStack(alignment: .center, spacing: 0) {
+                HStack(spacing: 0) {
                     ForEach(items) { item in
+                        let selected = selectedTab == item.tab
                         Button {
                             settleSelection(on: item.tab)
                         } label: {
-                            baseItem(item)
+                            VStack(spacing: 3) {
+                                if item.tab == .add {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 18, weight: .bold))
+                                        .foregroundStyle(Color.foamWhite)
+                                        .frame(width: 32, height: 32)
+                                        .background(Color.mugshotSageText, in: Circle())
+                                } else {
+                                    Image(systemName: selected ? selectedIcon(for: item.icon) : item.icon)
+                                        .font(.system(size: 20, weight: selected ? .bold : .medium))
+                                        .frame(height: 32)
+                                }
+                                Text(item.title)
+                                    .font(.system(size: 12, weight: selected ? .bold : .medium))
+                            }
+                            .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                            .frame(maxWidth: .infinity, minHeight: Metrics.contentHeight)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
                         .accessibilityLabel(item.title)
                         .accessibilityIdentifier("mugshot.tab.\(item.title.lowercased())")
-                        .accessibilityValue(selectedTab == item.tab ? "Selected" : "")
+                        .accessibilityValue(selected ? "Selected" : "")
                         .accessibilityHint(item.tab == .add ? "Opens the guided sip composer" : "Switches to the \(item.title) tab")
-                        .accessibilityAddTraits(selectedTab == item.tab ? .isSelected : [])
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityShowsLargeContentViewer {
+                            Label(item.title, systemImage: item.icon)
+                        }
                     }
                 }
-
-                if !showsRestingSelection {
-                    mintIconLayer
-                        .mask {
-                            selectionShape
-                                .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
-                                .position(x: lensPosition, y: proxy.size.height / 2)
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-
-                selectionGlassLens
-                    .position(x: lensPosition, y: proxy.size.height / 2)
-                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
-            .highPriorityGesture(dragGesture(width: proxy.size.width))
+            .highPriorityGesture(dragGesture(width: width))
             .simultaneousGesture(
                 SpatialTapGesture()
                     .onEnded { value in
-                        let target = nearestTab(to: value.location.x, width: proxy.size.width)
+                        let target = nearestTab(to: value.location.x, width: width)
                         guard target == selectedTab else { return }
                         performReselection(on: target)
                     }
             )
         }
-        .frame(height: Metrics.contentHeight)
-    }
-
-    @ViewBuilder
-    private func baseItem(_ item: MugshotTabItem) -> some View {
-        if showsRestingSelection, item.tab == selectedTab, item.tab != .add {
-            // Keep a rendered hit target beneath the separate selected-state
-            // layer. A fully clear label can be dropped from hit testing by
-            // the native glass container, which prevents same-tab reselection.
-            restingSelectedItem(item)
-                .opacity(0.001)
-        } else if item.tab == .add {
-            addButton
-        } else {
-            standardItem(item)
-        }
-    }
-
-    private func standardItem(_ item: MugshotTabItem) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: item.icon)
-                .font(.system(size: Metrics.iconSize, weight: .semibold))
-            Text(item.title)
-                .font(.system(size: Metrics.labelSize, weight: .semibold))
-        }
-        .foregroundColor(.tertiaryText)
-        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-    }
-
-    private var addButton: some View {
-        let control = Color.clear
-            .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
-
-        return VStack(spacing: 2) {
-            control
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(
-                    Circle()
-                        .stroke(Color.foamWhite.opacity(0.48), lineWidth: 1)
-                )
-                .shadow(
-                    color: Color.black.opacity(0.08),
-                    radius: 7,
-                    x: 0,
-                    y: 4
-                )
-
-            Text("Add")
-                .font(.system(size: Metrics.labelSize, weight: .semibold))
-                .foregroundColor(.tertiaryText)
-        }
-        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-    }
-
-    private var mintIconLayer: some View {
-        HStack(alignment: .center, spacing: 0) {
-            ForEach(items) { item in
-                Group {
-                    if item.tab == .add {
-                        Color.clear
-                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-                    } else {
-                        mintStandardIcon(item)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func mintStandardIcon(_ item: MugshotTabItem) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: selectedIcon(for: item.icon))
-                .font(.system(size: Metrics.iconSize, weight: .bold))
-                .foregroundColor(.mugshotMint)
-            Text(item.title)
-                .font(.system(size: Metrics.labelSize, weight: .semibold))
-                .hidden()
-        }
-        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-    }
-
-    private var selectionGlassLens: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                Color.clear
-                    .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
-                    .glassEffect(
-                        .clear.interactive(),
-                        in: .rect(cornerRadius: Metrics.lensCornerRadius)
-                    )
-                    .overlay(selectionStroke)
-            } else {
-                RoundedRectangle(cornerRadius: Metrics.lensCornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
-                    .overlay(selectionStroke)
-            }
-        }
-        .shadow(color: Color.mugshotSage.opacity(0.12), radius: 8, x: 0, y: 3)
-        .accessibilityHidden(true)
-    }
-
-    private var selectionShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Metrics.lensCornerRadius, style: .continuous)
-    }
-
-    private var selectionStroke: some View {
-        selectionShape.stroke(Color.foamWhite.opacity(0.50), lineWidth: 1)
-    }
-
-    private var showsRestingSelection: Bool {
-        dragPosition == nil && !isSettlingSelection
-    }
-
-    private var addForegroundIconLayer: some View {
-        GeometryReader { proxy in
-            let lensPosition = activeLensPosition(width: proxy.size.width)
-
-            ZStack {
-                addIconStrip(color: .tertiaryText)
-
-                addIconStrip(color: .mugshotMint)
-                    .mask {
-                        selectionShape
-                            .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
-                            .position(x: lensPosition, y: proxy.size.height / 2)
-                    }
-            }
-        }
-    }
-
-    private func addIconStrip(color: Color) -> some View {
-        HStack(alignment: .center, spacing: 0) {
-            ForEach(items) { item in
-                Group {
-                    if item.tab == .add {
-                        addForegroundIcon(color: color)
-                    } else {
-                        Color.clear
-                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func addForegroundIcon(color: Color) -> some View {
-        VStack(spacing: 2) {
-            Image(systemName: "plus")
-                .font(.system(size: Metrics.addIconSize, weight: .bold))
-                .foregroundColor(color)
-                .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
-            Text("Add")
-                .font(.system(size: Metrics.labelSize, weight: .semibold))
-                .hidden()
-        }
-        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+        .frame(maxWidth: 680, minHeight: Metrics.contentHeight, maxHeight: Metrics.contentHeight)
+        .padding(.horizontal, 12)
+        .padding(.vertical, Metrics.verticalInset)
+        .frame(maxWidth: .infinity)
+        .background(Color.foamWhite.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Divider() }
     }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
             .onChanged { value in
                 let position = clamped(position: value.location.x, width: width)
-                isSettlingSelection = false
                 dragPosition = position
             }
             .onEnded { value in
@@ -2059,61 +2047,15 @@ private struct MugshotBottomNav: View {
             }
     }
 
-    private var restingSelectedLayer: some View {
-        HStack(alignment: .center, spacing: 0) {
-            ForEach(items) { item in
-                Group {
-                    if item.tab == selectedTab {
-                        restingSelectedItem(item)
-                    } else {
-                        Color.clear
-                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func restingSelectedItem(_ item: MugshotTabItem) -> some View {
-        if item.tab == .add {
-            VStack(spacing: 2) {
-                Image(systemName: "plus")
-                    .font(.system(size: Metrics.addIconSize, weight: .bold))
-                    .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
-                    .foregroundColor(.mugshotMint)
-                Text(item.title)
-                    .font(.system(size: Metrics.labelSize, weight: .bold))
-                    .foregroundColor(.mugshotSageText)
-            }
-            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-        } else {
-            VStack(spacing: 3) {
-                Image(systemName: selectedIcon(for: item.icon))
-                    .font(.system(size: Metrics.iconSize, weight: .bold))
-                    .foregroundColor(.mugshotMint)
-                Text(item.title)
-                    .font(.system(size: Metrics.labelSize, weight: .bold))
-                    .foregroundColor(.mugshotSageText)
-            }
-            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
-        }
-    }
-
     private func settleSelection(on target: MugshotTab) {
         guard target != selectedTab || dragPosition != nil else {
             performReselection(on: target)
             return
         }
 
-        isSettlingSelection = true
-        withAnimation(DesignSystem.Motion.base) {
-            selectedTab = target
+        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) {
+            onSelect(target)
             dragPosition = nil
-        } completion: {
-            guard selectedTab == target, dragPosition == nil else { return }
-            isSettlingSelection = false
         }
     }
 
@@ -2139,13 +2081,14 @@ private struct MugshotBottomNav: View {
     }
 
     private func nearestTab(to position: CGFloat, width: CGFloat) -> MugshotTab {
+        guard width > 0 else { return selectedTab }
         let itemWidth = width / CGFloat(items.count)
         let index = Int((position / itemWidth).rounded(.down))
         return items[min(max(index, 0), items.count - 1)].tab
     }
 
     private func clamped(position: CGFloat, width: CGFloat) -> CGFloat {
-        let inset = Metrics.lensWidth / 2
+        let inset = min(Metrics.lensWidth, width / CGFloat(items.count)) / 2
         return min(max(position, inset), width - inset)
     }
 
@@ -2164,25 +2107,6 @@ private struct MugshotBottomNav: View {
         }
     }
 
-}
-
-private struct MugshotBottomNavGlassStyle: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 36, style: .continuous)
-
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: .rect(cornerRadius: 36))
-                .overlay(shape.stroke(Color.foamWhite.opacity(0.58), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.11), radius: 20, x: 0, y: -5)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.stroke(Color.mugshotLine.opacity(0.72), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.11), radius: 20, x: 0, y: -5)
-        }
-    }
 }
 
 private struct MugshotTabItem: Identifiable {

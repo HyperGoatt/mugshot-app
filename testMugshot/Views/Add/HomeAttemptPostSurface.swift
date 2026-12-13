@@ -102,28 +102,22 @@ struct HomeRecipeSharingConsent: View {
         NavigationStack {
             List {
                 if let projection {
-                    Section {
-                        Text(projection.recipeName).font(.headline)
-                        Text("Version \(projection.versionNumber)")
-                        LabeledContent("Current recipe audience", value: projection.visibilityValue.capitalized)
-                        LabeledContent("Proposed audience", value: projection.visibilityValue == "everyone" ? "Everyone (unchanged)" : audience.rawValue)
-                        Text("Your post does not share linked component instructions. This recipe’s audience changes only when posting completes.")
-                        if audience == .everyone {
-                            Text("People may save and adapt this version. Copies already saved may remain available if you change visibility later.")
-                        }
+                    HomeRecipeSharingTerms(projection: projection, audience: audience) {
+                        onConfirm(HomeRecipePostAttachment(versionID: reference.versionID,
+                            audience: audience.supabaseValue, acknowledgesSharing: true))
                     }
-                    if audience != .everyone || ["original", "adapted"].contains(projection.sourceKindValue) {
-                        Button("Confirm and attach") {
-                            onConfirm(HomeRecipePostAttachment(versionID: reference.versionID,
-                                audience: audience.supabaseValue, acknowledgesSharing: true))
-                        }.buttonStyle(.borderedProminent).tint(.mugshotSage)
-                    } else {
-                        Text("This source cannot share instructions with Everyone. Choose Friends or leave it unattached.")
-                    }
-                } else if let error { Text(error) }
-                else { ProgressView("Checking recipe permissions…") }
-            }.navigationTitle("Share recipe instructions?")
-                .toolbar { Button("Cancel") { dismiss() } }
+                } else if let error {
+                    Label(error, systemImage: "lock.fill")
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ProgressView("Checking recipe permissions…")
+                }
+            }
+                .homeRecipePage()
+                .navigationTitle("Share instructions?")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 .task {
                     guard let ownerID else { error = "Sign in before attaching recipe instructions."; return }
                     let store = HomeRecipeWorkspaceStore.shared
@@ -137,6 +131,58 @@ struct HomeRecipeSharingConsent: View {
                         projection = value
                     } catch { self.error = "Recipe permissions could not be checked. Your private entry is safe. Try again when online." }
                 }
+        }
+    }
+}
+
+struct HomeRecipeSharingTerms: View {
+    let projection: RemoteVisitRecipeProjection
+    let audience: VisitVisibility
+    let confirm: () -> Void
+
+    private var mayAttach: Bool {
+        audience != .everyone || ["original", "adapted"].contains(projection.sourceKindValue)
+    }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Version \(projection.versionNumber)")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                Text(projection.recipeName).mugshotDisplay(size: 26)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            HomeRecipeValue("Current audience", value: projection.visibilityValue.capitalized)
+            HomeRecipeValue("After posting", value: projection.visibilityValue == "everyone" ? "Everyone (unchanged)" : audience.rawValue)
+                .font(.body.weight(.semibold))
+        }
+        Section {
+            Label("This covers one version. Linked instructions stay separate.",
+                  systemImage: "link")
+            if mayAttach && audience == .everyone {
+                Label("Anyone can save and adapt it. Copies may remain after you change visibility.",
+                      systemImage: "person.2")
+            }
+            if mayAttach {
+                VStack(alignment: .leading, spacing: DesignSystem.Space.sm) {
+                    Text("Access changes only after publishing.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Confirm and attach", action: confirm)
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                .padding(.vertical, 4)
+            } else {
+                Label("This source cannot share instructions with Everyone. Choose Friends or leave it unattached.",
+                      systemImage: "lock.fill")
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("Recipe instructions")
         }
     }
 }

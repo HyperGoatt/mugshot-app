@@ -24,15 +24,20 @@ final class DiscoveryMapUITests: XCTestCase {
         XCTAssertTrue(map.waitForExistence(timeout: 5))
         XCTAssertTrue(scope.waitForExistence(timeout: 5))
         XCTAssertEqual(scope.label, "Map view: Visited")
+        XCTAssertGreaterThanOrEqual(scope.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(scope.frame.height, 44)
 
-        scope.tap()
+        scope.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 21)).tap()
         let forYou = app.buttons["For You"]
         XCTAssertTrue(forYou.waitForExistence(timeout: 3))
+        attachScreenshot(named: "Discovery - Scopes")
         forYou.tap()
 
         let card = element("map.forYou.card", in: app)
         let seeAll = element("map.forYou.seeAll", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 8))
+        XCTAssertEqual(scope.label, "Map view: For You")
         XCTAssertTrue(seeAll.waitForExistence(timeout: 3))
         XCTAssertFalse(element("map.searchThisArea", in: app).exists)
         attachScreenshot(named: "Discovery - For You map")

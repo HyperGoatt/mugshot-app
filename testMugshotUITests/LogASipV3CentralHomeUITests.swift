@@ -129,6 +129,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
 
         type("Iced latte", into: Identifier.drinkName, in: app)
         let cafeSelector = element(Identifier.cafeSelector, in: app)
+        dismissKeyboardIfNeeded(in: app)
         reveal(cafeSelector, in: app)
         openCafeSearch(from: cafeSelector, in: app)
 
@@ -166,25 +167,42 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
+        let resume = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 4))
+        resume.tap()
+        let seededDraft = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Resume Iced Orange Creamsicle")
+        ).firstMatch
+        if seededDraft.waitForExistence(timeout: 2) {
+            attachScreenshot(named: "resume-picker", app: app)
+            seededDraft.tap()
+        }
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
+        attachScreenshot(named: "criteria-start", app: app)
 
         let bodyPin = element("logASipV3.sip.criterion.body.pin", in: app)
-        reveal(bodyPin, in: app)
+        // A full swipe can pass the row entirely on an SE. Resolve its
+        // position in either direction before testing the controls.
+        positionAboveComposerFooter(bodyPin, in: app)
+        attachScreenshot(named: "criteria-body", app: app)
         let bodyRating = element("logASipV3.sip.criterion.body.rating", in: app)
         XCTAssertTrue(bodyRating.exists)
         XCTAssertTrue(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
-        XCTAssertTrue(element("logASipV3.sip.criterion.orange-balance.rating", in: app).exists)
+        XCTAssertTrue(element("logASipV3.sip.criterion.flavor-balance.rating", in: app).exists)
 
         let bodyImportance = element("logASipV3.sip.criterion.body.importance", in: app)
         XCTAssertEqual(bodyImportance.value as? String, "More")
-        bodyImportance.tap()
+        XCTAssertGreaterThanOrEqual(bodyPin.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(bodyPin.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(bodyImportance.frame.height, 44)
+        tapAboveComposerFooter(bodyImportance, in: app)
         let normalImportance = element("logASipV3.importance.normal", in: app)
         XCTAssertTrue(normalImportance.waitForExistence(timeout: 2))
         normalImportance.tap()
         XCTAssertEqual(bodyImportance.value as? String, "Normal")
 
         XCTAssertEqual(bodyPin.value as? String, "Pinned")
-        bodyPin.tap()
+        tapAboveComposerFooter(bodyPin, in: app)
         XCTAssertEqual(bodyPin.value as? String, "Not pinned")
 
         let removePresentation = element("logASipV3.sip.criterion.presentation.remove", in: app)
@@ -194,14 +212,14 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(confirmRemoval.waitForExistence(timeout: 2))
         confirmRemoval.tap()
         XCTAssertFalse(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
-        XCTAssertTrue(app.staticTexts["30 ideas"].exists)
+        XCTAssertTrue(app.staticTexts["17 ideas"].exists)
         attachScreenshot(named: "criteria-parity-sip", app: app)
 
         tapPrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the cafe?"].waitForExistence(timeout: 4))
 
         let atmosphereImportance = element("logASipV3.cafe.criterion.atmosphere.importance", in: app)
-        reveal(atmosphereImportance, in: app)
+        positionAboveComposerFooter(atmosphereImportance, in: app)
         XCTAssertTrue(element("logASipV3.cafe.criterion.value.rating", in: app).exists)
         XCTAssertEqual(
             atmosphereImportance.value as? String,
@@ -314,9 +332,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
 
     @MainActor
     private func composerScrollView(in app: XCUIApplication) -> XCUIElement {
-        app.scrollViews.allElementsBoundByIndex.max { lhs, rhs in
-            lhs.frame.height < rhs.frame.height
-        } ?? app.scrollViews.firstMatch
+        app.scrollViews["logASipV3.scroll"]
     }
 
     @MainActor
@@ -342,11 +358,11 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
                 && targetFrame.minY >= 112
                 && targetFrame.maxY <= footer.frame.minY - 8
             if isSafelyVisible { break }
-            if targetFrame.maxY > footer.frame.minY - 8 {
-                composerScrollView(in: app).swipeUp()
-            } else {
-                composerScrollView(in: app).swipeDown()
-            }
+            let up = targetFrame.maxY > footer.frame.minY - 8
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: up ? 0.64 : 0.36))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: up ? 0.36 : 0.64))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+            XCTAssertFalse(app.alerts.firstMatch.exists, "Scrolling must not open a prompt.")
             swipes += 1
         }
         XCTAssertTrue(

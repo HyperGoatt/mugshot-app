@@ -21,7 +21,7 @@ struct CanonicalCafeUnavailableView: View {
             .navigationTitle("Cafe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Back") { dismiss() }
                 }
             }

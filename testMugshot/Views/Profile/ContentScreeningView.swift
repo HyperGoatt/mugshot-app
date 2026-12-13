@@ -12,6 +12,8 @@ struct ContentScreeningView: View {
             }
         }
         .navigationTitle("Shared Content Status")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(.mugshotSageText)
     }
 }
 
@@ -26,10 +28,10 @@ private struct ScreeningAccountView: View {
 
     var body: some View {
         List {
-            Section {
-                Text("Shared text is checked against basic blocked terms when you save. People can report shared posts, photos, and profiles for Mugshot to review. Your audience and profile settings still apply.")
-                Text("Private journal content is excluded. Photos are moderated through reports and human review. Mugshot does not send content to OpenAI.")
-                    .font(.footnote).foregroundStyle(.secondary)
+            Section("What gets checked") {
+                Text("Mugshot checks shared text against blocked terms when you save. People can report shared posts, photos and profiles for human review.")
+                Text("Private journal content is excluded. Your audience and profile settings still apply. Mugshot does not send content to OpenAI.")
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
             }
             if reviewer {
                 NavigationLink("Flagged content") {
@@ -42,7 +44,7 @@ private struct ScreeningAccountView: View {
             Section("Your latest 100 sharing records") {
                 if loading { ProgressView("Checking status…") }
                 if let error {
-                    Text(error).foregroundStyle(.secondary)
+                    Text(error).foregroundStyle(Color.roastBrown)
                     Button("Try again") { Task { await load() } }
                 } else if !loading && items.isEmpty {
                     Text("No sharing records are available for this account.")
@@ -54,6 +56,8 @@ private struct ScreeningAccountView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.creamWhite)
         .task(id: scenePhase) {
             if scenePhase == .active { await load() } else { clear() }
         }
@@ -89,10 +93,10 @@ private struct ScreeningRow: View {
             Text(item.stateTitle).font(.subheadline)
             if let date = ModerationDateParser.date(from: item.updated_at) {
                 Text(date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.roastBrown)
             }
             Text("Reference \(item.subject_id.uuidString.prefix(8).lowercased())")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.roastBrown)
         }
     }
 }
@@ -110,13 +114,13 @@ private struct ScreeningQueueView: View {
 
     var body: some View {
         List {
-            Picker("Queue", selection: $filter) {
-                if serviceStatus { Text("Needs repair").tag("service_error") }
-                else { Text("Flagged content").tag("needs_review") }
-                Text("Pending screening").tag("pending")
-                Text("Rejected").tag("rejected")
-                Text("Approved").tag("approved")
-            }
+            ModerationChoice(
+                title: "Queue", selection: $filter,
+                options: [
+                    serviceStatus ? ("service_error", "Needs repair") : ("needs_review", "Flagged content"),
+                    ("pending", "Pending screening"), ("rejected", "Rejected"), ("approved", "Approved")
+                ]
+            )
             if let error {
                 Text(error)
                 Button("Try again") { Task { await load(more: false) } }
@@ -133,6 +137,10 @@ private struct ScreeningQueueView: View {
             }
         }
         .navigationTitle(serviceStatus ? "Service Status" : "Flagged Content")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(Color.creamWhite)
+        .tint(.mugshotSageText)
         .onAppear { if serviceStatus { filter = "service_error" } }
         .task(id: "\(filter)-\(scenePhase)") {
             requestID = UUID(); loading = false; error = nil
@@ -169,6 +177,7 @@ struct ScreeningDetailView: View {
     let item: ContentScreeningItem
     let reviewing: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @ScaledMetric(relativeTo: .body) private var keyboardClearance = DesignSystem.Space.md
     @State private var current: ContentScreeningItem?
     @State private var reason = ""
     @State private var busy = false
@@ -203,11 +212,16 @@ struct ScreeningDetailView: View {
                             Text(category.replacingOccurrences(of: "_", with: " ").capitalized)
                         }
                         Text("Automated flags are signals for your review. Read the content and record your own reason.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Color.roastBrown)
                     }
-                    Section("Review history") {
-                        ForEach(Array((current.history ?? []).enumerated()), id: \.offset) { _, event in
-                            Text("\(event.decision.capitalized): \(event.reason)")
+                    if let history = current.history, !history.isEmpty {
+                        Section("Review history") {
+                            ForEach(Array(history.enumerated()), id: \.offset) { _, event in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(event.decision.capitalized).font(.headline)
+                                    Text(event.reason)
+                                }
+                            }
                         }
                     }
                 } else if let reviewReason = current.review_reason {
@@ -223,27 +237,39 @@ struct ScreeningDetailView: View {
                 } else if reviewing && current.self_review_conflict == true {
                     Text("Another appointed reviewer must decide on your own content.")
                 } else if (reviewing && ["needs_review", "rejected"].contains(current.state)) || (!reviewing && ["needs_review", "rejected"].contains(current.state) && current.appeal_requested_at == nil) {
-                    Section(reviewing ? "Reason shown to the owner if rejected" : "What should the reviewer know?") {
-                        TextEditor(text: $reason).frame(minHeight: 110)
-                            .accessibilityLabel("Review reason")
-                        Text("\(reason.count) of 1,000 characters").font(.caption)
+                    Section {
+                        ModerationReasonField(
+                            title: "Review reason",
+                            guidance: reviewing
+                                ? "If you reject sharing, the content owner can read your reason. Use 1 to 1,000 characters to reject."
+                                : "What should the reviewer know? Use 1 to 1,000 characters.",
+                            text: $reason, limit: 1000
+                        )
                         if reviewing {
                             Button("Approve sharing") { decision = "approved" }
                                 .disabled(busy || loadedImages.count != (current.payload?.images.count ?? 0))
                             Button("Reject sharing", role: .destructive) { decision = "rejected" }
                                 .disabled(busy || !validReason)
                         } else {
-                            Button("Request reconsideration") { Task { await submit(nil) } }
+                            Button("Request another review") { Task { await submit(nil) } }
+                                .accessibilityIdentifier("Request reconsideration")
                                 .disabled(busy || !validReason)
                         }
                     }.disabled(busy)
                 } else if current.appeal_requested_at != nil {
-                    Text("Your reconsideration request is recorded. Mugshot will review it here; there is no guaranteed response time during alpha.")
+                    Text("You asked for another review. Check here for the result. There is no guaranteed response time during alpha.")
                 }
             }
             Button(busy ? "Loading…" : "Refresh current status") { Task { await load() } }.disabled(busy)
         }
         .navigationTitle(reviewing ? "Review Content" : "Content Status")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(Color.creamWhite)
+        .tint(.mugshotSageText)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.bottom, keyboardClearance)
+        .mugshotKeyboardControls()
         .confirmationDialog("Record this review decision?", isPresented: Binding(
             get: { decision != nil }, set: { if !$0 { decision = nil } }
         ), titleVisibility: .visible) {
@@ -251,6 +277,13 @@ struct ScreeningDetailView: View {
                    role: decision == "rejected" ? .destructive : nil) {
                 let chosen = decision; decision = nil
                 Task { await submit(chosen) }
+            }
+            Button("Cancel", role: .cancel) { decision = nil }
+        } message: {
+            if decision == "rejected" {
+                Text("The content owner can read your reason for rejecting this content.")
+            } else {
+                Text("Sharing is still subject to the original audience and profile settings.")
             }
         }
         .task(id: scenePhase) {

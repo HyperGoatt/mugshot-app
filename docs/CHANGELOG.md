@@ -1,8 +1,180 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-12
 ---
+
+## 2026-12-12 — Native Journal and capture review
+
+- Keep the active tab in reach when reminder, session and safety notices
+  arrive together. Let people scroll the notices, open the full explanation
+  or review a safety decision at the largest text size.
+- Keep the example email address in the app’s text color so it
+  no longer looks like a link. Retain the field’s Email label.
+- Put the required public name and username before the optional photo
+  in Edit profile. Give filled fields their own accessibility labels.
+  Include the field padding in taps during sign-in, recovery, setup,
+  profile and sip editing and verification. Keep the field in view
+  during correction and keep the keyboard’s Done separate from Cancel.
+- Keep a scroll in the score editor from opening Add or Rename on iOS 18.
+  At larger accessibility sizes, put the audience summary above Publish
+  to leave room for scrolling.
+- Distinguish a private Home make from a new Friends post. Show the
+  audience approved for the attached instructions separately from the
+  recipe in the post, including when only the protected approval remains.
+  Explain that a Friends attachment cannot narrow an already public version.
+- Put Add my own beside the suggestions. Keep the score editor open after
+  adding or cancelling a custom criterion. Give the whole drink field a tap
+  target and open the cafe picker when the details sheet finishes closing.
+- Give Map and Choose a cafe the same full-height input target. Keep the
+  location action available while typing and clear the query separately.
+- Keep tags clear of Edit and show search errors separately from no matches.
+  Show the complete recipe source and distinguish permission to reuse
+  instructions from the audience for the sip.
+- Keep the recipient and note fixed while sending a recommendation. Explain
+  an uncertain delivery. Wait for counts before showing reaction filters.
+  Keep blocked identities legible and the pending Unblock target stable.
+- Restore space around invitation roles, recommendation titles,
+  recipe versions and the status of a private make.
+- Warn when an additional signed-in cafe sip inherits the visit audience.
+  A Private selection can still lead to a public sip. Keep the warning
+  after saving. Distinguish the chosen audience from a missing or different
+  returned audience in the receipt and sharing preview.
+- Say when a server save is unconfirmed. Describe pending setup separately
+  from the confirmed save, including for Private sips.
+- Name the audience in the first-save notice. Keep an existing profile
+  opt-out visible. Explain what Close does while the request is pending.
+- Identify the notes covered by the Raw note choice. Repeat their audience
+  on the save action. Keep the full local caption and private note fields
+  above the keyboard on compact phones.
+- Use Review Mugshot before saving. Distinguish a confirmed Private sip
+  from a post. Show how many saves need attention and identify any
+  unchecked sip before offering to finish a recovery.
+- Explain the required setting name in Elsewhere. Keep the setting score
+  optional and point the receipt to Journal.
+- Keep the existing cafe and member counts when a list summary has no
+  details. Show the empty state only for a known empty list. Keep a
+  confirmed Follow or newly loaded comment when an older response arrives.
+  Keep the latest action error visible, with Reload for missing details.
+  Show the sign-in prompt even when the list could not load.
+- Separate permission from the person who receives a list invitation.
+  Scrolling within a long name leaves the selection alone. Use singular
+  wording in visible and spoken counts for one cafe, sip or reaction.
+- Show the audience returned for a cafe list even when it has a note.
+  Warn when an edit could end in Private or remove a public link. Point out
+  a mismatch between the requested and saved audience. Keep the current
+  publication sequence and document the separate service issue.
+- Distinguish a failed friend lookup from an empty result. Keep a failed
+  cafe addition in view. Show the role and keep an invitation pending
+  even if the person closes the picker.
+- Protect a pending public comment. Keep it on failure. Explain when the
+  list needs to refresh after a confirmed post or deletion. Reload only
+  reads the list. Keep the existing Follow, Copy and Want to Try requests.
+- Keep list names and note limits visible while typing. Explain the
+  audience before Save and protect the submitted values while waiting.
+  On a failed public creation, suggest checking Saved for a private copy.
+  Keep ownership confirmation and show the full error on a failed transfer.
+- Explain when a sip edit applies only to this device. Separate the
+  caption from the private note, explain a missing caption and keep
+  the draft available after a failed edit. Prevent a second Save while
+  either editor is waiting for a response.
+- Let audience and distance selections use the full row at large text
+  sizes. Keep the chosen Favorite Spot description at the same height
+  and show the complete subject of a safety appeal.
+- Give native toolbar actions a full touch area. Check Cancel from account
+  verification and profile editing, Save from sip editing and Done with
+  the keyboard visible in the system share sheet. Exercise the installed
+  small and medium widgets on the SE Home Screen.
+- Match loading placeholders to the new reading order. Expose a single
+  accessibility status per loading section. Let recovery text scale and
+  keep Retry reachable. Move the tap area into the Home disclosure labels.
+- Verify a Cafe draft with three photos through a simulated sign-in
+  interruption and a separate failed save. Confirm the cover, caption,
+  audience and private raw note after both relaunches.
+- Label private Home makes in Journal. Open the saved make in the Home
+  library and keep the unavailable state separate from draft recovery.
+  Let the title, privacy label and date wrap independently.
+- Identify a draft that also appears in Journal for the same owner.
+  Verify fresh Add, explicit resume, two drinks at one cafe and a repeated
+  local save after a force quit. Check the draft across all iPad orientations.
+- Show complete report and appeal choices, who can see the reason and
+  when a case stays open. Keep the owner’s request and the keyboard
+  controls accessible at large text sizes.
+- Name the Cafe shortcut on the small widget. Share the app palette with
+  both extension targets. Identify a queued cafe request separately from
+  an imported place. Keep the list, Want to Try choice and private note
+  available when the local request fails. Explain deferred list recovery.
+  Wrap the full query at accessibility sizes and keep the native Search
+  key when editing.
+- Reserve space for the dock, session notice and Saved undo action.
+  Make the full session explanation available at large sizes. Keep
+  retracted Feed filters out of the accessibility tree. Give Journal
+  artwork and cafe links distinct labels.
+- Separate Home setup, optional measurements and private completion.
+  Keep the selected entry current when logging a make. Make recipe
+  versions, comparison values and the audience after posting readable.
+  Reserve space above the keyboard for full fields and show one dismissal
+  action in a nested form. Keep validation in view, including during
+  recipe corrections and private make retries.
+- Keep Weekly Pour chapter controls clear of the story. Let long drink
+  names and dates wrap. Separate photo retry from turning a caption over.
+  Put the private-count switch before the share preview and keep it off
+  each time the preview opens.
+- Move Archive bookmarks off the score and show pending and failed updates.
+  Preserve confirmed filter membership during a write. Distinguish a search
+  miss from an empty Journal. Add the original place to On This Sip.
+  Explain private contributions before sharing a reflection.
+- Reflow profile names, stats and Favorite Spots with large text. Put photo
+  and public spot consequences next to their controls. Show the active share
+  format, identify the public profile preview and add Done to profile link
+  sheets. Keep the selected option in view in horizontally scrolling controls.
+  Clarify the separate Taste Passport audience.
+- Keep the page scrollable when a drag starts on an empty-state Mugsy.
+  Disable gaze tracking when Reduce Motion is enabled.
+- Give People requests two distinct actions, show suggestion reasons in full
+  and separate private invite links from public profile sharing. Move Activity
+  times below the message, keep unread markers and enlarge retry actions.
+- Group account, privacy, safety and help choices in Settings. Explain
+  historical Friends posts and the scope of profile changes. Separate
+  unavailable choices from Off and local work from cloud freshness.
+- Put export contents and deletion consequences before their actions.
+  Keep report, edit and appeal controls accessible with large text and the
+  keyboard. Preserve both notification switches and the reminder routes.
+- Replace the first-launch image buttons with eight live pages, a readable
+  audience explanation and explicit account choices. Keep the extra signed-in
+  tour behind its existing Debug gate.
+- Bring sign-in options and recovery actions forward, show the normalized
+  username during setup and explain the guest merge before any account action.
+- Leave the selected Map pin in view while opening a cafe. Reflow search,
+  location education, recommendation, friend and cluster content. Keep
+  Settings, search, recenter, the ratings key and error recovery reachable
+  together after declining location access. Show the first recent cafe
+  above the keyboard at large text sizes.
+- Separate Saved loading, failure and no results. Give each cafe a distinct
+  selection control and keep Undo visible with search. Release the previous
+  temporary row when another removal replaces Undo.
+- Explain that saving a private cafe note adds the place to Want to Try.
+  Keep personal scores visible while the cafe reflection loads. Give list
+  invitations distinct actions and explain visibility before saving.
+- Move Feed and opened sip text off photos. Keep the same cover crop when
+  paging between images. Group the location, date, audience and score with the
+  drink and distinguish private notes from captions. Make photo controls
+  easier to reach and surface edit failures beside Save.
+- Pair the drink and place with a compact photo or Mugsy, keep the personal
+  note full width, and distinguish absent, loading and unavailable photos.
+  Match the accessible photo area to its visible crop and announce one
+  state even when a thumbnail can only fit a symbol.
+- Bring the caption, audience and raw note controls forward in review. Show
+  saving, retry, finishing and confirmed states in the existing workflow.
+- Give Home setup, the compact dock and draft actions larger touch targets.
+  Keep each inactive tab out of the accessibility tree. Put the recovery
+  actions below the status and keep Finish separate from Retry.
+  [Design decisions and limits](audits/native-redesign-2026-12-12/README.md).
+- Add repeatable local comparisons for matching sips with a photo, no photo,
+  unavailable media and longer text. Follow a failed Cafe save through relaunch,
+  audience verification, retry and retrieval.
+- Cover Saved load failure separately from an empty library and exercise the
+  current Home Quick log path in the accessibility audit.
 
 ## 2026-11-30 — Cafe summary authority repair deployed
 

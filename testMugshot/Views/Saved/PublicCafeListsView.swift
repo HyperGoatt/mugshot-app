@@ -15,7 +15,7 @@ struct PublicCafeListsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if isLoading {
-                MugshotLoadingState(layout: .collection, count: 2)
+                MugshotLoadingState(layout: .collection, count: 2, label: "Loading public cafe lists")
             } else if !following.isEmpty {
                 listRow(title: "Following", lists: following)
             }
@@ -43,7 +43,7 @@ struct PublicCafeListsSection: View {
     private func listRow(title: String, lists: [PublicCafeList]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -112,7 +112,7 @@ struct PublicCafeListLinkView: View {
                     description: Text(errorMessage)
                 )
             } else {
-                MugshotLoadingState(layout: .journal, count: 4)
+                MugshotLoadingState(layout: .journal, count: 4, label: "Loading cafe list")
             }
         }
         .task(id: route.slug) {
@@ -130,42 +130,69 @@ struct PublicCafeListLinkView: View {
 
 private struct PublicCafeListTile: View {
     let list: PublicCafeList
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                Image(systemName: "globe.americas.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
-                    .frame(width: 36, height: 36)
-                    .background(Color.mugshotSage.opacity(0.12), in: Circle())
-                Spacer()
-                if list.isFollowing {
-                    Label("Following", systemImage: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.mugshotSage)
-                }
-            }
-
+            Label(list.isFollowing ? "Following" : "Public list",
+                  systemImage: list.isFollowing ? "checkmark" : "globe.americas.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
             Text(list.title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Text("by \(list.creator.visibleName)")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.secondaryText)
-                .lineLimit(1)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
             Label(
-                "\(list.cafeCount) \(list.cafeCount == 1 ? "cafe" : "cafes")",
+                MugshotCount.cafes(list.cafeCount),
                 systemImage: "cup.and.saucer.fill"
             )
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(.secondaryText)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.roastBrown)
         }
-        .frame(width: 190, height: 138, alignment: .topLeading)
+        .frame(width: textSize.isAccessibilitySize ? 260 : 218, alignment: .topLeading)
+        .frame(minHeight: 116, alignment: .topLeading)
         .padding(14)
         .cardStyle()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Details can load independently of a Follow, copy, save or comment.
+/// Keep the read warning separate from the result of a deliberate action.
+struct PublicCafeListFeedback {
+    private var readIssue: String?
+    private(set) var actionIssue: (id: UUID, message: String)?
+    var status: String?
+
+    var errorMessage: String? { actionIssue?.message ?? readIssue }
+
+    mutating func beginAction() {
+        status = nil
+        actionIssue = nil
+    }
+
+    mutating func actionFailed(_ error: Error) {
+        actionIssue = (UUID(), MugshotUserFacingError.message(for: error, context: .social))
+    }
+
+    mutating func readSucceeded(resolving previousIssue: UUID?) {
+        readIssue = nil
+        // A reload resolves only the warning it started with. Two
+        // consecutive failed actions may have identical explanations.
+        if actionIssue?.id == previousIssue { actionIssue = nil }
+    }
+
+    mutating func readFailed(_ error: Error, after receipt: String? = nil) {
+        let reason = MugshotUserFacingError.message(for: error, context: .loading)
+        if let receipt {
+            readIssue = "\(receipt) The list couldn’t refresh. \(reason)"
+        } else {
+            readIssue = reason
+        }
     }
 }
 
@@ -174,13 +201,24 @@ struct PublicCafeListDetailView: View {
     let currentUserID: UUID?
     let onChanged: (PublicCafeList) -> Void
 
+    private enum PendingChange: Equatable {
+        case following, copying, savingCafe(UUID), postingComment
+    }
+
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var list: PublicCafeList
     @State private var isLoading = true
-    @State private var isWorking = false
-    @State private var errorMessage: String?
-    @State private var statusMessage: String?
+    @State private var activeReadID: UUID?
+    @State private var lastFollowChangeID: UUID?
+    @State private var pendingChange: PendingChange?
+    @State private var workingComments: Set<UUID> = []
+    @State private var deletedCommentIDs: Set<UUID> = []
+    @FocusState private var writingComment: Bool
+    @State private var feedback = PublicCafeListFeedback()
     @State private var commentText = ""
     @State private var presentedCafe: Cafe?
+
+    private var isWorking: Bool { pendingChange != nil }
 
     init(
         initialList: PublicCafeList,
@@ -212,37 +250,54 @@ struct PublicCafeListDetailView: View {
                         "Inspired by \(inspiration.creator.visibleName)",
                         systemImage: "sparkles"
                     )
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                     .padding(.horizontal, 16)
                 }
 
-                if let statusMessage {
+                if let statusMessage = feedback.status, !isWorking {
                     InlineCafeListNotice(
-                        title: "Cafe list updated",
+                        title: currentUserID == nil ? "Sign in to continue" : "Cafe list updated",
                         message: statusMessage,
-                        style: .success
+                        style: currentUserID == nil ? .warning : .success
                     )
-                    .padding(.horizontal, 16)
-                }
-                if let errorMessage {
-                    InlineCafeListNotice(
-                        title: "That needs another try",
-                        message: errorMessage,
-                        actionTitle: "Reload"
-                    ) { Task { await load() } }
                     .padding(.horizontal, 16)
                 }
 
                 if isLoading, list.items == nil {
-                    MugshotLoadingState(layout: .journal, count: 4)
+                    MugshotLoadingState(layout: .journal, count: 4, label: "Loading cafes in this list")
                         .padding(.horizontal, 16)
                 } else {
                     cafesSection
                     commentsSection
                 }
             }
+            .frame(maxWidth: 720)
             .padding(.bottom, 36)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.bottom, DesignSystem.Space.xl)
+        .mugshotKeyboardControls()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let errorMessage = feedback.errorMessage {
+                HStack(spacing: 0) {
+                    MugshotFormError(message: errorMessage, identifier: "publicList.error", title: "List issue")
+                    Button {
+                        Task { await load() }
+                    } label: {
+                        Text("Reload")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .fixedSize()
+                            .contentShape(Rectangle())
+                    }
+                    .padding(.trailing, DesignSystem.Space.md)
+                    .disabled(isLoading)
+                    .accessibilityHint("Refreshes the list without repeating your last action")
+                }
+                .background(Color.sandBeige)
+            }
         }
         .background(Color.creamWhite)
         .navigationTitle("Public cafe list")
@@ -266,45 +321,58 @@ struct PublicCafeListDetailView: View {
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.creator.visibleName)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
-                Text("\(list.followerCount) followers · \(list.cafeCount) cafes")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondaryText)
+                Text(MugshotCount.publicList(followers: list.followerCount, cafes: list.cafeCount))
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
             }
             Spacer()
         }
     }
 
     private var actionRow: some View {
-        HStack(spacing: 9) {
+        CafeListActions {
             Button {
                 Task { await toggleFollowing() }
             } label: {
-                Label(
-                    list.isFollowing ? "Following" : "Follow",
-                    systemImage: list.isFollowing ? "checkmark" : "plus"
-                )
+                Label {
+                    Text(list.isFollowing ? "Following" : "Follow")
+                } icon: {
+                    if pendingChange == .following {
+                        ProgressView().controlSize(.small).accessibilityLabel("Updating…")
+                    } else {
+                        Image(systemName: list.isFollowing ? "checkmark" : "plus")
+                    }
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.mugshotSage)
+            .buttonStyle(PrimaryButtonStyle())
 
             Button {
                 Task { await copyList() }
             } label: {
-                Label("Copy", systemImage: "square.on.square")
+                Label {
+                    Text("Copy")
+                } icon: {
+                    if pendingChange == .copying {
+                        ProgressView().controlSize(.small).accessibilityLabel("Copying…")
+                    } else {
+                        Image(systemName: "square.on.square")
+                    }
+                }
             }
-            .buttonStyle(.bordered)
-            .tint(.mugshotSage)
+            .buttonStyle(SecondaryButtonStyle())
 
             if let url = MugshotShareConfiguration.load().publicBaseURL?
                 .appendingPathComponent("l")
                 .appendingPathComponent(list.slug) {
                 ShareLink(item: url) {
                     Image(systemName: "square.and.arrow.up")
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
-                .tint(.mugshotSage)
+                .buttonStyle(.plain)
+                .tint(.mugshotSageText)
                 .accessibilityLabel("Share cafe list")
             }
         }
@@ -320,9 +388,8 @@ struct PublicCafeListDetailView: View {
             .padding(.horizontal, 16)
 
             if list.resolvedItems.isEmpty {
-                MugsyEmptyStateView(
-                    placement: .sharedLists,
-                    title: "No cafes yet",
+                CafeListEmptyState(
+                    confirmedEmpty: list.items != nil && list.cafeCount == 0,
                     message: "The creator is still building this list."
                 )
                 .padding(.horizontal, 16)
@@ -333,6 +400,7 @@ struct PublicCafeListDetailView: View {
                             item: item,
                             isSaved: dataManager.getCafe(id: item.cafeID)?.wantToTry == true,
                             isWorking: isWorking,
+                            isSaving: pendingChange == .savingCafe(item.id),
                             onOpen: { open(item) },
                             onSave: { Task { await save(item) } },
                             onDirections: { openDirections(for: item) }
@@ -349,24 +417,43 @@ struct PublicCafeListDetailView: View {
             MugshotSectionTitle(
                 title: "Comments",
                 subtitle: list.commentsEnabled
-                    ? "Keep the planning conversation useful and kind."
+                    ? "Comments are visible to anyone who can see this public list."
                     : "The creator turned comments off."
             )
             .padding(.horizontal, 16)
 
             if list.canComment {
-                HStack(alignment: .bottom, spacing: 9) {
+                let composer = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+                composer {
                     TextField("Add a comment", text: $commentText, axis: .vertical)
                         .lineLimit(1 ... 4)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Post") { Task { await postComment() } }
-                        .font(.system(size: 13, weight: .bold))
-                        .disabled(commentText.remoteTrimmedNonEmpty == nil || isWorking)
+                        .focused($writingComment)
+                        .mugshotInput()
+                        .mugshotFormField()
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .onTapGesture { writingComment = true }
+                        .disabled(pendingChange == .postingComment)
+                    Button { Task { await postComment() } } label: {
+                        Group {
+                            if pendingChange == .postingComment {
+                                ProgressView().accessibilityLabel("Posting comment…")
+                            } else {
+                                Text("Post")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        .frame(minWidth: 48, minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .disabled(commentText.remoteTrimmedNonEmpty == nil || isWorking)
                 }
                 .padding(.horizontal, 16)
             }
 
-            ForEach(list.resolvedComments) { comment in
+            ForEach(list.resolvedComments.filter { !deletedCommentIDs.contains($0.id) }) { comment in
                 HStack(alignment: .top, spacing: 10) {
                     MugshotAvatar(
                         name: comment.author.visibleName,
@@ -375,10 +462,10 @@ struct PublicCafeListDetailView: View {
                     )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(comment.author.visibleName)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundColor(.espressoBrown)
                         Text(comment.body)
-                            .font(.system(size: 13))
+                            .font(.subheadline)
                             .foregroundColor(.primaryText)
                     }
                     Spacer(minLength: 6)
@@ -393,49 +480,81 @@ struct PublicCafeListDetailView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .foregroundColor(.secondaryText)
+                        Group {
+                            if workingComments.contains(comment.id) {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "ellipsis")
+                            }
+                        }
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                        .foregroundStyle(Color.roastBrown)
                     }
+                    .disabled(workingComments.contains(comment.id))
                     .accessibilityLabel("Comment actions")
+                    .accessibilityValue(workingComments.contains(comment.id) ? "Working…" : comment.author.visibleName)
                 }
-                .padding(12)
-                .cardStyle()
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) { Divider() }
                 .padding(.horizontal, 16)
             }
         }
     }
 
     @MainActor
-    private func load() async {
+    private func load(after receipt: String? = nil) async {
+        let readID = UUID()
+        let previousFollowChange = lastFollowChangeID
+        let previousIssue = feedback.actionIssue?.id
+        activeReadID = readID
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if activeReadID == readID {
+                isLoading = false
+                activeReadID = nil
+            }
+        }
         do {
-            let loaded = try await makeService().list(slug: list.slug)
+            var loaded = try await makeService().list(slug: list.slug)
+            guard activeReadID == readID, !Task.isCancelled else { return }
+            // Opening a summary needs its cafes and comments, even if
+            // Follow finished while those details were loading.
+            if lastFollowChangeID != previousFollowChange || pendingChange == .following {
+                loaded.isFollowing = list.isFollowing
+            }
             list = loaded
             onChanged(loaded)
-            errorMessage = nil
+            feedback.readSucceeded(resolving: previousIssue)
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .loading)
+            guard activeReadID == readID, !Task.isCancelled else { return }
+            feedback.readFailed(error, after: receipt)
         }
+    }
+
+    private func begin(_ change: PendingChange) {
+        feedback.beginAction()
+        pendingChange = change
     }
 
     @MainActor
     private func toggleFollowing() async {
         guard !isWorking else { return }
         guard currentUserID != nil else {
-            statusMessage = "Sign in to follow public cafe lists."
+            feedback.status = "Sign in to follow public cafe lists."
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        let requested = !list.isFollowing
+        begin(.following)
+        defer { pendingChange = nil }
         do {
-            try await makeService().setFollowing(listID: list.id, following: !list.isFollowing)
-            list.isFollowing.toggle()
+            try await makeService().setFollowing(listID: list.id, following: requested)
+            lastFollowChangeID = UUID()
+            list.isFollowing = requested
             onChanged(list)
-            statusMessage = list.isFollowing ? "Added to Saved → Following." : "Removed from Following."
-            errorMessage = nil
+            feedback.status = list.isFollowing ? "Added to Saved → Following." : "Removed from Following."
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
@@ -443,17 +562,16 @@ struct PublicCafeListDetailView: View {
     private func copyList() async {
         guard !isWorking else { return }
         guard currentUserID != nil else {
-            statusMessage = "Sign in to copy this cafe list."
+            feedback.status = "Sign in to copy this cafe list."
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        begin(.copying)
+        defer { pendingChange = nil }
         do {
             let copied = try await makeService().copy(listID: list.id)
-            statusMessage = "Copied as the private list “\(copied.title).”"
-            errorMessage = nil
+            feedback.status = "Copied as the private list “\(copied.title).”"
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
@@ -461,11 +579,11 @@ struct PublicCafeListDetailView: View {
     private func save(_ item: PublicCafeListItem) async {
         guard !isWorking else { return }
         guard let currentUserID else {
-            statusMessage = "Sign in to save this cafe."
+            feedback.status = "Sign in to save this cafe."
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        begin(.savingCafe(item.id))
+        defer { pendingChange = nil }
         let previous = dataManager.getCafe(id: item.localCafe.id)
         let cafe = dataManager.saveDiscoveryCandidate(
             DiscoveryPlaceCandidate(cafe: item.localCafe),
@@ -503,50 +621,58 @@ struct PublicCafeListDetailView: View {
                 kind: .listSaved,
                 sourceListID: list.id
             )
-            statusMessage = "Saved \(cafe.name) to Want to Try."
-            errorMessage = nil
+            feedback.status = "Saved \(cafe.name) to Want to Try."
         } catch {
             dataManager.setCafeState(
                 cafeId: cafe.id,
                 isFavorite: previous?.isFavorite ?? false,
                 wantToTry: previous?.wantToTry ?? false
             )
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
     @MainActor
     private func postComment() async {
         guard let body = commentText.remoteTrimmedNonEmpty, !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
+        begin(.postingComment)
+        defer { pendingChange = nil }
         do {
             _ = try await makeService().comment(listID: list.id, body: body)
             commentText = ""
-            await load()
+            await load(after: "Your comment was received.")
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
     @MainActor
     private func delete(_ comment: PublicCafeListComment) async {
+        guard !deletedCommentIDs.contains(comment.id),
+              workingComments.insert(comment.id).inserted else { return }
+        defer { workingComments.remove(comment.id) }
+        feedback.beginAction()
         do {
             try await makeService().delete(commentID: comment.id)
-            await load()
+            // Suppress the stale row only after the service confirms
+            // deletion, even if the next read cannot replace the list.
+            deletedCommentIDs.insert(comment.id)
+            await load(after: "The comment was deleted.")
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
     @MainActor
     private func report(_ comment: PublicCafeListComment) async {
+        guard workingComments.insert(comment.id).inserted else { return }
+        defer { workingComments.remove(comment.id) }
+        feedback.beginAction()
         do {
             try await makeService().report(commentID: comment.id, reason: .other)
-            statusMessage = "Report received. Thank you."
-            errorMessage = nil
+            feedback.status = "Report received. Thank you."
         } catch {
-            errorMessage = MugshotUserFacingError.message(for: error, context: .social)
+            feedback.actionFailed(error)
         }
     }
 
@@ -590,6 +716,8 @@ private struct PublicCafeListItemRow: View {
     let item: PublicCafeListItem
     let isSaved: Bool
     let isWorking: Bool
+    var isSaving = false
+    @Environment(\.dynamicTypeSize) private var textSize
     let onOpen: () -> Void
     let onSave: () -> Void
     let onDirections: () -> Void
@@ -597,7 +725,10 @@ private struct PublicCafeListItemRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                let row = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                row {
                     if let photoURL = item.photoURL?.remoteTrimmedNonEmpty {
                         RemotePhotoImageView(
                             urlString: photoURL,
@@ -609,47 +740,75 @@ private struct PublicCafeListItemRow: View {
                     } else {
                         Image(systemName: "cup.and.saucer.fill")
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(width: 62, height: 62)
                             .background(Color.mugshotSage.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.cafeName)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.headline)
                             .foregroundColor(.espressoBrown)
                         if let location = item.cafeAddress ?? item.cafeCity {
                             Text(location)
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(1)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let caption = item.caption?.remoteTrimmedNonEmpty {
                             Text(caption)
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(2)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Opens cafe details")
 
-            HStack(spacing: 9) {
+            CafeListActions {
                 Button(action: onDirections) {
-                    Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    if textSize.isAccessibilitySize {
+                        Text("Directions")
+                    } else {
+                        Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SecondaryButtonStyle())
                 Button(action: onSave) {
-                    Label(isSaved ? "Saved" : "Want to Try", systemImage: isSaved ? "checkmark" : "bookmark")
+                    if isSaving {
+                        Text("Saving…")
+                    } else if textSize.isAccessibilitySize {
+                        Text(isSaved ? "Saved" : "Want to Try")
+                    } else {
+                        Label(isSaved ? "Saved" : "Want to Try", systemImage: isSaved ? "checkmark" : "bookmark")
+                            .font(.subheadline.weight(.semibold))
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.mugshotSage)
+                .buttonStyle(PrimaryButtonStyle())
             }
-            .font(.system(size: 12, weight: .bold))
             .disabled(isWorking || isSaved)
         }
-        .padding(13)
-        .cardStyle()
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
+
+#if DEBUG
+extension PublicCafeListsSection {
+    static func sampleRow(_ person: CafeListPerson) -> some View {
+        PublicCafeListItemRow(
+            item: PublicCafeListItem(
+                id: UUID(), cafeID: UUID(), position: 1, caption: "Ask for the window seat.",
+                cafeName: "The Archive Coffee Bar Inside the Museum of Contemporary Craft",
+                cafeAddress: "150 Market Street, Mezzanine Level", cafeCity: nil, latitude: nil, longitude: nil,
+                appleMapsPlaceID: nil, legacyApplePlaceID: nil, websiteURL: nil, photoURL: nil, contributor: person
+            ),
+            isSaved: false, isWorking: false, onOpen: {}, onSave: {}, onDirections: {}
+        )
+    }
+}
+#endif

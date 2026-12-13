@@ -107,12 +107,18 @@ enum MapDiscoveryEligibility {
 struct MapTabView: View {
     @ObservedObject var dataManager: DataManager
     @ObservedObject var locationManager: LocationManager
+    let dockHeight: CGFloat
     var hidesUserLocation = false
     var onLogVisitRequested: ((Cafe) -> Void)? = nil
     var onAuthenticationRequired: ((_ title: String, _ message: String) -> Void)? = nil
     @State private var lastMapLoad: Date?
     @State private var lastMapSignature = ""
     @Environment(\.isMugshotTabActive) private var tabIsActive
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.horizontalSizeClass) private var widthClass
+    private var reduceMotion: Bool { motionOverride ?? systemReduceMotion }
     @EnvironmentObject private var authModel: AppAuthModel
     @EnvironmentObject private var tabCoordinator: TabCoordinator
     @StateObject private var searchService = MapSearchService()
@@ -129,6 +135,7 @@ struct MapTabView: View {
     @State private var hasInitializedLocation = false
     @State private var showLocationMessage = false
     @State private var remoteStateError: String?
+    @State private var showingMapIssue = false
     @State private var remoteMapPins: [RemoteMapPin] = []
     @State private var remoteMapPinUserId: UUID?
     @State private var activeMapLoadID: UUID?
@@ -275,81 +282,12 @@ struct MapTabView: View {
             }
             
             if friendPreviewCafe == nil && !showCafeDetail {
-                VStack(spacing: 0) {
-                    // Location message banner
-                    if showLocationMessage {
-                        LocationBanner()
-                            .padding(.horizontal)
-                            .padding(.top, 8)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
+                GeometryReader { viewport in
+                    VStack(spacing: 8) {
+                        discoveryPanel(availableHeight: viewport.size.height)
+                            .frame(maxWidth: 484)
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let remoteStateError {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.roastBrown)
-                        Text(remoteStateError)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondaryText)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                        Button("Retry") {
-                            Task { await loadRemoteMapPins() }
-                        }
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.mugshotSage)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                }
-
-                mapDiscoveryControls
-
-                if hasPendingAreaSearch,
-                   !isSearchActive,
-                   DiscoveryFeatureFlags.isEnabled(.mapDiscovery),
-                   (discoveryScope == .forYou || discoveryScope == .all) {
-                    Button {
-                        Task { await refreshAppleCafeDiscovery() }
-                    } label: {
-                        Label("Search this area", systemImage: "arrow.clockwise")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.espressoBrown)
-                            .padding(.horizontal, 16)
-                            .frame(height: 38)
-                            .mugshotGlassSurface(radius: 19, tint: .foamWhite, interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 8)
-                    .accessibilityIdentifier("map.searchThisArea")
-                }
-
-                // Search results list (inline below search bar)
-                if isSearchActive {
-                    SearchResultsList(
-                        searchText: $searchText,
-                        searchService: searchService,
-                        dataManager: dataManager,
-                        region: Binding(
-                            get: { effectiveRegion },
-                            set: { region = $0 }
-                        ),
-                        selectedCafe: $selectedCafe,
-                        showCafeDetail: $showCafeDetail,
-                        isSearchActive: $isSearchActive,
-                        isSearchFieldFocused: $isSearchFieldFocused
-                    )
-                    .accessibilityIdentifier("map.search.results")
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                
-                Spacer()
-                
-                // My Location button
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
                         MyLocationButton(
                             locationManager: locationManager,
                             region: Binding(
@@ -362,30 +300,29 @@ struct MapTabView: View {
                                 isSearchFieldFocused = true
                             }
                         )
-                        .padding(.trailing)
-                        .padding(.bottom, 188)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 16)
+
+                        // Lay out both ends together. An independent overlay
+                        // can cover a live control without changing its hit test.
+                        if !isSearchActive {
+                            Spacer(minLength: viewport.size.height < 500 ? 16 : 36)
+                            if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
+                                forYouBottomOverlay
+                                    .frame(maxWidth: 520, maxHeight: viewport.size.height * 0.46, alignment: .bottom)
+                            } else {
+                                RatingsLegend(showsFriendContext: discoveryScope == .friends)
+                                    .frame(maxHeight: viewport.size.height * 0.24, alignment: .bottom)
+                                    .padding(.horizontal)
+                                    .transition(.opacity)
+                            }
+                        }
                     }
-                }
+                    .padding(.bottom, isSearchActive ? 0 : dockHeight + 10)
                 }
                 .transition(.opacity)
             }
-            
-            // For You uses the selected recommendation overlay. Personal and
-            // friend scopes retain their familiar score legend.
-            VStack {
-                Spacer()
-                if !showCafeDetail && friendPreviewCafe == nil && !isSearchActive {
-                    if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
-                        forYouBottomOverlay
-                    } else {
-                        RatingsLegend(showsFriendContext: discoveryScope == .friends)
-                            .padding(.horizontal)
-                            .padding(.bottom, 100)
-                            .transition(.opacity)
-                    }
-                }
-            }
-            
+
             if let cafe = friendPreviewCafe,
                       let discoveryCafe = discoveryCafesByID[cafe.id] {
                 VStack {
@@ -476,7 +413,8 @@ struct MapTabView: View {
                 CafeDetailView(
                     cafe: cafe,
                     dataManager: dataManager,
-                    initialDetent: .large,
+                    initialDetent: widthClass == .compact && textSize < .xxLarge && cafe.location != nil
+                        ? .height(258) : .medium,
                     discoveryReason: recommendation?.reason,
                     discoveryEvidence: recommendation?.evidence ?? [],
                     discoverySource: recommendation == nil ? .appleSearch : .forYou,
@@ -495,21 +433,142 @@ struct MapTabView: View {
             || locationManager.authorizationStatus == .authorizedAlways
     }
 
+    // Map stays mounted behind the search and the detail sheet. Constrain
+    // only the results so the keyboard cannot push Clear into the status bar.
+    private func discoveryPanel(availableHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            mapDiscoveryControls
+
+            if isSearchActive {
+                SearchResultsList(
+                    searchText: $searchText,
+                    searchService: searchService,
+                    dataManager: dataManager,
+                    region: Binding(
+                        get: { effectiveRegion },
+                        set: { region = $0 }
+                    ),
+                    selectedCafe: $selectedCafe,
+                    showCafeDetail: $showCafeDetail,
+                    isSearchActive: $isSearchActive,
+                    isSearchFieldFocused: $isSearchFieldFocused
+                )
+                .frame(maxHeight: availableHeight * (isSearchFieldFocused ? 0.36 : 0.55))
+                .accessibilityIdentifier("map.search.results")
+                .transition(.opacity)
+            } else if showLocationMessage || remoteStateError != nil || showsAreaAction {
+                // Leave search and location fixed if a third action or a long
+                // error needs to scroll. A lone notice uses its own height.
+                ViewThatFits(in: .vertical) {
+                    mapNotices.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { mapNotices }
+                }
+                .frame(maxHeight: availableHeight * 0.24, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .alert("Map issue", isPresented: $showingMapIssue, presenting: remoteStateError) { _ in
+            Button("Close", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
+    }
+
+    private var showsAreaAction: Bool {
+        hasPendingAreaSearch
+            && DiscoveryFeatureFlags.isEnabled(.mapDiscovery)
+            && (discoveryScope == .forYou || discoveryScope == .all)
+    }
+
+    private var mapNotices: some View {
+        VStack(spacing: 0) {
+            if showLocationMessage {
+                LocationBanner()
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+            }
+
+            if let remoteStateError {
+                HStack(spacing: 8) {
+                    if textSize.isAccessibilitySize {
+                        Button { showingMapIssue = true } label: {
+                            HStack(spacing: 6) {
+                                ViewThatFits(in: .horizontal) {
+                                    Text("Map issue").fixedSize()
+                                    Text("Issue")
+                                }
+                                .font(.caption2.weight(.semibold))
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Map issue")
+                        .accessibilityValue(remoteStateError)
+                        .accessibilityHint("Shows the full message")
+                        .accessibilityIdentifier("map.error.details")
+                    } else {
+                        Image(systemName: "exclamationmark.triangle")
+                            .accessibilityHidden(true)
+                        Text(remoteStateError)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        Task { await loadRemoteMapPins() }
+                    } label: {
+                        Text("Retry")
+                            .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .fixedSize()
+                            .frame(minWidth: 44, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("map.error.retry")
+                }
+                .foregroundStyle(Color.roastBrown)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+
+            if showsAreaAction {
+                Button {
+                    Task { await refreshAppleCafeDiscovery() }
+                } label: {
+                    Label("Search this area", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.espressoBrown)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 48)
+                        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                        .shadow(color: DesignSystem.cardShadow.color, radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .accessibilityIdentifier("map.searchThisArea")
+            }
+        }
+    }
+
     private var mapDiscoveryControls: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.espressoBrown.opacity(0.6))
-                        .accessibilityHidden(true)
-
-                    TextField("Search places", text: $searchText)
+            HStack(spacing: 8) {
+                PlaceSearchBar(focus: $isSearchFieldFocused, hasQuery: !searchText.isEmpty, clearLabel: "Clear search", onClear: {
+                    searchText = ""
+                    searchService.cancelSearch()
+                    isSearchActive = true
+                }) { prompt in
+                    TextField("Search places", text: $searchText, prompt: prompt)
                         .accessibilityIdentifier("map.search.query")
-                        .foregroundColor(.inputText)
-                        .tint(.mugshotSage)
-                        .accentColor(.mugshotSage)
-                        .focused($isSearchFieldFocused)
-                        .submitLabel(.search)
                         .onChange(of: searchText) { _, newValue in
                             if newValue.remoteTrimmedNonEmpty != nil {
                                 isSearchActive = true
@@ -529,44 +588,30 @@ struct MapTabView: View {
                             )
                             isSearchFieldFocused = false
                         }
-
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                            searchService.cancelSearch()
-                            isSearchActive = true
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.espressoBrown.opacity(0.4))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
-                    }
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 52)
-                .mugshotGlassSurface(
-                    radius: 26,
-                    tint: .foamWhite,
-                    stroke: Color.foamWhite.opacity(0.62),
-                    shadow: DesignSystem.Shadow(
-                        color: .black.opacity(0.10),
-                        radius: 16,
-                        x: 0,
-                        y: 6
-                    ),
-                    interactive: true
-                )
+                .shadow(color: isSearchActive ? .clear : DesignSystem.cardShadow.color, radius: 8, y: 3)
 
                 if isSearchActive {
-                    Button("Cancel") {
+                    Button {
                         searchText = ""
                         searchService.cancelSearch()
                         isSearchActive = false
                         isSearchFieldFocused = false
+                    } label: {
+                        Group {
+                            if textSize >= .xxLarge {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 18, weight: .semibold))
+                            } else {
+                                Text("Cancel").font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 48)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .contentShape(Rectangle())
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel")
                     .transition(.opacity)
                     .accessibilityIdentifier("map.search.cancel")
                 } else {
@@ -578,9 +623,9 @@ struct MapTabView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, isSearchActive ? 12 : 8)
-            .background(Color.creamWhite.opacity(isSearchActive ? 0.92 : 0))
-            .animation(DesignSystem.Motion.base, value: isSearchActive)
+            .padding(.bottom, 4)
+            .background(isSearchActive ? Color.creamWhite : .clear)
+            .animation(reduceMotion ? nil : DesignSystem.Motion.fast, value: isSearchActive)
 
         }
         .onChange(of: isSearchFieldFocused) { _, isFocused in
@@ -593,58 +638,69 @@ struct MapTabView: View {
         }
     }
 
-    @ViewBuilder
     private var forYouBottomOverlay: some View {
-        VStack(spacing: 10) {
-            if let recommendation = selectedForYouRecommendation {
-                ForYouRecommendationCard(
-                    recommendation: recommendation,
-                    walkingMinutes: selectedWalkingMinutes,
-                    onOpen: { openRecommendation(recommendation) },
-                    onDirections: { openDirections(for: recommendation) },
-                    onWantToTry: { toggleWantToTry(for: recommendation) }
-                )
-                .padding(.horizontal, 16)
-            } else if appleCafeDiscovery.isLoading {
-                ProgressView("Finding nearby cafes…")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .padding(.horizontal, 20)
-                    .frame(height: 52)
-                    .mugshotGlassSurface(radius: 26, tint: .foamWhite)
-            } else {
-                StillLearningDiscoveryView()
-                    .padding(.horizontal, 16)
+        VStack(spacing: 8) {
+            ViewThatFits(in: .vertical) {
+                recommendationPreview
+                ScrollView { recommendationPreview }
             }
-
-            Button {
-                forYouListPresentation = ForYouListPresentation()
-                MugshotAnalytics.shared.capture(.discovery(
-                    action: .picksOpened,
-                    source: .forYou,
-                    surface: .forYouList,
-                    rankingVersion: ForYouRankingConfiguration.v1.version,
-                    cafeID: nil
-                ))
-            } label: {
-                HStack(spacing: 8) {
-                    Text("See all picks")
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.mugshotSageText)
-                .padding(.horizontal, 18)
-                .frame(height: 38)
-                .mugshotGlassSurface(radius: 19, tint: .creamWhite, interactive: true)
-            }
-            .buttonStyle(.plain)
-            .disabled(forYouRecommendations.isEmpty)
-            .opacity(forYouRecommendations.isEmpty ? 0.55 : 1)
-            .accessibilityIdentifier("map.forYou.seeAll")
+            seeAllPicks
         }
-        .padding(.bottom, 96)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var recommendationPreview: some View {
+        if let recommendation = selectedForYouRecommendation {
+            ForYouRecommendationCard(
+                recommendation: recommendation,
+                walkingMinutes: selectedWalkingMinutes,
+                onOpen: { openRecommendation(recommendation) },
+                onDirections: { openDirections(for: recommendation) },
+                onWantToTry: { toggleWantToTry(for: recommendation) }
+            )
+            .padding(.horizontal, 16)
+        } else if appleCafeDiscovery.isLoading {
+            ProgressView("Finding nearby cafes…")
+                .font(.footnote.weight(.medium))
+                .foregroundColor(.secondaryText)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 52)
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        } else {
+            StillLearningDiscoveryView()
+                .padding(.horizontal, 16)
+        }
+
+    }
+
+    private var seeAllPicks: some View {
+        Button {
+            forYouListPresentation = ForYouListPresentation()
+            MugshotAnalytics.shared.capture(.discovery(
+                action: .picksOpened,
+                source: .forYou,
+                surface: .forYouList,
+                rankingVersion: ForYouRankingConfiguration.v1.version,
+                cafeID: nil
+            ))
+        } label: {
+            HStack(spacing: 8) {
+                Text("See all picks")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(.mugshotSageText)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(forYouRecommendations.isEmpty)
+        .opacity(forYouRecommendations.isEmpty ? 0.55 : 1)
+        .accessibilityIdentifier("map.forYou.seeAll")
     }
 
     private var selectedForYouRecommendation: ForYouRecommendation? {
@@ -1479,6 +1535,7 @@ private struct MapClusterSelection: Identifiable {
 
 private struct MapClusterCafeListSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     let cafes: [Cafe]
     let pinScores: [UUID: MapPinScore]
     let onSelect: (Cafe) -> Void
@@ -1503,31 +1560,40 @@ private struct MapClusterCafeListSheet: View {
                     dismiss()
                     onSelect(cafe)
                 } label: {
-                    HStack(spacing: 12) {
+                    let layout = textSize >= .xLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    layout {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(cafe.consumerDisplayName)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.headline)
                                 .foregroundColor(.espressoBrown)
                             if !cafe.address.isEmpty {
                                 Text(cafe.address)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondaryText)
-                                    .lineLimit(2)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.roastBrown)
                             }
                         }
-                        Spacer(minLength: 8)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         if let score = pinScores[cafe.id] {
-                            MugshotRatingBadge(score: score.value, label: score.sourceLabel)
-                                .accessibilityLabel(score.accessibilityLabel)
+                            mapScoreLabel(score, textSize: textSize)
                         } else {
                             Image(systemName: "cup.and.saucer.fill")
                                 .foregroundColor(.mugshotSage)
                                 .accessibilityLabel("Not rated")
                         }
                     }
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 48)
+                    .multilineTextAlignment(.leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel([
+                    cafe.consumerDisplayName, cafe.address.remoteTrimmedNonEmpty,
+                    pinScores[cafe.id]?.accessibilityLabel ?? "Not rated"
+                ].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityHint("Shows cafe details")
             }
             .scrollContentBackground(.hidden)
@@ -1535,7 +1601,7 @@ private struct MapClusterCafeListSheet: View {
             .navigationTitle("\(cafes.count) \(cafes.count == 1 ? "cafe" : "cafes")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -2848,61 +2914,105 @@ private final class MugshotAggregateAnnotationView: MKAnnotationView {
 
 struct RatingsLegend: View {
     let showsFriendContext: Bool
-    var title: String? = nil
+    @State private var showingKey = false
+
+    private var title: String { showsFriendContext ? "Friends’ ratings" : "Your ratings" }
+    private let tip = "Tap a pin to see its source and evidence."
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(title ?? (showsFriendContext ? "Friends’ ratings" : "Your ratings"))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.roastBrown)
-
-            HStack(spacing: 16) {
-                LegendItem(color: .mapPinHigh, text: "≥ 4.0", accessibilityText: "High", accessibilityValueText: "4.0 or higher")
-                LegendItem(color: .mapPinMiddle, text: "3.0–3.9", accessibilityText: "Mid", accessibilityValueText: "3.0 to 3.9")
-                LegendItem(color: .mapPinLow, text: "< 3.0", accessibilityText: "Low", accessibilityValueText: "Below 3.0")
-                LegendItem(icon: "bookmark.fill", color: .mugshotSage, text: "Want to try", accessibilityText: "Want to try")
+        ViewThatFits {
+            inlineKey.fixedSize()
+            Button { showingKey = true } label: {
+                Label("Ratings", systemImage: "info.circle")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 48)
+                    .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                    .contentShape(Rectangle())
             }
-            
-            Text("Tap a pin to see its source and evidence.")
-                .font(.system(size: 10))
-                .foregroundColor(.tertiaryText)
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint("Explains pin colors and saved places")
+            .accessibilityIdentifier("map.legend.details")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .mugshotGlassSurface(
-            radius: DesignSystem.Radius.card,
-            tint: .foamWhite,
-            stroke: Color.foamWhite.opacity(0.58),
-            shadow: DesignSystem.Shadow(color: .black.opacity(0.10), radius: 16, x: 0, y: 6)
-        )
+        .frame(maxWidth: 460)
+        .sheet(isPresented: $showingKey) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(title)
+                            .font(.system(.title2, design: .serif))
+                            .accessibilityAddTraits(.isHeader)
+                        entries
+                        Text(tip)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                    }
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(maxWidth: 440, alignment: .leading)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .background(Color.creamWhite)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    MugshotToolbarAction(placement: .cancellationAction) {
+                        Button("Done") { showingKey = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private var inlineKey: some View {
+        VStack(spacing: 6) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 12) { entries }
+                .font(.caption.weight(.medium))
+
+            Text(tip)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Color.roastBrown)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
+        .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
+    }
+
+    @ViewBuilder
+    private var entries: some View {
+        LegendItem(color: .mapPinHigh, text: "≥ 4.0", label: "High", value: "4.0 or higher")
+        LegendItem(color: .mapPinMiddle, text: "3.0–3.9", label: "Mid", value: "3.0 to 3.9")
+        LegendItem(color: .mapPinLow, text: "< 3.0", label: "Low", value: "Below 3.0")
+        LegendItem(icon: "bookmark.fill", color: .mugshotSageText, text: "Want to try", label: "Want to try")
     }
 }
 
-struct LegendItem: View {
-    var icon: String? = nil
-    var color: Color
-    var text: String
-    var accessibilityText: String? = nil
-    var accessibilityValueText: String? = nil
-    
+private struct LegendItem: View {
+    var icon = "circle.fill"
+    let color: Color
+    let text: String
+    let label: String
+    var value = ""
+
     var body: some View {
         HStack(spacing: 4) {
-            if let icon = icon {
-                Image(systemName: icon)
-                    .font(.system(size: 10))
-                    .foregroundColor(color)
-                    .accessibilityHidden(true)
-            } else {
-                Circle()
-                    .fill(color)
-                    .frame(width: 10, height: 10)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: icon)
+                .font(.system(size: 10))
+                .foregroundStyle(color)
             Text(text)
-                .font(.system(size: 11))
-                .foregroundColor(.roastBrown)
-                .accessibilityLabel(accessibilityText ?? text)
-                .accessibilityValue(accessibilityValueText ?? "")
+        }
+        .accessibilityRepresentation {
+            Text(label).accessibilityValue(value)
         }
     }
 }
@@ -2910,40 +3020,55 @@ struct LegendItem: View {
 // MARK: - Location Banner
 
 struct LocationBanner: View {
-    @State private var showSettings = false
-    
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "location.slash")
-                .foregroundColor(.espressoBrown.opacity(0.7))
-            
+        let row = textSize >= .xxLarge && !textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        row {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Location access is off")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.espressoBrown)
-                
-                Text("You can still use Mugshot, but the map won't follow you.")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
+                if textSize.isAccessibilitySize {
+                    Text("Location off")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityLabel("Location access is off")
+                        .accessibilityHint("Search by cafe, neighborhood or city.")
+                } else {
+                    Text("Location access is off")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Search by cafe, neighborhood or city.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
             }
-            
-            Spacer()
-            
-            Button("Settings") {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(textSize.isAccessibilitySize ? 1 : 0)
+
+            Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    Text("Settings").fixedSize()
+                    Image(systemName: "gearshape")
+                }
+                .font((textSize.isAccessibilitySize ? Font.caption : .subheadline).weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minWidth: 48, minHeight: 48)
+                .contentShape(Rectangle())
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundColor(.mugshotSage)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+            .accessibilityHint("Opens Mugshot in Settings")
         }
-        .padding()
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
+        .foregroundStyle(Color.espressoBrown)
+        .padding(12)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine)
+        }
     }
 }
 
@@ -2954,22 +3079,32 @@ struct MyLocationButton: View {
     @Binding var region: MKCoordinateRegion
     @Binding var trackingMode: MKUserTrackingMode
     var onUseManualSearch: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var showMessage = false
     @State private var showLocationEducation = false
-    
+    @ScaledMetric(relativeTo: .caption) private var feedbackLineHeight: CGFloat = 20
+    private let unavailableMessage = "Your location is unavailable. Try searching instead."
+
     var body: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 8) {
             if showMessage {
-                Text("We don't have your location yet")
-                    .font(.system(size: 12))
-                    .foregroundColor(.espressoBrown)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.foamWhite)
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 3)
+                ViewThatFits(in: .horizontal) {
+                    Text(unavailableMessage).fixedSize()
+                    Text("Search instead").fixedSize()
+                    Text("Use search")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.espressoBrown)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
+                .padding(.leading, 16)
+                .accessibilityRepresentation { Text(unavailableMessage) }
+                .allowsHitTesting(false)
             }
-            
+
             Button(action: {
                 let status = locationManager.authorizationStatus
                 
@@ -2979,7 +3114,7 @@ struct MyLocationButton: View {
                     
                     // Try to get current location
                     if let location = locationManager.getCurrentLocation() {
-                        withAnimation {
+                        withAnimation((motionOverride ?? systemReduceMotion) ? nil : DesignSystem.Motion.base) {
                             region = MKCoordinateRegion(
                                 center: location.coordinate,
                                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
@@ -2991,7 +3126,7 @@ struct MyLocationButton: View {
                         // Location not available yet, show message
                         showMessage = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                            withAnimation {
+                            withAnimation((motionOverride ?? systemReduceMotion) ? nil : DesignSystem.Motion.base) {
                                 showMessage = false
                             }
                         }
@@ -3003,7 +3138,7 @@ struct MyLocationButton: View {
                     }
                     showMessage = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        withAnimation {
+                        withAnimation((motionOverride ?? systemReduceMotion) ? nil : DesignSystem.Motion.base) {
                             showMessage = false
                         }
                     }
@@ -3011,17 +3146,17 @@ struct MyLocationButton: View {
             }) {
                 Image(systemName: trackingMode == .none ? "location.fill" : "location.north.line.fill")
                     .font(.system(size: 18))
-                    .foregroundColor(trackingMode == .none ? .espressoBrown : .mugshotSage)
-                    .frame(width: 44, height: 44)
-                    .mugshotGlassCircle(
-                        tint: .foamWhite,
-                        stroke: Color.foamWhite.opacity(0.62),
-                        shadow: DesignSystem.Shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 6),
-                        interactive: true
-                    )
+                    .foregroundColor(trackingMode == .none ? .espressoBrown : .mugshotSageText)
+                    .frame(width: 48, height: 48)
+                    .background(Color.foamWhite, in: Circle())
+                    .contentShape(Circle())
+                    .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
             }
+            .layoutPriority(1)
             .accessibilityLabel(trackingMode == .none ? "Center on my location" : "Following my location")
         }
+        // Keep the control stationary while a larger caption appears or expires.
+        .frame(minHeight: max(48, feedbackLineHeight))
         .sheet(isPresented: $showLocationEducation) {
             LocationPermissionEducationSheet(
                 onContinue: {
@@ -3033,7 +3168,7 @@ struct MyLocationButton: View {
                     onUseManualSearch()
                 }
             )
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
     }
@@ -3044,71 +3179,47 @@ private struct LocationPermissionEducationSheet: View {
     let onUseSearch: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image(systemName: "location.fill")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.foamWhite)
-                    .frame(width: 48, height: 48)
-                    .background(Color.mugshotSage, in: Circle())
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Find cafes around you")
-                        .mugshotDisplay(size: 25)
-                        .foregroundColor(.espressoBrown)
-                    Text("Location makes Map personal. It is not required to use Mugshot.")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondaryText)
-                }
-            }
-
+        ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                permissionBenefit(
-                    icon: "map.fill",
-                    title: "See nearby coffee memories",
-                    message: "Center Map on the area you are exploring."
-                )
-                permissionBenefit(
-                    icon: "location.north.circle.fill",
-                    title: "Return to your position",
-                    message: "Use the location control whenever the map drifts away."
-                )
-                permissionBenefit(
-                    icon: "magnifyingglass",
-                    title: "Search always works",
-                    message: "You can still enter a cafe, neighborhood, or city manually."
-                )
-            }
+                Text("Find cafes around you")
+                    .mugshotDisplay(size: 25)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Allow location access to center the map on you. You can also search by cafe, neighborhood or city without sharing your location.")
+                    .font(.body)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Button("Use my location", action: onContinue)
+                Button(action: onContinue) {
+                    Text("Use my location").frame(maxWidth: .infinity)
+                }
                 .buttonStyle(PrimaryButtonStyle())
-                .frame(maxWidth: .infinity)
 
-            Button("Search manually", action: onUseSearch)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.roastBrown)
-                .frame(maxWidth: .infinity)
+                Button(action: onUseSearch) {
+                    Text("Search manually")
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            .frame(maxWidth: 480)
+            .padding(22)
+            .frame(maxWidth: .infinity)
         }
-        .padding(22)
+        .scrollBounceBehavior(.basedOnSize)
         .background(Color.creamWhite)
     }
+}
 
-    private func permissionBenefit(icon: String, title: String, message: String) -> some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.mugshotSage)
-                .frame(width: 30, height: 30)
-                .background(Color.mugshotMint.opacity(0.34), in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.espressoBrown)
-                Text(message)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
-            }
-        }
+@ViewBuilder
+private func mapScoreLabel(_ score: MapPinScore, textSize: DynamicTypeSize) -> some View {
+    if textSize.isAccessibilitySize {
+        Text(score.accessibilityLabel)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
+            .fixedSize(horizontal: false, vertical: true)
+    } else {
+        MugshotRatingBadge(score: score.value, label: score.sourceLabel)
+            .accessibilityLabel(score.accessibilityLabel)
     }
 }
 
@@ -3118,107 +3229,153 @@ private struct FriendCafePeekSheet: View {
     let friends: [DiscoveryCafeFriend]
     let onDismiss: () -> Void
     let onRevealCafe: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Capsule()
-                .fill(Color.espressoBrown.opacity(0.20))
-                .frame(width: 48, height: 5)
-                .frame(maxWidth: .infinity)
-
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(cafe.consumerDisplayName)
-                        .mugshotDisplay(size: 23)
-                        .foregroundColor(.espressoBrown)
-                        .lineLimit(2)
-                    Text("Friends who logged a sip here")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondaryText)
-                }
-
-                Spacer(minLength: 8)
-
-                if let pinScore {
-                    MugshotRatingBadge(score: pinScore.value, label: pinScore.sourceLabel)
-                        .accessibilityLabel(pinScore.accessibilityLabel)
-                }
-
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text(textSize.isAccessibilitySize ? "Friends here" : "Friends who logged a sip here")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 44, height: 44)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundColor(.tertiaryText)
                 .accessibilityLabel("Close friend cafe preview")
             }
+            .contentShape(Rectangle())
+            .gesture(revealGesture)
 
-            if let pinScore {
-                Label(pinScore.evidenceDescription, systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
-                    .accessibilityLabel(
-                        "\(pinScore.accessibilityLabel). \(pinScore.evidenceDescription)"
-                    )
+            ViewThatFits(in: .vertical) {
+                details
+                    .fixedSize(horizontal: false, vertical: true)
+                    .gesture(revealGesture)
+                ScrollView { details }
+                    .accessibilityIdentifier("map.friend.info")
             }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
-                    ForEach(friends) { friend in
-                        VStack(spacing: 5) {
-                            MugshotAvatar(
-                                name: friend.displayName,
-                                size: 48,
-                                imageURL: friend.avatarURL
-                            )
-                            Text(friend.displayName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.espressoBrown)
-                                .lineLimit(1)
-                            Text("\(friend.sipCount) \(friend.sipCount == 1 ? "sip" : "sips")")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(.secondaryText)
-                                .lineLimit(1)
-                        }
-                        .frame(width: 76)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-            .frame(height: 82)
+            .frame(maxHeight: textSize.isAccessibilitySize ? 390 : 258, alignment: .top)
 
             Button(action: onRevealCafe) {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.up")
-                    Text("Swipe up or tap for cafe details")
-                }
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(.mugshotSage)
-                .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(16)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 8)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 94)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 18)
-                .onEnded { value in
-                    if value.translation.height < -50 {
-                        onRevealCafe()
+                Group {
+                    if textSize.isAccessibilitySize {
+                        Text("Cafe details")
+                    } else {
+                        Label("Swipe up or tap for cafe details", systemImage: "chevron.up")
                     }
                 }
-        )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Swipe up or tap for cafe details")
+            .simultaneousGesture(revealGesture)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 500)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
+        .shadow(color: DesignSystem.cardShadow.color, radius: 14, y: 6)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 94)
+    }
+
+    private var revealGesture: some Gesture {
+        DragGesture(minimumDistance: 18).onEnded { value in
+            if value.translation.height < -50 { onRevealCafe() }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(cafe.consumerDisplayName)
+                .mugshotDisplay(size: 23)
+                .foregroundStyle(Color.espressoBrown)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let pinScore {
+                let row = textSize >= .xLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                row {
+                    mapScoreLabel(pinScore, textSize: textSize)
+                    Text(pinScore.evidenceDescription)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(friends) { friend in
+                        VStack(spacing: 4) {
+                            MugshotAvatar(name: friend.displayName, size: 44, imageURL: friend.avatarURL)
+                            Text(friend.displayName)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.espressoBrown)
+                            Text("\(friend.sipCount) \(friend.sipCount == 1 ? "sip" : "sips")")
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(width: textSize.isAccessibilitySize ? 220 : 124)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(friend.displayName), \(friend.sipCount) \(friend.sipCount == 1 ? "sip" : "sips")")
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+#if DEBUG
+/// Independent presentations. Dispatches no location, friend, or database requests.
+struct MapControlsPreview: View {
+    private let cafe = Cafe(
+        name: "The Archive Coffee Bar Inside the Museum of Contemporary Craft",
+        address: "150 Market Street, Mezzanine Level"
+    )
+    private let score = MapPinScore(
+        value: 4.5, source: .sip, audience: .friends, ratedCafeSessionCount: 0,
+        physicalSessionCount: 3, sipCount: 4, contributorCount: 2, relationshipStage: .unrated
+    )
+    private let friends = ["Jordan McKenzie", "Owen Rivera"].map {
+        DiscoveryCafeFriend(userID: UUID(), displayName: $0, username: "sample", avatarURL: nil,
+                            averageRating: 4.5, sipCount: 2)
+    }
+    @State private var action: String?
+
+    var body: some View {
+        if let action {
+            Text(action)
+        } else if ProcessInfo.processInfo.arguments.contains("--cluster-list") {
+            MapClusterCafeListSheet(cafes: [Cafe(name: "Juniper"), cafe], pinScores: [cafe.id: score]) {
+                action = $0.name
+            }
+        } else {
+            VStack {
+                Spacer()
+                FriendCafePeekSheet(
+                    cafe: cafe, pinScore: score, friends: friends,
+                    onDismiss: { action = "Closed" }, onRevealCafe: { action = "Opened" }
+                )
+            }
+            .background(Color.creamWhite)
+        }
+    }
+}
+#endif
 
 // MARK: - Cafe Detail Sheet
 
@@ -3600,7 +3757,7 @@ struct CafeDetailSheet: View {
                 .foregroundColor(.espressoBrown)
 
             if isLoadingRemoteVisits && remoteVisits.isEmpty && visits.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 2)
+                MugshotLoadingState(layout: .journal, count: 2, label: "Loading cafe visits")
             } else if remoteVisits.isEmpty && visits.isEmpty {
                 VStack(spacing: 9) {
                     MugsyModelView(
@@ -3957,9 +4114,64 @@ struct VisitEntryRow: View {
     }
 }
 
-// MARK: - Search Results List
+// MARK: - Place search
+
+/// The map and composer share the field and tap targets. Each screen keeps
+/// its own keyboard selection, region, cancellation and submit behavior.
+struct PlaceSearchBar<Field: View>: View {
+    let focus: FocusState<Bool>.Binding
+    let hasQuery: Bool
+    let clearLabel: String
+    let onClear: () -> Void
+    @ViewBuilder let field: (Text) -> Field
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: DesignSystem.Space.sm) {
+            HStack(spacing: DesignSystem.Space.sm) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.roastBrown)
+                    .accessibilityHidden(true)
+                field(Text(textSize.isAccessibilitySize ? "Search" : "Search places").foregroundColor(.roastBrown))
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(.inputText)
+                    .tint(.mugshotSageText)
+                    .focused(focus)
+                    .submitLabel(.search)
+            }
+            .padding(.leading, 14)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+            .onTapGesture { focus.wrappedValue = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("placeSearch.inputArea")
+
+            if hasQuery {
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(clearLabel)
+            }
+        }
+        .padding(.trailing, hasQuery ? 4 : 14)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
+                .stroke(Color.mugshotLine)
+                .allowsHitTesting(false)
+        }
+    }
+}
 
 struct SearchResultsList: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var authModel: AppAuthModel
     @Binding var searchText: String
     @ObservedObject var searchService: MapSearchService
@@ -3974,19 +4186,30 @@ struct SearchResultsList: View {
     @State private var resolvingRecentID: MapSearchRecent.ID?
     @State private var selectionResolutionTask: Task<Void, Never>?
     
+    private var visibleSearchError: String? {
+#if DEBUG
+        if MugshotLaunchEnvironment.isUITesting,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-map-search-error") {
+            return "Check your connection and try again."
+        }
+#endif
+        return searchService.searchError
+    }
+
     var body: some View {
         ZStack {
             Color.creamWhite
 
             if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 discoveryLanding
-            } else if let error = searchService.searchError {
-                searchErrorState(error)
+            } else if let error = visibleSearchError {
+                ScrollView { searchErrorState(error) }
+                    .scrollDismissesKeyboard(.interactively)
+                    .scrollBounceBehavior(.basedOnSize)
             } else {
                 activeSearchResults
             }
         }
-        .frame(maxHeight: UIScreen.main.bounds.height * 0.64)
         .clipShape(RoundedCorner(radius: DesignSystem.Radius.sheet, corners: [.bottomLeft, .bottomRight]))
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -4007,12 +4230,19 @@ struct SearchResultsList: View {
                 if !searchService.recents.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            SearchSectionTitle(title: "Recent", subtitle: "Pick up where you left off")
+                            SearchSectionTitle(title: "Recent", subtitle: nil)
                             Spacer()
-                            Button("Clear") { searchService.removeAllRecents() }
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.mugshotSage)
-                                .accessibilityLabel("Clear recent searches")
+                            Button {
+                                searchService.removeAllRecents()
+                            } label: {
+                                Text("Clear")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.mugshotSageText)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear recent searches")
                         }
 
                         ForEach(searchService.recents) { recent in
@@ -4038,7 +4268,9 @@ struct SearchResultsList: View {
                 }
 
                 if onSelectCafe != nil {
-                    closestCafeSection
+                    if showsNearbyCafeSuggestions {
+                        closestCafeSection
+                    }
                 } else {
                     exploreNearbySection
                 }
@@ -4076,6 +4308,11 @@ struct SearchResultsList: View {
                             )
                         }
                     }
+                } else if onSelectCafe != nil, !showsNearbyCafeSuggestions, searchService.recents.isEmpty {
+                    SearchSectionTitle(
+                        title: "Find a cafe",
+                        subtitle: "Search by name or neighborhood. If nothing matches, you can use the name you typed."
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -4087,55 +4324,42 @@ struct SearchResultsList: View {
 
     private var closestCafeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SearchSectionTitle(
-                title: "Closest cafes",
-                subtitle: showsNearbyCafeSuggestions
-                    ? "Five nearby choices, ready to tap"
-                    : "Use your location to see the five closest"
-            )
+            SearchSectionTitle(title: "Closest cafes", subtitle: nil)
 
-            if showsNearbyCafeSuggestions {
-                if searchService.isLoadingNearbyCafes && searchService.nearbyCafeResults.isEmpty {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Finding cafes near you…")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.secondaryText)
-                    }
-                    .padding(.vertical, 12)
-                    .accessibilityLabel("Finding nearby cafes")
-                } else if let error = searchService.nearbyCafeError {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error)
-                            .font(.system(size: 13))
-                            .foregroundColor(.secondaryText)
-                        Button("Try nearby again") {
-                            searchService.loadNearbyCafes(region: region, force: true)
-                        }
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.mugshotSage)
-                    }
-                    .padding(.vertical, 8)
-                } else if searchService.nearbyCafeResults.isEmpty {
-                    Text("No cafes appeared nearby. Search by name or neighborhood.")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondaryText)
-                        .padding(.vertical, 8)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(searchService.nearbyCafeResults, id: \.self) { mapItem in
-                            SearchResultRow(mapItem: mapItem, region: region) {
-                                handleSearchResult(mapItem)
-                            }
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if searchService.isLoadingNearbyCafes && searchService.nearbyCafeResults.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding cafes near you…")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
                 }
+                .padding(.vertical, 12)
+                .accessibilityLabel("Finding nearby cafes")
+            } else if let error = searchService.nearbyCafeError {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(error)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                    Button("Try nearby again") {
+                        searchService.loadNearbyCafes(region: region, force: true)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                .padding(.vertical, 8)
+            } else if searchService.nearbyCafeResults.isEmpty {
+                Text("No cafes appeared nearby. Search by name or neighborhood.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .padding(.vertical, 8)
             } else {
-                Label("Tap Near me above to show nearby cafes.", systemImage: "location")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondaryText)
-                    .padding(.vertical, 10)
+                VStack(spacing: 0) {
+                    ForEach(searchService.nearbyCafeResults, id: \.self) { mapItem in
+                        SearchResultRow(mapItem: mapItem, region: region) {
+                            handleSearchResult(mapItem)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -4148,7 +4372,7 @@ struct SearchResultsList: View {
             )
 
             LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                columns: Array(repeating: GridItem(.flexible()), count: textSize >= .xxLarge ? 1 : 2),
                 spacing: 10
             ) {
                 discoveryButton("Coffee", icon: "cup.and.saucer.fill", query: "coffee")
@@ -4164,8 +4388,8 @@ struct SearchResultsList: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let corrected = searchService.correctedQuery {
                     Label("Searching for “\(corrected)”", systemImage: "wand.and.stars")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.mugshotSage)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
                         .accessibilityLabel("Typo corrected. Searching for \(corrected)")
@@ -4188,8 +4412,8 @@ struct SearchResultsList: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Updating suggestions…")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondaryText)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -4200,8 +4424,8 @@ struct SearchResultsList: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(searchService.searchResults.isEmpty ? "Finding the best matches…" : "Updating results…")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondaryText)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -4216,8 +4440,8 @@ struct SearchResultsList: View {
                         )
                         Spacer()
                         Text("\(searchService.searchResults.count)")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.secondaryText)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.roastBrown)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(Color.sandBeige, in: Capsule())
@@ -4246,55 +4470,53 @@ struct SearchResultsList: View {
         VStack(spacing: 12) {
             Image(systemName: "map.circle")
                 .font(.system(size: 36, weight: .light))
-                .foregroundColor(.mugshotSage)
+                .foregroundStyle(Color.mugshotSageText)
             Text("No places matched “\(searchText)”")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
                 .multilineTextAlignment(.center)
             Text("Try a place name, street address, neighborhood, or category.")
-                .font(.system(size: 14))
-                .foregroundColor(.secondaryText)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
                 .multilineTextAlignment(.center)
             typedCafeButton
             Button("Browse coffee nearby") {
                 runDiscoverySearch("coffee")
             }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.espressoBrown)
+            .buttonStyle(SecondaryButtonStyle())
         }
         .frame(maxWidth: .infinity)
         .padding(28)
     }
 
     private func searchErrorState(_ error: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 34, weight: .light))
-                .foregroundColor(.roastBrown)
+        VStack(alignment: .leading, spacing: 8) {
             Text("We couldn’t finish that search")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.espressoBrown)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
             Text(error)
-                .font(.system(size: 14))
-                .foregroundColor(.secondaryText)
-                .multilineTextAlignment(.center)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
             Button("Try again") { searchService.retry() }
                 .buttonStyle(PrimaryButtonStyle())
             typedCafeButton
         }
-        .padding(28)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
     }
 
     private func discoveryButton(_ title: String, icon: String, query: String) -> some View {
         Button { runDiscoverySearch(query) } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(width: 30, height: 30)
                     .background(Color.mugshotMint.opacity(0.22), in: Circle())
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
                 Spacer(minLength: 0)
             }
@@ -4453,14 +4675,20 @@ struct SearchResultsList: View {
     }
 
     private var typedCafeButton: some View {
-        Button("Use \"\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))\" as a cafe") {
+        Button {
             let name = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { return }
             let cafe = dataManager.findOrCreateCafe(named: name)
             completeSelection(of: cafe, centeredAt: cafe.location)
+        } label: {
+            Text("Use \"\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))\" as a cafe")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 44, minHeight: 48)
+                .contentShape(Rectangle())
         }
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundColor(.mugshotSage)
+        .buttonStyle(.plain)
     }
 }
 
@@ -4471,18 +4699,20 @@ private struct SearchSectionTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
                 .foregroundColor(.espressoBrown)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
+                    .font(.footnote)
+                    .foregroundColor(.roastBrown)
             }
         }
     }
 }
 
 private struct SearchLandingRow: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let icon: String
     let title: String
     let subtitle: String
@@ -4497,36 +4727,41 @@ private struct SearchLandingRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(.mugshotSage)
-                .frame(width: 34, height: 34)
-                .background(Color.mugshotMint.opacity(0.18), in: Circle())
+            if !textSize.isAccessibilitySize {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(.mugshotSageText)
+                    .accessibilityHidden(true)
+                    .frame(width: 34, height: 34)
+                    .background(Color.mugshotMint.opacity(0.18), in: Circle())
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.body.weight(.medium))
                     .foregroundColor(.espressoBrown)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondaryText)
-                        .lineLimit(1)
+                        .font(.footnote)
+                        .foregroundColor(.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             if isLoading {
                 ProgressView()
                     .controlSize(.small)
                     .accessibilityLabel("Opening cafe")
             } else {
-                Image(systemName: "arrow.up.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.tertiaryText)
+                Image(systemName: "chevron.right")
+                    .accessibilityHidden(true)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.roastBrown)
             }
         }
-        .contentShape(Rectangle())
         .padding(.vertical, 8)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 }
 
@@ -4588,47 +4823,56 @@ struct SearchResultRow: View {
         }
     }
     
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 12) {
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Image(systemName: iconName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(width: 36, height: 36)
                     .background(Color.mugshotMint.opacity(0.18), in: Circle())
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(mapItem.name ?? "Cafe")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.espressoBrown)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     
                     if !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondaryText)
-                            .lineLimit(1)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if let categoryLabel {
                         Text(categoryLabel)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.mugshotSage)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.mugshotSageText)
                     }
                 }
                 
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 
                 if !distance.isEmpty {
                     Text(distance)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundColor(.tertiaryText)
                 }
                 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12))
-                    .foregroundColor(.tertiaryText)
+                if textSize < .xxLarge {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
             }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
             .background(Color.foamWhite)
@@ -4653,36 +4897,45 @@ struct LocalCafeRow: View {
     let accessibilityIdentifier: String
     let onTap: () -> Void
     
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 12) {
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(cafe.consumerDisplayName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.espressoBrown)
                     
                     if !cafe.address.isEmpty {
                         Text(cafe.address)
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondaryText)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
                 
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 
                 HStack(spacing: 4) {
                     Image(systemName: "star.fill")
-                        .foregroundColor(.mugshotSage)
-                        .font(.system(size: 12))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .font(.footnote)
                     Text(cafe.consumerScoreLabel)
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundColor(.roastBrown)
                 }
                 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12))
-                    .foregroundColor(.tertiaryText)
+                if textSize < .xxLarge {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
             }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
             .background(Color.foamWhite)

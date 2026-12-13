@@ -416,8 +416,9 @@ struct CafeCard: View {
     let showWantToTryTag: Bool
     let communityImageURL: String?
     let placeImageURL: String?
-    let onLogVisit: () -> Void
-    let onShowDetails: () -> Void
+    let onLogVisit: (() -> Void)?
+    let onShowDetails: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     init(
         cafe: Cafe,
@@ -425,8 +426,8 @@ struct CafeCard: View {
         showWantToTryTag: Bool,
         communityImageURL: String? = nil,
         placeImageURL: String? = nil,
-        onLogVisit: @escaping () -> Void,
-        onShowDetails: @escaping () -> Void
+        onLogVisit: (() -> Void)?,
+        onShowDetails: (() -> Void)?
     ) {
         self.cafe = cafe
         self.dataManager = dataManager
@@ -457,73 +458,60 @@ struct CafeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: onShowDetails) {
-                HStack(alignment: .top, spacing: 14) {
-                    cafeImage
-
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(cafe.consumerDisplayName)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.espressoBrown)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .layoutPriority(1)
-
-                        if !cafe.address.isEmpty {
-                            Label(cafe.address, systemImage: "mappin.circle.fill")
-                                .font(.system(size: 13))
-                                .foregroundColor(.espressoBrown.opacity(0.62))
-                                .lineLimit(2)
-                        }
-
-                        HStack(spacing: 8) {
-                            if cafe.isFavorite {
-                                cafePill("Favorite", systemImage: "heart.fill")
-                            }
-
-                            if cafe.wantToTry || showWantToTryTag {
-                                cafePill("Want to Try", systemImage: "bookmark.fill")
-                            }
-                        }
-
-                        HStack(spacing: 8) {
-                            cafePill(
-                                "\(displayedVisitCount) \(displayedVisitCount == 1 ? "sip" : "sips")",
-                                systemImage: "cup.and.saucer.fill"
-                            )
-
-                            if let category = cafe.consumerPlaceCategory {
-                                cafePill(category, systemImage: "tag.fill")
-                            }
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 10) {
+            if let onShowDetails {
+                Button(action: onShowDetails) { summary }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens cafe details")
+            } else {
+                summary
+            }
+            if let onLogVisit {
+                Button(action: onLogVisit) {
+                    Label("Log a Sip", systemImage: "plus.circle.fill")
+                        .frame(maxWidth: .infinity)
                 }
-                .padding(12)
-                .contentShape(Rectangle())
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityHint("Opens a new sip with this cafe selected")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                "\(cafe.consumerDisplayName), \(cafe.consumerScoreLabel), \(displayedVisitCount) sips"
-            )
-            .accessibilityHint("Opens cafe details")
-
             Divider()
-                .padding(.horizontal, 12)
-
-            Button(action: onLogVisit) {
-                Label("Log a Sip", systemImage: "plus.circle.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.espressoBrown)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
-            .accessibilityHint("Opens a new sip with this cafe selected")
-            .padding(.vertical, 10)
         }
-        .cardStyle(radius: DesignSystem.Radius.card)
+        .padding(.vertical, 6)
+    }
+
+    private var summary: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
+            cafeImage
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(cafe.consumerDisplayName)
+                    .font(.system(.headline, design: .serif))
+                    .foregroundStyle(Color.espressoBrown)
+                if !cafe.address.isEmpty { Text(cafe.address) }
+
+                Text("\(cafe.consumerScoreLabel) · \(displayedVisitCount) \(displayedVisitCount == 1 ? "sip" : "sips")")
+                if let category = cafe.consumerPlaceCategory { Text(category) }
+                if cafe.isFavorite {
+                    Label("Favorite", systemImage: "heart.fill")
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+                if cafe.wantToTry || showWantToTryTag {
+                    Label("Want to Try", systemImage: "bookmark.fill")
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.roastBrown)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -531,7 +519,7 @@ struct CafeCard: View {
         Group {
             switch cafeImageSource {
             case .personalJournal(let imagePath):
-            PhotoThumbnailView(photoPath: imagePath, size: 112)
+                PhotoThumbnailView(photoPath: imagePath, size: 94)
             case .place(let url), .community(let url):
                 RemotePhotoImageView(
                     urlString: url,
@@ -552,85 +540,9 @@ struct CafeCard: View {
                 )
             }
         }
-        .frame(width: 112, height: 142)
+        .frame(width: 94, height: 94)
         .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            scoreBadge
-                .padding(6)
-        }
-    }
-
-    private var scoreBadge: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 11, weight: .semibold))
-            Text(cafe.consumerScoreLabel)
-                .font(.system(size: 13, weight: .bold))
-        }
-        .foregroundColor(.espressoBrown)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(Color.foamWhite.opacity(0.9), lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 5, x: 0, y: 2)
-    }
-
-    private var savedActionDivider: some View {
-        Rectangle()
-            .fill(Color.sandBeige.opacity(0.9))
-            .frame(width: 1, height: 22)
-    }
-
-    private func cafePill(_ title: String, systemImage: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundColor(.roastBrown.opacity(0.78))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.sandBeige.opacity(0.55))
-        .clipShape(Capsule())
-    }
-
-    private func savedCardAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-            }
-            .foregroundColor(.espressoBrown.opacity(0.76))
-            .frame(maxWidth: .infinity)
-            .frame(height: 26)
-        }
-        .buttonStyle(.plain)
-    }
-    
-    private func openInMaps() {
-        guard let location = cafe.location else { return }
-        
-        if let mapURLString = cafe.mapItemURL, let url = URL(string: mapURLString) {
-            UIApplication.shared.open(url)
-        } else {
-            let urlString = "https://maps.apple.com/?ll=\(location.latitude),\(location.longitude)&q=\(cafe.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
-            if let url = URL(string: urlString) {
-                UIApplication.shared.open(url)
-            }
-        }
-    }
-    
-    private func openWebsite(urlString: String) {
-        guard let url = URL(string: urlString) else { return }
-        UIApplication.shared.open(url)
+        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
     }
 }
 
@@ -654,6 +566,11 @@ struct CafeDetailView: View {
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    private var reduceMotion: Bool { motionOverride ?? systemReduceMotion }
+    @FocusState private var editingNote: Bool
+    @State private var submittedNote: String?
     @State private var showLogVisit = false
     @State private var isSyncingCafeState = false
     @State private var cafeStateError: String?
@@ -740,10 +657,35 @@ struct CafeDetailView: View {
                 }
             }
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Cafe details")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isSavingPrivateNote, !editingNote, submittedNote == privateNoteDraft, let privateNoteStatus {
+                    HStack(spacing: 10) {
+                        Text(privateNoteStatus)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.espressoBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            self.privateNoteStatus = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss note status")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .background(Color.foamWhite)
+                    .overlay(alignment: .top) { Divider() }
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                MugshotToolbarAction(placement: .navigationBarTrailing) {
                     Button("Done") {
                         dismiss()
                     }
@@ -802,41 +744,74 @@ struct CafeDetailView: View {
     }
 
     private var compactDetail: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                detailIdentityImage(size: 72)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(currentCafe.consumerDisplayName)
-                        .mugshotDisplay(size: 22)
-                        .foregroundColor(.espressoBrown)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let compactMetadataLine {
-                        Text(compactMetadataLine)
-                            .font(.subheadline)
-                            .foregroundColor(.secondaryText)
-                            .lineLimit(2)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    detailIdentityImage(size: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(currentCafe.consumerDisplayName)
+                            .mugshotDisplay(size: 21)
+                            .foregroundStyle(Color.espressoBrown)
+                            .accessibilityAddTraits(.isHeader)
+                        if let compactMetadataLine {
+                            Text(compactMetadataLine)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer(minLength: 0)
-            }
 
-            detailPrimaryAction
-
-            Button {
-                withAnimation(DesignSystem.Motion.base) { selectedDetent = .medium }
-            } label: {
-                Label("More details", systemImage: "chevron.up")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.mugshotSageText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                HStack(spacing: 8) {
+                    detailPrimaryAction
+                    compactStateButton(
+                        selected: currentCafe.isFavorite, icon: "heart",
+                        label: currentCafe.isFavorite ? "Favorited" : "Favorite", action: toggleFavorite
+                    )
+                    compactStateButton(
+                        selected: currentCafe.wantToTry, icon: "bookmark",
+                        label: "Want to Try", action: toggleWantToTry
+                    )
+                }
+                if let cafeStateError {
+                    Text(cafeStateError)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                }
+                Button {
+                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .medium }
+                } label: {
+                    Label("More details", systemImage: "chevron.up")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Expands cafe details")
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Expands cafe details")
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func compactStateButton(
+        selected: Bool, icon: String, label: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: selected ? "\(icon).fill" : icon)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSyncingCafeState)
+        .accessibilityLabel(label)
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var mediumDetail: some View {
@@ -852,8 +827,8 @@ struct CafeDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             if let compactMetadataLine {
                                 Text(compactMetadataLine)
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.secondaryText)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.roastBrown)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -868,7 +843,7 @@ struct CafeDetailView: View {
                                 if let metadataLine {
                                     Text(metadataLine)
                                         .font(.subheadline)
-                                        .foregroundColor(.secondaryText)
+                                        .foregroundStyle(Color.roastBrown)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -882,10 +857,10 @@ struct CafeDetailView: View {
                 personalRelationshipSection
 
                 Button {
-                    withAnimation(DesignSystem.Motion.base) { selectedDetent = .large }
+                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .large }
                 } label: {
                     Label("See full cafe details", systemImage: "chevron.up")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.mugshotSageText)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -894,17 +869,23 @@ struct CafeDetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var expandedDetail: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if !dynamicTypeSize.isAccessibilitySize {
+                if heroImagePath != nil && !dynamicTypeSize.isAccessibilitySize {
                     detailHero
                 }
 
                 VStack(alignment: .leading, spacing: 20) {
-                    cafeSummarySection
+                    HStack(alignment: .top, spacing: 12) {
+                        if heroImagePath == nil && !dynamicTypeSize.isAccessibilitySize {
+                            detailIdentityImage(size: 78)
+                        }
+                        cafeSummarySection
+                    }
                     detailPrimaryAction
                     detailUtilitiesSection
                     privateDiscoveryNoteSection
@@ -927,42 +908,29 @@ struct CafeDetailView: View {
                 .padding(.bottom, 36)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     @ViewBuilder
     private var detailHero: some View {
         if let imagePath = heroImagePath {
-            ZStack(alignment: .bottomLeading) {
-                Group {
-                    if CafePhotoSelection.isRemotePhotoReference(imagePath) {
-                        RemotePhotoImageView(urlString: imagePath, placeholderSystemName: "photo", contentMode: .fill)
-                    } else {
-                        PhotoImageView(photoPath: imagePath, contentMode: .fill)
+            VStack(alignment: .leading, spacing: 6) {
+                Rectangle()
+                    .fill(Color.sandBeige)
+                    .frame(height: 198)
+                    .overlay {
+                        if CafePhotoSelection.isRemotePhotoReference(imagePath) {
+                            RemotePhotoImageView(urlString: imagePath, placeholderSystemName: "photo", contentMode: .fill)
+                        } else {
+                            PhotoImageView(photoPath: imagePath, contentMode: .fill)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 220)
-                .clipped()
-
+                    .clipped()
                 Text(heroPhotoProvenance)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.foamWhite)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 30)
-                    .background(.black.opacity(0.58), in: Capsule())
-                    .padding(12)
+                    .font(.caption)
+                    .foregroundStyle(Color.roastBrown)
+                    .padding(.horizontal, 16)
             }
-        } else {
-            MugsyPhotoPlaceholderView(
-                scene: detailPhotoScene,
-                style: .hero,
-                photoDescription: "No cafe photo yet",
-                animatesProminentMugsy: true
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: 220)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("No cafe photo yet")
         }
     }
 
@@ -1056,102 +1024,71 @@ struct CafeDetailView: View {
     }
 
     private var cafeSummarySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(currentCafe.name)
                 .mugshotDisplay(size: 27)
-                .foregroundColor(.espressoBrown)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
             if !currentCafe.address.isEmpty {
-                Label(currentCafe.address, systemImage: "mappin.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(.tertiaryText)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(currentCafe.address)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
             }
-
             if let category = currentCafe.consumerPlaceCategory {
-                HStack(spacing: 5) {
-                    Image(systemName: "tag.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(category)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                }
-                .foregroundColor(.roastBrown.opacity(0.78))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(Color.sandBeige.opacity(0.58))
-                .clipShape(Capsule())
+                Text(category)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.mugshotSageText)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .cardStyle(radius: DesignSystem.Radius.heroCard)
     }
 
     private var detailStatsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 10) {
-                        personalSipAverageCard
-                        cafeReflectionCard
+        let layout = dynamicTypeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+        return VStack(alignment: .leading, spacing: 12) {
+            layout {
+                detailStat(
+                    title: "Personal sip average",
+                    value: personalAverageRating.map { String(format: "%.1f", $0) } ?? "No rating yet"
+                )
+                if isPresentingCafeExperienceLoading && cafeExperienceSummary == nil {
+                    HStack(spacing: 8) {
+                        ProgressView().accessibilityHidden(true)
+                        Text("Loading your cafe reflection…")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    HStack(spacing: 10) {
-                        personalSipAverageCard
-                        cafeReflectionCard
-                    }
+                    detailStat(title: "Cafe reflection", value: cafeAverageDisplayValue)
                 }
             }
-            .redacted(
-                reason: isPresentingCafeExperienceLoading && cafeExperienceSummary == nil
-                    ? .placeholder
-                    : []
-            )
 
             if let summary = cafeExperienceSummary {
                 cafeRelationshipEvidence(summary)
             }
 
-            Text(personalHistoryLine)
-                .font(.system(size: 13))
-                .foregroundColor(.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-
             if let favoriteDrinkEvidence {
                 Label(favoriteDrinkEvidence, systemImage: "cup.and.saucer")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.mugshotSageText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.mugshotSageText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if let presentedCafeExperienceError {
-                Label(presentedCafeExperienceError, systemImage: "exclamationmark.circle")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.tertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+                    Text(presentedCafeExperienceError)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
             }
-
         }
-    }
-
-    private var personalSipAverageCard: some View {
-        detailStatCard(
-            title: "Personal sip average",
-            value: personalAverageRating.map { String(format: "%.1f", $0) } ?? "—",
-            systemImage: "cup.and.saucer.fill"
-        )
-    }
-
-    private var cafeReflectionCard: some View {
-        detailStatCard(
-            title: "Cafe reflection",
-            value: cafeAverageDisplayValue,
-            systemImage: "storefront.fill"
-        )
     }
 
     private var detailPrimaryAction: some View {
@@ -1180,16 +1117,19 @@ struct CafeDetailView: View {
         VStack(alignment: .leading, spacing: 13) {
             MugshotSectionTitle(
                 title: "Your Mugshot",
-                subtitle: personalRelationshipSubtitle
+                subtitle: personalSipCount > 0 ? personalHistoryLine : personalRelationshipSubtitle
             )
 
             if let mapPinScore {
-                HStack(spacing: 12) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     MugshotRatingBadge(score: mapPinScore.value, label: mapPinScore.sourceLabel)
                         .accessibilityLabel(mapPinScore.accessibilityLabel)
                     Text(mapPinScore.evidenceDescription)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondaryText)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -1197,25 +1137,10 @@ struct CafeDetailView: View {
             }
 
             detailStatsSection
-
-            if currentCafe.isFavorite || currentCafe.wantToTry {
-                HStack(spacing: 8) {
-                    if currentCafe.isFavorite {
-                        relationshipPill("Favorite", systemImage: "heart.fill")
-                    }
-                    if currentCafe.wantToTry {
-                        relationshipPill("Want to Try", systemImage: "bookmark.fill")
-                    }
-                }
-            }
         }
-        .padding(16)
-        .background(Color.mugshotMint.opacity(0.22))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotSage.opacity(0.28))
-        )
+        .padding(.vertical, 16)
+        .overlay(alignment: .top) { Divider() }
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var ownRemoteVisits: [RemoteVisitSummary] {
@@ -1247,13 +1172,6 @@ struct CafeDetailView: View {
         return String(format: "%.1f", average)
     }
 
-    private var cafePhysicalVisitDisplayValue: String {
-        if isPresentingCafeExperienceLoading, cafeExperienceSummary == nil {
-            return "—"
-        }
-        return cafeExperienceSummary.map { "\($0.physicalSessionCount)" } ?? "—"
-    }
-
     private var personalAverageRating: Double? {
         let remoteScores = ownRemoteVisits.map(\.visit.overallScore).filter { $0 > 0 }
         if !remoteScores.isEmpty {
@@ -1265,11 +1183,6 @@ struct CafeDetailView: View {
     }
 
     private var personalRelationshipSubtitle: String {
-        let remoteDate = ownRemoteVisits.map(\.visit.createdAtDate).max()
-        let localDate = visits.map(\.createdAt).max()
-        if let latest = [remoteDate, localDate].compactMap({ $0 }).max() {
-            return "Last remembered \(latest.formatted(date: .abbreviated, time: .omitted))"
-        }
         if currentCafe.wantToTry {
             return "Saved for a future coffee run"
         }
@@ -1304,51 +1217,26 @@ struct CafeDetailView: View {
             : favorite.key
     }
 
-    private func relationshipTruthHeader(title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(size: 14, weight: .bold))
-            .foregroundColor(.espressoBrown)
-    }
-
     @ViewBuilder
     private func cafeRelationshipEvidence(_ summary: RemoteCafeExperienceSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if summary.relationshipStage != .unrated {
-                relationshipPill(
-                    summary.relationshipStage.title,
-                    systemImage: "chart.line.uptrend.xyaxis"
-                )
+                Label(summary.relationshipStage.title, systemImage: "chart.line.uptrend.xyaxis")
             }
-
             if let nextMove = summary.nextMove {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.turn.up.right")
-                    Text("Next move")
-                        .foregroundColor(.tertiaryText)
-                    Text(nextMove.title)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.espressoBrown)
-                }
-                .font(.system(size: 12))
-                .fixedSize(horizontal: false, vertical: true)
+                Label("Next move · \(nextMove.title)", systemImage: "arrow.turn.up.right")
             }
         }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Color.roastBrown)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-    }
-
-    private func relationshipPill(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(.roastBrown)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(Color.sandBeige.opacity(0.7), in: Capsule())
     }
 
     private var detailUtilitiesSection: some View {
         let columns = Array(
             repeating: GridItem(.flexible(), spacing: 8),
-            count: dynamicTypeSize.isAccessibilitySize ? 1 : 4
+            count: dynamicTypeSize.isAccessibilitySize ? 1 : (dynamicTypeSize >= .xLarge ? 2 : 4)
         )
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -1372,14 +1260,12 @@ struct CafeDetailView: View {
                 detailActionButton(
                     title: "Lists",
                     systemImage: "rectangle.stack.fill",
-                    isSelected: false,
                     action: presentListMembership
                 )
 
                 detailActionButton(
                     title: "Directions",
                     systemImage: "location.north.fill",
-                    isSelected: false,
                     action: openInMaps
                 )
                 .disabled(currentCafe.location == nil)
@@ -1387,8 +1273,8 @@ struct CafeDetailView: View {
 
             if let cafeStateError {
                 Text(cafeStateError)
-                    .font(.system(size: 12))
-                    .foregroundColor(.red.opacity(0.82))
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1396,28 +1282,41 @@ struct CafeDetailView: View {
     }
 
     private var privateDiscoveryNoteSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 10) {
             Label("Private note", systemImage: "lock.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(.espressoBrown)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+            Text("Only you can see this note. Saving also adds this cafe to Want to Try.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
             TextField("Why do you want to try this cafe?", text: $privateNoteDraft, axis: .vertical)
                 .lineLimit(2 ... 4)
                 .textFieldStyle(.roundedBorder)
-            HStack {
-                Text(privateNoteStatus ?? "Only you can see this note.")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondaryText)
-                Spacer()
-                Button(isSavingPrivateNote ? "Saving…" : "Save note") {
-                    Task { await savePrivateDiscoveryNote() }
+                .focused($editingNote)
+                .accessibilityIdentifier("cafe.note")
+                .onChange(of: privateNoteDraft) { _, _ in
+                    submittedNote = nil
                 }
-                .font(.system(size: 12, weight: .bold))
-                .disabled(isSavingPrivateNote)
+            Button {
+                editingNote = false
+                privateNoteStatus = nil
+                submittedNote = privateNoteDraft
+                Task { await savePrivateDiscoveryNote() }
+            } label: {
+                Text(isSavingPrivateNote ? "Saving…" : "Save note")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(minWidth: 48, minHeight: 48)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(isSavingPrivateNote)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(14)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.mugshotLine))
+        .padding(.top, 14)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var whyThisFitsSection: some View {
@@ -1428,12 +1327,11 @@ struct CafeDetailView: View {
             )
             ForEach(discoveryEvidence.prefix(3)) { evidence in
                 Label(evidence.reason, systemImage: discoveryEvidenceIcon(evidence.kind))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.subheadline)
                     .foregroundColor(.espressoBrown)
             }
         }
-        .padding(16)
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func discoveryEvidenceIcon(_ kind: DiscoveryEvidenceKind) -> String {
@@ -1451,10 +1349,16 @@ struct CafeDetailView: View {
     private var communityHighlightsSection: some View {
         let friendVisits = Set(communityRemoteVisits.filter { friendUserIDs.contains($0.visit.userId) }.map(\.visit.userId)).count
 
+        let evidence = switch friendVisits {
+        case 0: "From visible community Mugshots"
+        case 1: "1 friend has shared visible Mugshots here"
+        default: "\(friendVisits) friends have shared visible Mugshots here"
+        }
+
         return VStack(alignment: .leading, spacing: 10) {
             MugshotSectionTitle(
                 title: friendVisits == 0 ? "Community at this cafe" : "Friends at this cafe",
-                subtitle: friendVisits == 0 ? "From visible community Mugshots" : "\(friendVisits) friends have shared visible Mugshots here"
+                subtitle: evidence
             )
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -1464,8 +1368,7 @@ struct CafeDetailView: View {
                 }
             }
         }
-        .padding(16)
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var communityDrinkCounts: [CommunityDrinkCount] {
@@ -1478,66 +1381,51 @@ struct CafeDetailView: View {
             .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
     }
 
-    private func detailStatCard(title: String, value: String, systemImage: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 20 : 12, weight: .semibold))
-                .foregroundColor(.espressoBrown.opacity(0.58))
-
+    private func detailStat(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
             Text(value)
-                .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 28 : 22, weight: .bold))
-                .foregroundColor(.espressoBrown)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .font(Double(value) == nil ? .subheadline.weight(.medium) : .title3.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color.foamWhite.opacity(0.94))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.card).stroke(Color.mugshotLine))
     }
 
     private func detailActionButton(
         title: String,
         systemImage: String,
-        isSelected: Bool,
+        isSelected: Bool? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    HStack(spacing: 12) {
-                        Image(systemName: systemImage)
-                            .font(.system(size: 20, weight: .semibold))
-                            .frame(width: 28)
-                        Text(title)
-                            .font(.headline)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 14)
-                } else {
-                    VStack(spacing: 7) {
-                        Image(systemName: systemImage)
-                            .font(.system(size: 20, weight: .semibold))
-                        Text(title)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                    }
-                }
+        let highlight = isSelected == true
+        let stacked = dynamicTypeSize < .xLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: 7))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button(action: action) {
+            layout {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.medium))
+                    .frame(minWidth: 22)
+                Text(title)
+                    .font(stacked ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             }
-                .foregroundColor(isSelected ? .mugshotSageText : .espressoBrown)
-                .frame(maxWidth: .infinity, minHeight: 78)
-                .background(isSelected ? Color.mugshotSage.opacity(0.34) : Color.sandBeige.opacity(0.55))
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                        .stroke(isSelected ? Color.mugshotSage : Color.clear, lineWidth: 1.5)
-                )
+            .foregroundStyle(highlight ? Color.mugshotSageText : Color.espressoBrown)
+            .padding(.horizontal, stacked ? 0 : 8)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: stacked ? 64 : 52)
+            .background(highlight ? Color.mugshotMint.opacity(0.4) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isSelected ? "Selected" : "Not selected")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isSelected == false ? "Not selected" : "")
+        .accessibilityAddTraits(highlight ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -1556,8 +1444,8 @@ struct CafeDetailView: View {
             Image(systemName: "camera.fill")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundColor(.mugshotSageText)
-            Text("Be the first to log a Mugshot here.")
-                .font(.system(size: 14, weight: .semibold))
+            Text("Your first sip here will appear in your Journal.")
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.espressoBrown)
                 .multilineTextAlignment(.center)
         }
@@ -1569,14 +1457,12 @@ struct CafeDetailView: View {
     private var localRecentVisitsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Recent sips")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
-                .padding(.horizontal)
                 .padding(.top, 8)
 
             ForEach(visits.prefix(5)) { visit in
                 VisitRow(visit: visit, dataManager: dataManager)
-                    .padding(.horizontal)
             }
         }
         .padding(.top, 8)
@@ -1586,39 +1472,33 @@ struct CafeDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Recent sips")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundColor(.espressoBrown)
 
                 Spacer()
             }
-            .padding(.horizontal)
             .padding(.top, 8)
 
             if isLoadingRemoteVisits && remoteVisits.isEmpty && visits.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 2)
-                    .padding(.horizontal)
+                MugshotLoadingState(layout: .journal, count: 2, label: "Loading cafe visits")
             } else if let remoteVisitError {
                 Text(remoteVisitError)
-                    .font(.system(size: 13))
-                    .foregroundColor(.red.opacity(0.82))
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal)
             } else if remoteVisits.isEmpty && !isLoadingRemoteVisits {
                 if !visits.isEmpty {
                     ForEach(visits.prefix(5)) { visit in
                         VisitRow(visit: visit, dataManager: dataManager)
-                            .padding(.horizontal)
                     }
                 } else {
                     firstMugshotPrompt
-                        .padding(.horizontal)
                 }
             } else {
                 ForEach(remoteVisits.prefix(5)) { visit in
                     RemoteCafeVisitRow(visit: visit) {
                         selectedRemoteVisit = visit
                     }
-                    .padding(.horizontal)
                 }
             }
         }
@@ -1680,7 +1560,7 @@ struct CafeDetailView: View {
                 .foregroundColor(.mugshotSageText)
                 .frame(width: 28)
             Text(title)
-                .font(.system(size: 15))
+                .font(.body)
                 .foregroundColor(.espressoBrown)
             Spacer()
             Image(systemName: "chevron.right")
@@ -1986,61 +1866,70 @@ struct RemoteCafeVisitRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            CafeSipSummary(
+                drink: visit.visit.drinkDisplayName,
+                date: visit.visit.createdAtDate,
+                author: "@\(visit.authorUsername)",
+                caption: visit.visit.caption.remoteTrimmedNonEmpty,
+                score: visit.visit.overallScore
+            ) {
                 RemotePhotoImageView(
                     urlString: visit.visit.posterPhotoURL,
                     placeholderSystemName: "cup.and.saucer.fill"
                 )
-                .frame(width: 74, height: 74)
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.smallCornerRadius))
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(visit.visit.drinkDisplayName)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                        .lineLimit(1)
-
-                    HStack(spacing: 4) {
-                        Text("@\(visit.authorUsername)")
-                        Text("·")
-                        Text(visit.visit.createdAtDate, style: .date)
-                    }
-                    .font(.system(size: 12))
-                    .foregroundColor(.tertiaryText)
-                    .lineLimit(1)
-
-                    if let caption = visit.visit.caption.remoteTrimmedNonEmpty {
-                        Text(caption)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondaryText)
-                            .lineLimit(2)
-                    }
-                }
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 8) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(visit.visit.overallScore > 0 ? String(format: "%.1f", visit.visit.overallScore) : "Unrated")
-                            .font(.system(size: 13, weight: .bold))
-                    }
-                    .foregroundColor(.espressoBrown)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Color.mugshotSage.opacity(0.38))
-                    .clipShape(Capsule())
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.tertiaryText)
-                }
             }
-            .padding(12)
-            .cardStyle(radius: DesignSystem.Radius.card, shadow: DesignSystem.subtleShadow)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct CafeSipSummary<Thumbnail: View>: View {
+    let drink: String
+    let date: Date
+    var author: String? = nil
+    var caption: String? = nil
+    let score: Double
+    @ViewBuilder let thumbnail: () -> Thumbnail
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
+            thumbnail()
+                .frame(width: 68, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(drink)
+                    .font(.headline)
+                    .foregroundStyle(Color.espressoBrown)
+                if let author { Text(author) }
+                Text(date, style: .date)
+                if let caption {
+                    Text(caption)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.roastBrown)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 5) {
+                if score > 0 {
+                    Image(systemName: "star.fill").accessibilityHidden(true)
+                    Text(String(format: "%.1f", score)).accessibilityValue("out of 5")
+                } else {
+                    Text("Unrated")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.mugshotSageText)
+            .fixedSize()
+        }
+        .padding(.bottom, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.mugshotLine).frame(height: 1) }
+        .contentShape(Rectangle())
     }
 }
 
@@ -2048,43 +1937,14 @@ struct VisitRow: View {
     let visit: Visit
     @ObservedObject var dataManager: DataManager
     @State private var showVisitDetail = false
-    
+
     var body: some View {
-        Button(action: {
+        Button {
             showVisitDetail = true
-        }) {
-            HStack(spacing: 12) {
-                // Thumbnail
-                PhotoThumbnailView(photoPath: visit.posterImagePath, size: 60)
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(visit.date, style: .date)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
-                    
-                    Text(visit.journalDrinkName)
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondaryText)
-                }
-                
-                Spacer()
-                
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill")
-                        .foregroundColor(.mugshotSage)
-                        .font(.system(size: 12))
-                    Text(String(format: "%.1f", visit.overallScore))
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
-                }
+        } label: {
+            CafeSipSummary(drink: visit.journalDrinkName, date: visit.date, score: visit.overallScore) {
+                PhotoThumbnailView(photoPath: visit.posterImagePath, size: 68)
             }
-            .padding(12)
-            .background(Color.foamWhite)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                    .stroke(Color.mugshotLine, lineWidth: 1)
-            )
         }
         .buttonStyle(.plain)
         .navigationDestination(isPresented: $showVisitDetail) {

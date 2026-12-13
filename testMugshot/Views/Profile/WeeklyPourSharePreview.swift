@@ -43,6 +43,41 @@ struct WeeklyPourKeepsakeCard: View {
     }
 }
 
+/// Preview the same typography and line wrapping used by ImageRenderer. The
+/// owner can also read every count in Dynamic Type below the printed artwork.
+struct WeeklyPourCardPreview: View {
+    let summary: WeeklyPourShareSummary
+    let width: CGFloat
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let scale = max(0, min(1, width / 340))
+        VStack(spacing: 16) {
+            WeeklyPourKeepsakeCard(summary: summary)
+                .frame(width: 340)
+                .environment(\.dynamicTypeSize, .large)
+                .scaleEffect(scale)
+                .frame(width: 340 * scale)
+                .accessibilityHidden(textSize.isAccessibilitySize)
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(summary.window.title) · \(summary.window.yearLabel)")
+                    Text("\(summary.momentCount) \(summary.momentCount == 1 ? "moment" : "moments") kept")
+                    if summary.cafeCount > 0 {
+                        Text("\(summary.cafeCount) \(summary.cafeCount == 1 ? "cafe" : "cafes")")
+                    }
+                    if summary.homeCount > 0 { Text("\(summary.homeCount) at home") }
+                }
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 struct WeeklyPourSharePreview: View {
     let story: WeeklyPourStory
     let canShare: () -> Bool
@@ -57,49 +92,58 @@ struct WeeklyPourSharePreview: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        Text("A little window into your week.")
-                            .font(.body).foregroundStyle(Color.roastBrown)
-                        WeeklyPourKeepsakeCard(summary: summary)
-                            .accessibilityIdentifier("weeklyPour.shareCard")
-                        Label {
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text("Yours to choose").font(.headline)
-                                Text("Only the dates and counts shown here go on this card. Photos, places, captions and private notes stay in your journal.")
-                                    .font(.subheadline).foregroundStyle(Color.roastBrown)
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if story.privateCount > 0 {
+                                Toggle("Include private counts", isOn: $includePrivate)
+                                    .font(.body)
+                                    .tint(.mugshotSageText)
+                                    .frame(minHeight: 44)
+                                    .accessibilityHint("Includes counts from your private memories on this card.")
+                                    .accessibilityIdentifier("weeklyPour.includePrivate")
                             }
-                        } icon: { Image(systemName: "lock.shield").foregroundStyle(Color.mugshotSageText) }
-                        if story.privateCount > 0 {
-                            Toggle("Include counts from my private memories", isOn: $includePrivate)
-                                .font(.body).tint(.mugshotSageText)
-                                .accessibilityIdentifier("weeklyPour.includePrivate")
+                            Text(summary.momentCount == 0
+                                 ? "All sips this week are private. Include their counts to make a card."
+                                 : "This card includes \(summary.momentCount) \(summary.momentCount == 1 ? "moment" : "moments"). Check the preview before sharing.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("Only dates and counts appear here. Photos, place names, captions and notes stay in your Journal.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
+                            WeeklyPourCardPreview(summary: summary, width: geometry.size.width - 32)
+                                .accessibilityIdentifier("weeklyPour.shareCard")
                         }
-                        Text(summary.momentCount == 0
-                             ? "Your memories this week are private. Include their counts to make a share card."
-                             : "This card includes \(summary.momentCount) \(summary.momentCount == 1 ? "moment" : "moments"). Check the preview before sharing.")
-                            .font(.caption).foregroundStyle(Color.roastBrown)
-                        if renderFailed {
-                            Text("The card couldn’t be prepared. Try sharing again.")
-                                .font(.subheadline).foregroundStyle(Color.roastBrown)
-                                .accessibilityIdentifier("weeklyPour.shareError")
-                        }
-                    }.padding(24).frame(maxWidth: 480)
+                        .padding(16)
+                        .frame(maxWidth: 500)
                         .frame(maxWidth: .infinity)
+                    }
+                }
+                if renderFailed {
+                    Text("The card couldn’t be prepared. Try sharing again.")
+                        .font(.subheadline).foregroundStyle(Color.roastBrown)
+                        .accessibilityIdentifier("weeklyPour.shareError")
+                        .padding(.horizontal, 16)
                 }
                 Button(action: prepareShare) {
-                    Label("Share image", systemImage: "square.and.arrow.up")
-                        .font(.body.weight(.semibold)).frame(maxWidth: .infinity)
-                        .padding(16).foregroundStyle(Color.foamWhite)
-                        .background(summary.momentCount > 0 ? Color.mugshotSageText : Color.roastBrown, in: Capsule())
+                    ViewThatFits(in: .horizontal) {
+                        Label("Share image", systemImage: "square.and.arrow.up").fixedSize()
+                        Text("Share")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(summary.momentCount == 0)
+                .accessibilityLabel("Share image")
                 .accessibilityIdentifier("weeklyPour.shareImage")
-                .padding(.horizontal, 24).padding(.vertical, 16)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(maxWidth: 500)
             }
             .background(Color.creamWhite).foregroundStyle(Color.espressoBrown)
             .navigationTitle("Your share card").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { MugshotToolbarAction(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $activity) { payload in
                 WeeklyPourActivityView(payload: payload)
             }

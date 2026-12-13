@@ -68,7 +68,21 @@ enum SavedAuditFixtures {
 
     static func appData(for scenario: SavedAuditScenario, signedOut: Bool) -> AppData {
         let populated = scenario.usesPopulatedFixture
-        let fixtureCafes = populated ? cafes : []
+        var fixtureCafes = populated ? cafes : []
+        var fixtureVisits = populated ? visits : []
+        if populated, MugshotLaunchEnvironment.isUITesting {
+            // Keep dates, scores, identities and neighboring entries constant across layouts.
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--journal-without-photo") {
+                fixtureVisits[0].photos = []
+            } else if arguments.contains("--journal-long-text") {
+                fixtureCafes[0].name = "Harborlight Coffee Roasters at the Ferry Building"
+                fixtureVisits[0].customDrinkType = "Iced brown sugar and toasted sesame oat cortado"
+                fixtureVisits[0].caption = "We took the long way back along the water. The last bit of ice melted just as the ferry came in. Next time I would order this with a little less syrup and sit outside again."
+            } else if arguments.contains("--journal-missing-file") {
+                fixtureVisits[0].photos = [brokenPhotoKey]
+            }
+        }
         return AppData(
             currentUser: signedOut ? nil : User(
                 id: userID,
@@ -78,7 +92,7 @@ enum SavedAuditFixtures {
             ),
             cafes: fixtureCafes,
             personalLibraryCafeIDs: Set(fixtureCafes.map(\.id)),
-            visits: populated ? visits : [],
+            visits: fixtureVisits,
             ratingTemplate: RatingTemplate()
         )
     }

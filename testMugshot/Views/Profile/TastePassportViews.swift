@@ -16,7 +16,7 @@ struct TastePassportProjectionSection: View {
             case .loading:
                 passportStateCard(
                     title: "Loading Taste Passport",
-                    message: "Checking the latest Passport safely.",
+                    message: "Checking for recent patterns.",
                     systemImage: "sparkles",
                     showsProgress: true
                 )
@@ -43,43 +43,25 @@ struct TastePassportProjectionSection: View {
 
     private func visibleCard(_ projection: TastePassportProjection) -> some View {
         VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.foamWhite)
-                    .frame(width: 42, height: 42)
-                    .background(Color.mugshotSage, in: Circle())
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("TASTE PASSPORT")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.2)
-                        .foregroundColor(.mugshotSageText)
-                    Text(projection.confidenceBand.cautiousLabel)
-                        .font(.system(size: 24, weight: .bold, design: .serif))
-                        .foregroundColor(.espressoBrown)
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Taste Passport")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                Text(projection.confidenceBand.cautiousLabel)
+                    .mugshotDisplay(size: 25)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(projection.descriptors) { descriptor in
-                        Text(descriptor.displayLabel)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.espressoBrown)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(Color.mugshotMint.opacity(0.48), in: Capsule())
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Taste descriptors: \(projection.descriptors.map(\.displayLabel).joined(separator: ", "))")
+            let descriptors = projection.descriptors.map(\.displayLabel)
+            Text(descriptors.joined(separator: " · "))
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Taste descriptors: \(descriptors.joined(separator: ", "))")
 
             Text(projection.summaryDescription)
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -89,17 +71,17 @@ struct TastePassportProjectionSection: View {
                 audienceExplanation(for: projection),
                 systemImage: projection.visibility.systemImage
             )
-            .font(.system(size: 12, weight: .medium))
+            .font(.subheadline.weight(.medium))
             .foregroundColor(.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
 
             Text(
                 projection.isCompatibilityPreview
-                    ? "This preview uses only sips already visible to you; private notes and hidden sips are excluded."
-                    : "Taste Passport visibility is independent from every sip, recipe, and private note audience."
+                    ? "This preview uses only sips you can see. It excludes private notes and hidden sips."
+                    : "Changing this audience never changes who can see a sip, recipe or private note."
             )
-                .font(.system(size: 11))
-                .foregroundColor(.tertiaryText)
+                .font(.footnote)
+                .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
             explanationLink(
@@ -109,18 +91,7 @@ struct TastePassportProjectionSection: View {
             )
         }
         .padding(18)
-        .background(
-            LinearGradient(
-                colors: [Color.foamWhite, Color.mugshotMint.opacity(0.18)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
+        .cardStyle()
         .accessibilityElement(children: .contain)
     }
 
@@ -130,8 +101,8 @@ struct TastePassportProjectionSection: View {
                 title: "Taste Passport unavailable",
                 systemImage: "person.crop.circle.badge.questionmark"
             )
-            Text("This Taste Passport is not available to you. Mugshot does not reveal whether it is private, still forming, or otherwise unavailable.")
-                .font(.system(size: 14))
+            Text("You can’t see this Taste Passport. To protect privacy, Mugshot keeps the reason private.")
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             NavigationLink {
@@ -143,7 +114,9 @@ struct TastePassportProjectionSection: View {
                 )
             } label: {
                 Label("About Taste Passports", systemImage: "info.circle")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .foregroundColor(.mugshotSageText)
             .accessibilityHint("Explains what Taste Passports share and protect")
@@ -160,13 +133,13 @@ struct TastePassportProjectionSection: View {
                 systemImage: "sparkles"
             )
             Text("Mugshot waits for recurring patterns before showing descriptors. Early guesses and exact evidence counts stay hidden.")
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
             if context == .owner {
                 Label(visibility.ownerExplanation, systemImage: visibility.systemImage)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundColor(.secondaryText)
             }
 
@@ -188,7 +161,7 @@ struct TastePassportProjectionSection: View {
                 systemImage: "sparkles"
             )
             Text("Mugshot does not have enough recurring patterns in the sips available on this profile yet. Private notes, hidden sips, early guesses, and exact evidence counts stay hidden.")
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -204,7 +177,7 @@ struct TastePassportProjectionSection: View {
                 systemImage: "exclamationmark.arrow.triangle.2.circlepath"
             )
             Text(message)
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if let onRetry {
@@ -232,10 +205,10 @@ struct TastePassportProjectionSection: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.headline)
                     .foregroundColor(.espressoBrown)
                 Text(message)
-                    .font(.system(size: 12))
+                    .font(.subheadline)
                     .foregroundColor(.secondaryText)
             }
         }
@@ -246,7 +219,7 @@ struct TastePassportProjectionSection: View {
 
     private func passportStateHeader(title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.system(size: 18, weight: .bold, design: .serif))
+            .mugshotDisplay(size: 22)
             .foregroundColor(.espressoBrown)
     }
 
@@ -264,7 +237,9 @@ struct TastePassportProjectionSection: View {
             )
         } label: {
             Label("Why am I seeing this?", systemImage: "info.circle")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .foregroundColor(.mugshotSageText)
         .accessibilityLabel("Why am I seeing this Taste Passport?")
@@ -329,6 +304,8 @@ struct TastePassportExplanationView: View {
                 )
             }
             .padding(20)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
         .background(Color.creamWhite)
         .navigationTitle("About Taste Passport")
@@ -346,7 +323,7 @@ struct TastePassportExplanationView: View {
         }
 
         guard let visibility else {
-            return "This Passport is not available to you. Mugshot intentionally does not say whether that is because of an audience setting, insufficient evidence, or another privacy rule."
+            return "Mugshot keeps the reason private whenever a Taste Passport is unavailable to you."
         }
         switch context {
         case .owner:
@@ -367,7 +344,7 @@ struct TastePassportExplanationView: View {
         if isForming == true {
             return "This Passport has not reached Mugshot’s evidence threshold. It shows no early descriptors, inferred traits, or evidence counts while it forms."
         }
-        return "Descriptors summarize recurring patterns from supported journal signals. They are cautious observations, not diagnoses, scores, or permanent labels."
+        return "Descriptors reflect patterns that repeat in a journal. They can change as new sips come in."
     }
 
     private var audienceSeparationMessage: String {
@@ -384,16 +361,14 @@ struct TastePassportExplanationView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 16, weight: .bold))
+                .font(.headline)
                 .foregroundColor(.espressoBrown)
             Text(message)
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundColor(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .cardStyle()
         .accessibilityElement(children: .combine)
     }
 }
@@ -416,7 +391,10 @@ struct TastePassportVisibilitySettingsSection: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Loading Taste Passport audience")
             } else if hasLoadedVisibility {
-                Picker("Who can see it", selection: visibilityBinding) {
+                MugshotFormPicker(
+                    title: "Who can see it", selection: visibilityBinding,
+                    selectedTitle: visibility.title
+                ) {
                     ForEach(TastePassportVisibility.allCases) { option in
                         Label(option.title, systemImage: option.systemImage)
                             .tag(option)
@@ -426,33 +404,43 @@ struct TastePassportVisibilitySettingsSection: View {
                 .accessibilityHint("Controls only your Taste Passport audience")
 
                 Label(visibility.ownerExplanation, systemImage: visibility.systemImage)
-                    .font(.system(size: 12))
+                    .font(.subheadline)
                     .foregroundColor(.secondaryText)
 
                 if isSaving {
-                    Label("Saving audience…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.mugshotSageText)
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Saving audience…")
+                    }
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityElement(children: .combine)
                 }
             } else {
                 Label("Audience unavailable", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundColor(.secondaryText)
             }
 
-            Text("This setting is independent from every sip, recipe, photo, caption, and private note. Taste Passports start as Everyone unless you change them.")
-                .font(.system(size: 12))
+            Text("Taste Passports start with Everyone on Mugshot. Changing this audience leaves your sips, recipes, photos, captions and private notes unchanged.")
+                .font(.subheadline)
                 .foregroundColor(.secondaryText)
 
             if let errorMessage {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(errorMessage)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundColor(.roastBrown)
-                    Button("Try again") {
+                    Button {
                         Task { await loadVisibility() }
+                    } label: {
+                        Label("Try again", systemImage: "arrow.clockwise")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHint("Reloads only the Taste Passport audience")
                 }
             }
         }

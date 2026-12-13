@@ -76,8 +76,8 @@ enum SipRecoveryFailureCategory: String, Equatable {
         case .authentication: "Sign in required"
         case .network: "Waiting for a connection"
         case .missingMedia: "Saved photo missing"
-        case .invalidPayload: "Saved MugShot needs review"
-        case .publicationSetup: "Sharing still needs to finish"
+        case .invalidPayload: "Protected sip needs review"
+        case .publicationSetup: "Setup still needs to finish"
         case .localStorage: "Protected save unavailable"
         }
     }
@@ -412,8 +412,8 @@ final class AutomaticSipRecoveryCoordinator: ObservableObject {
                 published: passIssues.contains(where: \.isPublished),
                 message: firstIssue?.message
                     ?? (shouldPauseGlobally
-                        ? "This MugShot is saved. Sharing will resume when the account and connection are ready."
-                        : "This MugShot is saved. Sharing still needs to finish.")
+                        ? "Save not confirmed. Check your account and connection before trying again."
+                        : "Save not confirmed. Your protected copy is still on this device.")
             )
             BatteryDiagnostics.visitRecoveryFinished(
                 .failed,
@@ -851,15 +851,15 @@ enum AutomaticSipRecoveryError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .accountMismatch, .identityMismatch:
-            "The saved MugShot belongs to a different account or visit."
+            "This protected sip belongs to a different account or visit."
         case .reconciliationRequired:
-            "Mugshot must verify the earlier publication response before retrying."
+            "Mugshot needs to check the earlier save before trying again."
         case .invalidPayload:
-            "The protected MugShot needs review before it can finish publishing."
+            "Review this protected sip to finish saving it."
         case .noProgress:
-            "The protected MugShot was kept because recovery could not confirm completion."
+            "Mugshot kept the protected copy because it couldn’t confirm the last step."
         case .postPublicationPending(let warning):
-            warning ?? "The MugShot is published, but some finishing work is still pending."
+            warning ?? "This sip is already saved. Some setup still needs to finish."
         }
     }
 
@@ -873,12 +873,12 @@ enum AutomaticSipRecoveryError: LocalizedError, Equatable {
         }
         if let payload = error as? PendingVisitRetryPayloadIssue,
            let description = payload.errorDescription {
-            return "\(description) Open the saved MugShot to review it."
+            return "\(description) Open the protected sip to review it."
         }
         if let storeError = error as? PendingVisitSubmissionStoreError {
             switch storeError {
             case .missingLocalPhoto:
-                return "A saved photo is missing. Review this MugShot to continue."
+                return "A saved photo is missing. Review this sip to continue."
             case .photoEncodingFailed, .legacyRecordUnreadable, .outboxUnreadable:
                 return "Mugshot couldn’t read part of this protected save. Review it to continue."
             case .mediaAlreadyUploaded, .submissionIdentityMismatch, .finalizedReceiptConflict:
@@ -889,12 +889,12 @@ enum AutomaticSipRecoveryError: LocalizedError, Equatable {
            [.notConnectedToInternet, .networkConnectionLost, .timedOut]
             .contains(urlError.code) {
             return published
-                ? "This MugShot is already published. Mugshot will finish clearing its local recovery copy when the connection is ready."
-                : "The protected MugShot will retry when the connection is ready."
+                ? "This sip is already saved. Reconnect to finish setup or clear the recovery copy on this device."
+                : "Save not confirmed. Reconnect to retry the protected sip."
         }
         return published
-            ? "This MugShot is already published. Some setup or local cleanup still needs to finish."
-            : "This MugShot is saved. Sharing still needs to finish."
+            ? "This sip is already saved. Some setup or local cleanup still needs to finish."
+            : "Save not confirmed. Your protected copy is still on this device."
     }
 
     static func category(for error: Error) -> SipRecoveryFailureCategory {

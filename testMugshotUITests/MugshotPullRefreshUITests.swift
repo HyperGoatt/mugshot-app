@@ -3,6 +3,18 @@ import XCTest
 final class MugshotPullRefreshUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    @MainActor func testInitialLoadingHasOneStatusAndYieldsToTheFeed() {
+        let app = launch(extra: ["--feed-initial-loading", "--ui-testing-reduce-motion"])
+        let status = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Loading your feed"))
+        capture(app, "feed-first-load")
+        XCTAssertEqual(status.count, 1)
+        pull(app)
+        XCTAssertTrue(waitForLabel("Preview refreshes: 1", on: app.staticTexts["feed.refresh.fixture.result"]))
+        XCTAssertEqual(status.count, 0)
+        XCTAssertTrue(app.staticTexts["Feed"].exists)
+        capture(app, "feed-first-loaded")
+    }
+
     @MainActor func testPullShowsOneMugsyLoadingRegionThenFinishes() {
         let app = launch()
         pull(app)

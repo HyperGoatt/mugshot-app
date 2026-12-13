@@ -724,7 +724,10 @@ struct testMugshotTests {
         #expect(snapshot.pins.count == 2)
         #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.visitCount == 2)
         #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.averageScore == 4.5)
-        #expect(snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.score?.source == .sip)
+        let personalScore = snapshot.pins.first(where: { $0.cafe.id == loggedCafe.id })?.score
+        #expect(personalScore?.audience == .personal)
+        #expect(personalScore?.source == .mugshot)
+        #expect(personalScore?.sourceLabel == "Mugshot avg")
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.isFavorite == true)
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.visitCount == 0)
         #expect(snapshot.pins.first(where: { $0.cafe.id == savedCafe.id })?.score == nil)
@@ -3388,6 +3391,20 @@ struct testMugshotTests {
         await queue.update(recovery)
         #expect(await queue.imports().first?.retryState == .needsDestinationRecovery)
         #expect(await queue.imports().first?.note == "Try the pourover")
+
+        let withBookmark = PendingPlaceImportRecovery(command: recovery, eligibleLists: [])
+        #expect(withBookmark.keepActionTitle == "Keep in Want to Try")
+        #expect(!withBookmark.destinationMessage.contains("is saved"))
+        #expect(withBookmark.destinationMessage.contains("Not now"))
+        #expect(withBookmark.destinationMessage.contains("queued"))
+
+        recovery.wantToTry = false
+        let listOnly = PendingPlaceImportRecovery(command: recovery, eligibleLists: [])
+        #expect(listOnly.keepActionTitle == "Finish without a list")
+        #expect(!listOnly.destinationMessage.contains("Want to Try"))
+        #expect(listOnly.destinationMessage.contains("Imported Cafe"))
+        #expect(listOnly.destinationMessage.contains("Weekend"))
+        #expect(!listOnly.destinationMessage.contains("Try the pourover"))
 
         await queue.remove(command.id)
         #expect(await queue.imports().isEmpty)

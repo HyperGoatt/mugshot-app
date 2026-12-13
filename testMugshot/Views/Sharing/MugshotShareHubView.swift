@@ -1,6 +1,95 @@
 import SwiftUI
 import UIKit
 
+/// The two share sheets preview the actual rendered file. Its pixel dimensions
+/// and the selected image stay independent of the sheet's text category.
+struct MugshotArtworkPreview: View {
+    let format: MugshotShareFormat
+    let image: UIImage?
+    let isPreparing: Bool
+    let description: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Group {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(description)
+                } else if isPreparing {
+                    ProgressView("Preparing preview…")
+                        .tint(.mugshotSageText)
+                } else {
+                    Label("Preview unavailable", systemImage: "photo.badge.exclamationmark")
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .aspectRatio(format.pixelSize.width / format.pixelSize.height, contentMode: .fit)
+            .background(Color.foamWhite)
+            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
+            .frame(maxWidth: format == .story ? 207 : 294)
+
+            Text("\(format.title) · \(Int(format.pixelSize.width)) × \(Int(format.pixelSize.height))")
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(Color.roastBrown)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct MugshotShareChoices<Value: Identifiable & Hashable>: View {
+    let title: String
+    let values: [Value]
+    @Binding var selection: Value
+    let label: KeyPath<Value, String>
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+
+            if textSize >= .xxLarge {
+                VStack(spacing: 2) {
+                    ForEach(values) { value in choice(value) }
+                }
+            } else if values.count > 3 {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 2) {
+                    ForEach(values) { value in choice(value) }
+                }
+            } else {
+                MugshotSegmentedControl(options: values, selection: $selection, title: { $0[keyPath: label] })
+            }
+        }
+    }
+
+    private func choice(_ value: Value) -> some View {
+        let selected = selection == value
+        return Button { selection = value } label: {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                    .accessibilityHidden(true)
+                Text(value[keyPath: label])
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(Color.espressoBrown)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 struct MugshotShareHubView: View {
     let summary: LogASipV3PassportSummary
     let isOpeningMugshot: Bool
@@ -11,14 +100,19 @@ struct MugshotShareHubView: View {
     let onStartAnother: (() -> Void)?
     var startAnotherTitle = "Pour another one"
     var isPostPublish = true
+    var receiptVisibility: VisitVisibility? = nil
+    var usesCafeVisitAudience = false
 
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var selectedFormat: MugshotShareFormat = .story
     @State private var selectedTemplate: MugshotShareTemplate = .fullBleed
     @State private var selectedPhotoLayout: MugshotSharePhotoLayout = .singlePhoto
     @State private var selectedPhotoIndex = 0
     @State private var sharePackage: MugshotSharePackage?
+    @State private var hasRenderedPreview = false
     @State private var publicURL: URL?
     @State private var isAwaitingAudienceAcknowledgement = false
     @State private var hasAcknowledgedExternalAudience = false
@@ -61,36 +155,44 @@ struct MugshotShareHubView: View {
     }
 
     var body: some View {
-        ScrollView {
-            if isPostPublish && !showsShareCustomization {
-                postPublishReceipt
-            } else {
-                VStack(alignment: .leading, spacing: 22) {
-                    header
-                    exportPreview
-                    formatAndTemplateControls
-                    if photos.count > 1 {
-                        photoControls
-                    }
-                    if isPostPublish {
-                        completionActions
-                    } else {
-                        Button("Done", action: dismissHub)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+        VStack(spacing: 0) {
+            ScrollView {
+                if isPostPublish && !showsShareCustomization {
+                    postPublishReceipt
+                } else {
+                    VStack(alignment: .leading, spacing: 22) {
+                        header
+                        exportPreview
+                        formatAndTemplateControls
+                        if photos.count > 1 {
+                            photoControls
+                        }
+                        if textSize.isAccessibilitySize { bottomAction }
+                        if isPostPublish {
+                            completionActions
+                        } else {
+                            Button(action: dismissHub) {
+                                Text("Done").frame(maxWidth: .infinity)
+                            }
                             .buttonStyle(SecondaryButtonStyle())
+                        }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 590)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, 120)
+            }
+            if (!isPostPublish || showsShareCustomization) && !textSize.isAccessibilitySize {
+                bottomAction
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 626)
+                    .frame(maxWidth: .infinity)
             }
         }
         .background(Color.creamWhite)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isPostPublish || showsShareCustomization {
-                bottomAction
-            }
-        }
         .task(id: summary.visitID) {
             await prepareInitialPackage()
         }
@@ -150,179 +252,207 @@ struct MugshotShareHubView: View {
     }
 
     private var postPublishReceipt: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Mugshot saved.")
-                        .mugshotDisplay(size: 34)
-                        .foregroundStyle(Color.espressoBrown)
-                    Text(
-                        startAnotherTitle == "Brew Again"
-                            ? "Your attempt is saved in your Home journal."
-                            : "Your sip is saved in your journal."
-                    )
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
-                }
-                Spacer(minLength: 10)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color.foamWhite)
-                    .frame(width: 38, height: 38)
-                    .background(Color.mugshotSage, in: Circle())
-                    .accessibilityLabel("Saved")
+        VStack(alignment: .leading, spacing: 20) {
+            Label {
+                Text("Mugshot saved.")
+                    .font(.system(.title, design: .serif))
+                    .foregroundStyle(Color.espressoBrown)
+            } icon: {
+                Image(systemName: "checkmark.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color.foamWhite, Color.mugshotSageText)
+                    .font(.title)
+                    .accessibilityHidden(true)
             }
+            .accessibilityAddTraits(.isHeader)
 
-            MugshotAdaptivePostMedia(
-                ratioCacheKey: "publish-receipt:\(summary.visitID.uuidString)",
-                drinkName: summary.drinkName,
-                locationName: summary.contextName,
-                score: summary.mugshotScore,
-                cornerRadius: 22
-            ) {
-                if let coverImage = summary.coverImage {
-                    MugshotInMemoryPostImage(image: coverImage)
-                } else {
-                    ZStack {
-                        Color.sandBeige
-                        MugsyModelView(configuration: MugsyPlacement.ritual.configuration)
-                            .padding(54)
+            let stack = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+            stack {
+                Rectangle()
+                    .fill(Color.sandBeige)
+                    .overlay {
+                        if let cover = summary.coverImage ?? photos.first {
+                            Image(uiImage: cover).resizable().scaledToFill()
+                                .accessibilityLabel("Cover photo")
+                        } else {
+                            MugsyPhotoPlaceholderView(
+                                scene: MugsySceneResolver.scene(for: .sipMemory, stableID: summary.visitID.uuidString),
+                                style: .card,
+                                photoDescription: "No sip photo"
+                            )
+                        }
+                    }
+                    .frame(width: 112, height: 134)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(summary.drinkName)
+                        .font(.system(.title2, design: .serif))
+                    Text(summary.contextName).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                    Text(summary.createdAt, style: .date)
+                        .font(.footnote).foregroundStyle(Color.roastBrown)
+                    if summary.mugshotScore > 0 {
+                        Label(String(format: "%.1f out of 5", summary.mugshotScore), systemImage: "star.fill")
+                            .font(.footnote.weight(.medium))
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.mugshotLine, lineWidth: 1)
-            )
+
+            if let caption = summary.publicCaption?.remoteTrimmedNonEmpty {
+                MugshotExpandableCaption(caption: caption, usesDetailTypography: true)
+            }
+
+            Divider()
+            VStack(alignment: .leading, spacing: 5) {
+                Text("In your Journal")
+                    .font(.headline)
+                Text(receiptAudience)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("logASipV3.confirmedAudience")
+            }
 
             if let statusMessage {
                 Text(statusMessage)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
             }
 
             VStack(spacing: 10) {
-                Button(action: onViewMugshot) {
-                    Label(
-                        isOpeningMugshot ? "Opening Mugshot…" : "View Mugshot",
-                        systemImage: "checkmark.seal"
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(isOpeningMugshot)
-
-                Button {
-                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
-                        showsShareCustomization = true
-                    }
-                } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                Button(action: onFinish) {
+                    Text("Done").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle())
 
-                Button("Done", action: onFinish)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .buttonStyle(SecondaryButtonStyle())
+                let actions = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                actions {
+                    Button(action: onViewMugshot) {
+                        Text(isOpeningMugshot ? "Opening Mugshot…" : "View Mugshot")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(isOpeningMugshot)
+
+                    Button {
+                        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) {
+                            showsShareCustomization = true
+                        }
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(SecondaryButtonStyle())
 
                 if let onStartAnother {
                     Button(action: onStartAnother) {
                         Label(startAnotherTitle, systemImage: "arrow.clockwise.circle")
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 28)
+        .foregroundStyle(Color.espressoBrown)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .frame(maxWidth: 600)
+        .frame(maxWidth: .infinity)
+    }
+
+    // The draft describes the requested audience. A cafe session can
+    // still be finishing, or a restored receipt may have no loaded visit.
+    static func savedAudience(
+        visitID: UUID,
+        isRemote: Bool,
+        signedInID: UUID?,
+        localUserID: UUID?,
+        remote: RemoteVisitSummary?,
+        local: Visit?
+    ) -> VisitVisibility? {
+        if isRemote {
+            guard let row = remote?.visit, row.id == visitID, row.userId == signedInID else { return nil }
+            return VisitVisibility(v3DatabaseValue: row.visibility)
+        }
+        guard signedInID == nil, let local,
+              local.id == visitID, local.userId == localUserID else { return nil }
+        return local.visibility
+    }
+
+    private var audienceWarning: String? {
+        guard isPostPublish else { return nil }
+        let visitReminder = usesCafeVisitAudience
+            ? " Once added, this sip uses the cafe visit’s audience." : ""
+        guard let receiptVisibility else {
+            return "\(summary.visibility.rawValue) selected. The saved audience hasn’t been confirmed yet.\(visitReminder)"
+        }
+        guard receiptVisibility != summary.visibility || usesCafeVisitAudience else { return nil }
+        let selection = receiptVisibility != summary.visibility ? " You chose \(summary.visibility.rawValue)." : ""
+        return "\(receiptVisibility.rawValue) at last check.\(selection)\(visitReminder) Check this sip again before sharing."
+    }
+
+    private var receiptAudience: String {
+        if let audienceWarning { return audienceWarning }
+        return switch summary.visibility {
+        case .private: "Private · Only you can see this sip."
+        case .friends: "Friends · This sip can also appear on your public profile and tagged friends’ public profiles."
+        case .everyone: "Everyone · This sip is public."
+        }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(isPostPublish ? "Mugshot saved" : "Share your Mugshot")
-                    .mugshotDisplay(size: 34)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(isPostPublish ? "Mugshot saved" : "Share your Mugshot")
+                .font(.system(.title, design: .serif))
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+            if let audienceWarning {
+                Text(audienceWarning)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.espressoBrown)
-                Text(
-                    isPostPublish
-                        ? "Your branded share is ready."
-                        : "Choose a look for your Mugshot post."
-                )
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("logASipV3.shareAudienceWarning")
             }
-            Spacer()
-            Image(systemName: "checkmark")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(Color.foamWhite)
-                .frame(width: 38, height: 38)
-                .background(Color.mugshotSage, in: Circle())
-                .accessibilityLabel("Saved")
+            Text("Check the artwork before you send it. Anyone who receives it can keep or reshare it.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var exportPreview: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Your export")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.espressoBrown)
-                Spacer()
-                Text("\(Int(selectedFormat.pixelSize.width)) × \(Int(selectedFormat.pixelSize.height))")
-                    .font(.system(size: 11, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.tertiaryText)
-            }
-
-            Group {
-                if let image = sharePackage?.artwork(for: selectedFormat) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    ZStack {
-                        Color.sandBeige.opacity(0.35)
-                        ProgressView()
-                            .tint(.mugshotSage)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(selectedFormat.pixelSize.width / selectedFormat.pixelSize.height, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.mugshotLine, lineWidth: 1)
-            )
-            .shadow(color: DesignSystem.cardShadow.color, radius: 18, y: 8)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                "\(selectedTemplate.title) \(selectedFormat.title) preview for \(content.drinkName) at \(content.contextName), rated \(content.rating.formatted(.number.precision(.fractionLength(1)))) out of 5"
-            )
-        }
+        MugshotArtworkPreview(
+            format: selectedFormat,
+            image: sharePackage?.artwork(for: selectedFormat),
+            isPreparing: !hasRenderedPreview,
+            description: "\(selectedTemplate.title) \(selectedFormat.title) preview for \(content.drinkName) at \(content.contextName), rated \(content.rating.formatted(.number.precision(.fractionLength(1)))) out of 5"
+        )
     }
 
     private var formatAndTemplateControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sharePicker(
+            MugshotShareChoices(
                 title: "Format",
                 values: MugshotShareFormat.allCases,
                 selection: $selectedFormat,
                 label: \.title
             )
-            sharePicker(
+            MugshotShareChoices(
                 title: "Template",
                 values: MugshotShareTemplate.allCases,
                 selection: $selectedTemplate,
                 label: \.title
             )
             if photos.count > 1 {
-                sharePicker(
+                MugshotShareChoices(
                     title: "Photos",
                     values: MugshotSharePhotoLayout.availableLayouts(photoCount: photos.count),
                     selection: $selectedPhotoLayout,
@@ -330,102 +460,16 @@ struct MugshotShareHubView: View {
                 )
             }
         }
-        .padding(16)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
-    }
-
-    private func sharePicker<Value: Identifiable & Hashable>(
-        title: String,
-        values: [Value],
-        selection: Binding<Value>,
-        label: KeyPath<Value, String>
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.tertiaryText)
-                .textCase(.uppercase)
-                .tracking(0.8)
-            if values.count > 3 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(values) { value in
-                            sharePickerOption(
-                                value: value,
-                                selection: selection,
-                                title: value[keyPath: label]
-                            )
-                            .frame(width: 118)
-                        }
-                    }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    ForEach(values) { value in
-                        sharePickerOption(
-                            value: value,
-                            selection: selection,
-                            title: value[keyPath: label]
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private func sharePickerOption<Value: Identifiable & Hashable>(
-        value: Value,
-        selection: Binding<Value>,
-        title: String
-    ) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : DesignSystem.Motion.fast) {
-                selection.wrappedValue = value
-            }
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(
-                    selection.wrappedValue == value
-                        ? Color.mugshotMint.opacity(0.62)
-                        : Color.creamWhite
-                )
-                .foregroundStyle(Color.espressoBrown)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule().stroke(
-                        selection.wrappedValue == value
-                            ? Color.mugshotSage.opacity(0.5)
-                            : Color.mugshotLine,
-                        lineWidth: 1
-                    )
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selection.wrappedValue == value ? .isSelected : [])
     }
 
     private var photoControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(selectedPhotoLayout.isCollage ? "Lead photo" : "Published photo")
-                Spacer()
-                if selectedPhotoLayout.isCollage {
-                    Text("Uses \(min(selectedPhotoLayout.photoLimit, photos.count)) photos")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.tertiaryText)
-                }
-            }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.espressoBrown)
+            MugshotSectionTitle(
+                title: selectedPhotoLayout.isCollage ? "Lead photo" : "Published photo",
+                subtitle: selectedPhotoLayout.isCollage
+                    ? "Uses \(min(selectedPhotoLayout.photoLimit, photos.count)) photos"
+                    : nil
+            )
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(photos.enumerated()), id: \.offset) { index, image in
@@ -441,11 +485,20 @@ struct MugshotShareHubView: View {
                                     RoundedRectangle(cornerRadius: 13, style: .continuous)
                                         .stroke(
                                             index == selectedPhotoIndex
-                                                ? Color.mugshotSage
+                                                ? Color.mugshotSageText
                                                 : Color.clear,
                                             lineWidth: 3
                                         )
                                 )
+                                .overlay(alignment: .topTrailing) {
+                                    if index == selectedPhotoIndex {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 20))
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(Color.foamWhite, Color.mugshotSageText)
+                                            .padding(5)
+                                    }
+                                }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(
@@ -467,7 +520,7 @@ struct MugshotShareHubView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.mugshotSage)
                 Spacer()
-                Text(summary.memoryCount > 0 ? "\(summary.memoryCount) memories" : "Still learning")
+                Text(summary.memoryCount > 0 ? MugshotCount.memories(summary.memoryCount) : "Still learning")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Color.mugshotSage)
             }
@@ -515,8 +568,8 @@ struct MugshotShareHubView: View {
                     Label(startAnotherTitle, systemImage: "plus.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Color.mugshotSage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
                 .buttonStyle(.plain)
             }
         }
@@ -524,40 +577,23 @@ struct MugshotShareHubView: View {
 
     private var bottomAction: some View {
         Button(action: beginSystemShare) {
-            HStack(spacing: 10) {
+            VStack(spacing: 4) {
                 if isPreparing {
-                    ProgressView()
-                        .tint(Color.foamWhite)
+                    ProgressView("Preparing…")
                 } else {
-                    Image(systemName: "square.and.arrow.up")
+                    Label("Share Mugshot post", systemImage: "square.and.arrow.up")
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(
-                        isPreparing
-                            ? "Preparing…"
-                            : "Share Mugshot post"
-                    )
-                        .font(.system(size: 15, weight: .bold))
-                    Text(
-                        content.visibility == .private
-                            ? "Artwork only · your post stays Private"
-                            : "Artwork and its Mugshot link"
-                    )
-                        .font(.system(size: 11, weight: .semibold))
-                        .opacity(0.78)
-                }
-                Spacer()
+                Text(
+                    content.visibility == .private && audienceWarning == nil
+                        ? "Artwork only · your post stays Private"
+                        : publicURL == nil ? "Artwork only" : "Artwork and its Mugshot link"
+                )
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(Color.foamWhite)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .padding(.horizontal, 18)
-            .background(Color.mugshotSage)
-            .clipShape(Capsule())
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryButtonStyle())
         .disabled(isPreparing)
     }
 
@@ -578,6 +614,7 @@ struct MugshotShareHubView: View {
     }
 
     private func rebuildPackage() {
+        defer { hasRenderedPreview = true }
         let story = renderArtwork(format: .story)
         let post = renderArtwork(format: .post)
         let linkPreview = renderLinkPreview()
@@ -649,11 +686,14 @@ struct MugshotShareHubView: View {
     }
 
     private var privacyConfirmationMessage: String {
+        if let audienceWarning {
+            return "\(audienceWarning) Anyone who receives the artwork can keep it or reshare it."
+        }
         switch content.visibility {
         case .private:
             return "This post stays Private in Mugshot. The share sheet will receive only the finished artwork, which anyone you send it to may keep or reshare."
         case .friends:
-            return "The post link remains limited to confirmed friends. The finished artwork can still be kept or reshared outside Mugshot."
+            return "Friends posts can appear on public profiles. Anyone who receives the artwork can keep it or share it outside Mugshot."
         case .everyone:
             return ""
         }

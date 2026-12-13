@@ -7,7 +7,7 @@ import UIKit
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 250 / 255, green: 246 / 255, blue: 240 / 255, alpha: 1)
+        view.backgroundColor = UIColor(Color.creamWhite)
 
         let model = ShareImportViewModel(extensionContext: extensionContext)
         let host = UIHostingController(
@@ -228,167 +228,419 @@ private struct ShareImportView: View {
     @ObservedObject var model: ShareImportViewModel
     let onFinished: () -> Void
 
-    private let sage = Color(red: 110 / 255, green: 143 / 255, blue: 124 / 255)
-    private let espresso = Color(red: 31 / 255, green: 23 / 255, blue: 18 / 255)
-    private let cream = Color(red: 250 / 255, green: 246 / 255, blue: 240 / 255)
+    @Environment(\.dynamicTypeSize) private var textSize
+    @FocusState private var editing: Field?
+    @AccessibilityFocusState private var readingError: Bool
+    @State private var incompletePlace = false
+    @State private var editingLargeQuery = false
+
+    private enum Field { case search, note }
+    private enum Anchor { case searchError, save }
+
+    private var title: String {
+        if model.state == .saved { return "Cafe import" }
+        return model.selected == nil ? "Find a cafe" : "Save cafe"
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if model.state == .saved {
-                    savedState
+                    queued
                 } else if let selected = model.selected {
-                    saveForm(selected)
+                    review(selected)
                 } else {
                     searchResults
                 }
             }
-            .background(cream.ignoresSafeArea())
-            .navigationTitle("Save cafe")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(Color.espressoBrown)
+            .background(Color.creamWhite.ignoresSafeArea())
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if model.state != .saved {
-                    ToolbarItem(placement: .cancellationAction) {
+                    MugshotToolbarAction(placement: .cancellationAction) {
                         Button("Cancel", action: onFinished)
+                    }
+                }
+                if editing != nil {
+                    MugshotToolbarAction(placement: .confirmationAction) {
+                        Button("Done") { editing = nil }
+                            .fontWeight(.semibold)
+                            .accessibilityHint("Dismisses the keyboard")
                     }
                 }
             }
         }
-        .tint(sage)
+        .tint(.mugshotSageText)
+        .preferredColorScheme(.light)
     }
 
     private var searchResults: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField("Search Apple Maps", text: $model.query)
-                    .submitLabel(.search)
-                    .onSubmit(model.search)
-                Button("Search", action: model.search)
-                    .font(.system(size: 13, weight: .bold))
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.horizontal, 16)
-
-            switch model.state {
-            case .loading, .searching:
-                Spacer()
-                ProgressView(model.state == .loading ? "Reading shared place…" : "Searching Apple Maps…")
-                Spacer()
-            case .searchFailed(let message):
-                Spacer()
-                ContentUnavailableView(
-                    "Apple Maps search failed",
-                    systemImage: "mappin.slash",
-                    description: Text(message)
-                )
-                Button("Try again", action: model.search)
-                    .buttonStyle(.borderedProminent)
-                Spacer()
-            case .noResults:
-                Spacer()
-                ContentUnavailableView(
-                    "Choose an Apple Maps result",
-                    systemImage: "mappin.and.ellipse",
-                    description: Text("Search by cafe name or neighborhood. Mugshot won’t guess from a social link.")
-                )
-                Spacer()
-            case .results:
-                List(model.results, id: \.self) { item in
-                    Button { model.choose(item) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.name ?? "Cafe")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(espresso)
-                            Text(item.placemark.title ?? "Apple Maps place")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
+        ScrollViewReader { reader in
+            searchContent
+                .onChange(of: model.state, initial: true) { _, state in
+                    if case .searchFailed = state {
+                        reader.scrollTo(Anchor.searchError, anchor: .bottom)
+                        readingError = true
                     }
                 }
-                .scrollContentBackground(.hidden)
-            case .saved:
-                EmptyView()
+        }
+    }
+
+    private var searchContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Search Apple Maps")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                let layout = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    searchField
+                    Button(action: search) {
+                        Text("Search").fontWeight(.semibold)
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 60, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                switch model.state {
+                case .loading, .searching:
+                    ProgressView(model.state == .loading ? "Reading shared place…" : "Searching Apple Maps…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                case .searchFailed(let message):
+                    feedback("Search failed", message: message, symbol: "mappin.slash")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityFocused($readingError)
+                    primaryAction("Try again", action: search)
+                        .padding(.bottom, 12)
+                        .id(Anchor.searchError)
+                case .noResults:
+                    feedback(
+                        model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "Which cafe?" : "No matching cafes",
+                        message: "Try the cafe name and city. Choose the Apple Maps result you recognize.",
+                        symbol: "mappin.and.ellipse"
+                    )
+                case .results:
+                    Text("Choose a place")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
+                    ForEach(model.results, id: \.self) { item in
+                        Divider()
+                        Button {
+                            editing = nil
+                            model.choose(item)
+                        } label: {
+                            HStack(spacing: 12) {
+                                place(item, selected: false)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.bold))
+                                    .foregroundStyle(Color.mugshotSageText)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Reviews the cafe before saving")
+                    }
+                case .saved:
+                    EmptyView()
+                }
             }
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var searchField: some View {
+        let prompt = "Cafe name or address"
+        // The single-line editor keeps the native Search key. At large
+        // sizes a wrapped value provides one tap to edit the full query.
+        return Group {
+            if textSize.isAccessibilitySize && !editingLargeQuery {
+                Button {
+                    editingLargeQuery = true
+                } label: {
+                    Text(model.query.isEmpty ? prompt : model.query)
+                        .foregroundStyle(model.query.isEmpty ? Color.roastBrown : Color.espressoBrown)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(model.query.isEmpty ? prompt : model.query)
+                .accessibilityHint("Edits the cafe name or address")
+            } else {
+                TextField(prompt, text: $model.query, prompt: Text(prompt).foregroundStyle(Color.roastBrown))
+                    .textFieldStyle(.plain)
+                    .submitLabel(.search)
+                    .focused($editing, equals: .search)
+                    .onSubmit(search)
+                    .onAppear { if editingLargeQuery { editing = .search } }
+            }
+        }
+        .accessibilityLabel("Search Apple Maps")
+        .accessibilityIdentifier("placeImport.search")
+        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 48)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.mugshotSageText, lineWidth: editing == .search ? 2 : 1)
+        }
+        .contentShape(Rectangle())
+        .onChange(of: editing) { _, field in
+            if field != .search { editingLargeQuery = false }
+        }
+    }
+
+    private func search() {
+        editing = nil
+        model.search()
+    }
+
+    private func place(_ item: MKMapItem, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(item.name ?? "Cafe")
+                .font(selected ? .system(.title2, design: .serif) : .headline)
+                .tracking(selected ? -0.2 : 0)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(item.placemark.title ?? "Apple Maps place")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var selectedList: ExtensionCafeListCacheEntry? {
+        model.eligibleLists.first { $0.id == model.selectedListID }
+    }
+
+    private var hasDestination: Bool {
+        model.wantToTry || model.selectedListID != nil
+    }
+
+    private var importError: String? {
+        guard model.selected != nil, case .searchFailed(let message) = model.state else { return nil }
+        return message
+    }
+
+    private func review(_ item: MKMapItem) -> some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        place(item, selected: true)
+                        Button(action: chooseAnother) {
+                            Text("Choose a different result")
+                                .font(.subheadline.weight(.medium))
+                                .multilineTextAlignment(.leading)
+                                .foregroundStyle(Color.mugshotSageText)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Divider()
+                    Toggle("Want to Try", isOn: $model.wantToTry)
+                        .frame(minHeight: 44)
+                    if !model.eligibleLists.isEmpty {
+                        listSelection
+                    }
+                    if !hasDestination {
+                        Text(model.eligibleLists.isEmpty
+                             ? "Turn on Want to Try to save this cafe."
+                             : "Choose a list or turn on Want to Try to continue.")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                    }
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Private note (optional)", systemImage: "lock")
+                            .font(.subheadline.weight(.medium))
+                            .accessibilityHidden(true)
+                        TextField(
+                            "What caught your eye?",
+                            text: $model.note,
+                            prompt: Text("What caught your eye?").foregroundStyle(Color.roastBrown),
+                            axis: .vertical
+                        )
+                            .textFieldStyle(.plain)
+                            .focused($editing, equals: .note)
+                            .lineLimit(2 ... 4)
+                            .padding(12)
+                            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(Color.mugshotSageText, lineWidth: editing == .note ? 2 : 1)
+                            }
+                            .accessibilityLabel("Private note (optional)")
+                            .accessibilityIdentifier("placeImport.note")
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let importError {
+                            Label(importError, systemImage: "exclamationmark.circle")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("placeImport.saveError")
+                                .accessibilityFocused($readingError)
+                        }
+                        if incompletePlace {
+                            primaryAction("Choose another cafe", action: chooseAnother)
+                        } else {
+                            primaryAction(importError == nil ? "Save to Mugshot" : "Try again", enabled: hasDestination) {
+                                editing = nil
+                                save()
+                            }
+                            .accessibilityIdentifier("placeImport.save")
+                        }
+                    }
+                    .id(Anchor.save)
+                    .animation(nil, value: importError)
+                }
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(20)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, editing == .note ? 20 : 0)
+            .onChange(of: importError, initial: true) { _, message in
+                if message != nil {
+                    reader.scrollTo(Anchor.save, anchor: .center)
+                    readingError = true
+                }
+            }
+        }
+    }
+
+    private var listSelection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Menu {
+                Picker("Add to list", selection: $model.selectedListID) {
+                    Text("No list").tag(UUID?.none)
+                    ForEach(model.eligibleLists) { list in
+                        Text(list.title).tag(Optional(list.id))
+                    }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Add to list").foregroundStyle(Color.espressoBrown)
+                        Text(selectedList?.title ?? "No list")
+                            .font(.subheadline.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minHeight: 44)
+            }
+            .accessibilityLabel("Add to list")
+            .accessibilityValue(selectedList?.title ?? "No list")
+            if selectedList != nil {
+                Text("Adding this cafe shares it with people who can view the list. Your note stays private.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+            }
+        }
+    }
+
+    private func chooseAnother() {
+        editing = nil
+        incompletePlace = false
+        if importError != nil { model.state = .results }
+        model.selected = nil
+    }
+
+    private func save() {
+        guard model.state != .saved, hasDestination else { return }
+        do {
+            try model.save()
+            if model.state != .saved {
+                incompletePlace = true
+                model.state = .searchFailed("This place is missing Apple Maps details. Choose a different result.")
+            }
+        } catch {
+            model.state = .searchFailed("Mugshot couldn’t save this request. Your choices are still here.")
+        }
+    }
+
+    private var queued: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                feedback(
+                    "Ready to import",
+                    message: "The request is on this device. Open Mugshot to finish adding the cafe.",
+                    symbol: "clock"
+                )
+                if let cafe = model.selected {
+                    place(cafe, selected: false)
+                }
+                if let selectedList {
+                    Text("Use the account that can edit \(selectedList.title).")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                }
+                primaryAction("Done", action: onFinished)
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func feedback(_ title: String, message: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !textSize.isAccessibilitySize {
+                Image(systemName: symbol)
+                    .font(.title2.weight(.medium))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(.system(textSize.isAccessibilitySize ? .title2 : .title, design: .serif))
+                .tracking(-0.2)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 12)
     }
 
-    private func saveForm(_ item: MKMapItem) -> some View {
-        Form {
-            Section("Apple Maps result") {
-                HStack(spacing: 12) {
-                    Image(systemName: "cup.and.saucer.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(sage)
-                        .frame(width: 42, height: 42)
-                        .background(sage.opacity(0.12), in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.name ?? "Cafe")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(espresso)
-                        Text(item.placemark.title ?? "Apple Maps place")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Button("Choose a different result") { model.selected = nil }
-            }
-
-            Section("Save") {
-                Toggle("Want to Try", isOn: $model.wantToTry)
-                if !model.eligibleLists.isEmpty {
-                    Picker("Add to list", selection: $model.selectedListID) {
-                        Text("No list").tag(UUID?.none)
-                        ForEach(model.eligibleLists) { list in
-                            Text(list.title).tag(Optional(list.id))
-                        }
-                    }
-                }
-                TextField("Private note (optional)", text: $model.note, axis: .vertical)
-                    .lineLimit(2 ... 4)
-            }
-
-            Section {
-                Button {
-                    do {
-                        try model.save()
-                    } catch {
-                        model.state = .searchFailed("Mugshot couldn't save this import. Please try again.")
-                    }
-                } label: {
-                    Text("Save to Mugshot")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.wantToTry && model.selectedListID == nil)
-            }
+    private func primaryAction(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(enabled ? Color.foamWhite : Color.roastBrown)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(enabled ? Color.mugshotSageText : Color.sandBeige,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
         }
-        .scrollContentBackground(.hidden)
-    }
-
-    private var savedState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 48, weight: .semibold))
-                .foregroundStyle(sage)
-            Text("Saved to Mugshot")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(espresso)
-            Text("It will sync the next time Mugshot opens.")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
-            Button("Done", action: onFinished)
-                .buttonStyle(.borderedProminent)
-            Spacer()
-        }
-        .padding(24)
+        .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 }

@@ -13,7 +13,46 @@ final class ActivityInboxUITests: XCTestCase {
         capture(app, "01-mixed-activity-inbox")
         app.buttons["Read all"].tap()
         XCTAssertTrue(waitUntilGone(app.buttons["Read all"]))
+        XCTAssertTrue(logging.label.hasPrefix("Read."))
         XCTAssertFalse(app.staticTexts["activity.preview.destination"].exists)
+        capture(app, "activity-read")
+    }
+
+    @MainActor func testInitialFailureCanRetryWithoutAcknowledgingTheInbox() {
+        let app = launch(extra: ["--activity-inbox-state=offline"])
+        let retry = app.buttons["Try Again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Read all"].exists)
+        capture(app, "activity-failure")
+        let height = retry.frame.height
+        retry.tap()
+        let first = app.buttons["activity.row.mugsy:fixture"]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(first.label.hasPrefix("Unread"))
+        XCTAssertFalse(retry.exists)
+        XCTAssertGreaterThanOrEqual(height + 0.001, 44)
+    }
+
+    @MainActor func testEmptyInboxKeepsBothDestinations() {
+        let app = launch(extra: ["--activity-inbox-state=empty"])
+        XCTAssertTrue(app.buttons["Log a Sip"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Explore Map"].exists)
+        XCTAssertFalse(app.buttons["Read all"].exists)
+        capture(app, "activity-empty")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["Explore Map"]))
+    }
+
+    @MainActor func testTagAndListTargetsAreDistinctFromTheMessage() {
+        let app = launch(extra: ["--activity-inbox-state=actions"])
+        let remove = app.buttons["Remove tag"]
+        let list = app.buttons["Review cafe list"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        XCTAssertTrue(list.exists)
+        capture(app, "activity-actions")
+        for button in [remove, list] {
+            XCTAssertGreaterThanOrEqual(button.frame.height + 0.001, 44)
+        }
     }
 
     @MainActor func testWeeklyReminderOpensItsOriginalWeek() {
@@ -33,6 +72,22 @@ final class ActivityInboxUITests: XCTestCase {
         capture(app, "02-unavailable-reminder")
         app.buttons["Open Journal"].tap()
         XCTAssertTrue(app.staticTexts["activity.preview.journal"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testActivityAtAccessibilitySizeCanReadWithoutOpening() {
+        let app = launch(extra: ["--ui-testing-accessibility-xxxl", "--ui-testing-reduce-motion"])
+        let first = app.buttons["activity.row.mugsy:fixture"]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(first.label.hasPrefix("Unread"))
+        capture(app, "activity-large-top")
+        XCTAssertGreaterThan(first.frame.height, 110)
+        let week = app.buttons["activity.row.weekly:fixture"]
+        for _ in 0..<6 where !week.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(week.isHittable)
+        capture(app, "activity-large-bottom")
+        app.buttons["Read all"].tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["Read all"]))
+        XCTAssertFalse(app.staticTexts["activity.preview.destination"].exists)
     }
 
     @MainActor private func launch(extra: [String] = []) -> XCUIApplication {

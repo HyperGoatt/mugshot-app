@@ -150,6 +150,11 @@ struct FeedTabView: View {
     @EnvironmentObject private var tabCoordinator: TabCoordinator
     @StateObject private var locationManager = LocationManager()
     @Environment(\.isMugshotTabActive) private var tabIsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var reducesMotion: Bool { motionOverride ?? reduceMotion }
     @State private var selectedScope: FeedScope = .ranked
     @State private var selectedPostRoute: FeedPostRoute?
     @State private var selectedProfileRoute: PeopleProfileRoute?
@@ -191,7 +196,7 @@ struct FeedTabView: View {
     private var feedSubtitle: String {
         switch selectedScope {
         case .ranked:
-            return "Friends, flavors, and\ncafes matched to you"
+            return "Friends, flavors, and cafes matched to you"
         case .friends:
             return "Sips from friends"
         case .everyone:
@@ -202,48 +207,16 @@ struct FeedTabView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                MugshotScreenHeader(
-                    "Feed",
-                    subtitle: feedSubtitle,
-                    subtitleLineLimit: 2,
-                    subtitleMinimumScaleFactor: 0.86,
-                    subtitleLayoutHeight: 28,
-                    subtitleLineSpacing: -2
-                ) {
-                    HStack(spacing: 8) {
-                        ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
-                            onActivityRequested?()
-                        }
-                        MugshotIconButton(systemName: "person.2.fill", size: 36) {
-                            peopleHubSource = .feed
-                            isPeopleHubPresented = true
-                        }
-                        .accessibilityLabel("People, requests, and friends")
-                        MugsySipCountPill(value: canonicalSipCount)
-                        MugshotIconButton(
-                            systemName: "magnifyingglass",
-                            size: 36,
-                            isActive: isFeedSearchPresented
-                        ) {
-                            withAnimation(DesignSystem.Motion.fast) {
-                                isFeedSearchPresented.toggle()
-                            }
-                            if isFeedSearchPresented {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    isFeedSearchFocused = true
-                                }
-                            } else {
-                                feedSearchQuery = ""
-                            }
-                        }
-                        .accessibilityLabel("Search feed")
-                    }
+                if tabIsActive {
+                    feedHeader
+                } else {
+                    feedHeader.hidden()
                 }
 
                 if isFeedSearchPresented {
                     feedSearchBar
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .accessibilityHidden(!tabIsActive)
+                        .transition(reducesMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
 
                 ScrollViewReader { scrollProxy in
@@ -273,39 +246,54 @@ struct FeedTabView: View {
                             if showsPeopleFirstWeekPrompt {
                                 peopleFirstWeekPrompt
                             }
+                            if selectedScope != .ranked || hasDismissedYourMixEducation {
+                                Text(feedSubtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.roastBrown)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             feedContent
                         }
+                        .frame(maxWidth: 636)
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.top, feedContentTopInset)
-                        .padding(.bottom, 116)
+                        .padding(.bottom, DesignSystem.Space.xl)
+                        .accessibilityElement(children: tabIsActive ? .contain : .ignore)
+                        .accessibilityHidden(!tabIsActive)
                     }
                     .background(Color.creamWhite)
                     .overlay(alignment: .top) {
-                        feedScopeBar
-                            .frame(maxWidth: .infinity)
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                proxy.size.height
-                            } action: { measuredHeight in
-                                guard measuredHeight > 0,
-                                      abs(measuredHeight - scopeBarHeight) > 0.5 else { return }
-                                scopeBarHeight = measuredHeight
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.top, FeedScopeBarMotion.restingTopInset)
-                            .offset(y: scopeBarMotion.verticalOffset)
-                            .shadow(
-                                color: Color.espressoBrown.opacity(scopeBarMotion.shadowOpacity),
-                                radius: 14,
-                                y: 7
-                            )
-                            .allowsHitTesting(scopeBarMotion.releaseProgress < 1)
-                            .accessibilityHidden(scopeBarMotion.releaseProgress >= 1)
+                        // Clipping the translated view still exposes child
+                        // buttons behind the header on iOS 26. Selection and
+                        // measured height live on the tab during its absence.
+                        if tabIsActive, scopeBarMotion.releaseProgress < 1 {
+                            feedScopeBar
+                                .frame(maxWidth: 636)
+                                .onGeometryChange(for: CGFloat.self) { proxy in
+                                    proxy.size.height
+                                } action: { measuredHeight in
+                                    guard measuredHeight > 0,
+                                          abs(measuredHeight - scopeBarHeight) > 0.5 else { return }
+                                    scopeBarHeight = measuredHeight
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.top, FeedScopeBarMotion.restingTopInset)
+                                .offset(y: scopeBarMotion.verticalOffset)
+                                .shadow(
+                                    color: Color.espressoBrown.opacity(scopeBarMotion.shadowOpacity),
+                                    radius: 14,
+                                    y: 7
+                                )
+                                .transition(.identity)
+                        }
                     }
                     .clipped()
                     .task(id: scrollToTopRequest) {
                         guard scrollToTopRequest > 0 else { return }
                         await Task.yield()
-                        withAnimation(DesignSystem.Motion.base) {
+                        withAnimation(reducesMotion ? nil : DesignSystem.Motion.base) {
                             scrollProxy.scrollTo(ScrollAnchor.top, anchor: .top)
                         }
                     }
@@ -383,6 +371,42 @@ struct FeedTabView: View {
         )
     }
 
+    private var feedHeader: some View {
+        MugshotScreenHeader("Feed") {
+            HStack(spacing: 4) {
+                ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
+                    onActivityRequested?()
+                }
+                MugshotIconButton(systemName: "person.2.fill", size: 36) {
+                    peopleHubSource = .feed
+                    isPeopleHubPresented = true
+                }
+                .accessibilityLabel("People, requests, and friends")
+                FeedSipCount(value: canonicalSipCount)
+                MugshotIconButton(
+                    systemName: "magnifyingglass",
+                    size: 36,
+                    isActive: isFeedSearchPresented
+                ) {
+                    withAnimation(reducesMotion ? nil : DesignSystem.Motion.fast) {
+                        isFeedSearchPresented.toggle()
+                    }
+                    if isFeedSearchPresented {
+                        Task { @MainActor in
+                            await Task.yield()
+                            guard isFeedSearchPresented, tabIsActive else { return }
+                            isFeedSearchFocused = true
+                        }
+                    } else {
+                        feedSearchQuery = ""
+                    }
+                }
+                .accessibilityLabel("Search feed")
+            }
+        }
+        .frame(maxWidth: 668)
+    }
+
     private var feedScopeBar: some View {
         MugshotSegmentedControl(
             options: FeedScope.allCases,
@@ -394,36 +418,29 @@ struct FeedTabView: View {
     }
 
     private var feedScopeEducation: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.mugshotSage)
-                .padding(.top, 1)
-
+        HStack(spacing: 10) {
             Text("Your Mix blends friend activity, recent sips, your taste, and nearby cafes.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420, alignment: .leading)
+            Spacer(minLength: 0)
 
             Button {
-                withAnimation(DesignSystem.Motion.fast) {
+                withAnimation(reducesMotion ? nil : DesignSystem.Motion.fast) {
                     hasDismissedYourMixEducation = true
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.secondaryText)
-                    .frame(width: 28, height: 28)
-                    .background(Color.foamWhite.opacity(0.72), in: Circle())
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.roastBrown)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss Your Mix explanation")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.mugshotMint.opacity(0.24))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(.opacity)
     }
 
     private var peopleFirstWeekPrompt: some View {
@@ -441,12 +458,17 @@ struct FeedTabView: View {
                 Text("Choose a contact, share your profile, or search by @username.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.secondaryText)
-                Button("Find your people") {
+                Button {
                     peopleHubSource = .firstWeek
                     isPeopleHubPresented = true
                     consumePeoplePrompt("opened")
+                } label: {
+                    Text("Find your people")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 12, weight: .bold))
             }
             Spacer(minLength: 4)
             Button {
@@ -454,7 +476,8 @@ struct FeedTabView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss find friends prompt")
@@ -498,15 +521,18 @@ struct FeedTabView: View {
     }
 
     private var feedSearchBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundColor(.secondaryText)
+                .font(.system(size: 17))
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityHidden(true)
 
             TextField("Search drinks, cafes, captions, or people", text: $feedSearchQuery)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($isFeedSearchFocused)
                 .accessibilityLabel("Search sips")
+                .frame(minHeight: 44)
 
             if !feedSearchQuery.isEmpty {
                 Button {
@@ -514,30 +540,43 @@ struct FeedTabView: View {
                     isFeedSearchFocused = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondaryText)
+                        .font(.system(size: 18))
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear feed search")
             }
 
-            Button("Cancel") {
+            Button {
                 feedSearchQuery = ""
                 isFeedSearchFocused = false
-                withAnimation(DesignSystem.Motion.fast) {
+                withAnimation(reducesMotion ? nil : DesignSystem.Motion.fast) {
                     isFeedSearchPresented = false
                 }
+            } label: {
+                Group {
+                    if textSize.isAccessibilitySize {
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .bold))
+                    } else {
+                        Text("Cancel").font(.subheadline.weight(.semibold))
+                    }
+                }
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(.espressoBrown)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel")
         }
         .padding(.horizontal, 12)
-        .frame(minHeight: 44)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
+                .stroke(Color.mugshotLine)
+        }
+        .frame(maxWidth: 636)
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -554,7 +593,7 @@ struct FeedTabView: View {
     @ViewBuilder
     private var remoteFeedContent: some View {
         if isLoadingRemoteVisits {
-            MugshotLoadingState(layout: .feed, count: 3)
+            MugshotLoadingState(layout: .feed, count: 3, label: "Loading your feed")
         } else if let remoteVisitError {
             MugshotRecoveryCard(
                 title: "Couldn’t load your feed",
@@ -1051,37 +1090,21 @@ struct FeedTabView: View {
     }
 }
 
-private struct MugsySipCountPill: View {
+private struct FeedSipCount: View {
     let value: Int
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             MugsyModelView()
-                .frame(width: 22, height: 22)
+                .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
-            Text("\(value)")
-                .font(.system(size: 13, weight: .bold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            Text("sips")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.foamWhite.opacity(0.86))
-                .lineLimit(1)
+            Text(MugshotCount.sips(value))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: true, vertical: true)
+                .accessibilityValue("Total")
         }
-        .foregroundColor(.foamWhite)
-        .padding(.leading, 7)
-        .padding(.trailing, 10)
-        .padding(.vertical, 6)
-        .background(Color.mugshotSage)
-        .clipShape(Capsule())
-        .shadow(
-            color: DesignSystem.subtleShadow.color,
-            radius: DesignSystem.subtleShadow.radius,
-            x: DesignSystem.subtleShadow.x,
-            y: DesignSystem.subtleShadow.y
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) total sips")
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -1200,10 +1223,11 @@ struct RemoteFeedVisitCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isSocialActionInFlight)
+            .accessibilityAddTraits(visit.socialState.currentUserHasLiked ? .isSelected : [])
             .accessibilityLabel(
                 visit.socialState.currentUserHasLiked
-                    ? "Remove reaction, \(visit.socialState.likeCount) reactions"
-                    : "Like, \(visit.socialState.likeCount) reactions"
+                    ? "Remove reaction, \(MugshotCount.reactions(visit.socialState.likeCount))"
+                    : "Like, \(MugshotCount.reactions(visit.socialState.likeCount))"
             )
             .accessibilityHint("Long press to choose Like, Love, Laugh, or Yummy")
             .accessibilityAction(named: Text("React with Like")) { onReaction?(.like) }
@@ -1220,7 +1244,7 @@ struct RemoteFeedVisitCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isSocialActionInFlight)
-            .accessibilityLabel("Comment, \(visit.socialState.commentCount) comments")
+            .accessibilityLabel("Comment, \(MugshotCount.comments(visit.socialState.commentCount))")
             .accessibilityHint("Opens visit details and the comment field")
 
             if visit.visit.journalContext == .cafe, visit.cafe != nil {
@@ -1233,6 +1257,7 @@ struct RemoteFeedVisitCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isSocialActionInFlight)
+                .accessibilityAddTraits(isCafeSaved ? .isSelected : [])
                 .accessibilityLabel(isCafeSaved ? "Cafe saved" : "Save cafe")
                 .accessibilityHint(isCafeSaved ? "This cafe is in Saved" : "Adds this cafe to Saved")
             }
@@ -1240,27 +1265,17 @@ struct RemoteFeedVisitCard: View {
             Spacer(minLength: 0)
 
             Button(action: onOpen) {
-                HStack(spacing: 6) {
-                    Text("Open")
-                    Image(systemName: "chevron.right")
-                }
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(.espressoBrown)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                Label("Open", systemImage: "arrow.up.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open \(visit.visit.drinkDisplayName) at \(visit.locationTitle)")
             .accessibilityHint("Opens visit details")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.mugshotLine)
-                .frame(height: 1)
-                .padding(.horizontal, 16)
-        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func socialActionLabel(value: Int?, systemImage: String, isActive: Bool) -> some View {
@@ -1274,7 +1289,7 @@ struct RemoteFeedVisitCard: View {
                     .monospacedDigit()
             }
         }
-        .foregroundColor(isActive ? .mugshotSage : .espressoBrown)
+        .foregroundColor(isActive ? .mugshotSageText : .roastBrown)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -1309,35 +1324,7 @@ extension RemoteVisitSummary {
     }
 }
 
-struct RemoteFeedNoPhotoPoster: View {
-    var usesMugsyFallback = false
-    var stableID = "feed-no-photo"
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Spacer(minLength: 20)
-
-            MugsyModelView(
-                configuration: MugsySceneResolver.scene(
-                    for: usesMugsyFallback ? .missedSipPhoto : .sipMemory,
-                    stableID: stableID
-                ).configuration
-            )
-            .frame(width: 82, height: 84)
-            .accessibilityHidden(true)
-
-            Text(usesMugsyFallback ? "Mugsy kept the memory" : "Taste memory")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.secondaryText)
-
-            Spacer(minLength: 92)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.sandBeige.opacity(0.72))
-    }
-}
-
-private func consumerPreviewCaption(_ caption: String) -> String? {
+func consumerPreviewCaption(_ caption: String) -> String? {
     let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
 
@@ -1363,6 +1350,8 @@ struct VisitCard: View {
     var onMediaOpen: ((String) -> Void)? = nil
     var onCafeTap: (() -> Void)? = nil
     var cafeAccessibilityIdentifier: String? = nil
+    var isJournalEntry = false
+    @State private var journalPhoto: String?
     
     var cafe: Cafe? {
         dataManager.getCafe(id: visit.cafeId)
@@ -1388,6 +1377,57 @@ struct VisitCard: View {
     }
 
     var body: some View {
+        Group {
+            if isJournalEntry {
+                VStack(alignment: .leading, spacing: 4) {
+                    JournalMemory(
+                        date: visit.createdAt,
+                        context: visit.context,
+                        audience: isCurrentUser ? visit.visibility : nil,
+                        score: localDisplayedScore,
+                        drink: localDrinkDisplayName,
+                        place: localLocationName,
+                        locality: localLocationDetail,
+                        caption: consumerPreviewCaption(visit.caption),
+                        mentions: visit.mentions,
+                        onOpen: onOpen,
+                        onCafeTap: onCafeTap,
+                        cafeIdentifier: cafeAccessibilityIdentifier
+                    ) {
+                        journalArtwork
+                    }
+                    localFooter
+                    Divider()
+                }
+                .accessibilityElement(children: .contain)
+            } else {
+                feedPost
+            }
+        }
+        .accessibilityIdentifier("feed.localVisitCard.\(visit.id.uuidString)")
+    }
+
+    @ViewBuilder
+    private var journalArtwork: some View {
+        if visit.photos.isEmpty {
+            let missed = visit.v3Reflection?.photoFallback == .mugsyMissedPhoto
+            MugsyPhotoPlaceholderView(
+                scene: MugsySceneResolver.scene(for: missed ? .missedSipPhoto : .sipMemory, stableID: visit.id.uuidString),
+                style: .card,
+                photoDescription: missed ? "Oops, missed the photo" : "No sip photo"
+            )
+        } else {
+            let sources = localMediaSources
+            MugshotFeedMediaCarousel(sources: sources, selectedMediaKey: $journalPhoto)
+                .onChange(of: sources.map(\.cacheKey), initial: true) { _, keys in
+                    if let journalPhoto, keys.contains(journalPhoto) { return }
+                    journalPhoto = keys.first
+                }
+                .accessibilityLabel("Open \(localDrinkDisplayName) at \(localLocationName)")
+        }
+    }
+
+    private var feedPost: some View {
         MugshotFeedPostCard(
             presentation: MugshotFeedPostPresentation(
                 visitID: visit.id,
@@ -1413,7 +1453,6 @@ struct VisitCard: View {
         ) {
             localFooter
         }
-        .accessibilityIdentifier("feed.localVisitCard.\(visit.id.uuidString)")
     }
 
     private var localMediaSources: [MugshotPostMediaSource] {
@@ -1460,35 +1499,30 @@ struct VisitCard: View {
                 localSocialLabel(value: visit.likeCount, systemImage: isLiked ? "heart.fill" : "heart", isActive: isLiked)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(isLiked ? "Unlike" : "Like"), \(MugshotCount.likes(visit.likeCount))")
+            .accessibilityAddTraits(isLiked ? .isSelected : [])
 
             Button(action: { onOpen?() }) {
                 localSocialLabel(value: visit.commentCount, systemImage: "bubble.right", isActive: false)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Comment, \(visit.commentCount) comments")
+            .accessibilityLabel("Comment, \(MugshotCount.comments(visit.commentCount))")
 
             Spacer(minLength: 0)
 
             if let onOpen {
                 Button(action: onOpen) {
-                    Text("Open")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.espressoBrown)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                    Label("Open", systemImage: "arrow.up.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open sip")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.mugshotLine)
-                .frame(height: 1)
-                .padding(.horizontal, 16)
-        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private var localDrinkDisplayName: String {
@@ -1503,7 +1537,7 @@ struct VisitCard: View {
                 .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
         }
-        .foregroundColor(isActive ? .mugshotSage : .espressoBrown)
+        .foregroundColor(isActive ? .mugshotSageText : .roastBrown)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -1629,6 +1663,7 @@ struct VisitDetailView: View {
                 allowsPrivateNoteEditing: visit.v3Reflection == nil,
                 onSave: saveLocalVisitEdits
             )
+            .modifier(MugshotDebugDynamicTypeModifier())
         }
         .sheet(isPresented: $showDeleteAlert) {
             SipDeleteConfirmationSheet(isDeleting: false, errorMessage: nil) {
@@ -1664,11 +1699,10 @@ struct VisitDetailView: View {
 
     @ToolbarContentBuilder
     private var localDetailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+        MugshotToolbarAction(placement: .topBarLeading) {
             Button { dismiss() } label: {
                 Image(systemName: presentationMode.dismissIcon)
                     .font(.system(size: 15, weight: .bold))
-                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel(presentationMode.dismissLabel)
         }
@@ -1680,7 +1714,7 @@ struct VisitDetailView: View {
             )
         }
 
-        ToolbarItem(placement: .topBarTrailing) {
+        MugshotToolbarAction(placement: .topBarTrailing) {
             if isOwnVisit {
                 Menu {
                     ForEach(sharedPresentation.capabilities.menuActions) { action in
@@ -1695,6 +1729,7 @@ struct VisitDetailView: View {
                         .font(.system(size: 15, weight: .bold))
                         .frame(width: 44, height: 44)
                 }
+                .menuStyle(.button)
                 .accessibilityLabel("Sip actions")
             }
         }

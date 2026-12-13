@@ -16,12 +16,17 @@ final class MugsyReminderUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Preferred time"].exists)
         XCTAssertFalse(app.staticTexts["Pace"].exists)
         capture(app, "10-two-notification-toggles")
+        for choice in [reminders, friends] {
+            XCTAssertGreaterThanOrEqual(choice.frame.height, 44)
+        }
         tapSwitch(reminders)
         expectSwitch(reminders, value: "1")
         XCTAssertEqual(friends.value as? String, "0")
         tapSwitch(friends)
         expectSwitch(friends, value: "1")
-        tapSwitch(reminders)
+        // The label is also a target. It must produce one change and leave
+        // the other group untouched, even on a wide iPad.
+        reminders.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.4)).tap()
         expectSwitch(reminders, value: "0")
         XCTAssertEqual(friends.value as? String, "1")
         capture(app, "11-independent-friend-activity")
@@ -36,6 +41,7 @@ final class MugsyReminderUITests: XCTestCase {
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
         XCTAssertEqual(reminders.value as? String, "0")
         capture(app, "12-notification-toggle-retry")
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
         retry.tap()
         expectSwitch(reminders, value: "1")
         XCTAssertEqual(app.switches["notifications.friendActivity"].value as? String, "0")
@@ -48,6 +54,9 @@ final class MugsyReminderUITests: XCTestCase {
         XCTAssertFalse(reminders.isEnabled)
         XCTAssertFalse(app.switches["notifications.friendActivity"].isEnabled)
         XCTAssertTrue(app.buttons["notifications.retry"].exists)
+        XCTAssertTrue(app.staticTexts["Current choices unavailable"].exists)
+        XCTAssertEqual(reminders.value as? String, "Unavailable")
+        capture(app, "notifications-unavailable")
     }
 
     @MainActor func testLargeTextKeepsBothChoicesReachable() {
@@ -56,16 +65,25 @@ final class MugsyReminderUITests: XCTestCase {
         XCTAssertTrue(reminders.waitForExistence(timeout: 15))
         scrollTo(reminders, in: app)
         XCTAssertTrue(reminders.isHittable)
+        capture(app, "notifications-large-reminders")
         let friends = app.switches["notifications.friendActivity"]
-        scrollTo(friends, in: app)
+        for _ in 0..<7 where friends.frame.midY > app.frame.maxY - 80 {
+            app.swipeUp(velocity: .slow)
+        }
         XCTAssertTrue(friends.isHittable)
+        XCTAssertLessThan(friends.frame.midY, app.frame.maxY)
         capture(app, "13-notifications-large-text")
     }
 
     @MainActor private func tapSwitch(_ element: XCUIElement) {
         // SwiftUI exposes a row-wide accessibility switch around the native
         // UISwitch. Tap the trailing control, as a finger does, not its label.
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let native = element.switches.firstMatch
+        if native.exists {
+            native.tap()
+        } else {
+            element.tap()
+        }
     }
 
     @MainActor private func expectSwitch(_ element: XCUIElement, value: String) {
@@ -77,7 +95,11 @@ final class MugsyReminderUITests: XCTestCase {
         // Exercise the production tab shell and Journal, rather than the
         // isolated preferences preview, so a global overlay regression fails.
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card"]
+        // Include real local entries so the Journal exceeds the iPad viewport.
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-mugsy-journal-card",
+            "--saved-audit-scenario=populated", "--journal-long-text"
+        ]
         app.launch()
         let feed = app.buttons["mugshot.tab.feed"]
         XCTAssertTrue(feed.waitForExistence(timeout: 15))
@@ -102,6 +124,7 @@ final class MugsyReminderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["mugsy.card.open"].isHittable)
         let originalCardY = card.frame.minY
         capture(app, "08-journal-reminder-inline")
+        XCTAssertGreaterThanOrEqual(app.buttons["mugsy.card.open"].frame.height + 0.001, 44)
 
         let journalScroll = app.scrollViews.firstMatch
         XCTAssertTrue(journalScroll.exists)

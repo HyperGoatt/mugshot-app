@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BlockedUsersSettingsView: View {
     @ObservedObject var dataManager: DataManager
+    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var blockedUsers: [SocialConnection] = []
     @State private var isLoading = false
@@ -16,7 +17,7 @@ struct BlockedUsersSettingsView: View {
             if let statusMessage {
                 Section {
                     Label(statusMessage, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                         .accessibilityElement(children: .combine)
                 }
             }
@@ -24,7 +25,7 @@ struct BlockedUsersSettingsView: View {
             if let errorMessage, !blockedUsers.isEmpty {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.espressoBrown)
                         .accessibilityElement(children: .combine)
                 }
             }
@@ -51,6 +52,7 @@ struct BlockedUsersSettingsView: View {
                             .font(.footnote)
                             .foregroundStyle(Color.secondaryText)
                         Button("Try again") { Task { await load() } }
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                     .padding(.vertical, 8)
                 } else if blockedUsers.isEmpty {
@@ -61,26 +63,18 @@ struct BlockedUsersSettingsView: View {
                     )
                 } else {
                     ForEach(blockedUsers) { person in
-                        HStack(spacing: 12) {
-                            MugshotAvatar(
-                                name: person.displayName,
-                                size: 44,
-                                imageURL: person.avatarURL
-                            )
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(person.displayName)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Color.espressoBrown)
-                                Text("@\(person.username)")
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.secondaryText)
+                        ViewThatFits(in: .horizontal) {
+                            if !textSize.isAccessibilitySize {
+                                HStack(spacing: DesignSystem.Space.sm) {
+                                    identity(person).fixedSize()
+                                    Spacer(minLength: 0)
+                                    unblockButton(person).fixedSize()
+                                }
                             }
-                            Spacer(minLength: 8)
-                            Button(unblockingUserID == person.userID ? "Unblocking…" : "Unblock") {
-                                pendingUnblock = person
+                            VStack(alignment: .leading, spacing: DesignSystem.Space.sm) {
+                                identity(person)
+                                unblockButton(person)
                             }
-                            .disabled(unblockingUserID != nil)
-                            .accessibilityLabel("Unblock @\(person.username)")
                         }
                         .padding(.vertical, 4)
                     }
@@ -91,10 +85,11 @@ struct BlockedUsersSettingsView: View {
                 Text("Blocked people cannot find your profile or interact with your shared Mugshots. Each person’s private journal remains unchanged.")
             }
         }
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
         .scrollContentBackground(.hidden)
         .background(Color.creamWhite)
         .navigationTitle("Blocked Accounts")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: authModel.authenticatedUser?.id) { await load() }
         .onChange(of: authModel.authenticatedUser?.id) { _, accountID in
             guard loadedAccountID != accountID else { return }
@@ -120,6 +115,41 @@ struct BlockedUsersSettingsView: View {
         } message: { _ in
             Text(SocialSafetyCopy.unblockConsequences)
         }
+    }
+
+    private func identity(_ person: SocialConnection) -> some View {
+        HStack(spacing: DesignSystem.Space.sm) {
+            if !textSize.isAccessibilitySize {
+                MugshotAvatar(name: person.displayName, size: 44, imageURL: person.avatarURL)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.displayName)
+                    .font(.headline)
+                    .foregroundStyle(Color.espressoBrown)
+                Text("@\(person.username)")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func unblockButton(_ person: SocialConnection) -> some View {
+        let pending = unblockingUserID == person.userID
+        return Button {
+            pendingUnblock = person
+        } label: {
+            Text("Unblock")
+                .opacity(pending ? 0 : 1)
+                .overlay {
+                    if pending { ProgressView().tint(Color.mugshotSageText) }
+                }
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        .disabled(unblockingUserID != nil)
+        .accessibilityLabel("Unblock @\(person.username)")
+        .accessibilityValue(pending ? "Unblocking…" : "")
     }
 
     @MainActor

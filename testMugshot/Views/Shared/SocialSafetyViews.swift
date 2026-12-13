@@ -7,6 +7,7 @@ struct SafetyReportDetailsSheet: View {
     let onSubmit: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var details = ""
 
     private var trimmedDetails: String {
@@ -22,7 +23,8 @@ struct SafetyReportDetailsSheet: View {
                         text: $details,
                         axis: .vertical
                     )
-                    .lineLimit(4...8)
+                    .mugshotInput()
+                    .lineLimit((textSize.isAccessibilitySize ? 3 : 4)...8)
                     .accessibilityLabel("Report details")
                     .onChange(of: details) { _, value in
                         guard value.count > Self.maximumDetailsLength else { return }
@@ -30,7 +32,7 @@ struct SafetyReportDetailsSheet: View {
                     }
                     Text("\(details.count) of \(Self.maximumDetailsLength.formatted()) characters")
                         .font(.caption)
-                        .foregroundStyle(Color.tertiaryText)
+                        .foregroundStyle(Color.roastBrown)
                         .accessibilityLabel(
                             "\(details.count) of \(Self.maximumDetailsLength) report detail characters used"
                         )
@@ -40,15 +42,20 @@ struct SafetyReportDetailsSheet: View {
                     Text("Add enough context to identify the concern. Do not include passwords or private account credentials. Reports are limited to 2,000 characters.")
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.md)
+            .mugshotKeyboardControls()
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle("Add report details")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Submit") {
                         let value = trimmedDetails
                         dismiss()
@@ -59,7 +66,7 @@ struct SafetyReportDetailsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
     }
 }
 
@@ -70,6 +77,7 @@ struct EditCommentSheet: View {
     let onSave: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var text: String
 
     init(
@@ -92,29 +100,35 @@ struct EditCommentSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Comment") {
-                    TextField("Comment", text: $text, axis: .vertical)
-                        .lineLimit(3...8)
-                        .accessibilityLabel("Comment text")
-                }
                 if let errorMessage {
                     Section {
                         Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Color.espressoBrown)
                             .accessibilityElement(children: .combine)
                     }
                 }
+                Section("Comment") {
+                    TextField("Comment", text: $text, axis: .vertical)
+                        .mugshotInput()
+                        .lineLimit(3...8)
+                        .accessibilityLabel("Comment text")
+                }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.md)
+            .mugshotKeyboardControls()
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle("Edit comment")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
                         onSave(trimmedText)
                     }
@@ -127,7 +141,7 @@ struct EditCommentSheet: View {
             }
         }
         .interactiveDismissDisabled(isSaving)
-        .presentationDetents([.medium])
-        .tint(.mugshotSage)
+        .presentationDetents(textSize.isAccessibilitySize || errorMessage != nil ? [.large] : [.medium, .large])
+        .tint(.mugshotSageText)
     }
 }

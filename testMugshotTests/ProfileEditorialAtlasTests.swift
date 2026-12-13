@@ -180,7 +180,7 @@ struct ProfileEditorialAtlasTests {
         #expect(content.displayName == "amanda")
         #expect(content.username == "dairiequeen")
         #expect(content.shareMessage == "Add me on Mugshot — @dairiequeen")
-        #expect(content.linkMetadataTitle == "Add @dairiequeen on Mugshot")
+        #expect(content.linkMetadataTitle == "Add me on Mugshot · @dairiequeen")
         #expect(content.postPhotoURLs.count == 2)
         #expect(content.favoriteSpots.count == 3)
         #expect(fields.contains("postPhotoURLs"))
@@ -279,7 +279,7 @@ struct ProfileEditorialAtlasTests {
             previewImage: UIImage(),
             title: content.linkMetadataTitle
         )
-        #expect(metadata.title == "Add @dairiequeen on Mugshot")
+        #expect(metadata.title == "Add me on Mugshot · @dairiequeen")
         #expect(metadata.url == publicURL)
     }
 

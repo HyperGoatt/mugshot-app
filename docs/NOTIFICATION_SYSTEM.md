@@ -1,8 +1,27 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-12
 ---
+
+## Native inbox presentation — 2026-12-12
+
+Activity places its relative time and unread dot below each message. Its
+accessibility label includes read status, source for reminders, title,
+message and time. The 44-point Mugsy or actor image stays vertically centered.
+Remove tag and Review cafe list are separate from opening the message.
+The same read, pagination, account, badge and destination handlers remain
+in place. Retry on an initially unavailable inbox restores unread choices
+in the local fixture. A missing reminder still offers Journal.
+
+## Native preference presentation — 2026-12-12
+
+The notification shortcut still opens the inline Settings group. Both switch
+labels can activate their respective groups. A load failure announces
+unavailability. Retry uses the existing coordinator and confirmed revision.
+The local fixture injected a failure, verified the other choice stayed
+unchanged and retried successfully. It requested no device permission and
+sent no push. See [surface coverage](audits/native-redesign-2026-12-12/COVERAGE.md).
 
 ## Smart logging copy and occasions — November 30
 

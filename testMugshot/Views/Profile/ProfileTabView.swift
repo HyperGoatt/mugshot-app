@@ -10,6 +10,7 @@ import PhotosUI
 
 struct LocalOwnerProfileView: View {
     @ObservedObject var dataManager: DataManager
+    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var selectedTab: ProfileContentTab = .recent
     @State private var showEditProfile = false
@@ -117,9 +118,11 @@ struct LocalOwnerProfileView: View {
                     statsStrip
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Taste identity")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(.espressoBrown)
+                        Divider()
+                        Text("Your taste")
+                            .mugshotDisplay(size: 22)
+                            .foregroundStyle(Color.espressoBrown)
+                            .accessibilityAddTraits(.isHeader)
 
                         CoffeeJourneyView(
                             stats: displayedStats,
@@ -128,9 +131,7 @@ struct LocalOwnerProfileView: View {
                             homeExperimentCount: homeExperimentCount
                         )
                     }
-                    .padding(16)
-                    .cardStyle()
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
 
                     MugshotSegmentedControl(
                         options: ProfileContentTab.allCases,
@@ -144,10 +145,15 @@ struct LocalOwnerProfileView: View {
 
                     Text("Sip. Save. Share.")
                         .mugshotDisplay(size: 15)
-                        .foregroundColor(.mugshotLatte)
-                        .padding(.bottom, 120)
+                        .foregroundColor(.roastBrown)
+                        .padding(.bottom, 44)
                 }
+                .frame(maxWidth: 660)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 2)
+                .foregroundStyle(Color.espressoBrown)
             }
+            .clipped()
             .background(Color.creamWhite)
             .sheet(isPresented: $showEditProfile) {
                 if let profile = authModel.profile {
@@ -170,43 +176,41 @@ struct LocalOwnerProfileView: View {
     }
 
     private var profileIdentity: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                MugshotProfileBanner(
-                    imageURL: authModel.profile?.bannerURL,
-                    height: MugshotProfileBanner.compactHeight
-                )
+        VStack(alignment: .leading, spacing: 0) {
+            MugshotProfileBanner(imageURL: authModel.profile?.bannerURL, height: MugshotProfileBanner.compactHeight)
+                .accessibilityHidden(true)
+            MugshotAvatar(
+                name: user?.displayNameOrUsername ?? authModel.profile?.displayName ?? "user",
+                size: 78,
+                imageURL: authModel.profile?.avatarURL ?? user?.avatarImageName
+            )
+            .overlay(Circle().stroke(Color.creamWhite, lineWidth: 4))
+            .padding(.top, -43)
+            .padding(.horizontal, 18)
+            .accessibilityHidden(true)
 
-                MugshotAvatar(
-                    name: user?.displayNameOrUsername ?? authModel.profile?.displayName ?? "user",
-                    size: 88,
-                    imageURL: authModel.profile?.avatarURL ?? user?.avatarImageName
-                )
-                .offset(y: 44)
-            }
-
-            VStack(spacing: 10) {
-                VStack(spacing: 3) {
-                    Text(user?.displayName?.isEmpty == false ? user?.displayName ?? "" : user?.username ?? "user")
-                        .mugshotDisplay(size: 24)
-                        .foregroundColor(.espressoBrown)
-
-                    Text("@\(user?.username ?? "user")\(user?.location.isEmpty == false ? " · \(user?.location ?? "")" : "")")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.tertiaryText)
-                }
-
+            VStack(alignment: .leading, spacing: 8) {
+                Text(user?.displayName?.isEmpty == false ? user?.displayName ?? "" : user?.username ?? "user")
+                    .mugshotDisplay(size: 28)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
+                Text("@\(user?.username ?? "user")\(user?.location.isEmpty == false ? " · \(user?.location ?? "")" : "")")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
                 if let bio = user?.bio, !bio.isEmpty {
                     Text(bio)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
+                        .font(.body)
+                        .foregroundStyle(Color.espressoBrown)
                 }
-
-                HStack(spacing: 6) {
-                    MugshotTagChip(title: displayedStats.favoriteDrinkLabel?.lowercased() ?? "daily ritual", icon: "leaf.fill")
-                    MugshotTagChip(title: topCafeName ?? "taste explorer", icon: "sparkles")
+                if let drink = displayedStats.favoriteDrinkLabel {
+                    Label(drink, systemImage: "cup.and.saucer")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                }
+                if let topCafeName {
+                    Label(topCafeName, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
 
                 if authModel.profile != nil {
@@ -221,30 +225,25 @@ struct LocalOwnerProfileView: View {
                     .padding(.top, 2)
                 }
             }
-            .padding(.top, 52)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity)
+            .padding(.top, 12)
+            .padding(.horizontal, 18)
         }
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.heroCard, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.07), radius: 16, x: 0, y: 8)
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var statsStrip: some View {
-        HStack(spacing: 8) {
-            MugshotStatPill(icon: "mug.fill", value: "\(displayedStats.totalVisits)", label: "Sips")
-            MugshotStatPill(icon: "mappin.circle.fill", value: "\(displayedStats.totalCafes)", label: "Cafes")
-            MugshotStatPill(
-                icon: "star.fill",
-                value: displayedStats.averageScore > 0 ? String(format: "%.1f", displayedStats.averageScore) : "Unrated",
-                label: "Sip avg"
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: 10, alignment: .top),
+            count: textSize.isAccessibilitySize ? 1 : textSize > .large ? 2 : 4
+        )
+        return LazyVGrid(columns: columns, spacing: 12) {
+            StatBox(title: "Sips", value: "\(displayedStats.totalVisits)")
+            StatBox(title: "Cafes", value: "\(displayedStats.totalCafes)")
+            StatBox(
+                title: "Sip avg",
+                value: displayedStats.averageScore > 0 ? String(format: "%.1f", displayedStats.averageScore) : "Unrated"
             )
-            MugshotStatPill(icon: "house.fill", value: "\(homeExperimentCount)", label: "Home")
+            StatBox(title: "Home", value: "\(homeExperimentCount)")
         }
         .padding(.horizontal, 16)
     }
@@ -365,6 +364,7 @@ struct EditProfileView: View {
     @ObservedObject var dataManager: DataManager
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     @State private var displayName: String
     @State private var username: String
@@ -414,46 +414,21 @@ struct EditProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     MugshotSectionTitle(
-                        title: "Profile details",
-                        subtitle: "Keep this warm and useful. It appears alongside your sips."
+                        title: "Public profile",
+                        subtitle: "Name and username are required."
                     )
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Profile photo")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.espressoBrown)
-
-                        PhotosPicker(selection: $selectedAvatarItem, matching: .images) {
-                            HStack(spacing: 12) {
-                                MugshotAvatar(
-                                    name: displayName,
-                                    size: 54,
-                                    imageURL: currentAvatarURL
-                                )
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(isUpdatingAvatar ? "Updating photo…" : "Change profile photo")
-                                        .font(.system(size: 15, weight: .semibold))
-                                    Text("A square crop keeps your identity clear everywhere.")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.tertiaryText)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundColor(.tertiaryText)
-                            }
-                            .padding(12)
-                            .background(Color.sandBeige.opacity(0.5))
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(authModel.isUpdatingProfile)
-                    }
-
                     profileField(
-                        title: "Display Name",
+                        title: "Display name",
                         text: $displayName,
                         placeholder: "Your name"
                     )
+
+                    if !displayNameIsValid {
+                        Label("Enter a display name.", systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
+                    }
 
                     profileField(
                         title: "Username",
@@ -465,13 +440,43 @@ struct EditProfileView: View {
 
                     if !usernameIsValid {
                         Text("Username must be at least 3 letters, numbers, or underscores.")
-                            .font(.system(size: 12))
-                            .foregroundColor(.red.opacity(0.8))
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
                     } else if normalizedUsername != username.trimmingCharacters(in: .whitespacesAndNewlines) {
                         Text("Will save as @\(normalizedUsername).")
-                            .font(.system(size: 12))
-                            .foregroundColor(.tertiaryText)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
                     }
+
+                    Divider()
+                    Text("Optional details")
+                        .font(.headline)
+                        .foregroundStyle(Color.espressoBrown)
+                        .accessibilityAddTraits(.isHeader)
+
+                    PhotosPicker(selection: $selectedAvatarItem, matching: .images) {
+                        let layout = textSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                            : AnyLayout(HStackLayout(spacing: 14))
+                        layout {
+                            MugshotAvatar(name: displayName, size: 70, imageURL: currentAvatarURL)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(isUpdatingAvatar ? "Updating photo…" : "Change profile photo")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Color.mugshotSageText)
+                                Text("Choosing a photo updates it right away. Cancel won’t undo a photo change.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.roastBrown)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(authModel.isUpdatingProfile)
 
                     profileField(
                         title: "Location",
@@ -480,7 +485,7 @@ struct EditProfileView: View {
                     )
 
                     profileField(
-                        title: "Favorite Drink",
+                        title: "Favorite drink",
                         text: $favoriteDrink,
                         placeholder: "Cortado, matcha, pour-over..."
                     )
@@ -494,8 +499,8 @@ struct EditProfileView: View {
                     )
 
                     Text("Your Instagram username is separate from your Mugshot username. You can paste a profile link.")
-                        .font(.system(size: 12))
-                        .foregroundColor(.tertiaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
 
                     profileField(
@@ -508,18 +513,20 @@ struct EditProfileView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Bio")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(.espressoBrown)
+                            .accessibilityHidden(true)
 
                         TextField("Tell people what you are sipping lately.", text: $bio, axis: .vertical)
+                            .accessibilityLabel("Bio")
                             .lineLimit(3...5)
-                            .profileEditorField()
+                            .mugshotEditableFormField()
                     }
 
                     if let error = authModel.profileUpdateError {
-                        Text(error)
-                            .font(.system(size: 13))
-                            .foregroundColor(.red.opacity(0.85))
+                        Label(error, systemImage: "exclamationmark.circle")
+                            .font(.body)
+                            .foregroundStyle(Color.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -531,16 +538,19 @@ struct EditProfileView: View {
                             }
 
                             Text("Save profile")
-                                .font(.system(size: 16, weight: .semibold))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canSave)
-                    .opacity(canSave ? 1 : 0.6)
                 }
                 .padding(DesignSystem.largePadding)
+                .frame(maxWidth: 570)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .onChange(of: selectedAvatarItem) { _, item in
                 guard let item else { return }
@@ -555,8 +565,10 @@ struct EditProfileView: View {
             }
             .navigationTitle("Edit profile")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
                     }
@@ -575,13 +587,16 @@ struct EditProfileView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.espressoBrown)
+                .accessibilityHidden(true)
 
             TextField(placeholder, text: text)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier(placeholder)
                 .textInputAutocapitalization(autocapitalization)
                 .autocorrectionDisabled(autocorrectionDisabled)
-                .profileEditorField()
+                .mugshotEditableFormField()
         }
     }
 
@@ -605,27 +620,26 @@ struct EditProfileView: View {
     }
 }
 
-private extension View {
-    func profileEditorField() -> some View {
-        mugshotFormField()
-    }
-}
-
 struct StatBox: View {
     let title: String
     let value: String
 
-    var body: some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(.espressoBrown)
+    @Environment(\.dynamicTypeSize) private var textSize
 
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 3))
+        layout {
+            Text(value)
+                .font(.system(.body, design: .serif).weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
             Text(title)
-                .font(.system(size: 12))
-                .foregroundColor(.espressoBrown.opacity(0.7))
+                .font(.footnote)
+                .foregroundStyle(Color.roastBrown)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .center)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -635,16 +649,19 @@ struct CoffeeJourneyView: View {
     let topCafeName: String?
     let homeExperimentCount: Int
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if stats.totalVisits == 0 {
-                ContentUnavailableView {
-                    Label("Your taste profile starts with a sip", systemImage: "leaf.fill")
-                } description: {
-                    Text("Log a few visits and Mugshot will surface your favorite drinks, cafes, and taste patterns.")
-                }
+                Text("Log a sip to start seeing your favorite drinks, cafes and patterns here.")
+                    .font(.body)
+                    .foregroundStyle(Color.roastBrown)
             } else {
-                HStack(spacing: 10) {
+                let layout = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
                     identityTile(
                         title: "Favorite drink",
                         value: stats.favoriteDrinkLabel ?? "Still emerging",
@@ -664,32 +681,31 @@ struct CoffeeJourneyView: View {
                     }
                 }
 
-                Text(homeExperimentCount > 0
-                     ? "\(homeExperimentCount) home experiments now sit beside your cafe memories."
-                     : "\(stats.totalVisits) memories across \(stats.totalCafes) cafes. Your journal is here whenever something stands out.")
-                    .font(.system(size: 13, weight: .medium))
+                Text(journeySummary)
+                    .font(.subheadline)
                     .foregroundColor(.secondaryText)
             }
         }
     }
 
+    private var journeySummary: String {
+        if homeExperimentCount == 1 { return "1 home experiment now sits beside your cafe memories." }
+        if homeExperimentCount > 1 { return "\(homeExperimentCount) home experiments now sit beside your cafe memories." }
+        let counts = "\(MugshotCount.memories(stats.totalVisits)) across \(MugshotCount.cafes(stats.totalCafes))"
+        return "\(counts). Your journal is here whenever something stands out."
+    }
+
     private func identityTile(title: String, value: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Label(title, systemImage: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.roastBrown.opacity(0.64))
-                .lineLimit(1)
-
+                .font(.footnote)
+                .foregroundStyle(Color.roastBrown)
             Text(value)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(.espressoBrown)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.sandBeige.opacity(0.42))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -700,15 +716,14 @@ struct MugshotTastePatternRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(pattern.name, systemImage: pattern.icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.espressoBrown)
-                    .lineLimit(1)
 
                 Spacer()
 
                 Text("\(Int((pattern.fraction * 100).rounded()))%")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.roastBrown.opacity(0.72))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.roastBrown)
             }
 
             GeometryReader { proxy in
@@ -717,7 +732,7 @@ struct MugshotTastePatternRow: View {
                         .fill(Color.sandBeige.opacity(0.58))
 
                     Capsule()
-                        .fill(Color.mugshotSage.opacity(0.72))
+                        .fill(Color.mugshotSageText)
                         .frame(width: max(8, proxy.size.width * min(max(pattern.fraction, 0), 1)))
                 }
             }
@@ -1124,8 +1139,8 @@ struct TopCafesView: View {
                         cafe: cafe,
                         dataManager: dataManager,
                         showWantToTryTag: false,
-                        onLogVisit: {},
-                        onShowDetails: {}
+                        onLogVisit: nil,
+                        onShowDetails: nil
                     )
                 }
             }
@@ -1176,7 +1191,7 @@ struct RemoteTopCafeCard: View {
 
                 HStack(spacing: 8) {
                     Label("Sip avg \(String(format: "%.1f", topCafe.averageScore))", systemImage: "star.fill")
-                    Label("\(topCafe.visitCount) sips", systemImage: "cup.and.saucer.fill")
+                    Label(MugshotCount.sips(topCafe.visitCount), systemImage: "cup.and.saucer.fill")
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.espressoBrown.opacity(0.68))
@@ -1210,8 +1225,8 @@ struct FavoritesView: View {
                         cafe: cafe,
                         dataManager: dataManager,
                         showWantToTryTag: false,
-                        onLogVisit: {},
-                        onShowDetails: {}
+                        onLogVisit: nil,
+                        onShowDetails: nil
                     )
                 }
             }
@@ -1240,8 +1255,8 @@ struct WishlistView: View {
                         cafe: cafe,
                         dataManager: dataManager,
                         showWantToTryTag: true,
-                        onLogVisit: {},
-                        onShowDetails: {}
+                        onLogVisit: nil,
+                        onShowDetails: nil
                     )
                 }
             }

@@ -36,6 +36,9 @@ struct ProfileFavoriteSpotsEditor: View {
     let onSave: ([SharedProfileFavoriteSpot]) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @State private var drafts: [ProfileFavoriteSpotDraft]
     @State private var activeSheet: ProfileFavoriteSpotEditorSheet?
     @State private var isSaving = false
@@ -55,6 +58,16 @@ struct ProfileFavoriteSpotsEditor: View {
                 coverPhotoURL: $0.coverPhotoURL
             )
         })
+#if DEBUG
+        if MugshotLaunchEnvironment.isUITesting {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--profile-state=spots-saving") {
+                _isSaving = State(initialValue: true)
+            } else if arguments.contains("--profile-state=spots-error") {
+                _errorMessage = State(initialValue: "That change couldn’t be saved. Try again.")
+            }
+        }
+#endif
     }
 
     var body: some View {
@@ -62,6 +75,16 @@ struct ProfileFavoriteSpotsEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     intro
+                    privacyNote
+                    if isSaving {
+                        ProgressView("Saving favorite spots…")
+                    } else if let errorMessage {
+                        MugshotStatusCard(
+                            title: "Favorite Spots not saved",
+                            message: errorMessage,
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                    }
 
                     if drafts.isEmpty {
                         emptyState
@@ -69,6 +92,7 @@ struct ProfileFavoriteSpotsEditor: View {
                         VStack(spacing: 12) {
                             ForEach(Array(drafts.enumerated()), id: \.element.id) { index, draft in
                                 favoriteRow(draft, position: index)
+                                if index < drafts.count - 1 { Divider() }
                             }
                         }
                     }
@@ -76,74 +100,72 @@ struct ProfileFavoriteSpotsEditor: View {
                     if drafts.count < ProfileFavoriteSpotPolicy.maximumCount {
                         Button { activeSheet = .addDescriptor(nil) } label: {
                             Label("Add a favorite spot", systemImage: "plus.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(Color.espressoBrown)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Color.sandBeige.opacity(0.58), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.plain)
-                    }
-
-                    privacyNote
-
-                    if let errorMessage {
-                        MugshotStatusCard(
-                            title: "Favorite Spots not saved",
-                            message: errorMessage,
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
+                        .buttonStyle(SecondaryButtonStyle())
                     }
                 }
+                .disabled(isSaving)
                 .padding(18)
+                .frame(maxWidth: 580)
+                .frame(maxWidth: .infinity)
             }
             .background(Color.creamWhite)
+            .tint(.mugshotSageText)
             .navigationTitle("Favorite Spots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving…" : "Save") { Task { await save() } }
-                        .fontWeight(.bold)
-                        .disabled(isSaving || !isValid)
+                MugshotToolbarAction(placement: .confirmationAction) {
+                    Button(isSaving ? "Saving…" : "Save") {
+                        guard !isSaving, isValid else { return }
+                        isSaving = true
+                        Task { await save() }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(isSaving || !isValid)
                 }
             }
             .sheet(item: $activeSheet) { sheet in
-                switch sheet {
-                case .addDescriptor(let initialDescriptor):
-                    ProfileSpotDescriptorPicker(
-                        cafeName: nil,
-                        initialDescriptor: initialDescriptor,
-                        primaryActionTitle: "Choose cafe"
-                    ) { descriptor in
-                        transition(to: .chooseCafe(descriptor))
-                    }
-                case .chooseCafe(let descriptor):
-                    ProfileFavoriteCafePicker(
-                        dataManager: dataManager,
-                        excludedCafeIDs: Set(drafts.map(\.id)),
-                        cancellationTitle: "Back",
-                        onCancel: { transition(to: .addDescriptor(descriptor)) }
-                    ) { cafe in
-                        drafts.append(ProfileFavoriteSpotDraft(cafe: cafe, descriptor: descriptor))
-                        activeSheet = nil
-                    }
-                case .editDescriptor(let id):
-                    if let draft = drafts.first(where: { $0.id == id }) {
+                Group {
+                    switch sheet {
+                    case .addDescriptor(let initialDescriptor):
                         ProfileSpotDescriptorPicker(
-                            cafeName: draft.cafe.name,
-                            initialDescriptor: draft.descriptor,
-                            primaryActionTitle: "Save"
+                            cafeName: nil,
+                            initialDescriptor: initialDescriptor,
+                            primaryActionTitle: "Choose cafe"
                         ) { descriptor in
-                            if let index = drafts.firstIndex(where: { $0.id == id }) {
-                                drafts[index].descriptor = descriptor
-                            }
+                            transition(to: .chooseCafe(descriptor))
+                        }
+                    case .chooseCafe(let descriptor):
+                        ProfileFavoriteCafePicker(
+                            dataManager: dataManager,
+                            excludedCafeIDs: Set(drafts.map(\.id)),
+                            cancellationTitle: "Back",
+                            onCancel: { transition(to: .addDescriptor(descriptor)) }
+                        ) { cafe in
+                            drafts.append(ProfileFavoriteSpotDraft(cafe: cafe, descriptor: descriptor))
                             activeSheet = nil
+                        }
+                    case .editDescriptor(let id):
+                        if let draft = drafts.first(where: { $0.id == id }) {
+                            ProfileSpotDescriptorPicker(
+                                cafeName: draft.cafe.name,
+                                initialDescriptor: draft.descriptor,
+                                primaryActionTitle: "Save"
+                            ) { descriptor in
+                                if let index = drafts.firstIndex(where: { $0.id == id }) {
+                                    drafts[index].descriptor = descriptor
+                                }
+                                activeSheet = nil
+                            }
                         }
                     }
                 }
+                .modifier(MugshotDebugDynamicTypeModifier())
             }
         }
         .interactiveDismissDisabled(isSaving)
@@ -151,64 +173,54 @@ struct ProfileFavoriteSpotsEditor: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("The places that feel like you")
-                .mugshotDisplay(size: 27)
+            Text("Your favorite cafes")
+                .mugshotDisplay(size: 26)
                 .foregroundStyle(Color.espressoBrown)
-            Text("Choose up to three cafes, put them in your order, and describe what each one is best for.")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.secondaryText)
+                .accessibilityAddTraits(.isHeader)
+            Text("Pick up to three. Tap a description to change it, or use the menu to move or remove a cafe.")
+                .font(.body)
+                .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "heart.circle.fill")
-                .font(.system(size: 42))
-                .foregroundStyle(Color.mugshotSage)
-            Text("Build your cafe shortlist")
-                .font(.system(size: 18, weight: .bold, design: .serif))
-                .foregroundStyle(Color.espressoBrown)
-            Text("Pick from Mugshot, your private cafe history, or search somewhere completely new.")
-                .font(.system(size: 13))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.secondaryText)
-        }
-        .frame(maxWidth: .infinity, minHeight: 180)
-        .padding(20)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
+        Text("Choose a cafe from Mugshot or your history, or find a new place on Apple Maps.")
+            .font(.body)
+            .foregroundStyle(Color.espressoBrown)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func favoriteRow(_ draft: ProfileFavoriteSpotDraft, position: Int) -> some View {
-        HStack(spacing: 12) {
-            RemotePhotoImageView(
-                urlString: draft.coverPhotoURL,
-                placeholderSystemName: "storefront.fill",
-                contentMode: .fill
-            )
-            .frame(width: 72, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("SPOT \(position + 1)")
-                    .font(.system(size: 9, weight: .black))
-                    .tracking(1)
-                    .foregroundStyle(Color.mugshotSage)
-                Text(draft.cafe.name)
-                    .font(.system(size: 16, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.espressoBrown)
-                    .lineLimit(2)
-                Button(draft.descriptor) { activeSheet = .editDescriptor(draft.id) }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.mugshotSage)
-                    .buttonStyle(.plain)
+        HStack(alignment: .top, spacing: 12) {
+            if !textSize.isAccessibilitySize {
+                RemotePhotoImageView(
+                    urlString: draft.coverPhotoURL,
+                    placeholderSystemName: "storefront.fill",
+                    contentMode: .fill
+                )
+                .frame(width: 70, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                .accessibilityHidden(true)
             }
 
-            Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(position + 1). \(draft.cafe.name)")
+                    .font(.system(.headline, design: .serif))
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { activeSheet = .editDescriptor(draft.id) } label: {
+                    Text(draft.descriptor)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Change the description for \(draft.cafe.name)")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Menu {
                 Button("Change description", systemImage: "text.cursor") {
@@ -226,28 +238,19 @@ struct ProfileFavoriteSpotsEditor: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .foregroundStyle(Color.espressoBrown)
             .accessibilityLabel("Actions for \(draft.cafe.name)")
         }
-        .padding(12)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
     }
 
     private var privacyNote: some View {
-        Label {
-            Text("Adding a spot publishes only that cafe and your description. Private Mugshots, notes, and audiences stay private.")
-        } icon: {
-            Image(systemName: "lock.shield.fill")
-        }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Color.secondaryText)
-        .fixedSize(horizontal: false, vertical: true)
+        Label("Saving publishes these cafes and your descriptions on your profile. Private sips, notes and audience choices stay private.", systemImage: "lock.shield")
+            .font(.subheadline)
+            .foregroundStyle(Color.roastBrown)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var isValid: Bool {
@@ -258,7 +261,7 @@ struct ProfileFavoriteSpotsEditor: View {
 
     private func move(from source: Int, to destination: Int) {
         guard drafts.indices.contains(source), drafts.indices.contains(destination) else { return }
-        withAnimation(.snappy) {
+        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
             let item = drafts.remove(at: source)
             drafts.insert(item, at: destination)
         }
@@ -274,7 +277,6 @@ struct ProfileFavoriteSpotsEditor: View {
 
     @MainActor
     private func save() async {
-        isSaving = true
         errorMessage = nil
         defer { isSaving = false }
         do {
@@ -333,14 +335,16 @@ private struct ProfileFavoriteCafePicker: View {
             List {
                 Section {
                     HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color.mugshotSage)
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color.mugshotSageText).accessibilityHidden(true)
                         TextField("Search any cafe or city", text: $query)
+                            .frame(minHeight: 44)
+                            .mugshotInput()
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
                             .onSubmit { searchService.search(query: query, region: searchRegion, immediately: true) }
                     }
                 } footer: {
-                    Text("Choose a cafe already in Mugshot, one from your history, or a new place from Apple Maps.")
+                    Text("Choose a cafe from Mugshot, your history or Apple Maps. Review your list before saving it to your public profile.")
                 }
 
                 if query.remoteTrimmedNonEmpty == nil {
@@ -367,6 +371,8 @@ private struct ProfileFavoriteCafePicker: View {
                                             Text(subtitle).font(.caption).foregroundStyle(Color.secondaryText)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                             }
                         }
@@ -392,6 +398,8 @@ private struct ProfileFavoriteCafePicker: View {
                                         Spacer()
                                         if resolvingSuggestion == completion.title { ProgressView().controlSize(.small) }
                                     }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                                 }
                                 .disabled(resolvingSuggestion != nil)
                             }
@@ -399,12 +407,14 @@ private struct ProfileFavoriteCafePicker: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .mugshotKeyboardControls()
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle("Choose a cafe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button(cancellationTitle) {
                         if let onCancel { onCancel() } else { dismiss() }
                     }
@@ -433,6 +443,8 @@ private struct ProfileFavoriteCafePicker: View {
                 Text(cafe.consumerDisplayName).fontWeight(.semibold).foregroundStyle(Color.espressoBrown)
                 if !cafe.address.isEmpty { Text(cafe.address).font(.caption).foregroundStyle(Color.secondaryText) }
             }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
     }
 
@@ -455,13 +467,6 @@ private struct ProfileSpotDescriptorPicker: View {
     @State private var descriptor: String
     @State private var customDescriptor = ""
     @FocusState private var isCustomDescriptorFocused: Bool
-
-    private var categoryColumns: [GridItem] {
-        Array(
-            repeating: GridItem(.flexible(), spacing: 8, alignment: .leading),
-            count: dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        )
-    }
 
     init(
         cafeName: String?,
@@ -490,39 +495,23 @@ private struct ProfileSpotDescriptorPicker: View {
                             .foregroundStyle(Color.espressoBrown)
                         Text(
                             cafeName == nil
-                                ? "Choose the reason first. Then pick the cafe that owns it."
-                                : "This short line sits above the cafe name on your profile."
+                                ? "Choose what you like about the place, then pick the cafe."
+                                : "Review this description in Favorite Spots before publishing it."
                         )
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                     }
 
                     VStack(alignment: .leading, spacing: 9) {
                         Text("Pick a category")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.headline)
                             .foregroundStyle(Color.espressoBrown)
 
-                        LazyVGrid(columns: categoryColumns, alignment: .leading, spacing: 8) {
-                            ForEach(ProfileSpotDescriptorCategory.allCases) { option in
-                                Button {
-                                    category = option
-                                    descriptor = ""
-                                    customDescriptor = ""
-                                    isCustomDescriptorFocused = option == .custom
-                                } label: {
-                                    Label(option.rawValue, systemImage: option.systemImage)
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(category == option ? Color.foamWhite : Color.espressoBrown)
-                                        .padding(.horizontal, 12)
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .background(
-                                            category == option ? Color.mugshotSage : Color.sandBeige.opacity(0.58),
-                                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Favorite spot category: \(option.rawValue)")
-                                .accessibilityAddTraits(category == option ? .isSelected : [])
+                        if dynamicTypeSize >= .xxLarge {
+                            VStack(spacing: 8) { categories }
+                        } else {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                                categories
                             }
                         }
                     }
@@ -530,53 +519,63 @@ private struct ProfileSpotDescriptorPicker: View {
                     if category == .custom {
                         VStack(alignment: .leading, spacing: 7) {
                             Text("Make it yours")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.headline)
                                 .foregroundStyle(Color.espressoBrown)
                             TextField("e.g. Best people-watching", text: $customDescriptor)
-                                .textFieldStyle(.roundedBorder)
                                 .textInputAutocapitalization(.sentences)
                                 .submitLabel(.done)
-                                .focused($isCustomDescriptorFocused)
+                                .mugshotEditableFormField(focus: $isCustomDescriptorFocused)
                                 .onChange(of: customDescriptor) { _, value in
                                     let limited = String(value.prefix(ProfileFavoriteSpotPolicy.descriptorLimit))
                                     if limited != value { customDescriptor = limited }
                                     descriptor = limited
                                 }
                             Text("\(descriptor.count)/\(ProfileFavoriteSpotPolicy.descriptorLimit)")
-                                .font(.caption2)
-                                .foregroundStyle(Color.tertiaryText)
+                                .font(.footnote)
+                                .foregroundStyle(Color.roastBrown)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                     } else {
-                        TastingLensFlowLayout(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) {
                             ForEach(category.suggestions, id: \.self) { suggestion in
+                                let selected = descriptor == suggestion
                                 Button {
                                     descriptor = suggestion
                                     customDescriptor = ""
                                 } label: {
-                                    Text(suggestion)
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(descriptor == suggestion ? Color.foamWhite : Color.espressoBrown)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 9)
-                                        .background(
-                                            descriptor == suggestion ? Color.mugshotSage : Color.sandBeige.opacity(0.6),
-                                            in: Capsule()
-                                        )
+                                    HStack(spacing: 10) {
+                                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
+                                            .accessibilityHidden(true)
+                                        Text(suggestion)
+                                            .font(.body)
+                                            .foregroundStyle(selected ? Color.mugshotSageText : Color.espressoBrown)
+                                    }
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
                         }
                     }
                 }
                 .padding(18)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.xxl)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite)
-            .navigationTitle("Describe this spot")
+            .tint(.mugshotSageText)
+            .navigationTitle("Description")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button(primaryActionTitle) {
                         guard let normalized = ProfileFavoriteSpotPolicy.normalizedDescriptor(descriptor) else { return }
                         onSave(normalized)
@@ -587,5 +586,31 @@ private struct ProfileSpotDescriptorPicker: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private var categories: some View {
+        ForEach(ProfileSpotDescriptorCategory.allCases) { option in
+            Button {
+                category = option
+                descriptor = ""
+                customDescriptor = ""
+                isCustomDescriptorFocused = option == .custom
+            } label: {
+                Label(option.rawValue, systemImage: option.systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(category == option ? Color.foamWhite : Color.espressoBrown)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(
+                        category == option ? Color.mugshotSageText : Color.sandBeige.opacity(0.58),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Favorite spot category: \(option.rawValue)")
+            .accessibilityAddTraits(category == option ? .isSelected : [])
+        }
     }
 }

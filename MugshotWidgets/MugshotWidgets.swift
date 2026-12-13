@@ -28,10 +28,10 @@ private struct MugshotQuickSipWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MugshotWidgetProvider()) { _ in
             MugshotWidgetView()
-                .containerBackground(for: .widget) { WidgetPalette.cream }
+                .containerBackground(for: .widget) { Color.creamWhite }
         }
         .configurationDisplayName("Quick Sip")
-        .description("Open Mugshot to remember a Cafe or Home sip.")
+        .description("Start a cafe or Home sip in Mugshot.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -41,31 +41,42 @@ private struct MugshotWidgetView: View {
 
     var body: some View {
         if family == .systemSmall {
-            Link(destination: URL(string: "mugshot://cafe-sip")!) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.sage)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 4) {
+                    Text("Mugshot")
+                        .font(.system(.body, design: .serif))
+                        .tracking(-0.2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
-                    Text("Quick Sip")
-                        .font(.system(.title3, design: .serif, weight: .bold))
-                        .foregroundStyle(WidgetPalette.espresso)
-                    Text("Remember this coffee")
-                        .font(.caption)
-                        .foregroundStyle(WidgetPalette.espresso.opacity(0.68))
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .widgetAccentable()
+                        .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
+                Text("Log a cafe sip")
+                    .font(.system(.title2, design: .serif))
+                    .tracking(-0.2)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
+            .foregroundStyle(Color.espressoBrown)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Log a cafe sip in Mugshot")
+            .accessibilityAddTraits(.isLink)
+            .widgetURL(URL(string: "mugshot://cafe-sip"))
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("MUGSHOT")
-                    .font(.caption2.bold())
-                    .tracking(1.3)
-                    .foregroundStyle(WidgetPalette.sage)
-                Text("Where does this sip begin?")
-                    .font(.system(.title3, design: .serif, weight: .bold))
-                    .foregroundStyle(WidgetPalette.espresso)
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Log a sip")
+                    .font(.system(.title2, design: .serif))
+                    .tracking(-0.2)
+                    .foregroundStyle(Color.espressoBrown)
+                    .accessibilityAddTraits(.isHeader)
+                Divider()
+                HStack(alignment: .top, spacing: 4) {
                     widgetAction("Cafe", icon: "mappin.and.ellipse", route: "cafe-sip")
                     widgetAction("Home", icon: "house.fill", route: "home-sip")
                     widgetAction("Repeat", icon: "arrow.clockwise", route: "repeat-sip")
@@ -78,18 +89,19 @@ private struct MugshotWidgetView: View {
     private func widgetAction(_ title: String, icon: String, route: String) -> some View {
         Link(destination: URL(string: "mugshot://\(route)")!) {
             VStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
+                Image(systemName: icon)
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .widgetAccentable()
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.espressoBrown)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(WidgetPalette.espresso)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(WidgetPalette.sage.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity)
+            .contentShape(Rectangle())
         }
     }
-}
-
-private enum WidgetPalette {
-    static let cream = Color(red: 0.98, green: 0.96, blue: 0.91)
-    static let sage = Color(red: 0.38, green: 0.53, blue: 0.45)
-    static let espresso = Color(red: 0.24, green: 0.16, blue: 0.12)
 }
