@@ -680,37 +680,31 @@ struct MugshotStatusCard: View {
     let title: String
     let message: String
     let systemImage: String
-    var tone: Color = .mugshotSage
+    var tone: Color = .mugshotSageText
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(tone)
-                .frame(width: 34, height: 34)
-                .background(tone.opacity(0.14))
-                .clipShape(Circle())
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.espressoBrown)
-
-                Text(message)
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .font(.headline)
+                    .foregroundStyle(tone)
+                    .accessibilityHidden(true)
             }
-
-            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(Color.espressoBrown)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
     }
 }
 

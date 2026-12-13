@@ -103,8 +103,9 @@ struct MugsyEmptyStateView: View {
             )
                 .frame(width: 132, height: 146)
                 .accessibilityHidden(true)
-                .gesture(
-                    DragGesture(minimumDistance: 2)
+                // Looking at Mugsy must never trap a swipe meant for the surrounding scroll view.
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
                         .onChanged { value in
                             guard !effectiveReduceMotion else { return }
                             gaze = UnitPoint(
@@ -113,7 +114,8 @@ struct MugsyEmptyStateView: View {
                             )
                             action = .focusing
                         }
-                        .onEnded { _ in settle() }
+                        .onEnded { _ in settle() },
+                    isEnabled: !effectiveReduceMotion
                 )
 
             Text(title)

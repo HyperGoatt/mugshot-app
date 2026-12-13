@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Production bell, Activity screen and store, backed only by fictional data.
 struct ActivityInboxPreviewHost: View {
+    // With a failed first request, let the sheet make that request itself.
+    private let startsOffline = ProcessInfo.processInfo.arguments.contains("--activity-inbox-state=offline")
     private let owner = ActivityInboxPreviewBackend.owner
     @StateObject private var store: ActivityCenterStore
     @StateObject private var router = ActivityDeepLinkRouter()
@@ -13,12 +15,12 @@ struct ActivityInboxPreviewHost: View {
     init() {
         let backend = ActivityInboxPreviewBackend()
         _store = StateObject(wrappedValue: ActivityCenterStore(clientFactory: { _ in
-            ActivityCenterClient(events: { _, _ in await backend.events() },
-                unreadCount: { await backend.counts().socialUnreadCount },
+            ActivityCenterClient(events: { _, _ in try backend.events() },
+                unreadCount: { backend.counts().socialUnreadCount },
                 markRead: { _ in 0 }, removeTag: { _ in true },
-                unreadOverview: { await backend.counts() },
-                markInboxRead: { await backend.markRead($0) },
-                resolveReminder: { await backend.resolve($0) })
+                unreadOverview: { backend.counts() },
+                markInboxRead: { backend.markRead($0) },
+                resolveReminder: { backend.resolve($0) })
         }, badgeUpdater: ActivityInboxPreviewBadge()))
     }
 
@@ -37,10 +39,11 @@ struct ActivityInboxPreviewHost: View {
             Spacer()
         }
         .background(Color.creamWhite)
-        .task { await store.activate(accountID: owner) }
+        .task { if !startsOffline { await store.activate(accountID: owner) } }
         .sheet(isPresented: $showsActivity, onDismiss: {}) {
             ActivityCenterView(store: store, router: router, dataManager: DataManager.shared, accountID: owner,
                 onJournalRequested: { requestedJournal = true }, onReminderRequested: { openedReminder = $0 }, previewAccountID: owner)
+                .modifier(MugshotDebugDynamicTypeModifier())
                 .sheet(item: $openedReminder) { reminder in
                     VStack(spacing: 16) {
                         Text(reminder.family).accessibilityIdentifier("activity.preview.destination")
@@ -62,6 +65,7 @@ private final class ActivityInboxPreviewBadge: ActivityBadgeUpdating {
 private final class ActivityInboxPreviewBackend {
     static let owner = UUID(uuidString: "00000000-0000-4000-8000-00000000b501")!
     private var rows: [MugshotActivityEvent]
+    private var failsFirstLoad = ProcessInfo.processInfo.arguments.contains("--activity-inbox-state=offline")
     private let unavailable = ProcessInfo.processInfo.arguments.contains("--activity-inbox-state=unavailable")
 
     init() {
@@ -80,8 +84,37 @@ private final class ActivityInboxPreviewBackend {
                 deepLink: "mugshot://activity", canOpenVisit: false, canRemoveTag: false, createdAt: "2026-11-30T14:00:00Z", readAt: nil),
             Self.reminder(weekly, title: "Your week, freshly brewed", body: "Mugsy gathered the moments you kept. Your Weekly Pour is ready.", time: "2026-11-29T23:00:01Z"),
             Self.reminder(anniversary, title: "A little time travel", body: "A memory from this day is waiting in your journal.", time: "2026-11-29T15:00:00Z")]
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--activity-inbox-state=empty") {
+            rows = []
+        } else if arguments.contains("--activity-inbox-state=actions") {
+            rows = [
+                MugshotActivityEvent(
+                    id: UUID(), kind: .tag, actorUserID: UUID(), actorDisplayName: "Morgan",
+                    actorUsername: "morgan", actorAvatarURL: nil, title: "Morgan tagged you",
+                    body: "Saturday morning coffee", visitID: UUID(), commentID: nil, cafeListID: nil,
+                    friendRequestID: nil, deepLink: "mugshot://activity", canOpenVisit: true,
+                    canRemoveTag: true, createdAt: "2026-11-30T14:00:00Z", readAt: nil
+                ),
+                MugshotActivityEvent(
+                    id: UUID(), kind: .collaborativeListInvitation, actorUserID: UUID(), actorDisplayName: "Avery",
+                    actorUsername: "avery", actorAvatarURL: nil, title: "Avery invited you to a cafe list",
+                    body: "Coffee by the river", visitID: nil, commentID: nil, cafeListID: UUID(),
+                    friendRequestID: nil, deepLink: "mugshot://activity", canOpenVisit: false,
+                    canRemoveTag: false, createdAt: "2026-11-30T11:00:00Z", readAt: "2026-11-30T12:00:00Z"
+                )
+            ]
+        }
     }
-    func events() -> [MugshotActivityEvent] { rows }
+
+    func events() throws -> [MugshotActivityEvent] {
+        if failsFirstLoad {
+            failsFirstLoad = false
+            throw URLError(.notConnectedToInternet)
+        }
+        return rows
+    }
+
     func counts() -> ActivityInboxUnread {
         .init(unreadTotal: rows.filter { !$0.isRead }.count, socialUnreadCount: rows.filter { !$0.isRead && !$0.isReminder }.count)
     }

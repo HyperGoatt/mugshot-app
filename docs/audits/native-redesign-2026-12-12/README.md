@@ -227,6 +227,40 @@ populated data. A synthetic safety banner reproduced a 14.5 pt Review button.
 Keyboard and cancellation checks include a failed comment edit and unsent
 report. Operator decisions and authenticated recovery remain separate gates.
 
+## People and Activity
+
+For People, use `--ui-testing-people-hub-design-qa`. The populated fixture
+keeps an incoming request, three suggestions and two friends. Add
+`--people-state=pending` for the disabled request, `unavailable` for a hub
+error or `contact-error` for a failed private invitation. Both invitation
+sheets get no client in design previews. The repeated private invitation
+label is now distinct from the existing Share profile action. Cancelling the
+education does not enter Contacts. The QR preview uses the existing example
+link and does not exercise a scan.
+
+At the largest size on iPad, the default vertical swipe started on Mugsy.
+The invitation button stayed at y = 1316.5 pt. A swipe below the character
+reached the action. Sharing the drag alone still intercepted scrolling.
+Waiting for a deliberate drag and disabling gaze tracking with Reduce Motion
+allowed the same scroll to reach y = 971.5 pt. A separate swipe starting
+directly on Mugsy passed with motion enabled. The gesture is shared by empty
+states in Feed, People, Activity, Saved, lists, local profile and Motion Lab.
+The identity master, tap cycle and renderer are unchanged.
+
+For Activity, use `--ui-testing-activity-inbox` and optionally
+`--activity-inbox-state=` with `offline`, `empty`, `actions` or
+`unavailable`. The first load in the offline case fails once before a real
+store refresh against synthetic rows. The Read all check verifies no reminder
+opens. The weekly reminder keeps its date. A failed resolution offers Journal.
+These checks do not send a push or change an app icon badge.
+
+The maximum-size SE screenshot split the final letter of “brewed” because
+the date consumed a second column. The title and message now use the full
+remaining width. Artwork stays centered across both read states. The status
+component's 13 uses span Activity, People including legacy and public-profile
+fallbacks, the recipe adaptation sheet and Favorite Spots. All sit in scrolling
+content. The new layout drops the decorative symbol at accessibility sizes.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

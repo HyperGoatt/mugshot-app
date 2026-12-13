@@ -12,6 +12,11 @@ First launch, sign-in, password recovery, profile setup, guest merge and
 first-sip guidance use live text. The separate goal tour remains a Debug
 preview. Identity providers, password recovery mail, profile changes and
 account adoption still require authenticated acceptance.
+
+People and Activity keep existing invitation, routing and badge policies.
+Local acceptance covers invitation cancellation and failed creation with
+no client, mixed-inbox read state, retry and unavailable reminders.
+
 Settings and safety presentation have local cancellation, failure and
 accessibility checks. The current controls are Reminders and Friend activity.
 The earlier pace and pause interface below is historical. The app still

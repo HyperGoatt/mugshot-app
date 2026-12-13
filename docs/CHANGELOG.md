@@ -6,6 +6,11 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Keep the page scrollable when a drag starts on an empty-state Mugsy.
+  Disable gaze tracking when Reduce Motion is enabled.
+- Give People requests two distinct actions, show suggestion reasons in full
+  and separate private invite links from public profile sharing. Move Activity
+  times below the message, keep unread markers and enlarge retry actions.
 - Group account, privacy, safety and help choices in Settings. Explain
   historical Friends posts and the scope of profile changes. Separate
   unavailable choices from Off and local work from cloud freshness.

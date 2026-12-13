@@ -4,6 +4,16 @@ status: current
 last_verified: 2026-12-12
 ---
 
+## Native inbox presentation — 2026-12-12
+
+Activity places its relative time and unread dot below each message. Its
+accessibility label includes read status, source for reminders, title,
+message and time. The 44-point Mugsy or actor image stays vertically centered.
+Remove tag and Review cafe list are separate from opening the message.
+The same read, pagination, account, badge and destination handlers remain
+in place. Retry on an initially unavailable inbox restores unread choices
+in the local fixture. A missing reminder still offers Journal.
+
 ## Native preference presentation — 2026-12-12
 
 The notification shortcut still opens the inline Settings group. Both switch

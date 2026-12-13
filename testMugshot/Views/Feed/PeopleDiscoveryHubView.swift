@@ -13,6 +13,7 @@ struct PeopleDiscoveryHubView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var authModel: AppAuthModel
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var query = ""
     @State private var capabilities = PeopleDiscoveryCapabilities.unavailable
     @State private var searchResults: [PeopleSearchResult] = []
@@ -53,6 +54,20 @@ struct PeopleDiscoveryHubView: View {
             _outgoing = State(initialValue: previewPayload.sent)
             _friends = State(initialValue: previewPayload.friends)
             _suggestions = State(initialValue: previewPayload.suggestions)
+#if DEBUG
+            if MugshotLaunchEnvironment.isUITesting {
+                let arguments = ProcessInfo.processInfo.arguments
+                if arguments.contains("--people-state=pending"), let first = previewPayload.requests.first {
+                    _pendingIDs = State(initialValue: [first.userID])
+                }
+                if arguments.contains("--people-state=unavailable") {
+                    _errorMessage = State(initialValue: "People couldn’t load. Pull to refresh.")
+                }
+                if arguments.contains("--people-state=contact-error") {
+                    _activeSheet = State(initialValue: .contactInvite)
+                }
+            }
+#endif
         }
     }
 
@@ -67,6 +82,11 @@ struct PeopleDiscoveryHubView: View {
 
                     actionGrid
 
+                    if isLoading && incoming.isEmpty && friends.isEmpty && suggestions.isEmpty {
+                        ProgressView("Finding your coffee people…")
+                            .frame(maxWidth: .infinity)
+                    }
+
                     if let errorMessage {
                         MugshotStatusCard(
                             title: "Couldn’t update people",
@@ -76,12 +96,23 @@ struct PeopleDiscoveryHubView: View {
                     }
 
                     if let dismissedSuggestion {
-                        HStack {
-                            Text("Suggestion hidden")
-                                .font(.system(size: 13, weight: .semibold))
-                            Spacer()
-                            Button("Undo") { Task { await undoDismiss(dismissedSuggestion) } }
-                                .font(.system(size: 13, weight: .bold))
+                        let layout = textSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(spacing: 8))
+                        layout {
+                            Text("\(dismissedSuggestion.displayName) is hidden here.")
+                                .font(.body)
+                            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                            Button {
+                                Task { await undoDismiss(dismissedSuggestion) }
+                            } label: {
+                                Text("Undo")
+                                    .font(.body.weight(.semibold))
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(Color.mugshotSageText)
                         }
                         .padding(12)
                         .background(Color.mugshotMint.opacity(0.22))
@@ -99,6 +130,8 @@ struct PeopleDiscoveryHubView: View {
                         searchSection
                     }
                 }
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
                 .padding(16)
                 .padding(.bottom, 32)
             }
@@ -106,19 +139,10 @@ struct PeopleDiscoveryHubView: View {
             .navigationTitle("Find your people")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Name, @username, or profile link")
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Find your people")
-                        .font(.system(size: 21, weight: .semibold, design: .serif))
-                        .foregroundStyle(Color.espressoBrown)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                }
-            }
-            .overlay {
-                if isLoading && incoming.isEmpty && friends.isEmpty && suggestions.isEmpty {
-                    ProgressView("Finding your coffee people…")
                 }
             }
             .task(id: authModel.authenticatedUser?.id) {
@@ -140,6 +164,7 @@ struct PeopleDiscoveryHubView: View {
                 ContactDiscoveryEducationView {
                     activeSheet = .contactPicker
                 }
+                .modifier(MugshotDebugDynamicTypeModifier())
             case .contactPicker:
                 SelectedContactPicker { contact in
                     selectedContact = contact
@@ -152,15 +177,18 @@ struct PeopleDiscoveryHubView: View {
                     activeSheet = contact == nil ? nil : .contactInvite
                 }
             case .contactInvite:
-                ContactInviteComposerView(contact: selectedContact, service: try? peopleService())
+                ContactInviteComposerView(contact: selectedContact, service: isDesignPreview ? nil : try? peopleService())
+                    .modifier(MugshotDebugDynamicTypeModifier())
             case .qr:
                 ProfileQRCodeView(
                     displayName: authModel.profile?.displayName ?? "Mugshot friend",
                     username: authModel.profile?.username ?? "",
                     url: profileURL
                 )
+                .modifier(MugshotDebugDynamicTypeModifier())
             case .invite:
-                FriendInviteShareView(service: try? peopleService())
+                FriendInviteShareView(service: isDesignPreview ? nil : try? peopleService())
+                    .modifier(MugshotDebugDynamicTypeModifier())
             }
         }
         .onAppear {
@@ -182,11 +210,14 @@ struct PeopleDiscoveryHubView: View {
     }
 
     private var actionGrid: some View {
-        HStack(spacing: 10) {
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             if capabilities.invitations {
                 discoveryAction(
                     "Invite contacts",
-                    subtitle: "Send a private invite",
+                    subtitle: "Private invite",
                     systemImage: "person.crop.circle.badge.plus"
                 ) {
                     beginContactDiscovery()
@@ -201,7 +232,7 @@ struct PeopleDiscoveryHubView: View {
                     MugshotAnalytics.shared.capture(.peopleProfileShareOpened(format: "link", source: source))
                 })
             } else {
-                actionLabel("Share profile", subtitle: nil, systemImage: "square.and.arrow.up").opacity(0.45)
+                actionLabel("Share profile", subtitle: nil, systemImage: "square.and.arrow.up").opacity(0.55).accessibilityValue("Unavailable")
             }
             if profileURL != nil {
                 discoveryAction("My QR", systemImage: "qrcode") {
@@ -209,7 +240,7 @@ struct PeopleDiscoveryHubView: View {
                     activeSheet = .qr
                 }
             } else {
-                actionLabel("My QR", subtitle: nil, systemImage: "qrcode").opacity(0.45)
+                actionLabel("My QR", subtitle: nil, systemImage: "qrcode").opacity(0.55).accessibilityValue("Unavailable")
             }
         }
     }
@@ -225,39 +256,37 @@ struct PeopleDiscoveryHubView: View {
     }
 
     private func actionLabel(_ title: String, subtitle: String?, systemImage: String) -> some View {
-        VStack(spacing: 5) {
+        let layout = textSize >= .xxLarge
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 6))
+        return layout {
             Image(systemName: systemImage)
-                .font(.system(size: 19, weight: .semibold))
-            Text(title)
-                .font(.system(size: 12, weight: .bold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.72)
-                .multilineTextAlignment(.center)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                .font(.title3)
+                .accessibilityHidden(true)
+            VStack(spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
-        .foregroundStyle(Color.espressoBrown)
-        .frame(maxWidth: .infinity, minHeight: 88)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
+        .multilineTextAlignment(textSize >= .xxLarge ? .leading : .center)
+        .foregroundStyle(Color.mugshotSageText)
+        .frame(maxWidth: .infinity, minHeight: textSize >= .xxLarge ? 52 : 82,
+               alignment: textSize >= .xxLarge ? .leading : .center)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
     private var suggestionSection: some View {
         if !suggestions.isEmpty {
-            MugshotSectionTitle(
-                title: "Suggested for you",
-                subtitle: "People you may know from Mugshot."
-            )
+            Divider()
+            MugshotSectionTitle(title: "Suggested for you")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     ForEach(suggestions) { suggestion in
@@ -287,14 +316,14 @@ struct PeopleDiscoveryHubView: View {
         VStack(alignment: .leading, spacing: 10) {
             MugshotSectionTitle(
                 title: "Friend requests",
-                subtitle: "People who want to connect with you."
+                subtitle: "Accept to become friends on Mugshot."
             )
             ForEach(incoming) { person in
                 PeopleDiscoveryRow(
                     displayName: person.displayName,
                     username: person.username,
                     avatarURL: person.avatarURL,
-                    subtitle: "Wants to connect with you",
+                    subtitle: nil,
                     state: .incoming,
                     isWorking: pendingIDs.contains(person.userID),
                     primaryAction: { Task { await respond(person, accept: true) } },
@@ -311,17 +340,17 @@ struct PeopleDiscoveryHubView: View {
             if capabilities.invitations {
                 MugsyEmptyStateView(
                     placement: .friendsEmpty,
-                    title: "No match yet",
+                    title: errorMessage == nil ? "No match yet" : "Try another search",
                     message: "Try their name or @username, or send a private invitation.",
                     primaryAction: MugsyEmptyStateAction("Invite a contact", systemImage: "person.crop.circle.badge.plus", accessibilityHint: "Opens a private contact invitation") {
                         beginContactDiscovery()
                     },
-                    secondaryAction: MugsyEmptyStateAction("Share profile", systemImage: "square.and.arrow.up", accessibilityHint: "Creates a private friend invitation") {
+                    secondaryAction: MugsyEmptyStateAction("Create invite link", systemImage: "square.and.arrow.up", accessibilityHint: "Creates a private friend invitation") {
                         activeSheet = .invite
                     }
                 )
             } else {
-                ContentUnavailableView("No match yet", systemImage: "person.slash", description: Text("Try their exact @username later."))
+                ContentUnavailableView(errorMessage == nil ? "No match yet" : "Search unavailable", systemImage: "person.slash", description: Text("Try their exact @username later."))
             }
         } else {
             MugshotSectionTitle(title: "People")
@@ -355,6 +384,7 @@ struct PeopleDiscoveryHubView: View {
     @ViewBuilder
     private func connectionSection(_ title: String, rows: [SocialConnection]) -> some View {
         if !rows.isEmpty {
+            Divider()
             MugshotSectionTitle(title: title)
             ForEach(rows) { person in
                 PeopleDiscoveryRow(
@@ -387,12 +417,12 @@ struct PeopleDiscoveryHubView: View {
         if capabilities.invitations {
             MugsyEmptyStateView(
                 placement: .friendsEmpty,
-                title: "Your coffee people are out there",
-                message: "Invite someone you know or share your profile to start your circle.",
+                title: errorMessage == nil ? "Your coffee people are out there" : "Invite someone you know",
+                message: "Choose a contact or create a private invitation link.",
                 primaryAction: MugsyEmptyStateAction("Invite a contact", systemImage: "person.crop.circle.badge.plus", accessibilityHint: "Opens a private contact invitation") {
                     beginContactDiscovery()
                 },
-                secondaryAction: MugsyEmptyStateAction("Share profile", systemImage: "square.and.arrow.up", accessibilityHint: "Creates a private friend invitation") {
+                secondaryAction: MugsyEmptyStateAction("Create invite link", systemImage: "square.and.arrow.up", accessibilityHint: "Creates a private friend invitation") {
                     activeSheet = .invite
                 }
             )
@@ -643,48 +673,85 @@ private struct PeopleDiscoveryRow: View {
     let openProfile: () -> Void
     var dismissAction: (() -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 11) {
+        let stacked = textSize.isAccessibilitySize || secondaryAction != nil
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Button(action: openProfile) {
-                HStack(spacing: 11) {
-                    MugshotAvatar(name: displayName, size: 44, imageURL: avatarURL)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(displayName).font(.system(size: 15, weight: .bold))
-                        Text("@\(username)").font(.system(size: 12)).foregroundStyle(Color.secondaryText)
+                HStack(spacing: 12) {
+                    if !textSize.isAccessibilitySize {
+                        MugshotAvatar(name: displayName, size: 48, imageURL: avatarURL)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayName)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.espressoBrown)
+                        Text("@\(username)")
+                            .font(.subheadline)
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.tertiaryText)
-                                .lineLimit(1)
+                                .font(.footnote)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                .foregroundStyle(Color.roastBrown)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.espressoBrown)
-            Spacer(minLength: 6)
-            if state == .none || state == .incoming {
-                Button(state == .incoming ? "Accept" : "Add") { primaryAction() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.mugshotSage)
+            .accessibilityHint("Opens profile")
+
+            let actions = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            actions {
+                if state == .none || state == .incoming {
+                    Button(action: primaryAction) {
+                        HStack(spacing: 6) {
+                            if isWorking { ProgressView().controlSize(.small) }
+                            Text(state == .incoming ? "Accept" : "Add")
+                        }
+                        .frame(maxWidth: stacked ? .infinity : nil)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(isWorking)
-            } else {
-                Text(state == .friends ? "Friends" : state == .outgoing ? "Sent" : "View")
-                    .font(.system(size: 11, weight: .bold)).foregroundStyle(Color.mugshotSage)
-            }
-            if let secondaryAction {
-                Button("Decline", role: .destructive, action: secondaryAction)
-                    .font(.system(size: 11, weight: .bold))
-            }
-            if let dismissAction {
-                Button(action: dismissAction) { Image(systemName: "xmark") }
+                    .accessibilityHint(state == .incoming ? "Accepts \(displayName)’s request" : "Sends a friend request to \(displayName)")
+                } else {
+                    Text(state == .friends ? "Friends" : state == .outgoing ? "Sent" : "View")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                }
+                if let secondaryAction {
+                    Button(role: .destructive, action: secondaryAction) {
+                        Text("Decline")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Color.roastBrown)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.secondaryText)
+                    .disabled(isWorking)
+                    .accessibilityHint("Declines \(displayName)’s request")
+                }
+                if let dismissAction {
+                    Button(action: dismissAction) {
+                        Image(systemName: "xmark")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.roastBrown)
                     .accessibilityLabel("Hide suggestion for \(displayName)")
+                }
             }
         }
-        .padding(12)
-        .cardStyle()
     }
 }
 
@@ -695,71 +762,76 @@ private struct PeopleSuggestionCard: View {
     let openProfile: () -> Void
     let dismissAction: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Spacer()
-                Button(action: dismissAction) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 26, height: 26)
+        VStack(alignment: .leading, spacing: 10) {
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            layout {
+                Button(action: openProfile) {
+                    HStack(spacing: 10) {
+                        if !textSize.isAccessibilitySize {
+                            MugshotAvatar(name: suggestion.displayName, size: 46, imageURL: suggestion.avatarURL)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(suggestion.displayName)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.espressoBrown)
+                            Text("@\(suggestion.username)")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.secondaryText)
+                .accessibilityHint("Opens profile")
+
+                Button(action: dismissAction) {
+                    Group {
+                        if textSize.isAccessibilitySize {
+                            Text("Hide")
+                                .font(.subheadline.weight(.semibold))
+                        } else {
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.roastBrown)
                 .accessibilityLabel("Hide suggestion for \(suggestion.displayName)")
             }
-            .frame(height: 14)
 
-            Button(action: openProfile) {
-                VStack(spacing: 5) {
-                    MugshotAvatar(name: suggestion.displayName, size: 62, imageURL: suggestion.avatarURL)
-                    Text(suggestion.displayName)
-                        .font(.system(size: 16, weight: .bold, design: .serif))
-                        .foregroundStyle(Color.espressoBrown)
-                        .lineLimit(1)
-                    Text("@\(suggestion.username)")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
-                        .lineLimit(1)
-                }
-            }
-            .buttonStyle(.plain)
+            Label(suggestion.reasonText, systemImage: suggestion.reasonSystemImage)
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true)
 
             Button(action: addAction) {
-                Group {
-                    if isWorking { ProgressView().tint(.white) }
-                    else { Text("Add") }
+                HStack {
+                    if isWorking { ProgressView().controlSize(.small) }
+                    Text("Add")
                 }
-                .font(.system(size: 12, weight: .bold))
-                .frame(maxWidth: .infinity, minHeight: 30)
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(Color.mugshotSage)
-            .clipShape(Capsule())
+            .buttonStyle(SecondaryButtonStyle())
             .disabled(isWorking)
-
-            HStack(alignment: .top, spacing: 5) {
-                Image(systemName: suggestion.reasonSystemImage)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color.mugshotSageText)
-                Text(suggestion.reasonText)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, minHeight: 25, alignment: .topLeading)
+            .accessibilityHint("Sends a friend request to \(suggestion.displayName)")
         }
-        .padding(8)
-        .frame(width: 118, height: 208)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
+        .padding(14)
+        .containerRelativeFrame(.horizontal) { length, _ in
+            min(textSize.isAccessibilitySize ? 480 : 286, max(0, length - 22))
         }
-        .shadow(color: Color.espressoBrown.opacity(0.06), radius: 10, y: 5)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
     }
 }
 
@@ -768,24 +840,38 @@ private struct ContactDiscoveryEducationView: View {
     let continueAction: () -> Void
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: "message.badge.filled.fill")
-                    .font(.system(size: 42)).foregroundStyle(Color.mugshotSage)
-                Text("Invite one contact")
-                    .font(.system(size: 28, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.espressoBrown)
-                Text("Choose one person and Mugshot will prepare a private friend invitation in Messages. Their contact information stays on this iPhone and is never uploaded to Mugshot. Nothing is sent until you tap Send.")
-                    .font(.system(size: 15)).foregroundStyle(Color.secondaryText)
-                Spacer()
-                Button("Choose a contact") {
-                    dismiss()
-                    DispatchQueue.main.async { continueAction() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: "message")
+                        .font(.largeTitle)
+                        .foregroundStyle(Color.mugshotSageText)
+                        .accessibilityHidden(true)
+                    Text("Invite one contact")
+                        .mugshotDisplay(size: 30)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Choose one person. Mugshot prepares a private invitation in Messages. Their phone number stays on this device. Mugshot never uploads it.")
+                    Label("Nothing is sent until you tap Send in Messages.", systemImage: "lock")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.roastBrown)
+                    Button {
+                        dismiss()
+                        DispatchQueue.main.async { continueAction() }
+                    } label: {
+                        Text("Choose a contact").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    Button(role: .cancel) { dismiss() } label: {
+                        Text("Not now").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                Button("Not now", role: .cancel) { dismiss() }
-                    .frame(maxWidth: .infinity)
+                .foregroundStyle(Color.espressoBrown)
+                .frame(maxWidth: 480)
+                .padding(24)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
             .background(Color.creamWhite)
             .navigationTitle("Contacts")
             .navigationBarTitleDisplayMode(.inline)
@@ -834,36 +920,43 @@ private struct ContactInviteComposerView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                Image(systemName: "message.fill")
-                    .font(.system(size: 42))
-                    .foregroundStyle(Color.mugshotSage)
-                Text("Invite \(contact?.displayName ?? "your friend")")
-                    .font(.system(size: 27, weight: .bold, design: .serif))
-                    .multilineTextAlignment(.center)
-                Text("Their phone number stays on this iPhone. Mugshot only creates the invitation link; Messages sends it after you tap Send.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Color.secondaryText)
-                    .multilineTextAlignment(.center)
-                if isLoading {
-                    ProgressView("Creating invitation…")
-                } else if inviteURL != nil, MFMessageComposeViewController.canSendText() {
-                    Button("Open Messages") { isShowingMessage = true }
-                        .buttonStyle(PrimaryButtonStyle())
-                } else {
-                    MugshotStatusCard(
-                        title: "Invitation unavailable",
-                        message: errorMessage ?? "Messages is not available on this device.",
-                        systemImage: "message.badge.filled.fill"
-                    )
-                    if errorMessage != nil {
-                        Button("Retry") { Task { await load() } }
+            ScrollView {
+                VStack(spacing: 18) {
+                    Image(systemName: "message.fill")
+                        .font(.system(size: 42))
+                        .foregroundStyle(Color.mugshotSageText)
+                    Text("Invite \(contact?.displayName ?? "your friend")")
+                        .mugshotDisplay(size: 27)
+                        .multilineTextAlignment(.center)
+                    Text("The phone number stays on this device. Mugshot creates the invitation link. You decide when to tap Send in Messages.")
+                        .font(.body)
+                        .foregroundStyle(Color.secondaryText)
+                        .multilineTextAlignment(.center)
+                    if isLoading {
+                        ProgressView("Creating invitation…")
+                    } else if inviteURL != nil, MFMessageComposeViewController.canSendText() {
+                        Button("Open Messages") { isShowingMessage = true }
+                            .buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        MugshotStatusCard(
+                            title: "Invitation unavailable",
+                            message: errorMessage ?? "Messages is not available on this device.",
+                            systemImage: "message.badge.filled.fill"
+                        )
+                        if errorMessage != nil {
+                            Button("Retry") { Task { await load() } }.buttonStyle(SecondaryButtonStyle())
+                        }
                     }
                 }
-                Spacer()
+                .padding(24)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
             }
-            .padding(24)
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
             .background(Color.creamWhite)
+            .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("Private invitation")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .task { await load() }
@@ -944,22 +1037,30 @@ private struct ProfileQRCodeView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                Text(displayName).font(.system(size: 26, weight: .bold, design: .serif))
-                Text("@\(username)").foregroundStyle(Color.mugshotSage)
-                if let url, let image = QRCodeRenderer.image(for: url.absoluteString) {
-                    Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
-                        .frame(maxWidth: 280).accessibilityLabel("QR code for \(url.absoluteString)")
-                    Text(url.absoluteString).font(.caption).textSelection(.enabled)
-                    ShareLink(item: url, message: Text("Add me on Mugshot — @\(username)")) {
-                        Label("Share profile", systemImage: "square.and.arrow.up")
-                    }.buttonStyle(.borderedProminent).tint(.mugshotSage)
-                } else {
-                    MugshotStatusCard(title: "Profile link unavailable", message: "Complete your username and try again.", systemImage: "person.crop.circle.badge.exclamationmark")
+            ScrollView {
+                VStack(spacing: 18) {
+                    Text(displayName).mugshotDisplay(size: 26)
+                    if !username.isEmpty { Text("@\(username)").foregroundStyle(Color.mugshotSageText) }
+                    if let url, let image = QRCodeRenderer.image(for: url.absoluteString) {
+                        Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                            .frame(maxWidth: 280).accessibilityLabel("QR code for \(url.absoluteString)")
+                        Text(url.absoluteString).font(.footnote).textSelection(.enabled)
+                        ShareLink(item: url, message: Text("Add me on Mugshot — @\(username)")) {
+                            Label("Share profile", systemImage: "square.and.arrow.up")
+                        }.buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        MugshotStatusCard(title: "Profile link unavailable", message: "Complete your username and try again.", systemImage: "person.crop.circle.badge.exclamationmark")
+                    }
                 }
-                Spacer()
+                .padding(24)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
             }
-            .padding(24).background(Color.creamWhite)
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .background(Color.creamWhite)
+            .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("My QR")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
@@ -987,26 +1088,34 @@ private struct FriendInviteShareView: View {
     @State private var shareItems: [Any]?
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                if isLoading { ProgressView("Creating invitation…") }
-                else if let invite, let url {
-                    Image(systemName: "cup.and.saucer.fill").font(.system(size: 44)).foregroundStyle(Color.mugshotSage)
-                    Text("Invite a coffee friend").font(.system(size: 27, weight: .bold, design: .serif))
-                    Text("They can reopen this private link after installing Mugshot.")
-                        .multilineTextAlignment(.center).foregroundStyle(Color.secondaryText)
-                    Text(invite.code).font(.system(size: 23, weight: .bold, design: .monospaced)).textSelection(.enabled)
-                    Button {
-                        shareItems = ["Join me on Mugshot so we can share our coffee finds:", url]
-                    } label: {
-                        Label("Choose someone to invite", systemImage: "square.and.arrow.up")
-                    }.buttonStyle(.borderedProminent).tint(.mugshotSage)
-                } else {
-                    MugshotStatusCard(title: "Invitation unavailable", message: errorMessage ?? "Please try again.", systemImage: "wifi.exclamationmark")
-                    Button("Retry") { Task { await load() } }
+            ScrollView {
+                VStack(spacing: 18) {
+                    if isLoading { ProgressView("Creating invitation…") }
+                    else if let invite, let url {
+                        Image(systemName: "cup.and.saucer.fill").font(.system(size: 44)).foregroundStyle(Color.mugshotSageText)
+                        Text("Invite a coffee friend").mugshotDisplay(size: 27)
+                        Text("They can reopen this private link after installing Mugshot.")
+                            .multilineTextAlignment(.center).foregroundStyle(Color.secondaryText)
+                        Text(invite.code).font(.title2.monospaced().weight(.semibold)).textSelection(.enabled)
+                        Button {
+                            shareItems = ["Join me on Mugshot so we can share our coffee finds:", url]
+                        } label: {
+                            Label("Choose someone to invite", systemImage: "square.and.arrow.up")
+                        }.buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        MugshotStatusCard(title: "Invitation unavailable", message: errorMessage ?? "Please try again.", systemImage: "wifi.exclamationmark")
+                        Button("Retry") { Task { await load() } }.buttonStyle(SecondaryButtonStyle())
+                    }
                 }
-                Spacer()
+                .padding(24)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
             }
-            .padding(24).background(Color.creamWhite)
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .background(Color.creamWhite)
+            .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("Invite")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .task { await load() }
@@ -1136,7 +1245,9 @@ struct PeopleDiscoveryHubPreviewHost: View {
     var body: some View {
         PeopleDiscoveryHubView(
             dataManager: dataManager,
-            previewPayload: payload,
+            previewPayload: ProcessInfo.processInfo.arguments.contains("--people-state=unavailable")
+                ? PeopleHubPayload(requests: [], sent: [], friends: [], suggestions: [], partialErrors: [:])
+                : payload,
             previewProfileURL: URL(string: "https://mugshot.app/@joer")
         )
     }

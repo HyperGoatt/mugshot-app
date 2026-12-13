@@ -103,6 +103,8 @@ Native `.refreshable` remains responsible for refresh behavior and cancellation.
 ## Accessibility
 
 - Reduce Motion converts reactions to static state changes or a short fade.
+- Empty-state gaze tracking shares the drag with the surrounding scroll view.
+  It waits for deliberate movement and is disabled with Reduce Motion.
 - VoiceOver describes product meaning, not internal visual articulation.
 - Decorative character reactions are never required to operate a flow.
 - Camera controls retain explicit labels and 44-point targets.

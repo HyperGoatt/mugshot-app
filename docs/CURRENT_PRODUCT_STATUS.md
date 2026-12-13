@@ -13,6 +13,13 @@ Availability is checked on submission. The guest merge explanation covers
 local Home data and saved cafes. The additional signed-in tour is inactive
 outside design QA.
 
+People leads with requests, preserves the Search field and explains why
+someone was suggested. Private invite links are distinct from public profile
+links. Activity groups its message, unread indicator and time in one row.
+The device badge still counts social activity only. These presentation changes
+were checked locally without creating an invitation, opening Contacts,
+sending a message or delivering a notification.
+
 Settings keeps both account shortcuts, two independent notification groups,
 private export details and the existing verification step before deletion.
 Data and Cloud Health describes this device's work and read failures.

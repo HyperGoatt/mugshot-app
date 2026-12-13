@@ -16,11 +16,11 @@ struct ActivityBellButton: View {
 
                 if unreadCount > 0 {
                     Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.foamWhite)
                         .padding(.horizontal, unreadCount > 9 ? 4 : 3)
                         .frame(minWidth: 17, minHeight: 17)
-                        .background(Color.red.opacity(0.88), in: Capsule())
+                        .background(Color.espressoBrown, in: Capsule())
                         .offset(x: 4, y: -4)
                         .accessibilityHidden(true)
                 }
@@ -56,6 +56,7 @@ struct ActivityCenterView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var authModel: AppAuthModel
     @State private var path: [ActivityDeepLinkDestination] = []
     @State private var routeSource: ActivityOpenSource = .activityBell
@@ -74,7 +75,7 @@ struct ActivityCenterView: View {
                     ToolbarItem(placement: .topBarLeading) {
                         if store.hasUnread {
                             Button("Read all") { Task { await store.markAllRead() } }
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                         }
                     }
                     ToolbarItem(placement: .confirmationAction) {
@@ -85,6 +86,7 @@ struct ActivityCenterView: View {
                     destinationView(destination)
                 }
         }
+        .tint(.mugshotSageText)
         .task(id: accountID) {
             path = []
             await store.activate(accountID: accountID)
@@ -127,22 +129,24 @@ struct ActivityCenterView: View {
         switch store.state {
         case .idle, .loading:
             ScrollView {
-                MugshotLoadingState(layout: .journal, count: 5)
-                    .padding(16)
+                ProgressView("Loading activity…")
+                    .padding(.top, 36)
             }
-            .accessibilityLabel("Loading activity")
         case .failed(let message):
-            VStack(spacing: 16) {
-                MugshotStatusCard(
-                    title: "Couldn’t load activity",
-                    message: message,
-                    systemImage: "wifi.exclamationmark"
-                )
-                Button("Try Again") { Task { await store.refresh() } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.mugshotSage)
+            ScrollView {
+                VStack(spacing: 16) {
+                    MugshotStatusCard(
+                        title: "Couldn’t load activity",
+                        message: message,
+                        systemImage: "wifi.exclamationmark"
+                    )
+                    Button("Try Again") { Task { await store.refresh() } }
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                .padding(20)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .padding(20)
         case .loaded:
             if store.events.isEmpty {
                 ScrollView {
@@ -175,7 +179,7 @@ struct ActivityCenterView: View {
                 .refreshable { await store.refresh() }
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 0) {
                         if shouldShowPushEducation {
                             pushEducationCard
                         }
@@ -193,12 +197,14 @@ struct ActivityCenterView: View {
 
                         if store.isLoadingMore {
                             ProgressView("Loading older activity…")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.subheadline)
                                 .padding(.vertical, 14)
                         }
                     }
-                    .padding(16)
-                    .padding(.bottom, 18)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
                 }
                 .refreshable { await store.refresh() }
             }
@@ -225,39 +231,48 @@ struct ActivityCenterView: View {
     }
 
     private var pushEducationCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Keep up with your coffee people", systemImage: "bell.badge.fill")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.espressoBrown)
-            Text("Choose Reminders and Friend activity in Settings. In-app Activity always stays available.")
-                .font(.system(size: 13))
-                .foregroundColor(.secondaryText)
+        let layout = textSize >= .xLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 18))
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Notifications")
+                .font(.headline)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+            Text("Choose Reminders and Friend activity in Settings. You can always catch up here, even with notifications off.")
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button("Notification settings") {
+            layout {
+                Button {
                     guard currentOwner == accountID else { return }
                     showsNotificationSettings = true
+                } label: {
+                    Text("Notification settings")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.mugshotSage)
                 .accessibilityIdentifier("activity.notificationSettings")
 
-                Button("Not now") {
+                Button {
                     dismissedPushEducation = true
                     UserDefaults.standard.set(true, forKey: pushEducationDismissalKey)
+                } label: {
+                    Text("Not now")
+                        .font(.body)
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
-                .tint(.espressoBrown)
             }
+            .buttonStyle(.plain)
+            Divider()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.mugshotMint.opacity(0.30))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
+        .padding(.top, 14)
+        .multilineTextAlignment(.leading)
         .accessibilityElement(children: .contain)
     }
 
@@ -344,9 +359,10 @@ private struct ActivityEventRow: View {
     let onOpen: () -> Void
     let onRemoveTag: () -> Void
     private let avatarSize: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Button(action: onOpen) {
                 HStack(alignment: .center, spacing: 12) {
                     if event.isReminder {
@@ -363,59 +379,56 @@ private struct ActivityEventRow: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(event.title)
-                                .font(.subheadline.weight(event.isRead ? .semibold : .bold))
-                                .foregroundColor(.espressoBrown)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Text(relativeTime)
-                                .font(.caption2.weight(.medium))
-                                .foregroundColor(.tertiaryText)
-                        }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(event.title)
+                            .font(.body.weight(event.isRead ? .medium : .bold))
+                            .foregroundStyle(Color.espressoBrown)
                         Text(event.body)
-                            .font(.footnote)
-                            .foregroundColor(.secondaryText)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
 
-                    if isOpening {
-                        ProgressView().controlSize(.small).accessibilityLabel("Opening reminder")
-                    } else if !event.isRead {
-                        Circle()
-                            .fill(Color.mugshotSage)
-                            .frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                        HStack(spacing: 7) {
+                            if isOpening {
+                                ProgressView().controlSize(.small)
+                            } else if !event.isRead {
+                                Circle()
+                                    .fill(Color.mugshotSageText)
+                                    .frame(width: 8, height: 8)
+                            }
+                            Text(relativeTime)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(event.isRead ? Color.roastBrown : Color.mugshotSageText)
+                        }
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.vertical, 12)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(isOpening ? "Opening reminder" : "")
             .accessibilityHint(event.isReminder ? "Opens this reminder" : event.destination == .center ? "" : "Opens this activity")
             .accessibilityIdentifier("activity.row.\(event.inboxKey)")
 
             if event.kind == .tag, event.canRemoveTag {
-                Button("Remove tag", role: .destructive, action: onRemoveTag)
-                    .font(.system(size: 12, weight: .bold))
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Removes your name from this MugShot without changing its audience")
+                Button(role: .destructive, action: onRemoveTag) {
+                    Label("Remove tag", systemImage: "person.crop.circle.badge.minus")
+                        .foregroundStyle(Color.espressoBrown)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.leading, textSize.isAccessibilitySize ? 0 : avatarSize + 12)
+                .accessibilityHint("Removes your name from this MugShot without changing its audience")
             } else if event.kind == .collaborativeListInvitation {
                 Button("Review cafe list", action: onOpen)
-                    .font(.system(size: 12, weight: .bold))
-                    .buttonStyle(.bordered)
-                    .tint(.mugshotSage)
+                    .buttonStyle(SecondaryButtonStyle())
+                    .padding(.leading, textSize.isAccessibilitySize ? 0 : avatarSize + 12)
             }
+            Divider()
         }
-        .padding(14)
-        .background(event.isRead ? Color.foamWhite : Color.mugshotMint.opacity(0.30))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
+        .padding(.top, 8)
     }
 
     private var reminderPose: MugsyCatalogPose {
@@ -457,17 +470,20 @@ private struct ActivityVisitDestination: View {
                 ProgressView("Opening MugShot…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(spacing: 16) {
-                    MugshotStatusCard(
-                        title: "This MugShot isn’t available",
-                        message: errorMessage ?? "It may have been deleted, made private, or hidden for safety.",
-                        systemImage: "eye.slash.fill"
-                    )
-                    Button("Try Again") { Task { await load() } }
-                        .buttonStyle(.bordered)
-                        .tint(.mugshotSage)
+                ScrollView {
+                    VStack(spacing: 16) {
+                        MugshotStatusCard(
+                            title: "This MugShot isn’t available",
+                            message: errorMessage ?? "It may have been deleted, made private, or hidden for safety.",
+                            systemImage: "eye.slash.fill"
+                        )
+                        Button("Try Again") { Task { await load() } }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(20)
             }
         }
         .background(Color.creamWhite)
