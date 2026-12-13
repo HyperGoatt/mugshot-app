@@ -669,6 +669,16 @@ final class NativeDesignAuditUITests: XCTestCase {
         entry.typeText("Cardamom latte")
         app.buttons["Done"].firstMatch.tap()
         capture("landscape-setup", in: app)
+        XCUIDevice.shared.orientation = .landscapeRight
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(missed.isSelected)
+        XCTAssertEqual(entry.value as? String, "Cardamom latte")
+        capture("landscape-right-setup", in: app)
+        XCUIDevice.shared.orientation = .portraitUpsideDown
+        XCTAssertGreaterThan(app.frame.height, app.frame.width)
+        XCTAssertTrue(missed.isSelected)
+        XCTAssertEqual(entry.value as? String, "Cardamom latte")
+        capture("inverted-setup", in: app)
         XCUIDevice.shared.orientation = .portrait
         XCTAssertGreaterThan(app.frame.height, app.frame.width)
         XCTAssertTrue(missed.isSelected)

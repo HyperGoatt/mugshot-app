@@ -56,9 +56,10 @@ access, actual reviewer permissions and decision writes remain unverified.
 The Journal, Log a Sip, Feed, detail and editor changes use the existing
 audiences and storage. The Map and Saved changes preserve location,
 list roles and cafe-state contracts. Signed-in list services have source
-coverage only. The completed Cafe handoff on a subsequent launch
-remains an open product question. Local presentation checks leave all prior
-release gates in place.
+coverage only. Simulator checks covered central Add after a receipt,
+explicit recovery of a second sip and the Journal label on an interrupted
+completion. The repeated local save left one visit. Remote idempotency and
+prior release gates remain separate.
 
 ## Mugsy reminders — candidate with launch gates
 

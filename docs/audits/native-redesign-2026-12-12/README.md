@@ -25,6 +25,13 @@ Accessibility captures use the app’s accessibility5 and Reduce Motion override
 The app targets portrait on iPhone. The app shell selects light content, with
 surface-specific exceptions including story and camera views.
 
+With the system set to Dark, the iPad kept the active Journal tab and
+the typed Cardamom latte, including its missed-photo choice, through both
+landscape orientations, inverted portrait and return to portrait. The full
+Weekly Pour journey exercised the dark standout and light export preview.
+On SE, the system Dark run covered contrast, safety and a reduced-motion
+cover. These checks respect the app’s existing color scheme choices.
+
 Use the Debug MugshotTests scheme with a local-only configuration, loopback
 Supabase endpoint, synthetic publishable key and empty PostHog token. Start
 each independent journey with `--ui-testing --ui-testing-reset`. Reset only
@@ -69,16 +76,41 @@ photo and one that could not be loaded.
 5. Separately start another drink from a confirmed Cafe receipt. Two different
    drinks should appear once each at the same place.
 
-**Protected recovery question.** The older
-`testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch` fails on the
-original compact build and the redesigned large build. Central Add starts a
-new draft. The test expects a completed receipt to reopen automatically after
-termination. In `SipComposerView`, the continuation call requires an explicit
-draft but its completion branch requires the opposite. The published
-completion restoration helper has no caller. Choosing an automatic handoff
-would change draft resolution and recovery behavior. The redesign leaves
-this path and the failing expectation intact. Explicit recovery of an
-unfinished save and the immediate second sip have separate tests.
+### Relaunch and interrupted confirmation
+
+The former
+`testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch` failed
+on the original compact build and the redesigned large build. It expected
+a confirmed receipt to replace central Add after relaunch. That expectation
+came from the July change at `d268920`. The later fix for IOS-007 at
+`10db159` removed automatic restoration from central Add. The [current
+product rule](../../CURRENT_PRODUCT_STATUS.md) and [IOS-007
+record](../../CURRENT_SPRINT.md) require an explicit choice.
+
+Two replacement checks exercised the original app binary and the redesign.
+Neither changes recovery, writes, persistence or the completion lifecycle.
+
+- `testCentralAddStartsFreshAfterRelaunchFromAConfirmedCafeSip` checks a
+  blank Add after quitting before Done. The stored completion copy can
+  appear in Drafts alongside the confirmed sip. Counting names alone
+  found two labels. Counting the cafe destination showed one confirmed
+  visit. Explicitly resuming the copy can still offer Save. A deliberate
+  second **local** save used the same visit ID. After Done, the Journal
+  showed one saved visit and no draft for that sip.
+- `testCafeFollowUpResumesExplicitlyAfterRelaunch` chooses Pour another
+  one first, then quits during the second drink. Resume draft restores
+  the second caption and Private audience. After saving, each of the
+  two drinks appears once, both linked to the same cafe.
+
+The first check was extended after the original run to require “Also in
+Journal” on the matching draft. Before the label, the iPad reported zero
+matches. Both phones and iPad now report one before Done and zero after.
+The label uses only the active owner's loaded entries and exact visit ID.
+Three focused tests include same-name drinks, missing or switched owners,
+a foreign row and a signed-in account with only a local match. No service
+lookup, automatic receipt handoff or new submission is involved. Whether
+to treat a confirmed copy differently in Resume draft is a separate product
+decision. Remote re-submission was not attempted.
 
 ## Local test contracts
 

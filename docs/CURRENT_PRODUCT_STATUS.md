@@ -91,9 +91,12 @@ Undo can keep a removed cafe temporarily visible. A private cafe note
 explains the existing Want to Try side effect before submission. A cafe
 reflection can load or fail independently of the personal sip average.
 
-The [native review](audits/native-redesign-2026-12-12/README.md) records
-isolated Simulator evidence and the pre-existing completed Cafe handoff
-question. Service behavior and release holds are unchanged.
+Central Add starts fresh. Quitting on a receipt before Done can leave a
+resumable copy. Journal labels it Also in Journal when a loaded entry
+matches the same sip and owner. Resume draft can still open the review
+screen for that copy. The [native review](audits/native-redesign-2026-12-12/README.md)
+records the local duplicate check. Service behavior and release holds are
+unchanged.
 
 ## Mugsy reminders — 2026-11-25 candidate
 

@@ -526,13 +526,11 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(primary.label.contains("Retry · Friends"))
         attachScreenshot(named: "failed-save")
 
-        app.terminate()
-        app.launchArguments = ["--ui-testing", "--ui-testing-fail-first-save"]
-        app.launch()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 6))
-        app.buttons["Add"].tap()
+        relaunchAndOpenFreshAdd(in: app, extraArguments: ["--ui-testing-fail-first-save"])
         let resume = app.buttons["logASipV3.resumeDraft"]
-        if resume.waitForExistence(timeout: 2) { resume.tap() }
+        XCTAssertTrue(resume.waitForExistence(timeout: 4))
+        attachScreenshot(named: "failed-save-offered")
+        resume.tap()
         XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 4))
         XCTAssertTrue(friends.isSelected)
         XCTAssertEqual(caption.value as? String, note)
@@ -579,30 +577,111 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
-    func testCafePulseKeepsTwoTruthsAndRestoresAddAnotherAfterRelaunch() throws {
+    func testCentralAddStartsFreshAfterRelaunchFromAConfirmedCafeSip() {
         let app = launch(reset: true)
         let firstDrink = "Elsewhere cortado"
-        let secondDrink = "Session sparkling espresso"
-
         openV3SavedCafeDraftToPublish(in: app, drinkName: firstDrink)
         publishV3(in: app)
-        let pourAnother = app.buttons["Pour another one"]
-        XCTAssertTrue(pourAnother.exists)
+        XCTAssertTrue(app.buttons["Pour another one"].exists)
+        attachScreenshot(named: "receipt-before-termination")
 
-        app.terminate()
-        app.launchArguments = ["--ui-testing"]
-        app.launch()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
-        app.buttons["Add"].tap()
-        XCTAssertTrue(
-            app.buttons["Pour another one"].waitForExistence(timeout: 3),
-            "The completed cafe-session handoff should survive process termination."
+        relaunchAndOpenFreshAdd(in: app)
+        // Termination before Done leaves a durable completion copy on disk.
+        // It must never replace the fresh Add screen automatically.
+        let resume = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 4))
+        attachScreenshot(named: "fresh-add-after-receipt")
+        app.buttons["Close Log a Sip"].firstMatch.tap()
+        let journal = app.buttons["mugshot.tab.journal"]
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        journal.tap()
+        let history = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        attachScreenshot(named: "one-confirmed-sip")
+        // Both the unfinished handoff and the confirmed row carry the
+        // drink name. Only a confirmed row has the cafe destination.
+        let destination = "journal.cafe.00000000-0000-4000-8000-000000000002"
+        XCTAssertTrue(history.buttons["Discard \(firstDrink)"].exists)
+        XCTAssertEqual(history.buttons.matching(identifier: destination).count, 1)
+        let indicator = history.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", firstDrink, "Also in Journal")
         )
-        tapAfterRevealing(app.buttons["Pour another one"], in: app, maximumSwipes: 16)
-        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
+        XCTAssertEqual(indicator.count, 1)
+
+        // Use the local fixture's idempotent upsert to check the same visit
+        // remains unique even after deliberately selecting the saved copy.
+        app.buttons["mugshot.tab.add"].tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 4))
+        resume.tap()
+        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+        XCTAssertEqual(v3Element("logASipV3.caption", in: app).value as? String, "Cafe memory: \(firstDrink)")
+        XCTAssertTrue(app.buttons["Private"].firstMatch.isSelected)
+        attachScreenshot(named: "resumed-confirmed-copy")
         publishV3(in: app)
         finishSuccessfulV3Sip(in: app)
-        XCTAssertTrue(app.staticTexts[firstDrink].waitForExistence(timeout: 4))
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        journal.tap()
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        attachScreenshot(named: "resaved-single-sip")
+        XCTAssertFalse(history.buttons["Discard \(firstDrink)"].exists)
+        XCTAssertEqual(indicator.count, 0)
+        XCTAssertEqual(history.staticTexts.matching(identifier: firstDrink).count, 1)
+        XCTAssertEqual(history.buttons.matching(identifier: destination).count, 1)
+        app.buttons["mugshot.tab.add"].tap()
+        XCTAssertTrue(v3Element("logASipV3.drinkName", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(resume.exists)
+    }
+
+    @MainActor
+    func testCafeFollowUpResumesExplicitlyAfterRelaunch() {
+        let app = launch(reset: true)
+        let firstDrink = "First cortado"
+        let secondDrink = "Session espresso"
+        openV3SavedCafeDraftToPublish(in: app, drinkName: firstDrink)
+        publishV3(in: app)
+        tapAfterRevealing(app.buttons["Pour another one"], in: app, maximumSwipes: 16)
+        completeCurrentV3CafeDraftToPublish(in: app, drinkName: secondDrink)
+        attachScreenshot(named: "follow-up-interrupted")
+
+        relaunchAndOpenFreshAdd(in: app)
+        let resume = app.buttons["logASipV3.resumeDraft"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 4))
+        attachScreenshot(named: "follow-up-offered")
+        resume.tap()
+        XCTAssertTrue(app.staticTexts["Publish Mugshot"].waitForExistence(timeout: 5))
+        XCTAssertEqual(v3Element("logASipV3.caption", in: app).value as? String, "Cafe memory: \(secondDrink)")
+        XCTAssertTrue(app.buttons["Private"].firstMatch.isSelected)
+        attachScreenshot(named: "follow-up-recovered")
+        publishV3(in: app)
+        finishSuccessfulV3Sip(in: app)
+
+        app.buttons["mugshot.tab.journal"].tap()
+        let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        XCTAssertEqual(journal.staticTexts.matching(identifier: firstDrink).count, 1)
+        XCTAssertEqual(journal.staticTexts.matching(identifier: secondDrink).count, 1)
+        let cafe = "journal.cafe.00000000-0000-4000-8000-000000000002"
+        XCTAssertEqual(journal.buttons.matching(identifier: cafe).count, 2)
+        attachScreenshot(named: "two-sips-after-relaunch")
+    }
+
+    @MainActor
+    private func relaunchAndOpenFreshAdd(in app: XCUIApplication, extraArguments: [String] = []) {
+        // IOS-007 requires an explicit choice before resuming prior work.
+        app.terminate()
+        app.launchArguments = ["--ui-testing"] + extraArguments
+        app.launch()
+        let add = app.buttons["mugshot.tab.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 6))
+        add.tap()
+        let drink = v3Element("logASipV3.drinkName", in: app)
+        XCTAssertTrue(drink.waitForExistence(timeout: 4))
+        let value = drink.value as? String
+        XCTAssertTrue(value == "" || (value != nil && value == drink.placeholderValue), "A fresh sip must have an empty drink field.")
+        XCTAssertEqual(v3Element("logASipV3.cafe.selector", in: app).value as? String, "Choose a cafe")
+        XCTAssertFalse(v3Element("logASipV3.photoFallback.missed", in: app).isSelected)
+        XCTAssertFalse(v3Element("logASipV3.shareHub", in: app).exists)
+        XCTAssertFalse(app.buttons["Pour another one"].exists)
     }
 
     @MainActor

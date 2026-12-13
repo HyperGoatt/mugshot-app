@@ -6,6 +6,9 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Identify a draft that also appears in Journal for the same owner.
+  Verify fresh Add, explicit resume, two drinks at one cafe and a repeated
+  local save after a force quit. Check the draft across all iPad orientations.
 - Show complete report and appeal choices, who can see the reason and
   when a case stays open. Keep the owner’s request and the keyboard
   controls accessible at large text sizes.

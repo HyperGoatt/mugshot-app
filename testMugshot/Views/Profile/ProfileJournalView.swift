@@ -344,6 +344,22 @@ struct JournalTabView: View {
         passportRouter.consume(requestID)
     }
 
+    /// A force quit before Done can leave a draft and a saved sip with
+    /// the same ID. Label just that copy using the active Journal's rows.
+    static func hasSavedVersion(
+        of draft: SipDraft,
+        signedInID: UUID?,
+        localUserID: UUID?,
+        visits: [Visit],
+        entries: [JournalEntryProjection]
+    ) -> Bool {
+        guard let owner = draft.ownerUserID, owner == (signedInID ?? localUserID) else { return false }
+        if signedInID != nil {
+            return entries.contains { $0.id == draft.id && $0.summary.visit.userId == owner }
+        }
+        return visits.contains { $0.id == draft.id && $0.userId == owner }
+    }
+
     private var draftSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -358,6 +374,10 @@ struct JournalTabView: View {
             }
 
             ForEach(localDrafts.prefix(3)) { draft in
+                let hasSavedVersion = Self.hasSavedVersion(
+                    of: draft, signedInID: authModel.authenticatedUser?.id, localUserID: user?.id,
+                    visits: dataManager.appData.visits, entries: journalEntries
+                )
                 HStack(spacing: 12) {
                     Button {
                         onComposeDraft(draft)
@@ -372,7 +392,13 @@ struct JournalTabView: View {
                                     .font(.headline)
                                     .foregroundColor(.espressoBrown)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("Saved \(draft.updatedAt.formatted(.relative(presentation: .named)))")
+                                if hasSavedVersion {
+                                    Text("Also in Journal")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Color.mugshotSageText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Text("Draft saved \(draft.updatedAt.formatted(.relative(presentation: .named)))")
                                     .font(.footnote)
                                     .foregroundColor(.roastBrown)
                             }
@@ -383,7 +409,7 @@ struct JournalTabView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Resume this draft")
+                    .accessibilityHint(hasSavedVersion ? "Resume the draft copy of this sip" : "Resume this draft")
 
                     Button(role: .destructive) {
                         SipDraftStore.shared.remove(draft, in: localAccountScope)
