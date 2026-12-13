@@ -100,6 +100,8 @@ struct MugshotShareHubView: View {
     let onStartAnother: (() -> Void)?
     var startAnotherTitle = "Pour another one"
     var isPostPublish = true
+    var receiptVisibility: VisitVisibility? = nil
+    var usesCafeVisitAudience = false
 
     @EnvironmentObject private var authModel: AppAuthModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -305,7 +307,7 @@ struct MugshotShareHubView: View {
 
             Divider()
             VStack(alignment: .leading, spacing: 5) {
-                Text(startAnotherTitle == "Brew Again" ? "In your Home journal" : "In your Journal")
+                Text("In your Journal")
                     .font(.headline)
                 Text(receiptAudience)
                     .font(.subheadline)
@@ -366,8 +368,40 @@ struct MugshotShareHubView: View {
         .frame(maxWidth: .infinity)
     }
 
+    // The draft describes the requested audience. A cafe session can
+    // still be finishing, or a restored receipt may have no loaded visit.
+    static func savedAudience(
+        visitID: UUID,
+        isRemote: Bool,
+        signedInID: UUID?,
+        localUserID: UUID?,
+        remote: RemoteVisitSummary?,
+        local: Visit?
+    ) -> VisitVisibility? {
+        if isRemote {
+            guard let row = remote?.visit, row.id == visitID, row.userId == signedInID else { return nil }
+            return VisitVisibility(v3DatabaseValue: row.visibility)
+        }
+        guard signedInID == nil, let local,
+              local.id == visitID, local.userId == localUserID else { return nil }
+        return local.visibility
+    }
+
+    private var audienceWarning: String? {
+        guard isPostPublish else { return nil }
+        let visitReminder = usesCafeVisitAudience
+            ? " Once added, this sip uses the cafe visit’s audience." : ""
+        guard let receiptVisibility else {
+            return "\(summary.visibility.rawValue) selected. The saved audience hasn’t been confirmed yet.\(visitReminder)"
+        }
+        guard receiptVisibility != summary.visibility || usesCafeVisitAudience else { return nil }
+        let selection = receiptVisibility != summary.visibility ? " You chose \(summary.visibility.rawValue)." : ""
+        return "\(receiptVisibility.rawValue) at last check.\(selection)\(visitReminder) Check this sip again before sharing."
+    }
+
     private var receiptAudience: String {
-        switch summary.visibility {
+        if let audienceWarning { return audienceWarning }
+        return switch summary.visibility {
         case .private: "Private · Only you can see this sip."
         case .friends: "Friends · This sip can also appear on your public profile and tagged friends’ public profiles."
         case .everyone: "Everyone · This sip is public."
@@ -380,6 +414,13 @@ struct MugshotShareHubView: View {
                 .font(.system(.title, design: .serif))
                 .foregroundStyle(Color.espressoBrown)
                 .accessibilityAddTraits(.isHeader)
+            if let audienceWarning {
+                Text(audienceWarning)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("logASipV3.shareAudienceWarning")
+            }
             Text("Check the artwork before you send it. Anyone who receives it can keep or reshare it.")
                 .font(.subheadline)
                 .foregroundStyle(Color.roastBrown)
@@ -479,7 +520,7 @@ struct MugshotShareHubView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.mugshotSage)
                 Spacer()
-                Text(summary.memoryCount > 0 ? "\(summary.memoryCount) memories" : "Still learning")
+                Text(summary.memoryCount > 0 ? MugshotCount.memories(summary.memoryCount) : "Still learning")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Color.mugshotSage)
             }
@@ -543,7 +584,7 @@ struct MugshotShareHubView: View {
                     Label("Share Mugshot post", systemImage: "square.and.arrow.up")
                 }
                 Text(
-                    content.visibility == .private
+                    content.visibility == .private && audienceWarning == nil
                         ? "Artwork only · your post stays Private"
                         : publicURL == nil ? "Artwork only" : "Artwork and its Mugshot link"
                 )
@@ -645,6 +686,9 @@ struct MugshotShareHubView: View {
     }
 
     private var privacyConfirmationMessage: String {
+        if let audienceWarning {
+            return "\(audienceWarning) Anyone who receives the artwork can keep it or reshare it."
+        }
         switch content.visibility {
         case .private:
             return "This post stays Private in Mugshot. The share sheet will receive only the finished artwork, which anyone you send it to may keep or reshare."

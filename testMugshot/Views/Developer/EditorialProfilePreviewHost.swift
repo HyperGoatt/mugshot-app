@@ -127,6 +127,7 @@ struct EditorialProfilePreviewHost: View {
 
     private enum Preview: String, Identifiable {
         case edit, share, post, friends, text
+        case pendingAudience, missingAudience, broaderAudience, pendingFollowUp
         var id: Self { self }
     }
 
@@ -197,6 +198,16 @@ struct EditorialProfilePreviewHost: View {
                             content: ProfileShareContent(projection: fixture.projection, sips: fixture.sips),
                             publicURL: URL(string: "https://example.invalid/profile")!
                         )
+                    case .pendingAudience, .missingAudience, .broaderAudience, .pendingFollowUp:
+                        MugshotShareHubView(
+                            summary: sampleSip(preview),
+                            isOpeningMugshot: false, statusMessage: nil,
+                            onViewMugshot: {}, onViewPassport: {}, onFinish: { sheet = nil },
+                            onStartAnother: nil,
+                            receiptVisibility: [.pendingAudience, .pendingFollowUp].contains(preview) ? .private
+                                : preview == .broaderAudience ? .everyone : nil,
+                            usesCafeVisitAudience: preview == .pendingFollowUp
+                        )
                     case .post, .friends, .text:
                         MugshotShareHubView(
                             summary: sampleSip(preview),
@@ -215,8 +226,13 @@ struct EditorialProfilePreviewHost: View {
     private func sampleSip(_ preview: Preview) -> LogASipV3PassportSummary {
         let assets = ["V3CreamyLatte", "V3OrangeCreamsicleHeroV2", "V3QuietCafeCorner", "V3OrangeCitrusDetail"]
         let photos = preview == .text ? [] : assets.compactMap { UIImage(named: $0) }
+        let selected: VisitVisibility = switch preview {
+        case .friends: .friends
+        case .pendingAudience, .missingAudience: .everyone
+        default: .private
+        }
         return LogASipV3PassportSummary(
-            visitID: fixture.sips[0].id, visibility: preview == .friends ? .friends : .private,
+            visitID: fixture.sips[0].id, visibility: selected,
             isOwner: true, isRemote: false, displayName: "Amanda", authorUsername: "dairiequeen",
             drinkName: "Maple cortado", contextName: "Bad Bunnies Coffee", locationDetail: "Charleston, SC",
             createdAt: Date(timeIntervalSince1970: 1_778_444_800),

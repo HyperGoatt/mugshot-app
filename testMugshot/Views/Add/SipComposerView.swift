@@ -297,10 +297,13 @@ struct LogVisitView: View {
                     selectedCafe: $composerModel.draft.cafe,
                     region: $cafeSearchRegion,
                     hasCurrentLocation: locationManager.location != nil,
+                    opensLocationSettings: locationManager.authorizationStatus == .denied
+                        || locationManager.authorizationStatus == .restricted,
                     searchAreaDescription: searchAreaDescription,
                     locationActionTitle: locationActionTitle,
                     onLocationAction: useCurrentLocation
                 )
+                .modifier(MugshotDebugDynamicTypeModifier())
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
@@ -326,24 +329,16 @@ struct LogVisitView: View {
                 )
             }
             .sheet(isPresented: $showPublicationNotice) {
-                NavigationStack {
-                    Form {
-                        Section("How sharing works") {
-                            Text("Friends posts appear in Friends Feed. They can also appear on your public profile and tagged friends’ public profiles. They stay out of Everyone Feed.")
-                            Text("Private posts are visible only to you. Everyone posts are public.")
-                            Text("Hide a post from your profile at any time. Hiding it there does not hide it from a tagged friend’s profile.")
-                            if !noticeProfileEnabled { Text("Your previous choice to hide Friends posts from your own profile is preserved.") }
-                        }
-                        Section {
-                            Text("Existing Friends posts follow this rule too. Your profile settings and individually hidden posts are respected.")
-                        }
-                        if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
-                        Button(checkingPublicationPolicy ? "Saving…" : "Got it · Publish") { acknowledgePublication() }
-                            .disabled(checkingPublicationPolicy)
-                    }
-                    .navigationTitle("Your public profile")
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Back") { showPublicationNotice = false } } }
-                }
+                SipPublicationNotice(
+                    audience: draft.visibility,
+                    cafeVisit: cafeVisitAudience,
+                    instructions: HomeRecipeAttachmentDisclosure(draft.launchContext.homeRecipeAttachments),
+                    noticeProfileEnabled: noticeProfileEnabled,
+                    checkingPublicationPolicy: checkingPublicationPolicy,
+                    errorMessage: errorMessage,
+                    acknowledgePublication: acknowledgePublication,
+                    onBack: { showPublicationNotice = false }
+                )
             }
             .sheet(isPresented: $showPhotoOrganizer, onDismiss: finishOrganizingPhotos) {
                 SipPhotoOrganizer(
@@ -519,6 +514,22 @@ struct LogVisitView: View {
             .clipped()
     }
 
+    private var cafeVisitAudience: CafeVisitAudienceDisclosure? {
+        CafeVisitAudienceDisclosure(draft: draft, signedInID: authModel.authenticatedUser?.id)
+    }
+
+    private var receiptVisibility: VisitVisibility? {
+        guard showSavedConfirmation, let summary = v3CompletionSummary else { return nil }
+        return MugshotShareHubView.savedAudience(
+            visitID: summary.visitID,
+            isRemote: summary.isRemote,
+            signedInID: authModel.authenticatedUser?.id,
+            localUserID: dataManager.appData.currentUser?.id,
+            remote: completedRemoteVisit,
+            local: completedLocalVisit
+        )
+    }
+
     private var activeComposer: some View {
         LogASipV3ProductionView(
             draft: $composerModel.draft,
@@ -533,6 +544,8 @@ struct LogVisitView: View {
             isOpeningPublishedMugshot: isLoadingPublishedVisit,
             completionStatusMessage: completionStatusMessage,
             completion: showSavedConfirmation ? v3CompletionSummary : nil,
+            receiptVisibility: receiptVisibility,
+            cafeVisit: cafeVisitAudience,
             wantToTryAchievementCafeName: wantToTryAchievementCafe?.consumerDisplayName,
             showsFirstSipGuidance: isFirstSipGuidanceEnabled,
             canUseLastSipSetup: !RecentCriterionSetupStore.shared
@@ -2284,7 +2297,7 @@ struct LogVisitView: View {
             guard let recovered else {
                 pendingSubmission = pending
                 conflictingPendingSubmission = nil
-                uploadRecoveryMessage = "Your Mugshot is published. Reconnect to finish its local handoff."
+                uploadRecoveryMessage = "Your sip is saved. Reconnect to finish on this device."
                 return
             }
             routeToPendingSubmission(
@@ -2293,7 +2306,7 @@ struct LogVisitView: View {
                 fallbackImages: recovered.1,
                 userID: userID
             )
-            uploadRecoveryMessage = "Your Mugshot is published. Finish the local handoff without publishing it again."
+            uploadRecoveryMessage = confirmedSaveMessage(for: pending)
             return
         }
 
@@ -2641,11 +2654,11 @@ struct LogVisitView: View {
                 case .complete:
                     try protectReconciledPublication(conflictingPendingSubmission)
                 case .uploading?, .failed?:
-                    uploadRecoveryMessage = "Mugshot could not confirm the interrupted remote save was removed. It remains protected; reconnect and try again."
+                    uploadRecoveryMessage = "Mugshot could not confirm the interrupted remote save was removed. It remains protected. Reconnect and try again."
                     errorMessage = uploadRecoveryMessage
                 }
             } catch {
-                uploadRecoveryMessage = "Mugshot could not verify the remote save. It remains protected; reconnect and try again."
+                uploadRecoveryMessage = "Mugshot could not verify the remote save. It remains protected. Reconnect and try again."
                 errorMessage = uploadRecoveryMessage
             }
         }
@@ -2666,6 +2679,15 @@ struct LogVisitView: View {
         errorMessage = nil
     }
 
+    private func confirmedSaveMessage(for record: PendingVisitSubmissionRecord) -> String {
+        if record.cafeSession?.sipRole == .secondary {
+            return "Your sip is saved. Once it’s added, it uses the cafe visit’s audience. Check who can see it before sharing."
+        }
+        return record.visibility == .private
+            ? "Your private sip is saved. You can finish setup without saving a second copy."
+            : "Your sip is saved. Sharing may still need to finish. You can continue without saving a second copy."
+    }
+
     private func routeToPublishedRecovery(
         _ record: PendingVisitSubmissionRecord
     ) {
@@ -2681,7 +2703,7 @@ struct LogVisitView: View {
             )
             v3Step = .publish
         }
-        uploadRecoveryMessage = "Your MugShot is already published. Retry finishes its remaining setup without publishing it again."
+        uploadRecoveryMessage = confirmedSaveMessage(for: record)
     }
 
     private func removeConfirmedDiscard(
@@ -2699,7 +2721,7 @@ struct LogVisitView: View {
     private func prepareProtectedSaveForDiscard() {
         if let pendingSubmission,
            SipRemoteRecoveryPlanner.discardPolicy(for: pendingSubmission) == .preservePublished {
-            uploadRecoveryMessage = "Your MugShot is already published. Retry finishes its remaining setup without publishing it again."
+            uploadRecoveryMessage = confirmedSaveMessage(for: pendingSubmission)
             return
         }
         if conflictingPendingSubmission == nil, let pendingSubmission {
@@ -2977,7 +2999,7 @@ struct LogVisitView: View {
                     noticeProfileEnabled = policy.show_friends
                     showPublicationNotice = true
                 }
-            } catch { errorMessage = "Couldn’t check your sharing preferences. Your draft is saved. Try again when connected." }
+            } catch { errorMessage = "Couldn’t check your sharing preferences. Your draft is still open. Try again when connected." }
         }
     }
 
@@ -2992,7 +3014,7 @@ struct LogVisitView: View {
                 guard authModel.authenticatedUser?.id == owner else { return }
                 showPublicationNotice = false
                 saveSip()
-            } catch { errorMessage = "Your sharing preference wasn’t saved. Please try again." }
+            } catch { errorMessage = "Couldn’t confirm your sharing preference. Please try again." }
         }
     }
 
@@ -3757,9 +3779,9 @@ struct LogVisitView: View {
                 let publicationWasRecorded = pendingSubmission?.isRemoteFinalized == true
                 uploadRecoveryMessage = publicationWasRecorded
                     ? SipRemoteSaveOperation.finishingLocalCompletion.recoveryMessage
-                    : "Mugshot could not verify the publication response. Your protected save was kept so Retry can check the server without creating a duplicate."
+                    : "Save not confirmed. Retry checks the server first so you won’t save a second copy."
                 completionStatusMessage = publicationWasRecorded
-                    ? "Your MugShot is safely published. Mugshot will finish its remaining setup when you retry."
+                    ? pendingSubmission.map { confirmedSaveMessage(for: $0) }
                     : nil
                 errorMessage = completionStatusMessage
                     ?? uploadRecoveryMessage
@@ -4166,7 +4188,7 @@ struct LogVisitView: View {
                   record.isRemote,
                   let ownerUserID = record.ownerUserID
                     ?? authModel.authenticatedUser?.id else {
-                completionStatusMessage = "Your Mugshot is safely published. Open it from Journal."
+                completionStatusMessage = "Your sip is saved. Open it from Journal."
                 return
             }
             Task {
@@ -4231,7 +4253,7 @@ struct LogVisitView: View {
             }
         } catch {
             guard publishedCompletionRecord?.visitID == record.visitID else { return }
-            completionStatusMessage = "Your Mugshot is safely published. Reconnect to open it here."
+            completionStatusMessage = "Your sip is saved. Reconnect to open it here."
         }
     }
 
@@ -4846,8 +4868,8 @@ struct LogVisitView: View {
     private var searchAreaDescription: String {
         if locationManager.location != nil { return "Searching around your current location" }
         switch locationManager.authorizationStatus {
-        case .denied, .restricted: return "Location is off — search by cafe or neighborhood"
-        case .notDetermined: return "Search nearby or type a cafe name"
+        case .denied, .restricted: return "Location is off. Search by cafe or neighborhood."
+        case .notDetermined: return "Search by name or use your location."
         default: return "Finding your current location…"
         }
     }
@@ -5019,7 +5041,7 @@ private struct SipDraftResumePicker: View {
             .navigationTitle("Resume a draft")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
             }
@@ -5269,7 +5291,7 @@ private struct SipPhotoOrganizer: View {
             .navigationTitle("Organize photos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         .fontWeight(.bold)
                 }
@@ -5417,14 +5439,20 @@ struct SipCompanionPicker: View {
     let mode: SipPeoplePickerMode
     let onSave: ([SipCompanion]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private enum SearchResult {
+        case found([SipCompanion])
+        case unavailable
+    }
+
     @State private var selected: [SipCompanion]
     @State private var suggestions: [SipCompanionSuggestion] = []
     @State private var friends: [SocialConnection] = []
-    @State private var accountMatches: [SipCompanion] = []
     @State private var query = ""
+    @State private var searchResult: (query: String, result: SearchResult)?
     @State private var isLoading = true
-    @State private var isSearching = false
-    @State private var errorMessage: String?
+    @State private var failedLoadingFriends = false
 
     init(
         mode: SipPeoplePickerMode,
@@ -5453,13 +5481,6 @@ struct SipCompanionPicker: View {
         return result
     }
 
-    private var visiblePeople: [SipCompanion] {
-        guard query.remoteTrimmedNonEmpty != nil else {
-            return allFriends
-        }
-        return accountMatches
-    }
-
     private var recommended: [SipCompanion] {
         let learned = suggestions.filter { $0.sharedSipCount > 0 }.map(\.companion)
         return Array((learned.isEmpty ? allFriends : learned).prefix(3))
@@ -5469,57 +5490,85 @@ struct SipCompanionPicker: View {
         NavigationStack {
             List {
                 Section {
-                    HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.mugshotSage)
-                        TextField(mode.searchPlaceholder, text: $query)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                    VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+                        if textSize.isAccessibilitySize {
+                            Text(mode.searchPlaceholder)
+                                .font(.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityHidden(true)
+                        }
+                        HStack(spacing: DesignSystem.Space.sm) {
+                            if !textSize.isAccessibilitySize {
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundStyle(Color.mugshotSageText)
+                                    .accessibilityHidden(true)
+                            }
+                            TextField(mode.searchPlaceholder, text: $query,
+                                      prompt: Text(textSize.isAccessibilitySize ? "Name" : mode.searchPlaceholder))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .frame(minHeight: 44)
+                                .accessibilityLabel(mode.searchPlaceholder)
+                        }
+                    }
+                } footer: {
+                    if selected.count >= 12 {
+                        Text("12 people tagged. Remove someone to add another person.")
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
 
-                if query.isEmpty, !recommended.isEmpty {
-                    Section("Quick add") {
-                        ForEach(recommended) { companion in
-                            companionRow(companion)
+                if let search = query.remoteTrimmedNonEmpty {
+                    Section("Matches") {
+                        if let searchResult, searchResult.query == search {
+                            switch searchResult.result {
+                            case .found(let matches):
+                                if matches.isEmpty {
+                                    Text("No Mugshot accounts match that search.")
+                                } else {
+                                    ForEach(matches) { companionRow($0) }
+                                }
+                            case .unavailable:
+                                Text("Mugshot couldn’t search accounts just now. Change your search to try again.")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            ProgressView("Searching Mugshot…")
                         }
                     }
-                }
-
-                Section(query.isEmpty ? "Friends and past tags" : "Matches") {
-                    if isLoading || isSearching {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(isSearching ? "Searching Mugshot…" : "Opening your people…")
-                                .foregroundColor(.secondaryText)
-                        }
-                    } else if visiblePeople.isEmpty {
-                        Text(emptyMessage)
-                            .foregroundColor(.secondaryText)
-                    } else {
-                        ForEach(visiblePeople) { companion in
-                            companionRow(companion)
+                } else {
+                    if !recommended.isEmpty {
+                        Section("Quick add") {
+                            ForEach(recommended) { companionRow($0) }
                         }
                     }
-                }
 
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondaryText)
+                    Section("Friends and past tags") {
+                        if isLoading {
+                            ProgressView("Opening your people…")
+                        } else {
+                            if failedLoadingFriends {
+                                Text("Mugshot couldn’t open your friends just now.")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else if allFriends.isEmpty {
+                                Text("Search for any Mugshot account to tag them.")
+                            }
+                            ForEach(allFriends) { companionRow($0) }
+                        }
                     }
                 }
             }
+            .foregroundStyle(Color.espressoBrown)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                MugshotToolbarAction(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                MugshotToolbarAction(placement: .confirmationAction) {
                     Button("Done") {
                         onSave(selected)
                         dismiss()
@@ -5532,41 +5581,20 @@ struct SipCompanionPicker: View {
         }
     }
 
-    private var emptyMessage: String {
-        if query.remoteTrimmedNonEmpty != nil {
-            return "No Mugshot accounts match that search."
-        }
-        return "Search for any Mugshot account to tag them."
-    }
-
     private func companionRow(_ companion: SipCompanion) -> some View {
         let isSelected = selected.contains { $0.userID == companion.userID }
-        return Button {
+        return MugshotPersonChoice(
+            displayName: companion.displayName,
+            username: companion.username,
+            avatarURL: companion.avatarURL,
+            isSelected: isSelected
+        ) {
             if isSelected {
                 selected.removeAll { $0.userID == companion.userID }
             } else if selected.count < 12 {
                 selected.append(companion)
             }
-        } label: {
-            HStack(spacing: 12) {
-                MugshotAvatar(name: companion.displayName, size: 38, imageURL: companion.avatarURL)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(companion.displayName)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.espressoBrown)
-                    Text("@\(companion.username)")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondaryText)
-                }
-                Spacer()
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundColor(isSelected ? .mugshotSage : .tertiaryText)
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @MainActor
@@ -5578,21 +5606,17 @@ struct SipCompanionPicker: View {
             async let loadedFriends = service.connections(kind: "friends")
             friends = try await loadedFriends
             suggestions = (try? await service.tagSuggestions()) ?? []
-            errorMessage = nil
+            failedLoadingFriends = false
         } catch {
-            errorMessage = "Mugshot couldn’t open your friends just now."
+            if !Task.isCancelled { failedLoadingFriends = true }
         }
     }
 
     @MainActor
     private func searchAccountsIfNeeded() async {
-        guard let trimmedQuery = query.remoteTrimmedNonEmpty else {
-            accountMatches = []
-            isSearching = false
-            return
-        }
+        searchResult = nil
+        guard let trimmedQuery = query.remoteTrimmedNonEmpty else { return }
 
-        isSearching = true
         do {
             try await Task.sleep(nanoseconds: 250_000_000)
             try Task.checkCancellation()
@@ -5600,7 +5624,7 @@ struct SipCompanionPicker: View {
                 client: try SupabaseClientProvider.shared.client()
             ).searchPeople(query: trimmedQuery)
             try Task.checkCancellation()
-            accountMatches = people.compactMap { person in
+            let matches = people.compactMap { person -> SipCompanion? in
                 guard person.friendshipState != .blocked,
                       person.friendshipState != .self else {
                     return nil
@@ -5612,13 +5636,104 @@ struct SipCompanionPicker: View {
                     avatarURL: person.avatarURL
                 )
             }
-            errorMessage = nil
+            searchResult = (trimmedQuery, .found(matches))
         } catch is CancellationError {
             return
         } catch {
-            accountMatches = []
-            errorMessage = "Mugshot couldn’t search accounts just now."
+            guard !Task.isCancelled else { return }
+            searchResult = (trimmedQuery, .unavailable)
         }
-        isSearching = false
+    }
+}
+
+struct SipPublicationNotice: View {
+    let audience: VisitVisibility
+    let cafeVisit: CafeVisitAudienceDisclosure?
+    let instructions: HomeRecipeAttachmentDisclosure?
+    let noticeProfileEnabled: Bool
+    let checkingPublicationPolicy: Bool
+    let errorMessage: String?
+    let acknowledgePublication: () -> Void
+    let onBack: () -> Void
+
+    private var actionTitle: String {
+        if checkingPublicationPolicy { return "Saving…" }
+        if cafeVisit != nil { return "Got it · Add to cafe visit" }
+        switch audience {
+        case .private: return "Got it · Save privately"
+        case .friends: return "Got it · Publish to Friends"
+        case .everyone: return "Got it · Publish to Everyone"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("This sip") {
+                    VStack(alignment: .leading, spacing: DesignSystem.Space.xs) {
+                        Text(cafeVisit == nil ? audience.rawValue : "\(audience.rawValue) selected")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("logASipV3.notice.audience")
+                        Text(cafeVisit?.explanation ?? audience.postAudienceExplanation)
+                            .accessibilityIdentifier("logASipV3.notice.explanation")
+                        if !noticeProfileEnabled {
+                            Text("Friends sips stay hidden on your profile. Tagged friends control their own profiles.")
+                                .fontWeight(.medium)
+                                .accessibilityIdentifier("logASipV3.notice.optOut")
+                        }
+                    }
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Section("How sharing works") {
+                    if cafeVisit != nil || audience != .friends {
+                        Text("Friends sips appear in Friends Feed. They can also appear on your public profile and tagged friends’ public profiles. They stay out of Everyone Feed.")
+                    }
+                    if audience != .private { Text("Only you can see Private sips.") }
+                    if audience != .everyone { Text("Sips shared with Everyone are public.") }
+                    Text("These rules also apply to older Friends sips. Your profile settings and hidden sips stay as you left them.")
+                    Text("You can hide a sip from your profile at any time. It can still appear on a tagged friend’s profile.")
+                }
+                .foregroundStyle(Color.espressoBrown)
+
+                Section {
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(Color.espressoBrown)
+                    }
+                    if let instructions {
+                        Text(instructions.explanation)
+                            .foregroundStyle(Color.espressoBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("logASipV3.notice.instructions")
+                    }
+                    if checkingPublicationPolicy {
+                        Text("Closing this notice won’t cancel your request.")
+                            .foregroundStyle(Color.roastBrown)
+                            .accessibilityIdentifier("logASipV3.notice.pending")
+                    }
+                    Button(action: acknowledgePublication) {
+                        Text(actionTitle)
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(checkingPublicationPolicy)
+                }
+            }
+            .tint(.mugshotSageText)
+            .navigationTitle("Your public profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                MugshotToolbarAction(placement: .cancellationAction) {
+                    Button(checkingPublicationPolicy ? "Close" : "Back", action: onBack)
+                }
+            }
+        }
     }
 }

@@ -83,6 +83,39 @@ struct MugshotV3HalfStarRating: View {
     }
 }
 
+/// On iOS 18 a drag within a tall plain button can release on that same
+/// button after the scroll view moves. Require a tap for these two actions.
+struct MugshotCriterionButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        if #available(iOS 26, *) {
+            Button(configuration).buttonStyle(.plain)
+        } else {
+            CriterionLabel(configuration: configuration)
+        }
+    }
+
+    private struct CriterionLabel: View {
+        let configuration: PrimitiveButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @GestureState private var isPressed = false
+
+        var body: some View {
+            configuration.label
+                .opacity(isPressed ? 0.65 : 1)
+                .gesture(SpatialTapGesture(coordinateSpace: .global).onEnded { _ in
+                    if isEnabled { configuration.trigger() }
+                })
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: .infinity, maximumDistance: 10)
+                        .updating($isPressed) { pressed, state, _ in state = pressed }
+                )
+                .accessibilityRepresentation {
+                    Button(configuration).buttonStyle(.plain)
+                }
+        }
+    }
+}
+
 /// A criterion keeps its identity when the title and actions reflow.
 struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
     let title: String
@@ -127,7 +160,7 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MugshotCriterionButtonStyle())
                 .disabled(onRename == nil)
                 .accessibilityLabel(onRename == nil ? title : "Rename \(title)")
 
