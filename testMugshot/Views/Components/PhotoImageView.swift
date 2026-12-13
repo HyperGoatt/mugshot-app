@@ -35,13 +35,33 @@ struct SipPhotoStatus: View {
                         .tint(Color.mugshotSageText)
                 }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(unavailable ? "Photo unavailable" : "Loading photo")
+            .accessibilityRepresentation {
+                Rectangle()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(unavailable ? "Photo unavailable" : "Loading photo")
+            }
     }
 
     private var icon: some View {
         Image(systemName: "exclamationmark.triangle")
             .font(.title3)
+    }
+}
+
+/// Bind the image's accessible area to the same crop as its visible
+/// pixels. A scaled-to-fill Image can be larger than its clipped frame.
+struct SipPhotoContent: View {
+    let image: UIImage
+    let contentMode: ContentMode
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .aspectRatio(contentMode: contentMode)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipped()
+            .contentShape(.accessibility, Rectangle())
+            .accessibilityLabel("Photo")
     }
 }
 
@@ -54,10 +74,7 @@ struct PhotoImageView: View {
     var body: some View {
         Group {
             if let result, result.path == photoPath, let image = result.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .accessibilityLabel("Photo")
+                SipPhotoContent(image: image, contentMode: contentMode)
             } else {
                 SipPhotoStatus(unavailable: result?.path == photoPath)
             }

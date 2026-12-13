@@ -2409,10 +2409,7 @@ struct RemotePhotoImageView: View {
     }
 
     private func photo(_ image: UIImage) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .aspectRatio(contentMode: contentMode)
-            .accessibilityLabel("Photo")
+        SipPhotoContent(image: image, contentMode: contentMode)
             .onAppear { reportImageSize?(image.size) }
     }
 
@@ -2423,6 +2420,7 @@ struct RemotePhotoImageView: View {
                 Image(systemName: placeholderSystemName)
                     .font(.system(size: 34, weight: .semibold))
                     .foregroundColor(.roastBrown.opacity(0.42))
+                    .accessibilityLabel("No photo")
             )
     }
 }
