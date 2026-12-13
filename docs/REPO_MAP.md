@@ -62,8 +62,10 @@ release evidence.
 The app targets iOS 18.5 and pins Supabase Swift 2.54.1 and PostHog iOS 3.68.4
 through the committed package resolution. The app, MugshotWidgets and
 MugshotShareExtension compile the same `testMugshot/Design/BrandColors.swift`
-source. Extension membership is declared in the Xcode project. The share
-extension owns the local request form. The app drains the queue through
+source. The app and the share extension also share
+`Design/MugshotToolbarAction.swift` for text actions in native navigation
+bars. The Xcode project controls target membership. The share extension
+owns the local request form. The app drains the queue through
 `PendingPlaceImportCoordinator` and presents destination recovery in
 `MainTabView`.
 

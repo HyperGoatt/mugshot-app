@@ -43,6 +43,35 @@ attempts, edits, resumable sessions and conflict resolution. A recipe or
 make that fails to save keeps its current values and shows the error below
 the navigation bar. Tapping a measurement label focuses its number field.
 Edit preparation returns to the entered measurements before another save.
+Quick log and guided capture use the whole disclosure row for optional
+details. Opening and closing it preserves the drink name. More bag details
+retains the roaster. The bag and equipment sheets can still be cancelled
+without saving.
+
+After a private save, Share opens a separate post for review. A new
+post starts with Friends. Resuming an existing draft preserves that
+draft’s choice. Review shows the selected source in full. A recipe
+created with the post can have a narrower audience than its sip.
+Choosing a purchased source removes Everyone as an option for
+the instructions. The existing permission switch still
+governs public reuse. The attachment sheet distinguishes current access
+from access after publishing and identifies the specific version. It
+explains that linked versions have their own permissions and that
+others can retain copies after an audience change. Both phone sizes
+showed the complete action on the first screen at the default text size.
+The check uses local instructions and stops before publication.
+
+The original version chosen in Full details has its own approval.
+Choosing Private for the post’s recipe does not restrict that version.
+Approving Everyone can widen access to it. Approving Friends leaves a
+public version public. Changing the sip audience clears the approval
+and returns Full details to Name only. The existing submission can
+still contain an approval when a recovery view lacks the version picker.
+The action repeats that approval. At accessibility sizes, Review puts
+the audience summary above the action so the form stays scrollable.
+The first-post notice repeats the permission. Back preserves the
+draft and its approval. See the
+[service trace and limits](audits/native-redesign-2026-12-12/README.md#two-recipe-audiences).
 
 Journal’s recent private makes open My make in the existing Home stack.
 This entry point selects by saved ID and leaves resolution to the active

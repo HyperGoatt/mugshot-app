@@ -11,16 +11,23 @@ the current local evidence from earlier device and distribution records below.
 Widget and extension UI compiled in Debug. Isolated SwiftUI hosts cover
 the two widget sizes, Apple Maps input states, destination review and a
 local queue failure. Simulator URL launches cover shortcut destinations
-and the guest gate. System host integration, live search, shared-container
-delivery and a signed-in retry remain separate acceptance steps.
+and the guest gate. The installed SE widgets opened Cafe and Home from
+the Home Screen. A blank item from the system share sheet exercised
+Search, keyboard dismissal and Cancel on both phones and iPad. Live
+search, shared-container delivery and a signed-in retry remain separate
+acceptance steps.
 
-Local tests cover session notice placement and details, tab bounds, contrast,
-reselection and Journal labels. Account restoration and physical VoiceOver
+Local tests cover reminder and session details, simultaneous notices,
+tab bounds, contrast, reselection and Journal labels. With three notices,
+both phones and iPad switched to Journal and stayed there after a simulated
+reminder retry. Account restoration, actual delivery and physical VoiceOver
 navigation remain separate checks.
 
 First launch, sign-in, password recovery, profile setup, guest merge and
 first-sip guidance use live text. The separate goal tour remains a Debug
-preview. Identity providers, password recovery mail, profile changes and
+preview. Both phones and iPad exercised field edges, Next, disabled
+submission, local password mismatch and cancellation with a synthetic
+account. Identity providers, password recovery mail, profile changes and
 account adoption still require authenticated acceptance.
 
 Profile, editing, Favorite Spots and sharing use adaptive layouts. Simulator
@@ -40,6 +47,30 @@ the available workspace. The missing make offers no content or sharing
 action and leaves no attempt draft. This does not exercise a real account
 transition.
 
+Local review covers Map and cafe search, discarded and confirmed tag
+choices, recipe source restrictions and independent recipe permissions.
+Phone checks include a failed cafe search, retry and a typed place at
+maximum text size. They also cover keyboard entry in the details sheet,
+return from a cancelled cafe choice and a custom sip criterion that
+survives closing and reopening the editor.
+An isolated presentation test covers reactions, recommendations and
+blocked accounts with synthetic responses. Live search, delivery and
+relationship changes require separate acceptance.
+
+The launch check covered Light and Dark on both phones and both iPad
+orientations. All three devices opened a single local Elsewhere entry
+with a required setting, no setting score and both audiences Private.
+Preview checks cover a confirmed Private save, mixed recovery results
+and a partially checked queue. They do not perform server reconciliation.
+
+For added cafe sips the signed-in service uses the visit audience.
+Review, first-save consent, the receipt and sharing preview warn about
+that rule. Local fixtures cover a missing receipt audience, a mismatch
+in either direction and pending work. The linked function definitions
+match the repository. Live publication, setup and audience changes
+remain untested. See the
+[privacy decision](audits/native-redesign-2026-12-12/README.md#additional-cafe-sip-audience).
+
 The Cafe interruption check uses a local photo set on the first launch
 only. Both phones and iPad restored the three photos, chosen cover and
 audiences through two interruptions and one confirmed local retry. Real
@@ -57,17 +88,57 @@ People and Activity keep existing invitation, routing and badge policies.
 Local acceptance covers invitation cancellation and failed creation with
 no client, mixed-inbox read state, retry and unavailable reminders.
 
-Settings and safety presentation have local cancellation, failure and
-accessibility checks. The current controls are Reminders and Friend activity.
+Simulator checks covered a cancelled local edit and separate caption
+and private note values after reopening a saved visit. Both edit forms
+were exercised with a delayed response, repeated Save taps, failure and
+retry. This did not edit a server post.
+
+All three Simulators cycled the audience choices at maximum text size,
+restored the original setting and opened the distance menu without
+altering its selection. Settings and safety presentation have local
+cancellation, failure and accessibility checks. The current controls are Reminders and Friend activity.
 The earlier pace and pause interface below is historical. A separate
 local host exercised reviewer and content owner forms, including missing
 photos, conflicts and unconfirmed decisions. Notification delivery, cloud
 access, actual reviewer permissions and decision writes remain unverified.
 
+An isolated list editor exercised the existing limits, all four
+visibility descriptions, cancellation, delayed responses, failed public
+creation and retry. A separate transfer test used synthetic collaborators
+with accepted, pending and missing identities. Live ownership changes,
+public access and duplicate prevention require service acceptance.
+
+A list with a note also shows its saved audience. A simulated Friends
+edit returning Private showed the requested and saved choices. A
+read-only comparison matched four list function definitions to the
+local migrations. The existing two-step update can return Private for
+Friends and Invited only. Resolving the publication contract is separate
+work. No account update or live public access test was performed.
+
+The public list host exercised guest actions, follow, copy, failed and
+confirmed cafe saves, posting, report and deletion controls, and Reload
+after a confirmed change. Delayed reads were released after Follow and
+after the newer comment refresh. Local checks cover an older read
+arriving after a failed action, a missing list during or after Follow
+and guest guidance during an outage. Shared lists received missing details,
+an explicit empty array and an invitation without item access. Opening
+a transfer confirmation, cancelling it, then recovering from a local
+failure used no remote calls. No account was used to send an invitation,
+comment or report.
+
+On all three Simulators, declining location left manual search available.
+The largest-text layout exposed the ratings key, full map error, Retry
+and the recommendation list. No location permission was granted.
+An isolated host exercised delayed, missing, denied, offline and revoked
+media. It also checked a viewer change and a late response. The app
+tests check the visible Journal crop and a single failure label.
+Protected service access remains unverified.
+
 The Journal, Log a Sip, Feed, detail and editor changes use the existing
 audiences and storage. The Map and Saved changes preserve location,
-list roles and cafe-state contracts. Signed-in list services have source
-coverage only. Simulator checks covered central Add after a receipt,
+list roles and cafe-state contracts. Evidence for signed-in list services
+is limited to source and catalog review. Simulator checks covered central
+Add after a receipt,
 explicit recovery of a second sip and the Journal label on an interrupted
 completion. The repeated local save left one visit. Remote idempotency and
 prior release gates remain separate.

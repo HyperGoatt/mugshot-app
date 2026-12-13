@@ -12,6 +12,35 @@ of Private sips. An unavailable setting has no confirmed position. This is a
 presentation update with local Simulator evidence. Existing receipts, profile
 membership, independent hides and publication checks are unchanged.
 
+The first-save notice reflects the audience selection and an existing
+Friends profile opt-out. The historical profile disclosure and server
+acknowledgement are unchanged. The Raw note setting governs the sip
+and cafe or setting notes together. Private Home make notes stay separate.
+The notice and acknowledgement failure were checked with local fixtures.
+No production consent was recorded.
+
+Pour another one adds a sip to an existing cafe visit. When signed in,
+the visit audience can be broader than the selected audience for that
+sip. In particular, a Private choice can end up public. The warning
+starts before submission. The receipt identifies the last known result
+for the same owner and sip or says that audience is unconfirmed. Sharing
+repeats the warning. The service still applies the visit audience when
+it attaches the sip. This remains an
+[open privacy decision](audits/native-redesign-2026-12-12/README.md#additional-cafe-sip-audience).
+
+The post’s recipe and the saved instructions attached through Full
+details have independent audiences. The original version can be public
+even when the post’s recipe is Private. A Friends approval leaves any
+broader access intact. The interface reads the approvals already on
+the draft and retains the existing request and retry behavior.
+See [two recipe audiences](audits/native-redesign-2026-12-12/README.md#two-recipe-audiences).
+
+Tag selection takes effect on Done. Choosing a friend for a recommendation
+is separate. A pending recommendation names the recipient and locks both
+that choice and the optional note. Closing the sheet leaves the request
+in progress. On timeout or a lost connection, check with that recipient
+before resending. The underlying write and delivery rules are unchanged.
+
 The native share sheets place format and audience information beside their
 previews. At accessibility sizes the main action follows the choices in the
 scroll. Choosing an image layout preserves the snapshot allowlist, link
