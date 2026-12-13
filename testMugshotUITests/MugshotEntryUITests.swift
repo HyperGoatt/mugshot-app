@@ -54,6 +54,12 @@ final class MugshotEntryUITests: XCTestCase {
         XCTAssertTrue(resend.isEnabled)
         XCTAssertFalse(signIn.isEnabled)
         capture("entry-email-focused")
+        if app.keyboards.firstMatch.exists {
+            let done = app.buttons["Done"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 3))
+            let fieldBottom = email.frame.midY + max(24, email.frame.height / 2)
+            XCTAssertLessThanOrEqual(fieldBottom, done.frame.minY + 0.5)
+        }
         dismissKeyboard(app)
         reveal(forgot, in: app)
         capture("entry-email")

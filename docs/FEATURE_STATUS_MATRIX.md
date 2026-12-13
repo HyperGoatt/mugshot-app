@@ -19,6 +19,11 @@ pending and failed Favorite Spots and unavailable links. Confirmed profile
 mutations, live links and external handoff still require separate acceptance.
 The Taste Passport audience remains independent of sip audiences.
 
+Home setup, independent recipes, linked preparation and private makes were
+exercised locally. Attachment disclosures, a comparison and post states use
+isolated review fixtures. Live saves, shared-version access and cross-device
+sync need authenticated acceptance.
+
 Archive, On This Sip, reflection layout and share artwork have fixture coverage
 on compact and large phones and iPad. An unavailable anniversary returns to
 Journal. Live bookmark persistence and external sharing are unverified.

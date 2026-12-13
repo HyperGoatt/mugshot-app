@@ -474,6 +474,13 @@ final class testMugshotUITests: XCTestCase {
         drink.typeText(name)
         XCTAssertEqual(drink.value as? String, name)
         attachScreenshot(named: "typing")
+        if app.keyboards.firstMatch.exists {
+            // The field has a 50 pt minimum height. Allow for the action
+            // bar's 10 pt top inset, even when only the caret is exposed.
+            let footer = v3Element("logASipV3.primaryAction", in: app)
+            let fieldBottom = drink.frame.midY + max(25, drink.frame.height / 2)
+            XCTAssertLessThanOrEqual(fieldBottom, footer.frame.minY - 10 + 0.5)
+        }
         tapV3PrimaryAction(in: app)
 
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))

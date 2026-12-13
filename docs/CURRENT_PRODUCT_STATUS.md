@@ -42,6 +42,12 @@ before the score details. The save action identifies the audience, retry or
 remaining post-publication work. The receipt shows what was saved. Friends posts
 can appear on eligible public profiles and stay out of Everyone Feed.
 
+Home keeps the setup and quick log paths distinct. The Journal library
+retains recipe versions, linked preparations and resumable makes. My make
+separates the private note from the state of a separate post. Attachment
+review shows the current audience and what publishing would change for this
+version. Linked instructions are separate.
+
 Archive covers account sips. Searching can match the owner's note without
 showing it on the row. A pending bookmark change keeps the prior selection
 until confirmation. Reflections opens the current month. The share image

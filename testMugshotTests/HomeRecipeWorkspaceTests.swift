@@ -5,6 +5,24 @@ import UIKit
 
 @MainActor
 struct HomeRecipeWorkspaceTests {
+    @Test func recipePresentationKeepsUnitOnlyIngredientsAndUnknownAmounts() {
+        let syrup = HomeRecipeIngredient(name: "Syrup", unit: "to taste")
+        #expect(syrup.displayAmount == "to taste")
+        #expect(syrup.amount == nil)
+        #expect(HomeRecipeIngredient(name: "Water", unit: "").displayAmount.isEmpty)
+        #expect(HomeRecipeIngredient(name: "Milk", amount: 30, unit: "ml").displayAmount == "30 ml")
+        #expect(HomeRecipeIngredient(name: "Ice", amount: 1, unit: "").displayAmount == "1")
+
+        var drink = HomeRecipeContent.starting(.drink)
+        drink.yieldDescription = ""
+        drink.servings = 1
+        drink.ingredients = [syrup]
+        #expect(drink.displaySummary == "1 serving · 1 ingredient")
+        drink.servings = 2
+        drink.ingredients.append(HomeRecipeIngredient(name: "Milk"))
+        #expect(drink.displaySummary == "2 servings · 2 ingredients")
+    }
+
     @Test func reminderWithdrawalRequiresDurableOwnerMemoryRemoval() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("HomeReminderDeletion-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }

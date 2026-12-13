@@ -716,6 +716,39 @@ struct MugshotStatusCard: View {
     }
 }
 
+/// Place in a top safe-area inset so the form and keyboard stay usable
+/// after a validation or storage failure, including at accessibility sizes.
+struct MugshotFormError: View {
+    let message: String
+    let identifier: String
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            explanation
+            ScrollView { explanation }
+                .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxWidth: .infinity, maxHeight: 148, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.sandBeige)
+    }
+
+    private var explanation: some View {
+        Label {
+            Text(message)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(identifier)
+        } icon: {
+            Image(systemName: "exclamationmark.circle")
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.roastBrown)
+        .padding(.horizontal, DesignSystem.Space.md)
+        .padding(.vertical, 12)
+    }
+}
+
 struct MugshotSheetContainer<Content: View>: View {
     let maxHeightFraction: CGFloat
     @ViewBuilder var content: Content
@@ -747,43 +780,64 @@ struct MugshotSheetContainer<Content: View>: View {
     }
 }
 
-/// Keeps multiline and decimal fields dismissible when the keyboard has no Return key.
-/// Only the field that owns focus contributes a dismissal action.
+/// A field in a presented sheet also contributes focus to its presenter.
+/// Match the nearest form so the keyboard has exactly one dismissal action.
 private extension FocusedValues {
-    @Entry var mugshotInput: Bool?
+    @Entry var mugshotInput: Namespace.ID?
+}
+
+private extension EnvironmentValues {
+    @Entry var mugshotKeyboardScope: Namespace.ID?
+}
+
+private struct MugshotInput: ViewModifier {
+    @Environment(\.mugshotKeyboardScope) private var scope
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let scope {
+            content.focusedValue(\.mugshotInput, scope)
+        } else {
+            content
+        }
+    }
 }
 
 private struct MugshotKeyboardControls: ViewModifier {
+    @Namespace private var scope
     @FocusedValue(\.mugshotInput) private var editing
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if editing == true {
-                Button {
-                    UIApplication.shared.sendAction(
-                        #selector(UIResponder.resignFirstResponder),
-                        to: nil, from: nil, for: nil
-                    )
-                } label: {
-                    Text("Done")
-                        .font(.body.weight(.semibold))
-                        .frame(minWidth: 56, minHeight: 44)
-                        .contentShape(Rectangle())
+        content
+            .environment(\.mugshotKeyboardScope, scope)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if editing == scope {
+                    Button {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder),
+                            to: nil, from: nil, for: nil
+                        )
+                    } label: {
+                        Text("Done")
+                            .font(.body.weight(.semibold))
+                            .frame(minWidth: 56, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Dismisses the keyboard")
+                    .foregroundStyle(Color.mugshotSageText)
+                    .padding(.horizontal, DesignSystem.Space.lg)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .background(Color.creamWhite)
+                    .overlay(alignment: .top) { Divider() }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.mugshotSageText)
-                .padding(.horizontal, DesignSystem.Space.lg)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(Color.creamWhite)
-                .overlay(alignment: .top) { Divider() }
             }
-        }
     }
 }
 
 extension View {
     func mugshotInput() -> some View {
-        focusedValue(\.mugshotInput, true)
+        modifier(MugshotInput())
     }
 
     func mugshotKeyboardControls() -> some View {

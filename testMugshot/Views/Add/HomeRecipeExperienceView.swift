@@ -28,6 +28,7 @@ struct HomeRecipeExperienceView: View {
     var onEarlierEntries: (() -> Void)?
     var initialCollection: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @StateObject private var store = HomeRecipeWorkspaceStore.shared
     @State private var path: [HomeRecipeRoute] = []
     @SceneStorage private var tab: String
@@ -65,10 +66,11 @@ struct HomeRecipeExperienceView: View {
         NavigationStack(path: $path) {
             HomeCollectionList(storageKey: "home.recipes.\(LocalAccountScope.forUserID(ownerID).storageComponent).\(tab).scroll") {
                 Section {
-                    Picker("Home collection", selection: $tab) {
-                        Text("My makes").tag("My makes")
-                        Text("Recipes").tag("Recipes")
-                    }.pickerStyle(.segmented)
+                    MugshotSegmentedControl(options: ["My makes", "Recipes"], selection: $tab, title: { $0 })
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Home collection")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 if tab == "My makes" { makes } else { recipes }
                 if let onEarlierEntries {
@@ -76,11 +78,12 @@ struct HomeRecipeExperienceView: View {
                 }
                 if store.workspace.pendingOperationID != nil, ownerID != nil {
                     Label(store.isSyncing ? "Syncing…" : "Saved on this device · sync pending", systemImage: "icloud.and.arrow.up")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.roastBrown)
                 }
                 if let message = store.errorMessage {
                     Section("Sync") {
-                        Text(message).font(.footnote)
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(Color.roastBrown)
                         if store.hasRemoteConflict {
                             if store.canResolveRemoteConflict {
                                 Button("Keep local edits as drafts and load latest") {
@@ -94,7 +97,9 @@ struct HomeRecipeExperienceView: View {
                 }
             }
             .id(tab)
-            .scrollContentBackground(.hidden).background(Color.creamWhite)
+            .scrollDismissesKeyboard(.interactively)
+            .listSectionSpacing(16)
+            .homeRecipePage()
             .navigationTitle("Home")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -144,18 +149,24 @@ struct HomeRecipeExperienceView: View {
                         }
                     } onKeep: { path.removeLast() }
                 case .log(let id):
-                    if let attempt = store.workspace.attemptDrafts.first(where: { $0.id == id }) ?? transientAttempts[id] {
-                        HomeQuickLogScreen(store: store, initial: attempt, onSaved: { savedID in
+                    HomeLogDestination(
+                        store: store,
+                        id: id,
+                        transientAttempts: $transientAttempts,
+                        onSaved: { savedID in
                             transientAttempts[savedID] = nil
-                            path.removeLast(); path.append(.attempt(savedID))
-                        }, onDiscard: {
+                            path.removeLast()
+                            path.append(.attempt(savedID))
+                        },
+                        onDiscard: {
                             transientAttempts[id] = nil
                             perform { try store.discardAttemptDraft(id: id); path.removeLast() }
-                        }, onKeep: {
+                        },
+                        onKeep: {
                             transientAttempts[id] = nil
                             path.removeLast()
-                        })
-                    } else { ContentUnavailableView("Draft unavailable", systemImage: "doc") }
+                        }
+                    )
                 }
             }
             .sheet(item: $editorSheet) { destination in
@@ -172,7 +183,7 @@ struct HomeRecipeExperienceView: View {
                 HomeSharedRecipeScreen(versionID: selected.reference.versionID, ownerID: ownerID, onShare: onShare)
             }
         }
-        .tint(.mugshotSage)
+        .tint(.mugshotSageText)
         .task(id: ownerID) {
             store.activate(.forUserID(ownerID))
             if !openedInitial, let initialCollection { tab = initialCollection }
@@ -212,7 +223,7 @@ struct HomeRecipeExperienceView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(local.name).font(.headline)
                         Text("Another device saved different feedback for this make. Your local result is preserved.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.roastBrown)
                         if !local.privateNote.isEmpty { Text(local.privateNote) }
                         Button("View synced result") { path.append(.attempt(local.id)) }
                         Button("Keep local result as a separate make") {
@@ -231,6 +242,7 @@ struct HomeRecipeExperienceView: View {
                             perform { try store.mutate { $0.attemptConflicts?.removeAll { $0.id == local.id } } }
                         }
                     }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
             }
         }
@@ -240,7 +252,7 @@ struct HomeRecipeExperienceView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(local.attempt.name).font(.headline)
                         Text("This device and another device saved different progress. Both copies are preserved until you choose.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.roastBrown)
                         Text("This device: step \(local.stepIndex + 1), \(local.completedIngredientIDs.count) ingredients checked")
                             .font(.caption)
                         Button("Keep this device’s progress") {
@@ -258,6 +270,7 @@ struct HomeRecipeExperienceView: View {
                             perform { try store.mutate { $0.preparationConflicts?.removeAll { $0.id == local.id } } }
                         }
                     }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
             }
         }
@@ -286,7 +299,7 @@ struct HomeRecipeExperienceView: View {
             if store.workspace.usuals.isEmpty {
                 Label("Pin a favorite recipe or make one once to keep it close.", systemImage: "pin")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.roastBrown)
             }
             ForEach(store.workspace.usuals.prefix(5)) { recipe in
                 if let content = recipe.current?.content {
@@ -298,24 +311,38 @@ struct HomeRecipeExperienceView: View {
         }
         Section("Recent makes") {
             if store.workspace.attempts.isEmpty {
-                Text("Your home coffee story starts with one make.").foregroundStyle(.secondary)
+                Text("Makes you save at home will appear here.").foregroundStyle(Color.roastBrown)
             }
             ForEach(store.workspace.attempts.sorted { $0.createdAt > $1.createdAt }) { attempt in
                 Button { path.append(.attempt(attempt.id)) } label: {
-                    HStack {
-                        HomeMethodIconView(method: attempt.preparation?.method ?? .other, size: 24)
-                            .frame(width: 30)
-                        VStack(alignment: .leading) {
-                            Text(attempt.name).font(.headline)
-                            Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
-                                .font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 12) {
+                        if !textSize.isAccessibilitySize {
+                            HomeMethodIconView(method: attempt.preparation?.method ?? .other, size: 26)
+                                .frame(width: 34)
+                                .accessibilityHidden(true)
                         }
-                        Spacer()
-                        Text(attempt.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(attempt.name).font(.headline).foregroundStyle(Color.espressoBrown)
+                            Text(attempt.createdAt, style: .date)
+                                .font(.subheadline).foregroundStyle(Color.roastBrown)
+                            if textSize.isAccessibilitySize { attemptRating(attempt) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        if !textSize.isAccessibilitySize { attemptRating(attempt) }
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
             }
         }
+    }
+
+    private func attemptRating(_ attempt: HomeAttemptRecord) -> some View {
+        Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(Color.roastBrown)
     }
 
     @ViewBuilder private var recipes: some View {
@@ -329,13 +356,17 @@ struct HomeRecipeExperienceView: View {
             }
         }
         Section {
-            TextField("Search recipes, tags, beans, or gear", text: $query)
-            Picker("Filter", selection: Binding<HomeRecipeTemplate?>(get: { filter }, set: { filterValue = $0?.rawValue ?? "" })) {
-                Text("All").tag(nil as HomeRecipeTemplate?)
-                Text("Coffee").tag(HomeRecipeTemplate.coffee as HomeRecipeTemplate?)
-                Text("Components").tag(HomeRecipeTemplate.component as HomeRecipeTemplate?)
-                Text("Drinks").tag(HomeRecipeTemplate.drink as HomeRecipeTemplate?)
-            }.pickerStyle(.segmented)
+            HomeSearchField(prompt: "Search recipes", query: $query)
+                .accessibilityHint("Search by name, tag, bean or gear")
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            HomeRecipeKindFilter(selection: Binding(
+                get: { filter },
+                set: { filterValue = $0?.rawValue ?? "" }
+            ))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             if !availableTags.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
@@ -363,13 +394,25 @@ struct HomeRecipeExperienceView: View {
                 }
             }
             if visible.isEmpty {
-                ContentUnavailableView(
-                    query.isEmpty && selectedTag.isEmpty ? "No recipes yet" : "No matching recipes",
-                    systemImage: "book.closed",
-                    description: Text(query.isEmpty && selectedTag.isEmpty
-                        ? "Save a coffee, component, drink, or anything you want to make again."
-                        : "Try a different search, type, or tag.")
-                )
+                let hasFilter = !query.isEmpty || !selectedTag.isEmpty || filter != nil
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(hasFilter ? "No matching recipes" : "No recipes yet")
+                        .font(.system(.title3, design: .serif))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(hasFilter
+                        ? "Try another name, recipe type or tag."
+                        : "Save a favorite drink or an ingredient you use often.")
+                        .font(.subheadline).foregroundStyle(Color.roastBrown)
+                    if hasFilter {
+                        Button("Clear filters") {
+                            query = ""
+                            selectedTag = ""
+                            filterValue = ""
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+                .padding(.vertical, 6)
             }
             Button("New recipe", systemImage: "plus") { editorSheet = .create }
         }
@@ -378,7 +421,10 @@ struct HomeRecipeExperienceView: View {
             Section("Archived recipes") {
                 ForEach(archived) { recipe in
                     if let content = recipe.current?.content {
-                        HStack {
+                        let layout = textSize >= .xxLarge
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                            : AnyLayout(HStackLayout(spacing: 10))
+                        layout {
                             HomeRecipeRow(content: content)
                             Spacer()
                             Button("Restore") {
@@ -389,6 +435,7 @@ struct HomeRecipeExperienceView: View {
                                     }
                                 }
                             }
+                            .buttonStyle(SecondaryButtonStyle())
                         }
                     }
                 }
@@ -420,14 +467,19 @@ struct HomeRecipeExperienceView: View {
     }
 
     private func tagButton(_ title: String, value: String) -> some View {
-        Button(title) { selectedTag = value }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .foregroundStyle(selectedTag == value ? Color.foamWhite : Color.mugshotSageText)
-            .background(selectedTag == value ? Color.mugshotSage : Color.sandBeige, in: Capsule())
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selectedTag == value ? .isSelected : [])
+        Button { selectedTag = value } label: {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(minWidth: 44, minHeight: 44)
+                .foregroundStyle(selectedTag == value ? Color.foamWhite : Color.mugshotSageText)
+                .background(selectedTag == value ? Color.mugshotSageText : Color.sandBeige,
+                            in: RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedTag == value ? .isSelected : [])
     }
 
     private func startLog(_ recipe: HomeRecipeRecord?, setup: HomeRecipeContent? = nil) {
@@ -493,12 +545,34 @@ private struct HomeCollectionList<Content: View>: View {
     }
 }
 
+/// Resolve inside the destination. A navigation closure can hold the
+/// collection's previous snapshot when the make and route are created
+/// together. A fresh make must stay in memory until the existing editor
+/// elects to save a draft.
+private struct HomeLogDestination: View {
+    @ObservedObject var store: HomeRecipeWorkspaceStore
+    let id: UUID
+    @Binding var transientAttempts: [UUID: HomeAttemptRecord]
+    let onSaved: (UUID) -> Void
+    let onDiscard: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        if let attempt = store.workspace.attemptDrafts.first(where: { $0.id == id }) ?? transientAttempts[id] {
+            HomeQuickLogScreen(store: store, initial: attempt, onSaved: onSaved, onDiscard: onDiscard, onKeep: onKeep)
+        } else {
+            ContentUnavailableView("Draft unavailable", systemImage: "doc")
+        }
+    }
+}
+
 struct HomeQuickLogScreen: View {
     @ObservedObject var store: HomeRecipeWorkspaceStore
     @State private var attempt: HomeAttemptRecord
     let onSaved: (UUID) -> Void
     let onDiscard: () -> Void
     let onKeep: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
     private let originalScope: LocalAccountScope
     @State private var reflecting = false
     @State private var details = false
@@ -510,6 +584,7 @@ struct HomeQuickLogScreen: View {
     @State private var cameraImage: UIImage?
     @State private var showsCamera = false
     @State private var error: String?
+    @State private var validationMessage: String?
     @State private var openedAt: Date?
     @State private var didSave = false
     @State private var didDiscard = false
@@ -529,9 +604,19 @@ struct HomeQuickLogScreen: View {
     var body: some View {
         Form {
             if reflecting { reflection } else { capture }
-            if let error { Text(error).foregroundStyle(.red) }
         }
-        .scrollContentBackground(.hidden).background(Color.creamWhite)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let message = error ?? validationMessage {
+                MugshotFormError(message: message, identifier: "home.log.error")
+            }
+        }
+        // Form scrolls only the caret clear of the keyboard. Reserve
+        // enough room for the label and bottom of a numeric row as well.
+        .safeAreaPadding(.bottom, DesignSystem.Space.xl)
+        .mugshotKeyboardControls()
+        .scrollDismissesKeyboard(.interactively)
+        .tint(Color.mugshotSageText)
+        .homeRecipePage()
         .navigationTitle(reflecting ? "How was it?" : "What did you make?")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -580,7 +665,11 @@ struct HomeQuickLogScreen: View {
         .onChange(of: reflecting) { _, value in
             if value { MugshotAnalytics.shared.capture(.homeRecipe(.reflectionViewed, hasRecipe: attempt.recipe != nil, durationSeconds: 0)) }
         }
-        .onChange(of: attempt) { _, value in
+        .onChange(of: attempt) { previous, value in
+            if previous.actuals != value.actuals || previous.preparation != value.preparation ||
+                previous.rating != value.rating || previous.name != value.name {
+                validationMessage = nil
+            }
             autosaveTask?.cancel()
             autosaveTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -616,36 +705,67 @@ struct HomeQuickLogScreen: View {
     }
     @ViewBuilder private var capture: some View {
         Section {
-            TextField("Creation name", text: $attempt.name).accessibilityIdentifier("home.log.name")
-            HStack {
-                Button("Take photo", systemImage: "camera") { showsCamera = true }
-                Spacer()
+            TextField("Creation name", text: $attempt.name)
+                .mugshotInput()
+                .font(.system(.title3, design: .serif))
+                .accessibilityIdentifier("home.log.name")
+                .accessibilityHint("Required to continue")
+            let actions = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 16))
+            actions {
+                Button { showsCamera = true } label: {
+                    Label("Take photo", systemImage: "camera")
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label("Choose photo", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
             }
+            .font(.subheadline.weight(.medium))
+            .multilineTextAlignment(.leading)
+            .buttonStyle(.borderless)
             ForEach(attempt.photoNames, id: \.self) { name in
                 if let image = store.photo(name) {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 120)
                     Button("Remove photo", role: .destructive) { attempt.photoNames.removeAll { $0 == name } }
+                } else {
+                    Label("Photo unavailable on this device", systemImage: "photo.badge.exclamationmark")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
             }
+        } header: {
+            Text("Name · required")
+        } footer: {
+            Label("Private journal entry. Photos and a rating are optional.", systemImage: "lock.fill")
+                .foregroundStyle(Color.roastBrown)
         }
         Section("Use a recipe") {
             TextField("Search your recipes", text: $query)
+                .mugshotInput()
+                .submitLabel(.search)
+                .autocorrectionDisabled()
             if let reference = attempt.recipe,
                let content = store.workspace.version(reference)?.content ?? attempt.targets ?? attempt.preparation {
                 HomeRecipeRow(content: content)
                 if store.workspace.version(reference) == nil {
                     Label("Saved from another creator · exact version attached", systemImage: "person.2")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.roastBrown)
                 }
                 Button("Remove recipe") { attempt.recipe = nil; attempt.targets = nil; attempt.preparation = nil }
                 if let note = store.workspace.recipes.first(where: { $0.id == reference.recipeID })?.nextTimeNote, !note.isEmpty {
                     Label(note, systemImage: "lightbulb").font(.callout)
                 }
             } else {
-                ForEach(store.workspace.recipes.filter { !$0.isArchived && (query.isEmpty || $0.current?.content.searchText.contains(query.lowercased()) == true) }.prefix(6)) { recipe in
+                let matches = store.workspace.recipes.filter {
+                    !$0.isArchived && (query.isEmpty || $0.current?.content.searchText.contains(query.lowercased()) == true)
+                }.prefix(6)
+                if !query.isEmpty && matches.isEmpty {
+                    Text("No matching recipes").font(.subheadline).foregroundStyle(Color.roastBrown)
+                }
+                ForEach(matches) { recipe in
                     if let version = recipe.current {
                         Button(version.content.name) {
                             requestSelection(recipe)
@@ -658,6 +778,7 @@ struct HomeQuickLogScreen: View {
             if attempt.batchSourceAttemptID != nil {
                 HomeNumberField(title: "Serving amount (ml)", value: $attempt.actuals.servingMilliliters)
                 TextField("Serving dilution", text: $attempt.actuals.dilution)
+                    .mugshotInput()
             }
             DisclosureGroup("Preparation details (optional)", isExpanded: $details) {
                 HomeActualsEditor(actuals: $attempt.actuals, method: attempt.preparation?.method, template: attempt.preparation?.template)
@@ -678,9 +799,11 @@ struct HomeQuickLogScreen: View {
                     }
                 }
             }
-            Button("How was it?") { reflecting = true }
-                .buttonStyle(.borderedProminent).tint(.mugshotSage)
-                .disabled(attempt.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button { reflecting = true } label: {
+                Text("How was it?").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(attempt.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
@@ -709,7 +832,10 @@ struct HomeQuickLogScreen: View {
     }
     @ViewBuilder private var reflection: some View {
         Section {
-            Text(attempt.name).font(.headline)
+            Text(attempt.name)
+                .mugshotDisplay(size: 24).accessibilityAddTraits(.isHeader)
+            Label("Only you can see this make. All feedback is optional.", systemImage: "lock.fill")
+                .font(.subheadline).foregroundStyle(Color.roastBrown)
             Toggle("Add a rating", isOn: Binding(get: { attempt.rating != nil }, set: { attempt.rating = $0 ? 3 : nil }))
             if attempt.rating != nil {
                 Slider(value: Binding(get: { attempt.rating ?? 3 }, set: { attempt.rating = $0 }), in: 0.5...5, step: 0.5)
@@ -721,11 +847,13 @@ struct HomeQuickLogScreen: View {
                 ForEach(["Loved it", "Good", "Needs a tweak"], id: \.self) { Text($0).tag($0) }
             }
             TextField("Private note", text: $attempt.privateNote, axis: .vertical)
+                .mugshotInput()
             Picker("Make again?", selection: $attempt.makeAgain) {
                 Text("Not decided").tag(nil as HomeMakeAgain?)
                 ForEach(HomeMakeAgain.allCases) { Text($0.title).tag($0 as HomeMakeAgain?) }
             }
             TextField("For next time", text: $attempt.nextTimeNote, axis: .vertical)
+                .mugshotInput()
         }
         if attempt.recipe != nil, attempt.preparation != attempt.targets {
             Section {
@@ -736,23 +864,35 @@ struct HomeQuickLogScreen: View {
             }
         }
         Section {
-            Button("Save to journal") {
+            Button("Edit preparation") { reflecting = false }
+            Button {
+                guard !didSave else { return }
                 do {
                     guard store.scope == originalScope else {
                         throw HomeRecipeWorkspaceError.invalid("Your account changed. This make was not moved to another account.")
                     }
                     try store.saveAttempt(attempt, updateRecipe: updateRecipe)
                     didSave = true
+                    autosaveTask?.cancel()
                     MugshotAnalytics.shared.capture(.homeRecipe(.logSaved, hasRecipe: attempt.recipe != nil,
                         durationSeconds: Int(Date.now.timeIntervalSince(openedAt ?? .now))))
                     onSaved(attempt.id)
                 } catch {
-                    self.error = error.localizedDescription
+                    if case HomeRecipeWorkspaceError.invalid(let message) = error, store.scope == originalScope {
+                        self.error = nil
+                        validationMessage = message
+                    } else {
+                        self.error = error.localizedDescription
+                    }
                     MugshotAnalytics.shared.capture(.homeRecipe(.saveFailed, hasRecipe: attempt.recipe != nil, durationSeconds: 0))
                 }
-            }.buttonStyle(.borderedProminent).tint(.mugshotSage).accessibilityIdentifier("home.log.save")
-            Button("Edit preparation") { reflecting = false }
+            } label: {
+                Text("Save to journal").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .accessibilityIdentifier("home.log.save")
         }
+        .disabled(didSave)
     }
 }
 
@@ -775,10 +915,11 @@ struct HomeActualsEditor: View {
         } else {
             HomeNumberField(title: "Amount made (ml)", value: $actuals.batchMilliliters)
         }
-        HomeNumberField(title: "Actual time (seconds)", value: $actuals.seconds)
+        HomeNumberField(title: "Actual time (seconds)", value: $actuals.seconds, format: .number.precision(.fractionLength(0...2)))
         if method == .coldBrew {
             HomeNumberField(title: "Batch made (ml)", value: $actuals.batchMilliliters)
             TextField("Serving dilution", text: $actuals.dilution)
+                .mugshotInput()
         }
     }
 }

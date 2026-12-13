@@ -54,6 +54,8 @@ struct MugshotRootView: View {
                 NavigationStack {
                     MugsyStudioView()
                 }
+            } else if MugshotLaunchEnvironment.isUITesting, let sample = HomeRecipePreviewHost.sample {
+                HomeRecipePreviewHost(sample: sample)
             } else if MugshotLaunchEnvironment.shouldShowHomeWorkbenchDesignQA {
                 NavigationStack {
                     HomeWorkbenchLabGallery(

@@ -233,11 +233,19 @@ struct AuthEntryView: View {
                     .disabled(isBusy)
                 }
             }
-            .padding(20)
+            .padding([.horizontal, .top], DesignSystem.Space.lg)
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // Keep scrolling artwork out of the status bar during text entry.
+            Color.creamWhite
+                .frame(height: 1)
+                .background(Color.creamWhite, ignoresSafeAreaEdges: .top)
+                .accessibilityHidden(true)
+        }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.bottom, DesignSystem.Space.lg)
         .mugshotKeyboardControls()
         .background(Color.creamWhite.ignoresSafeArea())
         .onAppear {
@@ -476,11 +484,12 @@ struct PasswordRecoveryView: View {
                     }
                     .disabled(authModel.isPerformingAccountRecovery)
                 }
-                .padding(20)
+                .padding([.horizontal, .top], DesignSystem.Space.lg)
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaPadding(.bottom, DesignSystem.Space.lg)
             .mugshotKeyboardControls()
             .background(Color.creamWhite.ignoresSafeArea())
             .navigationTitle("Password recovery")

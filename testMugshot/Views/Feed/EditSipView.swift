@@ -85,13 +85,7 @@ struct EditSipView: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let errorMessage {
-                    ViewThatFits(in: .vertical) {
-                        saveError(errorMessage)
-                        ScrollView { saveError(errorMessage) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: 148, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .background(Color.sandBeige)
+                    MugshotFormError(message: errorMessage, identifier: "editSip.error")
                 }
             }
             .background(Color.creamWhite)
@@ -138,21 +132,6 @@ struct EditSipView: View {
                 }
             }
         }
-    }
-
-    private func saveError(_ message: String) -> some View {
-        Label {
-            Text(message)
-                .font(.subheadline.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("editSip.error")
-        } icon: {
-            Image(systemName: "exclamationmark.circle")
-                .accessibilityHidden(true)
-        }
-        .foregroundStyle(Color.roastBrown)
-        .padding(.horizontal, DesignSystem.Space.md)
-        .padding(.vertical, 12)
     }
 
     private var photosSection: some View {

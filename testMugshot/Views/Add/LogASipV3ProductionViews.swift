@@ -1261,7 +1261,11 @@ private struct LogASipV3HomeSavedSurface: View {
     @State private var showsHistory = false
     @State private var showsRecipeChoice = false
     @State private var showsSaveAsRecipeConfirmation = false
-    @State private var localMessage: String?
+    private enum RecipeNotice {
+        case saved(String)
+        case failed(String)
+    }
+    @State private var recipeNotice: RecipeNotice?
 
     private var attempt: HomeAttemptRecord? {
         guard let id = draft.launchContext.homeAttemptID else { return nil }
@@ -1323,7 +1327,7 @@ private struct LogASipV3HomeSavedSurface: View {
 
                     if let summary = preparationSummary(attempt) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Today’s setup")
+                            Text(summaryTitle(attempt))
                                 .font(.headline)
                                 .foregroundStyle(Color.espressoBrown)
                             Text(summary)
@@ -1354,10 +1358,19 @@ private struct LogASipV3HomeSavedSurface: View {
                             .font(.system(size: 14, weight: .semibold))
                     }
 
-                    if let message = localMessage ?? saveError ?? store.errorMessage {
-                        Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.secondaryText)
+                    if let recipeNotice {
+                        switch recipeNotice {
+                        case .saved(let message):
+                            Label(message, systemImage: "checkmark.circle")
+                                .font(.subheadline).foregroundStyle(Color.mugshotSageText)
+                        case .failed(let message):
+                            Label(message, systemImage: "exclamationmark.triangle")
+                                .font(.subheadline).foregroundStyle(Color.roastBrown)
+                        }
+                    }
+                    if let message = saveError ?? store.errorMessage {
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(Color.roastBrown)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -1407,11 +1420,11 @@ private struct LogASipV3HomeSavedSurface: View {
         }
         .confirmationDialog("Save today's setup?", isPresented: $showsRecipeChoice) {
             Button("Just this time", role: .cancel) {}
-            Button("Create Recipe vNext") {
+            Button("Save a new version") {
                 if let attempt { updateRecipe(from: attempt) }
             }
         } message: {
-            Text("Your sip is already saved. Updating creates a new immutable recipe version.")
+            Text("Your sip is already saved. Earlier recipe versions will stay as they are.")
         }
         .confirmationDialog("Save as a recipe?", isPresented: $showsSaveAsRecipeConfirmation) {
             Button("Save preparation only") {
@@ -1473,9 +1486,11 @@ private struct LogASipV3HomeSavedSurface: View {
                 Text(attempt.name)
                     .font(.system(.title2, design: .serif))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(method.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.roastBrown)
+                if method.title.caseInsensitiveCompare(attempt.name) != .orderedSame {
+                    Text(method.title)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
+                }
                 Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(Color.mugshotSageText)
@@ -1485,31 +1500,40 @@ private struct LogASipV3HomeSavedSurface: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func summaryTitle(_ attempt: HomeAttemptRecord) -> String {
+        let values = attempt.actuals
+        return values.dose != nil || values.output != nil || values.seconds != nil
+            ? "Recorded measurements" : "Planned setup"
+    }
+
     private func preparationSummary(_ attempt: HomeAttemptRecord) -> String? {
         let actuals = attempt.actuals
         var parts: [String] = []
         if let dose = actuals.dose { parts.append("\(HomeRecipeContent.number(dose)) g \(method.inputLabel.lowercased())") }
         if let output = actuals.output { parts.append("\(HomeRecipeContent.number(output)) \(method.outputUnit) \(method.outputLabel.lowercased())") }
         if let seconds = actuals.seconds { parts.append(HomeRecipeContent.durationSummary(seconds)) }
-        if parts.isEmpty { return attempt.preparation?.summary.remoteTrimmedNonEmpty }
+        if parts.isEmpty { return attempt.preparation?.displaySummary.remoteTrimmedNonEmpty }
         return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
     private func savedAttemptRow(_ attempt: HomeAttemptRecord, label: String?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let label { Text(label.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(Color.mugshotSage) }
-            HStack {
+            if let label { Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText) }
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
                 Text(attempt.createdAt, format: .dateTime.month(.abbreviated).day().year())
-                Spacer()
+                if textSize < .xxLarge { Spacer() }
                 Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
             }
             .font(.headline)
             if let summary = preparationSummary(attempt) {
-                Text(summary).font(.caption).foregroundStyle(.secondary)
+                Text(summary).font(.subheadline).foregroundStyle(Color.roastBrown)
             }
             if !attempt.nextTimeNote.isEmpty {
-                Text("Next time: \(attempt.nextTimeNote)").font(.caption).foregroundStyle(.secondary)
+                Label(attempt.nextTimeNote, systemImage: "lightbulb").font(.subheadline).foregroundStyle(Color.roastBrown)
             }
         }
         .padding(.vertical, 4)
@@ -1521,7 +1545,7 @@ private struct LogASipV3HomeSavedSurface: View {
             content.template = .preparation
             content.name = attempt.name
             let recipeID = try store.saveRecipe(HomeRecipeEditorDraft(content: content))
-            localMessage = "Saved to Recipes."
+            recipeNotice = .saved("Saved to Recipes.")
             if let version = store.workspace.recipes.first(where: { $0.id == recipeID })?.current {
                 draft.launchContext.sourceRecipeIdentityID = recipeID
                 draft.launchContext.homeRecipeVersionID = version.id
@@ -1529,7 +1553,7 @@ private struct LogASipV3HomeSavedSurface: View {
             }
             Task { await store.synchronize() }
         } catch {
-            localMessage = error.localizedDescription
+            recipeNotice = .failed(error.localizedDescription)
         }
     }
 
@@ -1546,15 +1570,16 @@ private struct LogASipV3HomeSavedSurface: View {
             )
             _ = try store.saveRecipe(draft)
             MugshotAnalytics.shared.capture(.homeWorkbench(action: .recipeUpdateAccepted))
-            localMessage = "Created the next recipe version."
+            recipeNotice = .saved("Saved a new recipe version.")
             Task { await store.synchronize() }
         } catch {
-            localMessage = error.localizedDescription
+            recipeNotice = .failed(error.localizedDescription)
         }
     }
 }
 
 private struct LogASipV3HomeBrewSurface: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Binding var draft: SipDraft
     let content: HomeRecipeContent
     let session: HomePreparationSession?
@@ -1564,6 +1589,7 @@ private struct LogASipV3HomeBrewSurface: View {
     let onSaveDraft: () -> Void
     let onContinue: () -> Void
     @State private var showsChanges = false
+    @State private var changesDetent = PresentationDetent.large
     @State private var timerStartedAt: Date?
     @State private var stepIndex: Int
     @State private var completedIngredientIDs: Set<UUID>
@@ -1607,37 +1633,37 @@ private struct LogASipV3HomeBrewSurface: View {
             contentEnabled: !isRecoveryLocked,
             action: finishMaking
         ) {
-            MugshotScreenHeader(
-                "Make",
-                subtitle: "Use as much or as little guidance as you want."
-            )
-
-            HStack(spacing: 14) {
-                HomeMethodIconView(method: method, size: 30)
-                    .frame(width: 58, height: 58)
-                    .background(Color.mugshotMint.opacity(0.24), in: Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(draft.brewDetails.coffeeBag?.name ?? draft.drinkName.remoteTrimmedNonEmpty ?? "Today’s brew")
-                        .font(.system(size: 21, weight: .semibold, design: .serif))
-                    if let version = draft.homeSourceRecipeVersion {
-                        Text("Recipe \(version)")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top, spacing: 14) {
+                    if !textSize.isAccessibilitySize {
+                        HomeMethodIconView(method: method, size: 36)
+                            .frame(width: 52, height: 52)
+                            .accessibilityHidden(true)
                     }
-                    Text([method.title, draft.equipment.remoteTrimmedNonEmpty].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
+                    VStack(alignment: .leading, spacing: 5) {
+                        let name = draft.brewDetails.coffeeBag?.name ?? draft.drinkName.remoteTrimmedNonEmpty ?? "Today’s brew"
+                        Text(name).mugshotDisplay(size: 30).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("mugshot.screen.title.make")
+                        let context = [
+                            name == method.title ? nil : method.title,
+                            draft.equipment.remoteTrimmedNonEmpty,
+                            draft.homeSourceRecipeVersion.map { "Recipe \($0)" }
+                        ].compactMap { $0 }
+                        if !context.isEmpty {
+                            Text(context.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.roastBrown)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer()
+                LogASipV3HomeRecipeGlance(draft: draft)
             }
+            .padding(.top, DesignSystem.Space.sm)
             .padding(.horizontal, DesignSystem.Space.md)
-
-            LogASipV3HomeRecipeGlance(draft: draft)
-                .padding(.horizontal, DesignSystem.Space.md)
 
             if !content.ingredients.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Ingredients").font(.headline)
+                    Text("Ingredients").font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(content.ingredients) { ingredient in
                         Button {
                             if ingredient.recipe != nil {
@@ -1651,24 +1677,25 @@ private struct LogASipV3HomeBrewSurface: View {
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: completedIngredientIDs.contains(ingredient.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(Color.mugshotSage)
-                                Text(ingredientText(ingredient))
-                                    .foregroundStyle(Color.espressoBrown)
-                                Spacer()
-                                if ingredient.recipe != nil {
-                                    Text("Linked recipe").font(.caption2.weight(.bold)).foregroundStyle(Color.secondaryText)
+                                    .foregroundStyle(Color.mugshotSageText)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(ingredientText(ingredient)).foregroundStyle(Color.espressoBrown)
+                                    if ingredient.recipe != nil {
+                                        Text("Linked recipe").font(.subheadline).foregroundStyle(Color.roastBrown)
+                                    }
                                 }
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityValue(completedIngredientIDs.contains(ingredient.id) ? "Ready" : "Not marked ready")
                     }
                 }
-                .padding(14)
-                .background(Color.foamWhite)
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
                 .padding(.horizontal, DesignSystem.Space.md)
             }
 
@@ -1676,18 +1703,23 @@ private struct LogASipV3HomeBrewSurface: View {
                 let safeIndex = min(max(stepIndex, 0), content.visibleSteps.count - 1)
                 let current = content.visibleSteps[safeIndex]
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("STEP \(safeIndex + 1) OF \(content.visibleSteps.count)")
-                            .font(.caption2.weight(.bold)).foregroundStyle(Color.mugshotSage)
-                        Spacer()
+                    let flow = textSize >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 10))
+                    flow {
+                        Text("Step \(safeIndex + 1) of \(content.visibleSteps.count)")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                            .accessibilityAddTraits(.isHeader)
+                        if textSize < .xxLarge { Spacer(minLength: 0) }
                         if let water = content.cumulativeWater(through: safeIndex) {
                             Text("\(HomeRecipeContent.number(water)) g total")
-                                .font(.caption.weight(.bold)).foregroundStyle(Color.secondaryText)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.roastBrown)
                         }
                     }
                     Text(current.instruction.remoteTrimmedNonEmpty ?? "Continue this preparation")
-                        .font(.system(size: 21, weight: .semibold, design: .serif))
-                    HStack(spacing: 8) {
+                        .mugshotDisplay(size: 23)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 6) {
                         if let start = current.startSeconds {
                             Label("At \(HomeRecipeContent.durationSummary(start))", systemImage: "clock")
                         }
@@ -1698,37 +1730,38 @@ private struct LogASipV3HomeBrewSurface: View {
                             Label("\(current.waterMode == .incremental ? "Add" : "Pour to") \(HomeRecipeContent.number(water)) g", systemImage: "drop")
                         }
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.secondaryText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
 
-                    HStack {
+                    flow {
                         Button("Previous") { stepIndex = max(0, safeIndex - 1); persistProgress() }
                             .disabled(safeIndex == 0)
-                        Spacer()
+                        if textSize < .xxLarge { Spacer(minLength: 0) }
                         Button(safeIndex == content.visibleSteps.count - 1 ? "Step complete" : "Next") {
                             stepIndex = min(content.visibleSteps.count - 1, safeIndex + 1)
                             persistProgress()
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .tint(Color.mugshotSage)
+                    .buttonStyle(SecondaryButtonStyle())
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .background(Color.mugshotMint.opacity(0.14))
                 .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.card).stroke(Color.mugshotSage.opacity(0.45)))
                 .padding(.horizontal, DesignSystem.Space.md)
             }
 
             if supportsTimer {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     if let timerStartedAt {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(elapsedText(from: timerStartedAt, to: context.date))
-                                .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                                .font(.largeTitle.weight(.medium).monospacedDigit())
+                                .lineLimit(1).minimumScaleFactor(0.6)
                         }
                     } else {
-                        Text("00:00").font(.system(size: 34, weight: .semibold, design: .monospaced))
+                        Text("00:00").font(.largeTitle.weight(.medium).monospacedDigit())
+                            .accessibilityLabel("Zero seconds")
                     }
                     Button(timerStartedAt == nil ? "Start optional timer" : "Timer running") {
                         if timerStartedAt == nil { timerStartedAt = .now }
@@ -1738,20 +1771,21 @@ private struct LogASipV3HomeBrewSurface: View {
 
                     if isLongPreparation, let readyAt = workingSession?.readyAt {
                         Text(readyAt > .now ? "Ready around \(readyAt.formatted(date: .abbreviated, time: .shortened))" : "Ready to finish")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Color.secondaryText)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Color.roastBrown)
                         Button(workingSession?.reminderEnabled == true ? "Reminder on" : "Remind me when ready") {
                             toggleReminder()
                         }
-                        .buttonStyle(.plain).foregroundStyle(Color.mugshotSage)
+                        .buttonStyle(SecondaryButtonStyle())
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, DesignSystem.Space.md)
             }
 
             if let note = store.workspace.recipes.first(where: { $0.id == draft.launchContext.sourceRecipeIdentityID })?.nextTimeNote.remoteTrimmedNonEmpty {
                 Label("Next time: \(note)", systemImage: "arrow.uturn.forward.circle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.secondaryText)
+                    .font(.body)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1760,18 +1794,24 @@ private struct LogASipV3HomeBrewSurface: View {
                     .padding(.horizontal, DesignSystem.Space.md)
             }
 
-            VStack(spacing: 4) {
-                Button("I already made this") { finishMaking() }
-                Button("Skip guidance") { onSkipGuidance(); finishMaking() }
-                Button("Save draft and exit") { persistProgress(); onSaveDraft() }
+            VStack(spacing: 0) {
+                Button { finishMaking() } label: {
+                    brewAction("I already made this", icon: "cup.and.saucer")
+                }
+                Divider()
+                Button { onSkipGuidance(); finishMaking() } label: {
+                    brewAction("Skip guidance", icon: "forward.end")
+                }
+                Divider()
+                Button { persistProgress(); onSaveDraft() } label: {
+                    brewAction("Save draft and exit", icon: "square.and.arrow.down")
+                }
             }
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Color.mugshotSage)
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, DesignSystem.Space.md)
 
             if let reminderError {
-                Text(reminderError).font(.caption).foregroundStyle(Color.secondaryText)
+                Label(reminderError, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Color.roastBrown)
                     .padding(.horizontal, DesignSystem.Space.md)
             }
         }
@@ -1779,10 +1819,10 @@ private struct LogASipV3HomeBrewSurface: View {
             NavigationStack {
                 Form {
                     Section {
-                        Text("Record only what is useful. Blank means unknown; recipe targets are never treated as measured results.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Text("Record what you measured. Leave anything unknown blank. Your targets stay separate.")
+                            .font(.subheadline).foregroundStyle(Color.roastBrown)
                     }
-                    Section("Actuals") {
+                    Section("This make") {
                         HomeNumberField(title: "Actual \(method.inputLabel.lowercased()) (g)", value: Binding(
                             get: { draft.homeAttemptActuals.dose },
                             set: { draft.homeAttemptActuals.dose = $0 }
@@ -1794,7 +1834,7 @@ private struct LogASipV3HomeBrewSurface: View {
                         HomeNumberField(title: "Time (seconds)", value: Binding(
                             get: { draft.homeAttemptActuals.seconds },
                             set: { draft.homeAttemptActuals.seconds = $0 }
-                        ))
+                        ), format: .number.precision(.fractionLength(0...2)))
                         if method.defaultShowsTemperature {
                             HomeNumberField(title: "Temperature (°C)", value: Binding(
                                 get: { draft.homeAttemptActuals.temperature },
@@ -1824,20 +1864,27 @@ private struct LogASipV3HomeBrewSurface: View {
                             showsChanges = false
                             onContinue()
                         }
-                            .buttonStyle(.borderedProminent).tint(.mugshotSage)
+                        .buttonStyle(PrimaryButtonStyle())
                         Button("Skip changes") {
                             draft.homeAttemptActuals = HomeAttemptActuals()
                             MugshotAnalytics.shared.capture(.homeWorkbench(action: .changesSkipped))
                             showsChanges = false
                             onContinue()
                         }
+                    } footer: {
+                        Text("If you skip, the measurements and timer result for this make will be cleared.")
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
+                .mugshotKeyboardControls()
+                .scrollDismissesKeyboard(.interactively)
+                .tint(.mugshotSageText)
                 .scrollContentBackground(.hidden).background(Color.creamWhite)
                 .navigationTitle("Anything different?")
                 .navigationBarTitleDisplayMode(.inline)
             }
-            .presentationDetents([.medium, .large])
+            .modifier(MugshotDebugDynamicTypeModifier())
+            .presentationDetents([.large, .medium], selection: $changesDetent)
             .presentationDragIndicator(.visible)
         }
         .confirmationDialog(
@@ -1868,6 +1915,17 @@ private struct LogASipV3HomeBrewSurface: View {
         .sheet(item: $linkedRecipeDetail) { item in
             HomeLinkedRecipeDetail(store: store, reference: item.reference)
         }
+    }
+
+    private func brewAction(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.body.weight(.medium))
+            .foregroundStyle(Color.mugshotSageText)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     private var workingSession: HomePreparationSession? {
@@ -1985,10 +2043,6 @@ private struct LogASipV3HomeCaptureSurface: View {
     @State private var showsRecipePicker = false
     @State private var showsRememberedDetails = false
 
-    private var hasVisual: Bool {
-        !photoImages.isEmpty || draft.photoFallback == .mugsyMissedPhoto
-    }
-
     private var canContinue: Bool {
         draft.drinkName.remoteTrimmedNonEmpty != nil
     }
@@ -2011,30 +2065,29 @@ private struct LogASipV3HomeCaptureSurface: View {
         LogASipV3ScrollableSurface(
             actionTitle: "Continue to sip",
             actionSubtitle: canContinue
-                ? "Your finished sip is ready for reflection."
+                ? "Rating and notes are optional."
                 : "Name the sip to continue. Photos stay optional.",
             actionIcon: "arrow.right",
             actionEnabled: canContinue,
             contentEnabled: !isRecoveryLocked,
             action: onContinue
         ) {
-            MugshotScreenHeader(draft.homeSipPath == .quick ? "Quick log" : "Capture your sip") {
-                Label(draft.homeSipPath == .quick ? "Already made" : "Make complete", systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSage)
+            MugshotScreenHeader(
+                draft.homeSipPath == .quick ? "Quick log" : "Capture your sip",
+                subtitle: "Give your drink a name. Photos are optional."
+            ) {
+                Label("Private", systemImage: "lock.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
             }
 
-            Label(
-                ["Home", HomeBrewMethod(storedValue: draft.brewMethod).title, draft.homeSourceRecipeVersion.map { "Recipe \($0)" }]
-                    .compactMap { $0 }
-                    .joined(separator: " · "),
-                systemImage: "house.fill"
+            LogASipV3LabeledField(
+                title: "Drink name",
+                placeholder: "Name this sip",
+                text: $draft.drinkName,
+                systemImage: "cup.and.saucer.fill",
+                accessibilityIdentifier: "logASipV3.drinkName"
             )
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Color.mugshotSage)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 34)
-            .background(Color.mugshotMint.opacity(0.18), in: Capsule())
             .padding(.horizontal, DesignSystem.Space.md)
 
             LogASipV3PhotoStrip(
@@ -2048,35 +2101,27 @@ private struct LogASipV3HomeCaptureSurface: View {
             )
             .padding(.horizontal, DesignSystem.Space.md)
 
-            LogASipV3LabeledField(
-                title: "Drink name",
-                placeholder: "Name this sip",
-                text: $draft.drinkName,
-                systemImage: "cup.and.saucer.fill",
-                accessibilityIdentifier: "logASipV3.drinkName"
-            )
-            .padding(.horizontal, DesignSystem.Space.md)
-
             if draft.homeSipPath == .quick {
                 Button {
                     showsRecipePicker = true
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "book.pages")
-                            .foregroundStyle(Color.mugshotSage)
+                            .foregroundStyle(Color.mugshotSageText)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(draft.launchContext.sourceRecipeIdentityID == nil ? "Attach a recipe" : "Change attached recipe")
-                                .font(.system(size: 14, weight: .bold))
-                            Text(draft.brewDetails.recipeDisplayName ?? "Optional · never starts guidance")
-                                .font(.caption).foregroundStyle(Color.secondaryText)
+                                .font(.body.weight(.semibold))
+                            Text(draft.brewDetails.recipeDisplayName ?? "Optional. Choosing a recipe fills in the name.")
+                                .font(.caption).foregroundStyle(Color.roastBrown)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(Color.mugshotSage)
+                        Image(systemName: "chevron.right").foregroundStyle(Color.mugshotSageText)
                     }
-                    .padding(14)
-                    .background(Color.foamWhite)
-                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, DesignSystem.Space.md)
@@ -2088,29 +2133,31 @@ private struct LogASipV3HomeCaptureSurface: View {
             ) {
                 VStack(spacing: 10) {
                     let method = HomeBrewMethod(storedValue: draft.brewMethod)
-                    HomeNumberField(title: method.inputLabel, value: Binding(
+                    HomeNumberField(title: "\(method.inputLabel) (g)", value: Binding(
                         get: { draft.homeAttemptActuals.dose },
                         set: { draft.homeAttemptActuals.dose = $0 }
                     ))
-                    HomeNumberField(title: method.outputLabel, value: Binding(
+                    HomeNumberField(title: "\(method.outputLabel) (\(method.outputUnit))", value: Binding(
                         get: { draft.homeAttemptActuals.output },
                         set: { draft.homeAttemptActuals.output = $0 }
                     ))
                     HomeNumberField(title: "Time (seconds)", value: Binding(
                         get: { draft.homeAttemptActuals.seconds },
                         set: { draft.homeAttemptActuals.seconds = $0 }
-                    ))
+                    ), format: .number.precision(.fractionLength(0...2)))
                     ForEach(selectedRecipeContent?.fields.filter(\.isVisible) ?? []) { field in
                         TextField(field.label, text: quickCustomActualBinding(for: field))
                             .mugshotInput()
                             .keyboardType(field.kind == .number || field.kind == .duration ? .decimalPad : .default)
                     }
                 }
+                .font(.body)
                 .padding(.top, 10)
             }
-            .font(.system(size: 14, weight: .bold))
-            .tint(Color.mugshotSage)
-            .padding(14)
+            .font(.body.weight(.semibold))
+            .tint(Color.mugshotSageText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .background(Color.foamWhite)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
@@ -2140,6 +2187,7 @@ private struct LogASipV3HomeCaptureSurface: View {
                 )
                 showsRecipePicker = false
             }
+            .modifier(MugshotDebugDynamicTypeModifier())
         }
     }
 
@@ -2343,51 +2391,31 @@ private struct LogASipV3HomeRecipeGlance: View {
     private var method: HomeBrewMethod { HomeBrewMethod(storedValue: draft.brewMethod) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Your recipe at a glance")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.secondaryText)
-                .padding(.bottom, 10)
-            row("Dose", value: draft.brewDetails.doseGrams.map { format($0, "g") }, icon: "circle.lefthalf.filled")
-            row(method.usesYield ? "Yield" : "Water", value: outputValue, icon: "drop")
-            row("Grind", value: draft.brewDetails.grindSetting, icon: "circle.grid.3x3")
-            row("Temperature", value: draft.brewDetails.waterTemperatureCelsius.map { format($0, "°C") }, icon: "thermometer.medium")
-            row("Time", value: draft.brewDetails.brewTimeSeconds.map { "\($0) s" }, icon: "clock")
-            if let ratio = draft.brewDetails.brewRatio {
-                row("Ratio", value: "1:\(ratio.formatted(.number.precision(.fractionLength(1))))", icon: "viewfinder")
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text("Today’s targets")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            if draft.brewDetails.extractionSummary != nil {
+                HomeTargetSummary(details: draft.brewDetails, method: method)
+            } else {
+                Text("No dose, output or time set. You can record what you used when you finish.")
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
             }
+            if let grind = draft.brewDetails.grindSetting?.remoteTrimmedNonEmpty {
+                LabeledContent("Grind", value: grind)
+            }
+            if let temperature = draft.brewDetails.waterTemperatureCelsius {
+                LabeledContent("Temperature", value: "\(HomeRecipeContent.number(temperature)) °C")
+            }
+            if let ratio = draft.brewDetails.brewRatio {
+                LabeledContent("Ratio", value: "1:\(ratio.formatted(.number.precision(.fractionLength(1))))")
+            }
+            Divider()
         }
-        .padding(14)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.card).stroke(Color.mugshotLine, lineWidth: 1))
-    }
-
-    private var outputValue: String? {
-        let value = method.usesYield
-            ? draft.brewDetails.yieldGrams
-            : draft.brewDetails.homeMethodDetails?.waterGrams
-        return value.map { format($0, "g") }
-    }
-
-    private func row(_ title: String, value: String?, icon: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).frame(width: 24)
-            Text(title)
-            Spacer()
-            Text(value ?? "Optional")
-                .foregroundStyle(value == nil ? Color.tertiaryText : Color.espressoBrown)
-        }
-        .font(.system(size: 13, weight: value == nil ? .medium : .semibold))
-        .frame(minHeight: 44)
-        .overlay(alignment: .bottom) { Divider().overlay(Color.mugshotLine) }
-    }
-
-    private func format(_ value: Double, _ unit: String) -> String {
-        let number = value.rounded() == value
-            ? String(format: "%.0f", value)
-            : String(format: "%.1f", value)
-        return "\(number) \(unit)"
+        .font(.subheadline)
+        .foregroundStyle(Color.espressoBrown, Color.roastBrown)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -2485,8 +2513,8 @@ private struct LogASipV3SipSurface: View {
                             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
                         Label("Private · shown the next time you make this", systemImage: "lock.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.tertiaryText)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
                 .padding(.horizontal, DesignSystem.Space.md)
@@ -3287,39 +3315,36 @@ private struct LogASipV3HomePublishSummary: View {
         .joined(separator: " · ")
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            HomeMethodIconView(method: method, size: 20)
-                .frame(width: 38, height: 38)
-                .background(Color.mugshotMint.opacity(0.24), in: Circle())
+    @Environment(\.dynamicTypeSize) private var textSize
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(draft.context == .recipe ? "Saved recipe" : "Home brew")
-                        .font(.system(size: 13, weight: .bold))
-                    Spacer()
-                    Text(method.title)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            if !textSize.isAccessibilitySize {
+                HomeMethodIconView(method: method, size: 28)
+                    .frame(width: 38, height: 38)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text([
+                    draft.context == .recipe ? "Saved recipe" : "Home",
+                    draft.brewMethod.remoteTrimmedNonEmpty.map { _ in method.title },
+                    draft.homeSourceRecipeVersion.map { "Recipe \($0)" }
+                ].compactMap { $0 }.joined(separator: " · "))
+                .font(.headline)
+                if !summary.isEmpty {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
-                Text(summary.remoteTrimmedNonEmpty ?? "Only the details you chose to keep")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
                 if draft.context == .recipe {
-                    Label("Recipe starts Private", systemImage: "lock.fill")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.tertiaryText)
+                    Label("Recipe starts private", systemImage: "lock.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(14)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("logASipV3.home.publishSummary")
     }
@@ -3331,45 +3356,39 @@ private struct LogASipV3HomeRecipeAttachmentControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recipe attachment").font(.system(size: 13, weight: .bold))
-                    Text("Choose exactly what this post shares.")
-                        .font(.caption).foregroundStyle(Color.secondaryText)
+            Text("Recipe attachment").font(.headline).accessibilityAddTraits(.isHeader)
+            Picker("Recipe attachment", selection: $mode) {
+                ForEach(HomeRecipeAttachmentMode.allCases) { option in
+                    Text(option.title).tag(option)
                 }
-                Spacer()
-                Picker("Recipe attachment", selection: $mode) {
-                    ForEach(HomeRecipeAttachmentMode.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(Color.mugshotSage)
             }
+            .pickerStyle(.menu)
+            .tint(Color.mugshotSageText)
+            .frame(minHeight: 44)
 
             if mode == .fullDetails {
                 Label(
-                    isConfirmed ? "Exact version approved" : "Confirm the proposed recipe audience to continue",
+                    isConfirmed ? "You approved this version for the selected audience" : "Confirm the proposed recipe audience to continue",
                     systemImage: isConfirmed ? "checkmark.shield.fill" : "lock.trianglebadge.exclamationmark"
                 )
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isConfirmed ? Color.mugshotSage : Color.secondaryText)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(isConfirmed ? Color.mugshotSageText : Color.roastBrown)
             } else if mode == .nameOnly {
-                Text("The recipe name may appear, but its instructions and linked components stay private.")
-                    .font(.caption).foregroundStyle(Color.secondaryText)
+                Text("Only the recipe name can appear. Instructions and linked components stay private.")
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
             } else {
                 Text("The post keeps the sip and method summary without identifying the recipe.")
-                    .font(.caption).foregroundStyle(Color.secondaryText)
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
             }
 
             Text("Linked component instructions are never shared automatically.")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.tertiaryText)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.roastBrown)
         }
-        .padding(14)
-        .background(Color.foamWhite)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.card).stroke(Color.mugshotLine))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -3753,10 +3772,11 @@ private struct LogASipV3ScrollableSurface<Content: View>: View {
             }
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
-            .padding(.bottom, DesignSystem.Space.lg)
         }
         .accessibilityIdentifier("logASipV3.scroll")
         .scrollDismissesKeyboard(.interactively)
+        // Keep the whole field, including its border, above the pinned action.
+        .safeAreaPadding(.bottom, DesignSystem.Space.lg)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !textSize.isAccessibilitySize {
                 actionBar
@@ -4725,19 +4745,19 @@ private struct LogASipV3HomeReflection: View {
                     Toggle(isOn: savesRecipe) {
                         VStack(alignment: .leading, spacing: 2) {
                             Label("Save as recipe", systemImage: "book.pages.fill")
-                                .font(.system(size: 13, weight: .bold))
-                            Text("A private, repeatable blueprint. You choose sharing later.")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Color.tertiaryText)
+                                .font(.body.weight(.semibold))
+                            Text("Keep this setup for next time. You can share it later.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
                         }
                     }
-                    .tint(Color.mugshotSage)
+                    .tint(Color.mugshotSageText)
                     .accessibilityIdentifier("logASipV3.home.saveRecipe")
 
                     if savesRecipe.wrappedValue {
                         TextField("Recipe name", text: recipeName)
                             .mugshotInput()
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .padding(12)
                             .background(Color.foamWhite)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -4745,7 +4765,7 @@ private struct LogASipV3HomeReflection: View {
 
                         TextField("Version note (optional)", text: recipeVersion)
                             .mugshotInput()
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .padding(12)
                             .background(Color.foamWhite)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -4760,14 +4780,14 @@ private struct LogASipV3HomeReflection: View {
             if hasRecipeEvidence {
                 VStack(alignment: .leading, spacing: 9) {
                     Label("Recipe snapshot", systemImage: "list.clipboard.fill")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.body.weight(.semibold))
                     Text(recipeSummary)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.secondaryText)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Equipment and method support the sip score; they never become another score.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.tertiaryText)
+                    Text("Equipment and method stay with the sip. Only your drink gets a score.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.roastBrown)
                 }
                 .padding(14)
                 .cardStyle(radius: DesignSystem.Radius.control, shadow: DesignSystem.subtleShadow)
@@ -4797,41 +4817,12 @@ private struct LogASipV3MakeAgainControl: View {
     @Binding var selection: HomeMakeAgain?
 
     var body: some View {
-        HStack(spacing: 4) {
-            option(.yes, title: "Yes")
-            option(.withATweak, title: "With a tweak")
-            option(.notThisVersion, title: "Not this one")
-        }
-        .padding(4)
-        .background(Color.sandBeige.opacity(0.78), in: Capsule())
-    }
-
-    private func option(_ option: HomeMakeAgain, title: String) -> some View {
-        let selected = isSelected(option)
-        return Button {
-            selection = option
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: selected ? .bold : .medium))
-                .foregroundStyle(selected ? Color.espressoBrown : Color.secondaryText)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(selected ? Color.foamWhite : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("logASipV3.homeMakeAgain.\(option.rawValue)")
-    }
-
-    private func isSelected(_ option: HomeMakeAgain) -> Bool {
-        switch (selection, option) {
-        case (.some(.yes), .yes),
-             (.some(.withATweak), .withATweak),
-             (.some(.notThisVersion), .notThisVersion):
-            return true
-        default:
-            return false
-        }
+        MugshotSegmentedControl(
+            options: HomeMakeAgain.allCases.map(Optional.some),
+            selection: $selection,
+            title: { $0?.title ?? "" },
+            accessibilityIdentifier: { option in option.map { "logASipV3.homeMakeAgain.\($0.rawValue)" } }
+        )
     }
 }
 

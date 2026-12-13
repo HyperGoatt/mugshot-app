@@ -24,6 +24,7 @@ struct HomeWorkbenchView: View {
 
     @State private var library = HomeLibrarySnapshot.empty
     @State private var presentedSheet: HomeWorkbenchSheet?
+    @State private var equipmentDetent = PresentationDetent.large
     @State private var dialInExpanded = false
     @State private var syncMessage: String?
     @State private var hasTrackedView = false
@@ -55,7 +56,7 @@ struct HomeWorkbenchView: View {
     }
 
     private var brewColumns: [GridItem] {
-        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let count = dynamicTypeSize >= .xxLarge ? 1 : 2
         return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
     }
 
@@ -68,8 +69,8 @@ struct HomeWorkbenchView: View {
 
             if let syncMessage {
                 Label(syncMessage, systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -95,7 +96,7 @@ struct HomeWorkbenchView: View {
                     library = store.load(in: scope)
                     select(equipment)
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.medium, .large], selection: $equipmentDetent)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.creamWhite)
             }
@@ -123,38 +124,43 @@ struct HomeWorkbenchView: View {
         VStack(alignment: .leading, spacing: 10) {
             HomeWorkbenchSectionHeader(
                 title: "Start from",
-                subtitle: "Reuse the setup. Change only today."
+                subtitle: "Reuse a setup and adjust it for today."
             )
 
-            Picker("Start from", selection: $startSource) {
-                ForEach(HomeWorkbenchStartSource.allCases) { source in
-                    Text(source.title).tag(source)
-                }
-            }
-            .pickerStyle(.segmented)
+            MugshotSegmentedControl(
+                options: HomeWorkbenchStartSource.allCases,
+                selection: $startSource,
+                title: { $0.title }
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Start from")
             .accessibilityIdentifier("logASipV3.home.startFrom")
 
             if let baseline = draft.homeComparisonSource {
                 HStack(spacing: 10) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(width: 34, height: 34)
                         .background(Color.mugshotMint.opacity(0.25), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Comparing with \(baseline.title)")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.subheadline.weight(.semibold))
                         Text(baseline.subtitle.remoteTrimmedNonEmpty ?? "Saved setup")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.tertiaryText)
-                            .lineLimit(2)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("Clear") {
+                    Button {
                         draft.homeComparisonSource = nil
+                    } label: {
+                        Text("Clear").font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Removes this comparison")
                 }
                 .padding(12)
                 .background(Color.mugshotMint.opacity(0.12))
@@ -167,8 +173,8 @@ struct HomeWorkbenchView: View {
                     MugshotHaptic.selection.play()
                 } label: {
                     Label("Start a blank attempt", systemImage: "plus.circle.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(Color.sandBeige.opacity(0.38))
                         .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
@@ -192,18 +198,18 @@ struct HomeWorkbenchView: View {
                                             ? "book.pages.fill"
                                             : (setup.makeAgain == .yes ? "checkmark.seal.fill" : "clock.fill")
                                     )
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Color.mugshotSage)
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(Color.mugshotSageText)
                                     Text(setup.title)
-                                        .font(.system(size: 13, weight: .bold))
+                                        .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(Color.espressoBrown)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(setup.subtitle.remoteTrimmedNonEmpty ?? "Home setup")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(Color.tertiaryText)
-                                        .lineLimit(1)
+                                        .font(.footnote)
+                                        .foregroundStyle(Color.roastBrown)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                                .frame(width: 154, alignment: .leading)
+                                .frame(width: dynamicTypeSize.isAccessibilitySize ? 260 : 184, alignment: .leading)
                                 .padding(12)
                                 .background(Color.foamWhite)
                                 .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
@@ -223,8 +229,8 @@ struct HomeWorkbenchView: View {
                         : "Recent Home attempts will appear here.",
                     systemImage: startSource == .savedRecipe ? "book.pages" : "clock"
                 )
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.secondaryText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.sandBeige.opacity(0.32))
@@ -252,16 +258,16 @@ struct HomeWorkbenchView: View {
             if library.currentBags.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.title3)
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(width: 42, height: 42)
                         .background(Color.mugshotMint.opacity(0.22), in: Circle())
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Your coffee shelf is empty")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.subheadline.weight(.semibold))
                         Text("Scanning is optional. You can also brew without a bag.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.tertiaryText)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
                 .padding(14)
@@ -290,10 +296,11 @@ struct HomeWorkbenchView: View {
                             VStack(spacing: 7) {
                                 Image(systemName: "nosign")
                                 Text("No bag")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.footnote.weight(.medium))
                             }
-                            .foregroundStyle(Color.secondaryText)
-                            .frame(width: 94, height: 116)
+                            .foregroundStyle(Color.roastBrown)
+                            .padding(12)
+                            .frame(minWidth: 108, minHeight: 120)
                             .background(Color.sandBeige.opacity(0.38))
                             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
                         }
@@ -302,12 +309,15 @@ struct HomeWorkbenchView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            let actions = dynamicTypeSize >= .xxLarge || !library.bags.isEmpty
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(spacing: 10))
+            actions {
                 Button {
                     presentedSheet = .bag(.scan)
                 } label: {
                     Label("Scan bag", systemImage: "viewfinder")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("logASipV3.home.scanBag")
@@ -318,8 +328,8 @@ struct HomeWorkbenchView: View {
                     Label("Add manually", systemImage: "square.and.pencil")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.mugshotSage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("logASipV3.home.addBagManually")
 
@@ -337,8 +347,8 @@ struct HomeWorkbenchView: View {
                         }
                     } label: {
                         Label("Manage", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(minHeight: 44)
                     }
                 }
@@ -351,7 +361,7 @@ struct HomeWorkbenchView: View {
         VStack(alignment: .leading, spacing: 10) {
             HomeWorkbenchSectionHeader(
                 title: "Method & gear",
-                subtitle: "Mugshot remembers the tools, not another score."
+                subtitle: "Keep the tools you used with this sip."
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -366,12 +376,14 @@ struct HomeWorkbenchView: View {
                             MugshotHaptic.selection.play()
                         } label: {
                             Label(method.title, systemImage: method.systemImage)
-                                .font(.system(size: 11, weight: selected ? .bold : .semibold))
-                                .foregroundStyle(selected ? Color.espressoBrown : Color.secondaryText)
+                                .font(.subheadline.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? Color.espressoBrown : Color.roastBrown)
                                 .padding(.horizontal, 12)
-                                .frame(minHeight: 42)
-                                .background(selected ? Color.mugshotMint.opacity(0.35) : Color.foamWhite, in: Capsule())
-                                .overlay(Capsule().stroke(selected ? Color.mugshotSage : Color.mugshotLine, lineWidth: 1))
+                                .frame(minHeight: 46)
+                                .overlay(alignment: .bottom) {
+                                    if selected { Rectangle().fill(Color.mugshotSageText).frame(height: 2) }
+                                }
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -388,12 +400,14 @@ struct HomeWorkbenchView: View {
                             toggle(profile)
                         } label: {
                             Label(profile.displayName, systemImage: profile.role.systemImage)
-                                .font(.system(size: 11, weight: selected ? .bold : .semibold))
-                                .foregroundStyle(selected ? Color.espressoBrown : Color.secondaryText)
+                                .font(.subheadline.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? Color.espressoBrown : Color.roastBrown)
                                 .padding(.horizontal, 11)
-                                .frame(minHeight: 40)
-                                .background(selected ? Color.sandBeige : Color.foamWhite, in: Capsule())
-                                .overlay(Capsule().stroke(selected ? Color.mugshotSage : Color.mugshotLine, lineWidth: 1))
+                                .frame(minHeight: 44)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .background(selected ? Color.sandBeige : Color.foamWhite,
+                                            in: RoundedRectangle(cornerRadius: DesignSystem.Radius.small))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -406,8 +420,8 @@ struct HomeWorkbenchView: View {
                     presentedSheet = .equipment(.new)
                 } label: {
                     Label("Add gear", systemImage: "plus.circle.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
@@ -431,8 +445,8 @@ struct HomeWorkbenchView: View {
                         }
                     } label: {
                         Label("Manage gear", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSage)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
                             .frame(minHeight: 44)
                     }
                 }
@@ -443,19 +457,20 @@ struct HomeWorkbenchView: View {
 
     private var brewSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .bottom) {
+            let heading = dynamicTypeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .bottom))
+            heading {
                 HomeWorkbenchSectionHeader(
                     title: "Today’s brew",
-                    subtitle: "Only the useful evidence."
+                    subtitle: "Enter what you want to remember."
                 )
-                Spacer()
+                if dynamicTypeSize < .xxLarge { Spacer() }
                 if let ratio = draft.brewDetails.brewRatio {
                     Text("1:\(ratio.formatted(.number.precision(.fractionLength(1))))")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.mugshotSage)
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .background(Color.mugshotMint.opacity(0.25), in: Capsule())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .fixedSize(horizontal: true, vertical: false)
                         .accessibilityLabel("Brew ratio 1 to \(ratio.formatted(.number.precision(.fractionLength(1))))")
                 }
             }
@@ -526,17 +541,17 @@ struct HomeWorkbenchView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "slider.horizontal.3")
-                        .foregroundStyle(Color.mugshotSage)
+                        .foregroundStyle(Color.mugshotSageText)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Dial-in details")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.subheadline.weight(.semibold))
                         Text("Optional · tuned to \(selectedMethod.title.lowercased())")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Color.tertiaryText)
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
                     }
                 }
             }
-            .tint(Color.mugshotSage)
+            .tint(Color.mugshotSageText)
             .padding(14)
             .background(Color.foamWhite)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
@@ -688,36 +703,34 @@ struct HomeBrewActualsView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 Image(systemName: method.systemImage)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.title3)
+                    .foregroundStyle(Color.mugshotSageText)
                     .frame(width: 46, height: 46)
                     .background(Color.mugshotMint.opacity(0.24), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(draft.brewDetails.coffeeBag?.name ?? draft.drinkName.remoteTrimmedNonEmpty ?? "Today’s brew")
-                        .font(.system(size: 17, weight: .bold, design: .serif))
+                        .font(.system(.title3, design: .serif))
                     Text(method.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                 }
                 Spacer()
                 if let version = draft.homeSourceRecipeVersion {
                     Text(version)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(Color.mugshotMint.opacity(0.22), in: Capsule())
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             if let source = draft.homeComparisonSource {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Compared with")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
                         .textCase(.uppercase)
                     Text([source.title, source.capturedAt.formatted(date: .abbreviated, time: .omitted)].joined(separator: " · "))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -789,10 +802,10 @@ struct HomeBrewActualsView: View {
                     Label("Ratio", systemImage: "viewfinder")
                     Spacer()
                     Text("1:\(ratio.formatted(.number.precision(.fractionLength(1))))")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .padding(14)
                 .background(Color.foamWhite)
                 .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
@@ -804,9 +817,9 @@ struct HomeBrewActualsView: View {
                     .padding(.top, 12)
             } label: {
                 Label("Dial-in actuals", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
             }
-            .tint(Color.mugshotSage)
+            .tint(Color.mugshotSageText)
             .padding(14)
             .background(Color.foamWhite)
             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
@@ -816,11 +829,13 @@ struct HomeBrewActualsView: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 Label("Add my own change note", systemImage: "pencil")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
                 TextField("Anything the numbers missed", text: $draft.contextNotes, axis: .vertical)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                     .lineLimit(2...4)
-                    .font(.system(size: 14, weight: .medium, design: .serif))
+                    .font(.body)
                     .padding(12)
                     .background(Color.foamWhite)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -838,8 +853,8 @@ struct HomeBrewActualsView: View {
     private var comparisonSummary: some View {
         if draft.homeComparisonSource == nil {
             Label("This is the first attempt in this line.", systemImage: "sparkles")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.secondaryText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.roastBrown)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.sandBeige.opacity(0.36))
@@ -848,19 +863,19 @@ struct HomeBrewActualsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("Mugshot noticed", systemImage: "leaf.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                     Spacer()
                     Label("Private", systemImage: "lock.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.roastBrown)
                 }
                 Text(comparison.summary ?? "The recorded setup stayed the same.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text("This describes the difference. It does not claim what caused the result.")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
             .padding(14)
             .background(Color.mugshotMint.opacity(0.13))
@@ -1012,18 +1027,20 @@ private struct HomeWorkbenchSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 17, weight: .bold, design: .serif))
+                .font(.system(.title3, design: .serif))
                 .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote)
+                    .foregroundStyle(Color.roastBrown)
             }
         }
     }
 }
 
 private struct HomeCoffeeBagCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let bag: CoffeeBag
     let image: UIImage?
     let isSelected: Bool
@@ -1031,6 +1048,7 @@ private struct HomeCoffeeBagCard: View {
     let editAction: () -> Void
 
     var body: some View {
+        let width: CGFloat = textSize >= .xxLarge ? 256 : 178
         ZStack(alignment: .topTrailing) {
             Button(action: action) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -1043,29 +1061,32 @@ private struct HomeCoffeeBagCard: View {
                             Color.sandBeige.opacity(0.62)
                                 .overlay(
                                     Image(systemName: "shippingbox.fill")
-                                        .foregroundStyle(Color.mugshotSage)
+                                        .foregroundStyle(Color.mugshotSageText)
                                 )
                         }
                     }
-                    .frame(width: 138, height: 66)
+                    .frame(width: width - 16, height: 84)
+                    .accessibilityHidden(true)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     Text(bag.displayName)
-                        .font(.system(size: 12, weight: .bold))
-                        .lineLimit(1)
-                    HStack {
-                        Text(bag.roaster.remoteTrimmedNonEmpty ?? bag.status.title)
-                            .lineLimit(1)
-                        Spacer()
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let roaster = bag.roaster.remoteTrimmedNonEmpty {
+                            Text(roaster)
+                        }
                         Text(bag.status.title)
                     }
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                 }
                 .foregroundStyle(Color.espressoBrown)
                 .padding(8)
-                .frame(width: 154, alignment: .leading)
+                .frame(width: width, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .background(isSelected ? Color.mugshotMint.opacity(0.25) : Color.foamWhite)
                 .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
                 .overlay(
@@ -1078,9 +1099,11 @@ private struct HomeCoffeeBagCard: View {
 
             Button(action: editAction) {
                 Image(systemName: "pencil")
-                    .font(.system(size: 10, weight: .bold))
-                    .frame(width: 30, height: 30)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.espressoBrown)
+                    .frame(width: 44, height: 44)
+                    .background(Color.foamWhite, in: Circle())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit \(bag.displayName)")
@@ -1101,14 +1124,16 @@ private struct HomeMeasurementField: View {
         HomeValueFieldShell(title: title, previous: previous.map(format)) {
             HStack(spacing: 4) {
                 TextField(placeholder, value: $value, format: .number.precision(.fractionLength(0...2)))
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                     .keyboardType(.decimalPad)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.body.weight(.medium))
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(title)
                     .accessibilityIdentifier(accessibilityIdentifier)
                 Text(unit)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
         }
     }
@@ -1130,14 +1155,16 @@ private struct HomeIntegerField: View {
         HomeValueFieldShell(title: title, previous: previous.map { "\($0) \(unit)" }) {
             HStack(spacing: 4) {
                 TextField(placeholder, value: $value, format: .number)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                     .keyboardType(.numberPad)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.body.weight(.medium))
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(title)
                     .accessibilityIdentifier(accessibilityIdentifier)
                 Text(unit)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.tertiaryText)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
             }
         }
     }
@@ -1153,7 +1180,9 @@ private struct HomeTextValueField: View {
     var body: some View {
         HomeValueFieldShell(title: title, previous: previous?.remoteTrimmedNonEmpty) {
             TextField(placeholder, text: $text)
-                .font(.system(size: 14, weight: .semibold))
+                .mugshotInput()
+                .frame(minHeight: 44)
+                .font(.body.weight(.medium))
                 .multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
                 .accessibilityIdentifier(accessibilityIdentifier)
@@ -1174,16 +1203,15 @@ private struct HomeValueFieldShell<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.secondaryText)
-                Spacer()
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
                 if let previous {
                     Text("was \(previous)")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Color.mugshotSage)
-                        .lineLimit(1)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             content
@@ -1200,6 +1228,7 @@ private struct HomeValueFieldShell<Content: View>: View {
 }
 
 private struct HomeRecipeStepsEditor: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Binding var steps: [BrewRecipeStep]
     let title: String
 
@@ -1207,7 +1236,7 @@ private struct HomeRecipeStepsEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button {
                     steps.append(BrewRecipeStep())
@@ -1215,17 +1244,25 @@ private struct HomeRecipeStepsEditor: View {
                     Label("Add", systemImage: "plus.circle.fill")
                         .frame(minHeight: 44)
                 }
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.mugshotSage)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.mugshotSageText)
                 .buttonStyle(.plain)
             }
 
             ForEach($steps) { $step in
-                HStack(spacing: 8) {
+                let layout = textSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     TextField("Pour to 150 g", text: $step.instruction)
+                        .mugshotInput()
+                        .frame(minHeight: 44)
                     TextField("sec", value: $step.durationSeconds, format: .number)
+                        .mugshotInput()
+                        .frame(minHeight: 44)
                         .keyboardType(.numberPad)
-                        .frame(width: 54)
+                        .frame(minWidth: 54, maxWidth: textSize >= .xxLarge ? .infinity : 74)
+                        .accessibilityLabel("Duration in seconds")
                     Button(role: .destructive) {
                         steps.removeAll { $0.id == step.id }
                     } label: {
@@ -1235,7 +1272,7 @@ private struct HomeRecipeStepsEditor: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove stage")
                 }
-                .font(.system(size: 12, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .padding(.leading, 10)
                 .background(Color.sandBeige.opacity(0.32))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1245,6 +1282,7 @@ private struct HomeRecipeStepsEditor: View {
 }
 
 private struct HomeCoffeeBagEditorSheet: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
 
     let configuration: HomeBagEditorConfiguration
@@ -1294,6 +1332,8 @@ private struct HomeCoffeeBagEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    Text("Enter a roaster or a coffee name to save this bag.")
+                        .font(.subheadline).foregroundStyle(Color.roastBrown)
                     if configuration.mode == .scan {
                         scanCard
                     }
@@ -1303,8 +1343,8 @@ private struct HomeCoffeeBagEditorSheet: View {
                             "This looks like \(duplicate.displayName), already on your shelf.",
                             systemImage: "square.on.square"
                         )
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.mugshotSageText)
                         .padding(12)
                         .background(Color.mugshotMint.opacity(0.20))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1329,9 +1369,12 @@ private struct HomeCoffeeBagEditorSheet: View {
                                 ),
                                 displayedComponents: .date
                             )
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
 
-                            HStack(spacing: 10) {
+                            let measurements = textSize >= .xxLarge
+                                ? AnyLayout(VStackLayout(spacing: 10))
+                                : AnyLayout(HStackLayout(spacing: 10))
+                            measurements {
                                 HomeMeasurementField(
                                     title: "Bag size",
                                     accessibilityIdentifier: "logASipV3.home.bagStartingWeight",
@@ -1352,8 +1395,8 @@ private struct HomeCoffeeBagEditorSheet: View {
                         }
                         .padding(.top, 12)
                     }
-                    .font(.system(size: 13, weight: .bold))
-                    .tint(Color.mugshotSage)
+                    .font(.subheadline.weight(.semibold))
+                    .tint(Color.mugshotSageText)
 
                     Picker("Bag status", selection: $bag.status) {
                         ForEach(CoffeeBagStatus.allCases.filter {
@@ -1363,16 +1406,19 @@ private struct HomeCoffeeBagEditorSheet: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .tint(Color.mugshotSage)
+                    .frame(minHeight: 44)
+                    .tint(Color.mugshotSageText)
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Color.red)
                     }
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .mugshotKeyboardControls()
             .background(Color.creamWhite)
             .navigationTitle(configuration.mode == .edit ? "Edit coffee" : "Add coffee")
             .navigationBarTitleDisplayMode(.inline)
@@ -1419,7 +1465,7 @@ private struct HomeCoffeeBagEditorSheet: View {
                             .scaledToFill()
                     } else {
                         Color.sandBeige.opacity(0.52)
-                            .overlay(Image(systemName: "viewfinder").foregroundStyle(Color.mugshotSage))
+                            .overlay(Image(systemName: "viewfinder").foregroundStyle(Color.mugshotSageText))
                     }
                 }
                 .frame(width: 72, height: 84)
@@ -1428,31 +1474,34 @@ private struct HomeCoffeeBagEditorSheet: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(isScanning ? "Reading the bag…" : "Scan once. Check before saving.")
-                        .font(.system(size: 13, weight: .bold))
-                    Text("Everything is read on this iPhone. Uncertain fields are marked.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.tertiaryText)
+                        .font(.subheadline.weight(.semibold))
+                    Text("Text is read on this device. Check the marked fields before saving.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
                         .fixedSize(horizontal: false, vertical: true)
                     if isScanning {
-                        ProgressView().tint(Color.mugshotSage)
+                        ProgressView().tint(Color.mugshotSageText)
                     }
                 }
             }
 
-            HStack(spacing: 10) {
+            let actions = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 10))
+            actions {
                 Button {
                     presentedCamera = true
                 } label: {
                     Label("Take photo", systemImage: "camera.fill")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("logASipV3.home.scan.takePhoto")
 
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                     Label("Choose photo", systemImage: "photo.on.rectangle")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.mugshotSage)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.mugshotSageText)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("logASipV3.home.scan.choosePhoto")
@@ -1477,17 +1526,19 @@ private struct HomeCoffeeBagEditorSheet: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.footnote.weight(.medium))
                 Spacer()
                 if scanValue?.isLowConfidence == true {
                     Label("Check this", systemImage: "exclamationmark.circle.fill")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Color.orange)
                 }
             }
             TextField(placeholder, text: text, axis: key == .tastingNotes ? .vertical : .horizontal)
+                .mugshotInput()
+                .frame(minHeight: 44)
                 .lineLimit(key == .tastingNotes ? 2...4 : 1...1)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.body.weight(.medium))
                 .accessibilityLabel(title)
                 .accessibilityIdentifier("logASipV3.home.bag.\(key.rawValue)")
                 .padding(12)
@@ -1616,15 +1667,25 @@ private struct HomeEquipmentEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Text("Add a nickname, brand or model to save this gear.")
+                    .font(.subheadline).foregroundStyle(Color.roastBrown)
                 Picker("Role", selection: $equipment.role) {
                     ForEach(EquipmentRole.allCases) { role in
                         Label(role.title, systemImage: role.systemImage).tag(role)
                     }
                 }
                 TextField("Nickname", text: $equipment.nickname)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                 TextField("Brand", text: $equipment.brand)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                 TextField("Model", text: $equipment.model)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                 TextField("Private notes", text: $equipment.notes, axis: .vertical)
+                    .mugshotInput()
+                    .frame(minHeight: 44)
                     .lineLimit(2...4)
 
                 if configuration.equipment != nil {
@@ -1635,13 +1696,16 @@ private struct HomeEquipmentEditorSheet: View {
                             set: { equipment.archivedAt = $0 ? .now : nil }
                         )
                     )
-                    .tint(Color.mugshotSage)
+                    .tint(Color.mugshotSageText)
                 }
 
                 if let errorMessage {
                     Text(errorMessage).foregroundStyle(Color.red)
                 }
             }
+            .mugshotKeyboardControls()
+            .scrollDismissesKeyboard(.interactively)
+            .tint(.mugshotSageText)
             .scrollContentBackground(.hidden)
             .background(Color.creamWhite)
             .navigationTitle(configuration.equipment == nil ? "Add gear" : "Edit gear")
@@ -1709,7 +1773,7 @@ private struct HomeFlowLayout: Layout {
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
             if x > 0, x + size.width > width {
                 x = 0
                 y += rowHeight + spacing
@@ -1731,7 +1795,7 @@ private struct HomeFlowLayout: Layout {
         var y = bounds.minY
         var rowHeight: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
             if x > bounds.minX, x + size.width > bounds.maxX {
                 x = bounds.minX
                 y += rowHeight + spacing
@@ -1827,6 +1891,7 @@ struct HomeWorkbenchLabGallery: View {
             }
         }
         .background(Color.creamWhite)
+        .mugshotKeyboardControls()
         .navigationTitle("Home Workbench Lab")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: state) { _, state in

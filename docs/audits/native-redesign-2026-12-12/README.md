@@ -360,6 +360,58 @@ and `--ui-testing-editorial-profile-design-qa`. Owner variations use
   privacy, invalidation and retries. Data-source tests used local requests.
   OS sharing, authenticating and real protected reads remain outside this run.
 
+## Home and Recipes
+
+- Setup keeps Quick log available before a method is chosen. The largest
+  setting hid Change below the selection in the earlier build. Returning
+  from a picker brings the selected setup into view. The optional timer,
+  Skip guidance and Save draft and exit have distinct actions. Skip in
+  the actuals sheet explains what will be cleared.
+- The first linked-component run on the SE saved a recipe with no ingredient.
+  XCTest hit Save while the Add ingredient row was partly covered. The editor
+  now keeps Save in the navigation bar. The check requires the ingredient
+  editor to open and the recipe to remain unsaved. The keyboard exposes one
+  Done action even when a form presents another form. Focused email and drink
+  fields previously lost 12.5 and 14 pt of their borders respectively on
+  the SE. The regression checks compare the entire field to the footer.
+- Saving a 121-character recipe name originally left the error at the
+  end of the form. The same error layout as Edit Sip now appears below
+  Save. Deleting the last letter and double tapping Save produced one
+  version. A center tap on the SE could also miss a measurement because
+  the number editor occupied only the trailing edge of the row. The
+  whole row now focuses the field. A second check records zero, requires
+  rejection without a receipt, goes back to Edit preparation, corrects
+  it to 18 g and opens the single saved record after relaunch.
+- The recipe measurement row originally extended 22.5 pt behind Done.
+  The border check uses the full field frame. The editor and private
+  make now reserve the extra inset. The existing store still validates
+  and saves. Successful completion ends the view’s pending autosave
+  and disables a second submission during dismissal.
+- A new, unsaved make could open Draft unavailable on both iPad and the large
+  phone. The destination captured the collection before insertion. Read the
+  same transient dictionary through a binding in the destination. Keep the
+  editor stable by attempt ID and leave all writes with the workspace.
+  A blank make still cancels without saving. A named make can be kept for
+  later and then discarded.
+- The authoring tests had targeted the retired Coffee creation tile.
+  [Home Sip V3](../../HOME_SIP_V3_AMENDMENT_2026-09-18.md) keeps Coffee as a
+  historical template. New coffee recipes use Preparation. The revised
+  journeys still save six independent recipes, check the exact creation name,
+  link version one, test a pour-over at 60, 180 and 300 g, resume a cold brew
+  after relaunch and finish without a photo or rating.
+- The old comparison menu failed to open on iOS 18.6. A native chooser keeps
+  the date and score, then opens the existing comparison sheet. Measurements
+  are scoped to that sheet because the detail behind it can contain the same
+  values. The new assertions require both Coffee at 18.5 g and Yield at 34 g.
+  Unset quantities stay unknown. A unit can stand alone and hidden fields
+  stay hidden.
+- A separate Debug fixture uses synthetic projections, a temporary guest
+  workspace and no account. It presents the same version terms and action
+  rows. A restricted source cannot confirm public attachment. Loading is
+  distinct from no attached recipes. An unavailable photo has its own retry.
+  A separate published post leaves the private note in the journal. The
+  fixture cannot authorize an account, publish a post or confirm access.
+
 ## Boundaries
 
 The review preserves service, schema, ownership, retry, account, analytics and

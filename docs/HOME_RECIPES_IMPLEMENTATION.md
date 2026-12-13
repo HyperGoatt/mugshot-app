@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-18
+last_verified: 2026-12-12
 ---
 
 # Native Home and Recipes implementation
@@ -31,6 +31,25 @@ privacy. It is implemented in source, generic app/test compilation passes, and
 the focused Home runtime gate passes on iOS 27.0. The current Tier 4 acceptance
 state is recorded below. No replacement TestFlight upload or App Store release
 is claimed.
+
+## Local interface review — 2026-12-12
+
+The [native review](audits/native-redesign-2026-12-12/README.md) covers a
+separate source candidate. Central Home keeps setup first. The quick path
+can still save without a rating. The Journal library uses adaptive filters
+and an editor with Save in the navigation bar. A transient make reads the
+current in-memory entry by ID. The existing workspace still owns saved
+attempts, edits, resumable sessions and conflict resolution. A recipe or
+make that fails to save keeps its current values and shows the error below
+the navigation bar. Tapping a measurement label focuses its number field.
+Edit preparation returns to the entered measurements before another save.
+
+The private entry displays recorded measurements and the separate post
+status. Compare makes reads actuals for both Preparation and older Coffee
+entries. The attachment sheet identifies the version, current audience and
+audience after publication. The restriction on linked instructions and the
+existing eligibility check still apply. Simulator fixtures do not establish
+hosted sync, device reminders, photo recovery or publication acceptance.
 
 ## 2026-09-18 V3 architecture
 

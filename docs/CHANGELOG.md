@@ -6,6 +6,12 @@ last_verified: 2026-12-12
 
 ## 2026-12-12 — Native Journal and capture review
 
+- Separate Home setup, optional measurements and private completion.
+  Keep the selected entry current when logging a make. Make recipe
+  versions, comparison values and the audience after posting readable.
+  Reserve space above the keyboard for full fields and show one dismissal
+  action in a nested form. Keep validation in view, including during
+  recipe corrections and private make retries.
 - Keep Weekly Pour chapter controls clear of the story. Let long drink
   names and dates wrap. Separate photo retry from turning a caption over.
   Put the private-count switch before the share preview and keep it off
