@@ -1,8 +1,21 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-21
 ---
+
+## 2026-12-21 — Home recipe library preview
+
+- Add one editable recipe review for the iOS share sheet, pasted text, chosen
+  screenshots and supported websites. Keep links and unfinished captions for later.
+- Save a drink and selected homemade parts together. Find them by photo or
+  ingredient. Reuse a component, pin a favorite, make a one-off change or
+  explicitly keep an amount as a personal version.
+- Use the shared Capture, Sip and Review screens for Home. Save the private
+  sip before an optional post. Keep source material and reminders private.
+- Add an owner-only compatibility migration and disposable tests. Distribution
+  stays on the previous route pending the
+  [library rollout checks](HOME_RECIPES_IMPLEMENTATION.md).
 
 ## 2026-12-12 — Native Journal and capture review
 

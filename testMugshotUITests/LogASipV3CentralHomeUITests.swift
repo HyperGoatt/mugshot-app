@@ -47,17 +47,17 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(homeContext.waitForExistence(timeout: 3))
         homeContext.tap()
 
-        XCTAssertTrue(app.staticTexts["Start your Home sip"].waitForExistence(timeout: 3))
-        XCTAssertTrue(element(Identifier.homeChooseRecipe, in: app).exists)
-        XCTAssertTrue(element(Identifier.homeChooseMethod, in: app).exists)
-        XCTAssertTrue(element(Identifier.homeQuickLog, in: app).exists)
+        XCTAssertTrue(app.staticTexts["What are you making?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.recipes", in: app).exists)
+        XCTAssertTrue(element("home.newDrink", in: app).exists)
+        XCTAssertTrue(element("logASipV3.home.quick", in: app).exists)
         XCTAssertFalse(app.navigationBars["What did you make?"].exists)
         XCTAssertFalse(app.staticTexts["Home is under construction"].exists)
         attachScreenshot(named: "01-central-add-home-setup-first", app: app)
     }
 
     @MainActor
-    func testHomeQuickLogSavesAnUnratedPrivateSipInTwoInputSurfaces() throws {
+    func testNameOnlyHomeSipReviewsBeforePrivateSave() throws {
         let app = XCUIApplication()
         app.launchArguments = [
             "--ui-testing",
@@ -73,25 +73,44 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(homeContext.waitForExistence(timeout: 3))
         homeContext.tap()
 
-        let quickLog = element(Identifier.homeQuickLog, in: app)
-        XCTAssertTrue(quickLog.waitForExistence(timeout: 3))
+        let quickLog = element("logASipV3.home.quick", in: app)
+        XCTAssertTrue(quickLog.waitForExistence(timeout: 5))
         quickLog.tap()
-        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 3))
+        XCTAssertTrue(element(Identifier.drinkName, in: app).waitForExistence(timeout: 5))
         let quickProgress = element(Identifier.homeProgress, in: app)
         XCTAssertTrue(quickProgress.waitForExistence(timeout: 3))
-        XCTAssertEqual(quickProgress.label, "Step 1 of 2")
+        XCTAssertEqual(quickProgress.label, "Step 1 of 3")
 
         XCTAssertEqual(element(Identifier.drinkName, in: app).value as? String, "Afternoon matcha")
         tapPrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
-        XCTAssertEqual(element(Identifier.homeProgress, in: app).label, "Step 2 of 2")
+        XCTAssertEqual(element(Identifier.homeProgress, in: app).label, "Step 2 of 3")
 
         // Rating, criteria, note, make-again intent, and photo are all optional.
         tapPrimaryAction(in: app)
-        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Review Mugshot"].waitForExistence(timeout: 5))
+        XCTAssertEqual(element(Identifier.homeProgress, in: app).label, "Step 3 of 3")
+        XCTAssertTrue(element(Identifier.primaryAction, in: app).label.contains("Save to Journal"))
+        attachScreenshot(named: "private-review", app: app)
+        tapPrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Unrated"].exists)
-        XCTAssertEqual(element(Identifier.homeProgress, in: app).label, "Step 4 of 4")
+        XCTAssertTrue(element("recipe.pin", in: app).exists)
         attachScreenshot(named: "02-home-quick-log-unrated-private-save", app: app)
+    }
+
+    @MainActor
+    func testTurningOffLibraryRestoresBrewSetup() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "-MugshotRoadmap.recipeLibrary.v1", "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 8))
+        app.buttons["Add"].tap()
+        element(Identifier.homeContext, in: app).tap()
+        XCTAssertTrue(app.staticTexts["Start your Home sip"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(Identifier.homeChooseRecipe, in: app).exists)
+        XCTAssertTrue(element(Identifier.homeChooseMethod, in: app).exists)
+        XCTAssertTrue(element(Identifier.homeQuickLog, in: app).exists)
     }
 
     @MainActor

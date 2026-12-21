@@ -35,6 +35,7 @@ extension HomeRecipeWorkspace {
         records.append(contentsOf: attemptConflicts ?? [])
         records.append(contentsOf: sessions.map(\.attempt))
         records.append(contentsOf: (preparationConflicts ?? []).map(\.attempt))
-        return Set(records.flatMap(\.photoNames))
+        let covers = library.covers.values.flatMap { [$0.original, $0.personal].compactMap { $0 } }
+        return Set(records.flatMap(\.photoNames)).union(covers)
     }
 }

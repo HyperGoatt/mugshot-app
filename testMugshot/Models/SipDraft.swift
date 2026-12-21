@@ -142,7 +142,7 @@ enum HomeMakeAgain: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .yes: return "Yes"
         case .withATweak: return "With a tweak"
-        case .notThisVersion: return "Not this one"
+        case .notThisVersion: return "Not this version"
         }
     }
 }
@@ -387,6 +387,12 @@ struct SipDraft: Identifiable, Codable, Equatable {
     private var v3ManualContextScore: Double?
     var photoFallback: SipPhotoFallback?
     var homeMakeAgain: HomeMakeAgain?
+    /// These are private draft fields, never part of BrewDetails or an attachment.
+    var recipeCup: HomeRecipeContent?
+    var recipeGuideStep: Int?
+    var keepRecipeChanges: Bool?
+    var repeatReminder: String?
+    var recipeGuideStarted: Date?
     /// Owner-only relationship to the reusable bag library. The socially safe
     /// coffee identity is frozen separately in `brewDetails.coffeeBag`.
     private var v3HomeCoffeeBagID: UUID?
@@ -470,8 +476,14 @@ struct SipDraft: Identifiable, Codable, Equatable {
     /// Home persistence keeps this separately so removing criteria restores it.
     var manualOverallScoreForPersistence: Double? { v3ManualOverallScore }
 
+    var isLibraryHome: Bool {
+        guard context == .home || context == .recipe else { return false }
+        return recipeCup != nil || (RoadmapFeatureFlags.libraryEnabled && launchContext.homeAttemptID == nil)
+    }
+
     var includesRecipeBlueprint: Bool {
-        context == .recipe || brewDetails.recipeName?.remoteTrimmedNonEmpty != nil
+        if recipeCup != nil { return false }
+        return context == .recipe || brewDetails.recipeName?.remoteTrimmedNonEmpty != nil
     }
 
     var recipePublicationRequirement: SipRecipePublicationRequirement {
@@ -849,6 +861,18 @@ struct SipDraft: Identifiable, Codable, Equatable {
         guard normalizedContext != currentContext else { return }
 
         context = normalizedContext
+        if currentContext == .home {
+            recipeCup = nil
+            recipeGuideStep = nil
+            recipeGuideStarted = nil
+            keepRecipeChanges = nil
+            repeatReminder = nil
+            homeNextTimeNote = ""
+            launchContext.homeRecipeVersionID = nil
+            launchContext.sourceRecipeIdentityID = nil
+            launchContext.sourceRecipeVersion = nil
+            if RoadmapFeatureFlags.libraryEnabled { brewDetails = BrewDetails() }
+        }
         contextNotes = ""
         contextScore = nil
         contextRatingCriteria = []
@@ -877,6 +901,10 @@ struct SipDraft: Identifiable, Codable, Equatable {
         }
 
         applyContextDefaults(using: preferences)
+        if normalizedContext == .home && RoadmapFeatureFlags.libraryEnabled {
+            visibility = .private
+            rawNoteVisibility = .private
+        }
     }
 
     mutating func clearCafeSession() {

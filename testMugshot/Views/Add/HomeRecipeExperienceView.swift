@@ -66,6 +66,15 @@ struct HomeRecipeExperienceView: View {
     }
 
     var body: some View {
+        if RoadmapFeatureFlags.libraryEnabled && tab == "Recipes" && onBackToJournal != nil && path.isEmpty {
+            RecipeLibraryView(owner: .forUserID(ownerID), origin: "My makes", onClose: { tab = "My makes" },
+                              onCompose: onShare) { use in
+                onShare(use.draft(ownerID: ownerID))
+            }
+        } else { homeCollection }
+    }
+
+    private var homeCollection: some View {
         NavigationStack(path: $path) {
             HomeCollectionList(storageKey: "home.recipes.\(LocalAccountScope.forUserID(ownerID).storageComponent).\(tab).scroll") {
                 Section {
@@ -128,7 +137,13 @@ struct HomeRecipeExperienceView: View {
                     HomeAttemptDetailScreen(store: store, attemptID: id,
                         onRepeat: { recipe, setup in
                             MugshotAnalytics.shared.capture(.homeRecipe(.repeated, hasRecipe: recipe != nil, durationSeconds: 0))
-                            if recipe != nil { startLog(recipe, setup: setup) }
+                            if RoadmapFeatureFlags.libraryEnabled,
+                               let previous = store.workspace.attempts.first(where: { $0.id == id }) {
+                                var use = RecipeUse.repeatSip(previous, in: store.workspace)
+                                if let setup { use.content = setup }
+                                onShare(use.draft(ownerID: ownerID))
+                            }
+                            else if recipe != nil { startLog(recipe, setup: setup) }
                             else if let previous = store.workspace.attempts.first(where: { $0.id == id }) {
                                 let fresh = HomeAttemptRecord(name: previous.name, recipe: previous.recipe,
                                     targets: previous.targets, preparation: setup ?? previous.preparation)
@@ -516,6 +531,12 @@ struct HomeRecipeExperienceView: View {
             draft.launchContext.homeAttemptID = attempt.id
             draft.ratingCriteria = []
             draft.visibility = .friends
+            if RoadmapFeatureFlags.libraryEnabled {
+                draft.recipeCup = attempt.preparation ?? .namedCup(attempt.name)
+                draft.socialCaption = attempt.caption ?? ""
+                draft.rawNoteVisibility = .private
+                draft.launchContext.homeRecipeAttachmentMode = .doNotAttach
+            }
             // Only explicitly public-facing measurements enter the existing post path.
             draft.brewDetails.doseGrams = attempt.actuals.dose
             draft.brewDetails.yieldGrams = attempt.actuals.output

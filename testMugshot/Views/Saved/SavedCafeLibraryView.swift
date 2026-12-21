@@ -5,6 +5,8 @@ struct SavedTabView: View {
     var onLogVisitRequested: ((Cafe) -> Void)? = nil
     var onAuthenticationRequired: ((_ title: String, _ message: String) -> Void)? = nil
 
+    var onComposeRecipe: ((SipDraft) -> Void)?
+    @State private var recipesOpen = false
     @EnvironmentObject private var authModel: AppAuthModel
     @EnvironmentObject private var tabCoordinator: TabCoordinator
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -97,6 +99,7 @@ struct SavedTabView: View {
                     cafeLibrary
                 } else if let currentUserID = authModel.authenticatedUser?.id {
                     MugshotScreenHeader("Saved", subtitle: "Plan places together")
+                    recipesRow
 
                     if showsSectionPicker {
                         savedSectionPicker
@@ -115,6 +118,7 @@ struct SavedTabView: View {
             .frame(maxWidth: 712)
             .frame(maxWidth: .infinity)
             .background(Color.creamWhite)
+            .accessibilityHidden(recipesOpen)
             .onChange(of: selectedCategory) { _, _ in searchFocused = false }
             .onChange(of: sortRaw) { _, _ in searchFocused = false }
             .onChange(of: densityRaw) { _, _ in searchFocused = false }
@@ -130,6 +134,20 @@ struct SavedTabView: View {
                 await refreshLibrary()
             }
         }
+        .allowsHitTesting(!recipesOpen)
+        .opacity(recipesOpen ? 0 : 1)
+        .overlay {
+            // Stay inside Saved so the tab bar, cafe filters and return position
+            // survive a visit to Recipes or a round trip to the sip composer.
+            if recipesOpen {
+                let owner = LocalAccountScope.forUserID(authModel.authenticatedUser?.id)
+                RecipeLibraryView(owner: owner, origin: "Saved", onClose: { recipesOpen = false },
+                                  onCompose: openRecipeDraft) { use in
+                    openRecipeDraft(use.draft(ownerID: owner.userID))
+                }.id(owner)
+            }
+        }
+        .onChange(of: authModel.authenticatedUser?.id) { _, _ in recipesOpen = false }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .detail(let cafe):
@@ -233,6 +251,19 @@ struct SavedTabView: View {
         )
     }
 
+    private func openRecipeDraft(_ draft: SipDraft) {
+        onComposeRecipe?(draft)
+    }
+
+    @ViewBuilder private var recipesRow: some View {
+        if RoadmapFeatureFlags.libraryEnabled, onComposeRecipe != nil {
+            RecipeLibraryRow(owner: .forUserID(authModel.authenticatedUser?.id)) {
+                searchFocused = false
+                recipesOpen = true
+            }
+        }
+    }
+
     private var cafeLibrary: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -246,6 +277,7 @@ struct SavedTabView: View {
                     }
                 }
 
+                recipesRow
                 Section {
                     cafeLibraryControls
 

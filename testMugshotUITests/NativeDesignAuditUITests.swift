@@ -50,7 +50,7 @@ final class NativeDesignAuditUITests: XCTestCase {
             let option = app.buttons["logASipV3.context.\(context)"]
             XCTAssertTrue(option.waitForExistence(timeout: 8))
             XCTAssertTrue(option.isSelected)
-            let action = context == "cafe" ? "logASipV3.photoFallback.missed" : "logASipV3.home.quickLog"
+            let action = context == "cafe" ? "logASipV3.photoFallback.missed" : "logASipV3.home.quick"
             XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 4))
             capture("shortcut-\(context)", in: app)
             app.terminate()
@@ -1479,10 +1479,10 @@ final class NativeDesignAuditUITests: XCTestCase {
         app.buttons["logASipV3.context.elsewhere"].tap()
         capture("elsewhere", in: app)
         app.buttons["logASipV3.context.home"].tap()
-        XCTAssertTrue(app.staticTexts["Start your Home sip"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["What are you making?"].waitForExistence(timeout: 4))
         capture("home", in: app)
-        app.buttons["logASipV3.home.quickLog"].tap()
-        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 4))
+        app.buttons["logASipV3.home.quick"].tap()
+        XCTAssertTrue(app.textFields["logASipV3.drinkName"].waitForExistence(timeout: 4))
         capture("home-quick", in: app)
     }
 

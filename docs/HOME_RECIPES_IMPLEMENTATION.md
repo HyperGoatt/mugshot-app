@@ -1,36 +1,192 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-21
 ---
 
 # Native Home and Recipes implementation
 
 ## Release state
 
-The approved Home and Recipes plan is implemented in native source and
-production-configured. Production is aligned to migration
-`20260916020417_home_recipe_http_conflicts.sql`, and
-`MugshotRoadmap.homeRecipes.v1` now defaults on while retaining an explicit
-stored `false` as a data-preserving rollback switch. The browser gallery remains
-design evidence rather than production navigation.
+The photo library is a development preview. Debug enables it by default.
+Distribution keeps the existing [Home Sip V3](HOME_SIP_V3_AMENDMENT_2026-09-18.md)
+setup and quick log. The baseline Home server contract was deployed through
+`20260916020417_home_recipe_http_conflicts.sql`. The additional library
+migration in this branch has only been exercised on disposable databases.
+An older device installation, an app launch or a Simulator pass does not
+establish physical or TestFlight acceptance for this preview.
 
-Current source implements [Home Sip V3](HOME_SIP_V3_AMENDMENT_2026-09-18.md).
-Central Add > Log a Sip > Home remains inside the production composer and opens
-setup-first; **Already made it? Quick log** is a visible secondary route. Journal
-> Home continues to provide the full My makes / Recipes workspace. Existing
-account-scoped data, immutable versions, historical attempts, attribution, and
-production schema remain intact. The already-distributed TestFlight 0.5.3 (8)
-still contains its historical under-construction placeholder and is not evidence
-for this source candidate.
+## Recipe library and Home preview — 2026-12-21
 
-The 2026-09-15 and 2026-09-17 acceptance records remain historical evidence for
-their candidates. Home Sip V3 changes central navigation, preparation breadth,
-reflection evidence, save/share sequencing, method identity, and publishing
-privacy. It is implemented in source, generic app/test compilation passes, and
-the focused Home runtime gate passes on iOS 27.0. The current Tier 4 acceptance
-state is recorded below. No replacement TestFlight upload or App Store release
-is claimed.
+This section supersedes earlier descriptions of the default screen, recipe
+intake and the save and share sequence **when the preview is enabled**.
+The dated reviews below describe their own candidates. The existing workspace
+continues to own saved recipes, immutable versions, attempts and brew sessions.
+
+### From a shared post to one saved drink
+
+1. Choose Mugshot in the iOS share sheet. A clear cafe share follows the place
+   flow. A recipe with usable text opens one editable review. An ambiguous
+   share offers **Save a recipe** and **Save a cafe**. The person can switch
+   from a recipe to the cafe picker.
+2. Text, a pasted caption and a chosen screenshot feed the same reader.
+   Apple Vision reads the image on the device. Check the highlighted warning
+   against the original text. The reader preserves a range, a splash or a
+   missing unit without converting it into an invented quantity. Additional
+   details fill gaps without undoing an edited or removed row.
+3. For a supported website, Mugshot reads Recipe JSON-LD, then marked
+   ingredient and instruction fields, then readable recipe text. It asks
+   which drink to save for distinct results.
+   A short or restricted social link alone cannot establish a recipe. Keep
+   it for later, paste a caption or add a screenshot. There is no video
+   transcription, social sign-in, scraping or automatic video cover download.
+4. **Ingredients & steps** opens the drink. The amount of syrup in one latte
+   belongs to the latte. A syrup batch has its own ingredients, yield and
+   instructions. Recognized homemade components start selected together.
+   Deselecting one leaves its serving on the drink. A mention alone creates
+   no batch. A person can choose an existing component in the in-app review.
+5. **Save to Recipes** in the extension secures the selection in a protected
+   local inbox. **Ready for Mugshot** is a handoff receipt. When Mugshot is
+   active it writes the whole drink, selected components and receipt together.
+   It removes the pending item only after a successful write. No second save
+   is required. **Keep for later** preserves unfinished captions in **To review**.
+   Reopen the draft to preview the text or remove it with confirmation. Cancel
+   creates no new entry.
+
+The app writes each selection once. Replaying the same request returns the
+same drink. A repeated recognized source can open the earlier recipe or add
+missing components while keeping personal changes and the original cover.
+Two creators can use the same drink name. Website recipe names distinguish drinks on the same page.
+Short and expanded social URLs can remain distinct if the source does not
+provide a common post identifier.
+
+### Finding it again
+
+**Saved → Recipes**, **Journal → Recipes** and **Home → All recipes** show
+one owner’s collection. The first drink gets a wide image and linked component
+cards. For several drinks, the newest save appears first in a two-column grid.
+A new sip changes the label to **Made today** and keeps the original position
+and cover. One column and stacked controls accommodate larger text.
+
+The photo button selects a private replacement with a confirmation and a
+restore action. Missing or unreadable art shows Mugsy. A photo added to a sip
+belongs to that Journal entry. It never silently replaces the recipe photo.
+
+**Ingredients** follows exact linked versions. Cinnamon can find pumpkin syrup
+and a latte labeled **Via pumpkin syrup**. Each result appears once. Opening
+a component shows its method and drinks that use it. **Use in a drink** starts
+the visual builder with that component selected. A new drink can start from
+photos, a base, ingredient search or **Write it down**. **Add to this cup**
+uses a combination once. **Save as a new recipe** keeps it for reuse.
+
+### The daily path
+
+- **Add → Home** leads with a search and name field. A name alone is enough
+  for a private sip. Make again offers the last completed drink and one pin.
+  A duplicate or missing pin leaves room for the next distinct recent drink.
+- A repeat opens today’s setup. The cup uses a change made today, then a
+  recipe exception, then the usual coffee and equipment for that method.
+  A remembered coffee can outlast the bag. There are no balances, stock
+  deductions, restock messages or setup prerequisites.
+- On the drink, **Make this** starts at instruction one. Start a timer only
+  on request. A component detour returns to the same instruction. **I made it**
+  skips the instructions. A recipe with no steps offers no invented guidance.
+- **Capture → Sip → Review Mugshot** uses the shared composer. Home omits
+  place reflection. Score, flavors, criteria, a Journal note and **Would you
+  make it again?** are optional for a private save. **With a tweak** can add
+  a private reminder. Going back within this sip keeps its photo and reflection.
+  Starting another sip resets the audience, tags, photo, notes and scores.
+- Changing 20 ml to 15 ml affects this cup. Only choosing to keep the amount
+  and then saving the sip creates **My usual**. **See original** still shows
+  20 ml on the same tile. Retrying a failed preference update uses the
+  existing sip and checks its version before applying anything.
+- **Private** ends with **Save to Journal**. Friends and Everyone require a
+  score, caption and a personal photo or explicit Mugsy choice. Tagging leaves
+  the audience choice unchanged. Friends posts stay out of Everyone Feed
+  and can appear on eligible public profiles under existing profile settings.
+  The note starts private and can only match or narrow the post audience.
+  Returning to Private drops tags. A reminder, source image, recipe and
+  linked batches stay out of the new post. Existing protected post drafts
+  follow their original recovery path.
+
+### Storage and rollout boundaries
+
+The Debug share extension uses `Info-RecipePreview.plist` to accept a
+single image. Distribution retains its existing text and link activation
+until the image route is explicitly enabled at release. The app group has
+separate development and distribution inboxes. Only the
+active owner can submit or acknowledge an entry. Guest adoption copies and
+checks the request before removal. Source text stays in the review draft.
+The private recipe retains its source credit and link where supplied.
+The owner export includes pending reviews, local workspace records and
+referenced private photos. Account deletion removes the local account data.
+
+Library metadata is optional on the existing schema-version-1 document.
+Covers use private image files outside the document. The new writer preserves
+the existing owner, revision, replay, size and immutable-version checks. A
+legacy update keeps library metadata and surviving captions by sip ID. A
+missing library writer leaves the local change pending. An interrupted image
+download can be retried without uploading a missing local file. See the
+[server rollout](SUPABASE_RELEASE_WORKFLOW.md) and
+[data flow](REAL_DATA_FLOW_STATUS.md).
+
+`MugshotRoadmap.recipeLibrary.v1` restores the prior route when false.
+`MugshotRoadmap.recipeShare.v1` can pause new extension submissions separately.
+The library requires the existing `MugshotRoadmap.homeRecipes.v1` feature.
+`MugshotRoadmap.homeSipV3Route.v1` still controls the central composer.
+Switches preserve pending imports, versions, sip drafts and local media.
+An in-progress library cup can finish during rollback.
+
+### Verification and launch gates
+
+Use `RecipeCollectionTests`, `HomeRecipeWorkspaceTests`,
+`RecipeLibraryUITests`, `LogASipV3CentralHomeUITests` and
+`HomeRecipesJourneyUITests` for the core journeys. The disposable
+[database contract](../supabase/tests/home_recipe_library_compatibility.sql)
+exercises owner denial, duplicate saves, stale writes and legacy preservation.
+
+#### Local evidence — 2026-12-21
+
+The iPhone 17 Pro Simulator ran iOS 27.0 and the Debug app using the
+repository version 0.5.3 (8). A local source app supplied one synthetic
+example per case through the iOS share sheet. The seven handoffs passed.
+These measurements run from the share sheet screenshot to the first
+Mugshot screen screenshot. They include automated taps and test waits.
+They cannot predict speed or recognition rates for live social apps.
+
+| Supplied example | Observed result | Elapsed |
+| --- | --- | --- |
+| TikTok-format URL and caption, app closed | One preview. One confirmation queued the latte, syrup and foam. Opening Mugshot showed all three. | 4.7 s |
+| Caption alone | Editable preview | 4.7 s |
+| Chosen screenshot | Editable preview with serving rows and a review warning | 5.6 s |
+| Chosen screenshot and URL | Editable preview with source | 5.7 s |
+| TikTok-format URL alone | Choice of recipe or cafe. Keeping the recipe and returning to Mugshot showed To review. | 4.7 s |
+| Instagram-format URL alone | Choice of recipe or cafe. Cancel ended the review. | 4.0 s |
+| Apple Maps URL | Existing Find a cafe screen | 4.8 s |
+
+The Simulator journeys also covered a first save, a larger library, name-only
+logging, returning from a component, personal amounts after relaunch, a private
+save after audience changes, and the previous Home route. A separate sample
+collection contained 313 records. The first drink and grid also opened on an
+iPhone SE (3rd generation) Simulator running iOS 18.6. Automated accessibility
+checks included hit regions, clipping and descriptions, with separate
+large-text checks for recipe navigation and the friend picker.
+
+The device build used a local build number override for 0.5.3 (30).
+Signatures, version numbers and development profiles passed for the app
+and all three extensions. This is build evidence only.
+
+#### Before distribution
+
+Verify the migration on an isolated hosted
+backend and check the older and newer clients together. Exercise permitted
+TikTok, Instagram and website examples on a signed iPhone. Record input
+types, app versions, time to a correct preview and missing or incorrect facts.
+Test a cold launch, resume, offline recovery, restricted sources and real
+VoiceOver navigation. Inspect a post as owner, friend and outsider with
+disposable accounts. Confirm the private sip survives an interrupted post
+and a retry creates at most one published sip. Do not log personal source
+content. TestFlight remains a separate owner-authorized release step.
 
 ## Local interface review — 2026-12-12
 
@@ -329,7 +485,9 @@ The acceptance branch `home-recipes-acceptance`
 (`rfjbunvhidcyyzyzcyvh`) contained only synthetic `.invalid` users and disabled
 schedules. It was deleted after the final hosted runs, stopping its hourly charge.
 
-## Remaining rollout gates
+## Earlier Home Sip V3 rollout gates
+
+These gates describe the earlier route. Use the [current preview gates](#verification-and-launch-gates) for the photo library.
 
 Home Sip V3 is present in source and defaults on behind its independent,
 data-preserving route flag. The remaining gates are:

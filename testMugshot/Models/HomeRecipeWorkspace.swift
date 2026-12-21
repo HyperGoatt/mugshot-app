@@ -557,6 +557,7 @@ struct HomeAttemptRecord: Identifiable, Codable, Equatable, Sendable {
     var ratingCriteria: [SipRatingCriterionSnapshot] = []
     var sensorySnapshot: SipSensorySnapshot?
     var reaction = ""
+    var caption: String?
     var privateNote = ""
     var nextTimeNote = ""
     var makeAgain: HomeMakeAgain?
@@ -602,7 +603,7 @@ struct HomeAttemptRecord: Identifiable, Codable, Equatable, Sendable {
 extension HomeAttemptRecord {
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, name, recipe, targets, preparation, actuals, rating,
-             manualRating, ratingCriteria, sensorySnapshot, reaction, privateNote,
+             manualRating, ratingCriteria, sensorySnapshot, reaction, caption, privateNote,
              nextTimeNote, makeAgain, batchID, batchSourceAttemptID, photoNames,
              savedAt, publicationDraftID, publicationStatus
     }
@@ -621,6 +622,7 @@ extension HomeAttemptRecord {
         ratingCriteria = try values.decodeIfPresent([SipRatingCriterionSnapshot].self, forKey: .ratingCriteria) ?? []
         sensorySnapshot = try values.decodeIfPresent(SipSensorySnapshot.self, forKey: .sensorySnapshot)
         reaction = try values.decodeIfPresent(String.self, forKey: .reaction) ?? ""
+        caption = try values.decodeIfPresent(String.self, forKey: .caption)
         privateNote = try values.decodeIfPresent(String.self, forKey: .privateNote) ?? ""
         nextTimeNote = try values.decodeIfPresent(String.self, forKey: .nextTimeNote) ?? ""
         makeAgain = try values.decodeIfPresent(HomeMakeAgain.self, forKey: .makeAgain)
@@ -687,6 +689,7 @@ struct HomeRecipeEditorDraft: Identifiable, Codable, Equatable, Sendable {
 
 struct HomeRecipeWorkspace: Codable, Equatable, Sendable {
     var schemaVersion = 1
+    var collection: RecipeCollection?
     var recipes: [HomeRecipeRecord] = []
     var attempts: [HomeAttemptRecord] = []
     var sessions: [HomePreparationSession] = []
@@ -733,6 +736,9 @@ extension HomeRecipeWorkspace {
     /// variants, independent makes and unfinished work remain recoverable.
     func reconciling(local: HomeRecipeWorkspace) -> HomeRecipeWorkspace {
         var merged = self
+        if let localCollection = local.collection {
+            merged.collection = library.merging(localCollection)
+        }
         var retained = retainedVersions ?? []
         for saved in local.retainedVersions ?? [] where !retained.contains(where: { $0.reference == saved.reference }) {
             retained.append(saved)

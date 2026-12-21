@@ -1,8 +1,31 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-25
+last_verified: 2026-12-21
 ---
+
+## Home recipe preview — 2026-12-21
+
+An extension request enters the current owner's app-group inbox. The app
+checks the account again and commits all selected recipes and their receipt
+in one workspace write. It acknowledges only after that write. Manual review
+uses the same writer. Guest adoption verifies the destination first. Export
+and local deletion include retained owner requests. Screenshot text is read
+on device. The website reader requests eligible HTTPS pages without cookies
+and bounds response size and time. It never reads a social video.
+
+A recipe portion links to an exact version. The immutable source, current
+preference and actual sip remain distinguishable. A private attempt and its
+chosen photos must be durable before a linked social draft starts. Retry
+uses the same identity. Only an explicit next-time choice can replace an
+amount. Failure of that separate save leaves the original sip in Journal.
+
+The [new contract](SUPABASE_RELEASE_WORKFLOW.md) is local only. It preserves
+the version-1 document and uses an owner check before new library media
+uploads. The versioned writer never falls back to a writer that discards
+the new fields. The [screen and privacy rules](HOME_RECIPES_IMPLEMENTATION.md)
+apply while the preview is enabled. Older Home sections document the prior
+distribution route.
 
 ## Mugsy attention and completion signals — 2026-11-25
 

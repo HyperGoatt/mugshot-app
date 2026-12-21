@@ -288,6 +288,15 @@ final class OwnerDataExportService {
             }
             try requireActiveOwner(ownerID)
             object["local_home_recipes_and_attempts"] = try Self.jsonObject(from: localHomeWorkspace)
+            if let inbox = RecipeInbox.shared {
+                let report = try inbox.report(for: LocalAccountScope.user(ownerID).defaultsComponent)
+                try requireActiveOwner(ownerID)
+                object["pending_recipe_imports"] = try Self.jsonObject(from: report.entries)
+                if report.unreadable > 0 {
+                    completeness = .partial
+                    omittedCollections.append("Some pending recipe imports could not be opened. Original files preserved.")
+                }
+            }
         } catch {
             try requireActiveOwner(ownerID)
             completeness = .partial

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-24
+last_verified: 2026-12-21
 ---
 
 # Product roadmap
@@ -15,21 +15,14 @@ development-device installation, owner acceptance and TestFlight delivery are
 tracked separately in [the feature record](WEEKLY_POUR.md). It adds no push
 schedule or production backend changes.
 
-## Home Sip V3 implemented; acceptance is the active gate
+## Home recipe library preview
 
-The complete find/create → make or quick log → reflect → privately save → improve
-→ optionally share loop is implemented in current source. Central Add > Log a
-Sip > Home stays inside the production composer and opens setup-first; its visible
-quick shortcut contains only Capture and Reflection. Journal > Home retains the
-full My makes / Recipes workspace. The catalog now includes coffee, matcha,
-hojicha, tea, components, complete drinks, and custom preparations. Existing
-Home data, immutable versions, privacy, and Journal collections remain intact.
-
-The next product gate is one consolidated Tier 4 runtime acceptance pass followed
-by owner-promoted physical testing. The already-distributed TestFlight 0.5.3 (8)
-still contains its historical placeholder; replacement upload remains a separate
-explicit authorization and release gate.
-[Implementation evidence and rollout requirements](HOME_RECIPES_IMPLEMENTATION.md).
+The development app now connects recipe intake, a single private photo
+library, ingredient discovery, reuse and the shared Home sip composer.
+Distribution keeps the existing setup-first route. The next review covers
+actual iPhone shares, accessibility and private sync on a disposable hosted
+project. See [Home and Recipes](HOME_RECIPES_IMPLEMENTATION.md) for the
+screen sequence, compatibility requirements and launch gates.
 
 ## Now: real notifications and TestFlight learning
 

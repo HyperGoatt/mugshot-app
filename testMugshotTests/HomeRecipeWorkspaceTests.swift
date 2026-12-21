@@ -247,6 +247,49 @@ struct HomeRecipeWorkspaceTests {
         #expect(otherDevice.workspace.attempts.isEmpty)
     }
 
+    @Test func libraryCoverWaitsForACompatibleWriterAndAnotherDeviceCanRetryADownload() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("HomeRecipeTests-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let transport = HomeWorkspaceTransportFixture()
+        let owner = LocalAccountScope.user(UUID())
+        let store = HomeRecipeWorkspaceStore(root: root, transport: transport)
+        store.activate(owner)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+            UIColor.brown.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        var recipe = RecipeReader.read("Vanilla latte\n20 ml vanilla syrup\nPour over espresso.")
+        let imageData: Data = try #require(image.jpegData(compressionQuality: 0.8))
+        recipe.cover = imageData
+        let id = try store.accept(recipe, owner: owner)
+        let name = try #require(store.workspace.library.covers[id.uuidString]?.original)
+        transport.libraryReady = false
+        await store.synchronize()
+        #expect(transport.uploads.isEmpty)
+        #expect(transport.operations.isEmpty)
+        #expect(store.workspace.pendingOperationID != nil)
+        #expect(store.photo(name) != nil)
+        transport.libraryReady = true
+        await store.synchronize()
+        #expect(transport.uploads == [name])
+        #expect(store.workspace.pendingOperationID == nil)
+
+        transport.failDownloadOnce = true
+        let second = HomeRecipeWorkspaceStore(root: root.appendingPathComponent("AnotherDevice"), transport: transport)
+        second.activate(owner)
+        await second.synchronize()
+        #expect(second.workspace.record(id)?.displayName == "Vanilla latte")
+        #expect(second.photo(name) == nil)
+        #expect(second.errorMessage != nil)
+        try second.setHomePin(recipe: id)
+        await second.synchronize()
+        #expect(second.workspace.library.pin?.recipe == id)
+        #expect(second.photo(name) != nil)
+        #expect(transport.downloads == [name, name])
+        #expect(transport.uploads == [name])
+        #expect(second.errorMessage == nil)
+    }
+
     @Test func inFlightAccountSwitchCannotApplyOldWorkspaceOrPhoto() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("HomeRecipeTests-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -716,6 +759,11 @@ private final class HomeWorkspaceTransportFixture: HomeRecipeWorkspaceTransport 
     var downloads: [String] = []
     var operations: [UUID?] = []
     var failWorkspaceOnce = false
+    var libraryReady = true
+    var failDownloadOnce = false
+    func requireLibraryWriter(ownerID: UUID) async throws {
+        if !libraryReady { throw URLError(.unsupportedURL) }
+    }
     var onSynchronize: (() -> Void)?
     func fetch(ownerID: UUID) async throws -> HomeRecipeWorkspace { remote }
     func synchronize(_ workspace: HomeRecipeWorkspace, ownerID: UUID) async throws -> HomeRecipeWorkspace {
@@ -734,6 +782,7 @@ private final class HomeWorkspaceTransportFixture: HomeRecipeWorkspaceTransport 
     }
     func downloadPhoto(name: String, ownerID: UUID) async throws -> Data {
         downloads.append(name)
+        if failDownloadOnce { failDownloadOnce = false; throw URLError(.notConnectedToInternet) }
         return try #require(bytes[name])
     }
 }
