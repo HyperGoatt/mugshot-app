@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11400000000000000000001 /* MugsyPoseCamera.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E800172F00000000000017 /* MugsyPoseCamera.png */; };
+		A11400000000000000000002 /* MugsyPoseGuide.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801012F00000000000101 /* MugsyPoseGuide.png */; };
+		A11400000000000000000003 /* MugsyPoseTasting.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E80200000000000000000B /* MugsyPoseTasting.png */; };
 		70A000032F00000000000003 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 70A000022F00000000000002 /* Supabase */; };
 		71B600012F00000000000001 /* MugshotWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 71B600032F00000000000003 /* MugshotWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		72C000032F00000000000003 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 72C000022F00000000000002 /* PostHog */; };
@@ -139,6 +142,11 @@
 			membershipExceptions = (
 				Design/BrandColors.swift,
 				Design/MugshotToolbarAction.swift,
+				Recipes/RecipeInbox.swift,
+				Recipes/RecipeImportReview.swift,
+				Recipes/RecipeSource.swift,
+				Recipes/RecipeSourceLoader.swift,
+				Recipes/RecipeWebsite.swift,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
 		};
@@ -152,6 +160,7 @@
 		73D7000E2F0000000000000E /* Exceptions for "MugshotShareExtension" folder in "MugshotShareExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Info-RecipePreview.plist,
 				Info.plist,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
@@ -557,6 +566,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11400000000000000000001 /* MugsyPoseCamera.png in Resources */,
+				A11400000000000000000002 /* MugsyPoseGuide.png in Resources */,
+				A11400000000000000000003 /* MugsyPoseTasting.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -982,7 +994,7 @@
 				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = R389G6U968;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = MugshotShareExtension/Info.plist;
+				INFOPLIST_FILE = "MugshotShareExtension/Info-RecipePreview.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

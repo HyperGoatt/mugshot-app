@@ -1007,7 +1007,7 @@ final class testMugshotUITests: XCTestCase {
         let home = v3Element("logASipV3.context.home", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 3))
         home.tap()
-        let quickLog = app.buttons["logASipV3.home.quickLog"]
+        let quickLog = app.buttons["logASipV3.home.quick"]
         XCTAssertTrue(quickLog.waitForExistence(timeout: 4))
         try auditCapture("Home setup", in: app)
         quickLog.tap()
@@ -1021,10 +1021,12 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["How was the sip?"].waitForExistence(timeout: 4))
         try auditCapture("Home score", in: app)
 
-        // The current quick log keeps the optional rating and make-again choice
-        // on the same step. Continuing commits a private make.
+        // Home uses the same review page before saving a private sip.
         let sipScore = v3Element("logASipV3.sipScore", in: app)
         tapAfterRevealing(sipScore, in: app)
+        tapV3PrimaryAction(in: app)
+        XCTAssertTrue(app.staticTexts["Review Mugshot"].waitForExistence(timeout: 5))
+        try auditCapture("Private Home review", in: app)
         tapV3PrimaryAction(in: app)
         XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 5))
         try auditCapture("Saved privately", in: app)
@@ -1032,6 +1034,9 @@ final class testMugshotUITests: XCTestCase {
 
     @MainActor
     private func auditCapture(_ step: String, in app: XCUIApplication) throws {
+        let previous = continueAfterFailure
+        continueAfterFailure = true
+        defer { continueAfterFailure = previous }
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
             let node = issue.element.map { "\($0.debugDescription) \($0.frame) \($0.identifier) \($0.label)" }
             let diagnostic = XCTAttachment(string: "\(issue.detailedDescription)\n\(node ?? "Unattributed")")

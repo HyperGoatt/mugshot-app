@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-21
 ---
 
 # Repository map
@@ -46,7 +46,10 @@ via `scripts/render-mugsy-catalog.py`, without launching a Simulator.
 `Services/Supabase/HomeRecipeWorkspaceService.swift`,
 `Views/Add/HomeSipV3SetupView.swift`, `LogASipV3ProductionViews.swift`, and the
 remaining `Views/Add/Home*` recipe screens contain the default-on,
-production-configured native flow.
+production-configured native flow. The development preview uses
+`Models/RecipeCollection.swift`, `Services/RecipeCollectionStore.swift`,
+`Views/Add/Recipe*.swift` and the shared Log a Sip composer.
+`RecipeCollectionTests` and `RecipeLibraryUITests` cover the preview.
 Focused coverage lives in `testMugshotTests/HomeRecipeWorkspaceTests.swift`,
 `testMugshotTests/HomeRecipeHostedIntegrationTests.swift`,
 `testMugshotUITests/HomeRecipesJourneyUITests.swift`, and the `qa/pglite/home-*`
@@ -65,9 +68,10 @@ MugshotShareExtension compile the same `testMugshot/Design/BrandColors.swift`
 source. The app and the share extension also share
 `Design/MugshotToolbarAction.swift` for text actions in native navigation
 bars. The Xcode project controls target membership. The share extension
-owns the local request form. The app drains the queue through
-`PendingPlaceImportCoordinator` and presents destination recovery in
-`MainTabView`.
+hosts the local request form. `testMugshot/Recipes` shares the reader,
+review UI and protected inbox with the app. `RecipeInboxCoordinator`
+commits library selections in the app. `PendingPlaceImportCoordinator`
+retains the cafe queue and destination recovery in `MainTabView`.
 
 ## App entry and shell
 

@@ -280,7 +280,7 @@ final class MugshotContrastUITests: XCTestCase {
         XCTAssertTrue(app.buttons["logASipV3.photoFallback.missed"].waitForExistence(timeout: 5))
         try check("cafe", in: app)
         app.buttons["logASipV3.context.home"].tap()
-        XCTAssertTrue(app.buttons["logASipV3.home.quickLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["logASipV3.home.quick"].waitForExistence(timeout: 5))
         try check("home", in: app)
     }
 }

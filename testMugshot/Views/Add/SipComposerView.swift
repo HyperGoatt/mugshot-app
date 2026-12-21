@@ -3419,7 +3419,7 @@ struct LogVisitView: View {
                             || draft.launchContext.homeRecipeAttachmentMode == .fullDetails)
                         ? draft.recipePublication
                         : nil,
-                    homeRecipeAttachments: draft.launchContext.homeRecipeAttachments,
+                    homeRecipeAttachments: draft.isLibraryHome ? [] : draft.launchContext.homeRecipeAttachments,
                     homeAttemptID: draft.launchContext.homeAttemptID,
                     taggedCompanions: draft.taggedCompanions,
                     cafeSession: makePendingCafeSessionLink(userID: authenticatedUser.id),
@@ -4479,6 +4479,7 @@ struct LogVisitView: View {
     }
 
     private var submissionBrewDetails: BrewDetails {
+        if draft.recipeCup != nil { return .empty }
         var details = draft.brewDetails
         details.orderNotes = draft.orderNotes.remoteTrimmedNonEmpty
         details.tags = draft.tags.isEmpty ? nil : draft.tags

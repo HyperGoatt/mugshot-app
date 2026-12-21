@@ -7,7 +7,19 @@ import UserNotifications
 /// replaces a newer local edit or treats a failed write as a successful save.
 @MainActor
 final class HomeRecipeWorkspaceStore: ObservableObject {
-    static let shared = HomeRecipeWorkspaceStore()
+    static let shared: HomeRecipeWorkspaceStore = {
+        #if DEBUG && targetEnvironment(simulator)
+        // A journey gets its own disposable collection, including across relaunches.
+        let key = "--ui-testing-recipe-library="
+        if MugshotLaunchEnvironment.isUITesting,
+           let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(key) }),
+           let id = UUID(uuidString: String(argument.dropFirst(key.count))) {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("Recipes-" + id.uuidString)
+            return HomeRecipeWorkspaceStore(root: root)
+        }
+        #endif
+        return HomeRecipeWorkspaceStore()
+    }()
     @Published private(set) var workspace = HomeRecipeWorkspace()
     @Published private(set) var scope = LocalAccountScope.guest
     @Published var errorMessage: String?
@@ -41,7 +53,7 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         self.root = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MugshotHomeRecipes", isDirectory: true)
     }
-    private func directory(_ scope: LocalAccountScope) -> URL { root.appendingPathComponent(scope.storageComponent, isDirectory: true) }
+    func directory(_ scope: LocalAccountScope) -> URL { root.appendingPathComponent(scope.storageComponent, isDirectory: true) }
     private func file(_ scope: LocalAccountScope) -> URL { directory(scope).appendingPathComponent("workspace-v1.json") }
 
     /// Read an explicit owner's durable state without activating that account.
@@ -90,6 +102,9 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         let target = LocalAccountScope.user(userID)
         var account = FileManager.default.fileExists(atPath: file(target).path)
             ? try JSONDecoder().decode(HomeRecipeWorkspace.self, from: Data(contentsOf: file(target))) : HomeRecipeWorkspace()
+        if let guestCollection = guest.collection {
+            account.collection = account.library.merging(guestCollection)
+        }
         account.recipes += guest.recipes.filter { item in !account.recipes.contains { $0.id == item.id } }
         account.attempts += guest.attempts.filter { item in !account.attempts.contains { $0.id == item.id } }
         account.sessions += guest.sessions.filter { item in !account.sessions.contains { $0.id == item.id } }
@@ -145,28 +160,33 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         }
     }
 
-    func saveRecipe(_ draft: HomeRecipeEditorDraft) throws -> UUID {
+    static func stageRecipe(_ draft: HomeRecipeEditorDraft, in state: inout HomeRecipeWorkspace) throws {
         if let message = draft.content.validationMessage { throw HomeRecipeWorkspaceError.invalid(message) }
         let id = draft.recipeID ?? draft.id
+        guard !state.wouldCreateCycle(recipeID: id, content: draft.content) else {
+            throw HomeRecipeWorkspaceError.invalid("A recipe cannot link back to itself.")
+        }
+        for reference in draft.content.ingredients.compactMap(\.recipe) {
+            guard state.recipes.contains(where: { $0.id == reference.recipeID && $0.versions.contains { $0.id == reference.versionID } }) else {
+                throw HomeRecipeWorkspaceError.unavailableReference
+            }
+        }
+        if let index = state.recipes.firstIndex(where: { $0.id == id }) {
+            guard state.recipes[index].current?.id == draft.baseVersionID else { throw HomeRecipeWorkspaceError.conflict }
+            try Self.validateAttribution(draft.content, previous: state.recipes[index].current?.content)
+            if state.recipes[index].current?.content != draft.content {
+                state.recipes[index].versions.append(HomeRecipeVersion(number: (state.recipes[index].current?.number ?? 0) + 1, content: draft.content))
+            }
+        } else {
+            state.recipes.append(HomeRecipeRecord(id: id, versions: [HomeRecipeVersion(content: draft.content)]))
+        }
+        state.recipeDrafts.removeAll { $0.id == draft.id }
+    }
+
+    func saveRecipe(_ draft: HomeRecipeEditorDraft) throws -> UUID {
+        let id = draft.recipeID ?? draft.id
         try mutate { state in
-            guard !state.wouldCreateCycle(recipeID: id, content: draft.content) else {
-                throw HomeRecipeWorkspaceError.invalid("A recipe cannot link back to itself.")
-            }
-            for reference in draft.content.ingredients.compactMap(\.recipe) {
-                guard state.recipes.contains(where: { $0.id == reference.recipeID && $0.versions.contains { $0.id == reference.versionID } }) else {
-                    throw HomeRecipeWorkspaceError.unavailableReference
-                }
-            }
-            if let index = state.recipes.firstIndex(where: { $0.id == id }) {
-                guard state.recipes[index].current?.id == draft.baseVersionID else { throw HomeRecipeWorkspaceError.conflict }
-                try Self.validateAttribution(draft.content, previous: state.recipes[index].current?.content)
-                if state.recipes[index].current?.content != draft.content {
-                    state.recipes[index].versions.append(HomeRecipeVersion(number: (state.recipes[index].current?.number ?? 0) + 1, content: draft.content))
-                }
-            } else {
-                state.recipes.append(HomeRecipeRecord(id: id, versions: [HomeRecipeVersion(content: draft.content)]))
-            }
-            state.recipeDrafts.removeAll { $0.id == draft.id }
+            try Self.stageRecipe(draft, in: &state)
         }
         MugshotAnalytics.shared.capture(.homeRecipe(.recipeSaved, hasRecipe: true, durationSeconds: 0))
         if draft.recipeID == nil, draft.content.sourceVersionID != nil {
@@ -189,7 +209,7 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         }
     }
 
-    func saveAttempt(_ attempt: HomeAttemptRecord, updateRecipe: Bool = false) throws {
+    func saveAttempt(_ attempt: HomeAttemptRecord, updateRecipe: Bool = false, keepPortions: Bool = false) throws {
         let wasAlreadySaved = workspace.attempts.contains { $0.id == attempt.id && $0.savedAt != nil }
         guard !attempt.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw HomeRecipeWorkspaceError.invalid("Name what you made before saving.")
@@ -246,6 +266,10 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
                 if !attempt.nextTimeNote.isEmpty { state.recipes[index].nextTimeNote = attempt.nextTimeNote }
             }
             state.attempts.append(saved)
+            if keepPortions, let targets = saved.targets, let cup = saved.preparation,
+               saved.recipe != nil, !cup.changedPortions(from: targets).isEmpty {
+                state.library.pendingDefaults.append(saved.id)
+            }
             state.attemptDrafts.removeAll { $0.id == attempt.id }
             for index in state.sessions.indices where state.sessions[index].attempt.id == attempt.id {
                 state.sessions[index].phase = .saved
@@ -256,7 +280,9 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         let identifiers = workspace.sessions.filter { $0.attempt.id == attempt.id }.map {
             "home-preparation-\(scope.storageComponent)-\($0.id)"
         }
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+        if !identifiers.isEmpty {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+        }
         // Only a successful atomic private save is a completed memory. Retries,
         // drafts, guest data and later publication must not become new completions.
         if !wasAlreadySaved, let owner = scope.userID,
@@ -325,6 +351,14 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
             guard let index = state.attempts.firstIndex(where: { $0.id == attemptID }) else {
                 throw HomeRecipeWorkspaceError.invalid("Save this make before sharing it.")
             }
+            if let existing = state.attempts[index].publicationDraftID {
+                guard existing == draftID else { throw HomeRecipeWorkspaceError.conflict }
+                return
+            }
+            guard state.attempts[index].publicationStatus != .published,
+                  !state.attempts.contains(where: { $0.publicationDraftID == draftID }) else {
+                throw HomeRecipeWorkspaceError.conflict
+            }
             state.attempts[index].publicationDraftID = draftID
             state.attempts[index].publicationStatus = .draft
         }
@@ -333,6 +367,8 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
     func setPublicationStatus(_ status: HomePublicationStatus, for attemptID: UUID) throws {
         try mutate { state in
             guard let index = state.attempts.firstIndex(where: { $0.id == attemptID }) else { return }
+            // A late callback for the same draft may follow a successful retry.
+            guard state.attempts[index].publicationStatus != .published else { return }
             state.attempts[index].publicationStatus = status
         }
     }
@@ -444,7 +480,13 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
             try Task.checkCancellation()
             let receiptURL = directory(capturedScope).appendingPathComponent("uploaded-photos-v1.json")
             var uploaded = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: receiptURL))) ?? []
-            for name in captured.referencedPhotoNames.subtracting(uploaded) {
+            let localFiles = captured.pendingOperationID == nil ? Set<String>() : captured.referencedPhotoNames.subtracting(uploaded)
+            if captured.requiresLibrarySync, !localFiles.isEmpty {
+                try await remoteTransport.requireLibraryWriter(ownerID: owner)
+                try Task.checkCancellation()
+                guard scope == capturedScope, syncTaskID == taskID else { return }
+            }
+            for name in localFiles {
                 _ = try HomeRecipeMediaService.path(owner: owner, name: name)
                 let source = directory(capturedScope).appendingPathComponent(name)
                 guard FileManager.default.fileExists(atPath: source.path) else {
@@ -476,8 +518,19 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
                 workspace = latest
                 needsAnotherPass = true
             } else {
-                try write(remote, scope: capturedScope)
-                workspace = remote
+                // A v1 writer may omit optional library metadata. Preserve local
+                // defaults and import receipts when reading that older document.
+                var received = remote
+                if received.collection == nil { received.collection = workspace.collection }
+                try write(received, scope: capturedScope)
+                workspace = received
+            }
+            // A server reference is proof that an upload already happened.
+            // Persist this before downloading so an interrupted download retries
+            // in the right direction, even if a local edit is made meanwhile.
+            if !remote.referencedPhotoNames.isSubset(of: uploaded) {
+                uploaded.formUnion(remote.referencedPhotoNames)
+                try JSONEncoder().encode(uploaded).write(to: receiptURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             }
             for name in workspace.referencedPhotoNames {
                 _ = try HomeRecipeMediaService.path(owner: owner, name: name)
@@ -492,8 +545,6 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
                 }
                 try bytes.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 diagnostics.recordedDownload(byteCount: bytes.count)
-                uploaded.insert(name)
-                try JSONEncoder().encode(uploaded).write(to: receiptURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 objectWillChange.send()
             }
             errorMessage = nil

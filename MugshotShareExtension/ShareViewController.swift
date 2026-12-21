@@ -1,3 +1,4 @@
+import ImageIO
 import MapKit
 import os
 import SwiftUI
@@ -40,6 +41,10 @@ final class ShareImportViewModel: ObservableObject {
         case saved
     }
 
+    @Published var route: RecipeShareDestination?
+    @Published var recipe = RecipeImport()
+    private(set) var importOwner: String?
+    private var placeInput: (URL?, String?, String?)?
     @Published var query = ""
     @Published var results: [MKMapItem] = []
     @Published var selected: MKMapItem?
@@ -89,7 +94,7 @@ final class ShareImportViewModel: ObservableObject {
             } catch {
                 let nsError = error as NSError
                 logger.error(
-                    "Apple Maps search failed: domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public) description=\(nsError.localizedDescription, privacy: .public)"
+                    "Apple Maps search failed: domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public)"
                 )
                 results = []
                 state = .searchFailed(Self.searchFailureMessage(for: error))
@@ -185,30 +190,102 @@ final class ShareImportViewModel: ObservableObject {
         state = .saved
     }
 
+    private static func screenshotData(_ provider: NSItemProvider) async -> Data? {
+        // Request a concrete file before generic public.image. Some hosts offer
+        // a UIKit image object instead of encoded image bytes for that type.
+        let concrete = provider.registeredTypeIdentifiers.filter {
+            $0 != UTType.image.identifier && UTType($0)?.conforms(to: .image) == true
+        }
+        for type in Array(concrete.prefix(3)) + [UTType.image.identifier] {
+            let result: (data: Data?, oversized: Bool) = await withCheckedContinuation { continuation in
+                provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+                    guard let url, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                          size > 0 else {
+                        continuation.resume(returning: (nil, false))
+                        return
+                    }
+                    guard size <= RecipeSourceLoader.imageLimit else {
+                        continuation.resume(returning: (nil, true))
+                        return
+                    }
+                    continuation.resume(returning: (try? Data(contentsOf: url), false))
+                }
+            }
+            if result.oversized { return nil }
+            if let bytes = result.data, bytes.count <= RecipeSourceLoader.imageLimit,
+               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+               CGImageSourceGetCount(source) > 0, CGImageSourceGetType(source) != nil { return bytes }
+        }
+        guard let image = try? await provider.loadItem(forTypeIdentifier: UTType.image.identifier) as? UIImage,
+              let cg = image.cgImage, cg.width <= 8192, cg.height <= 8192, cg.width * cg.height <= 16_000_000,
+              let resized = await image.byPreparingThumbnail(ofSize: CGSize(width: 2048, height: 2048)),
+              let data = resized.jpegData(compressionQuality: 0.92),
+              data.count <= RecipeSourceLoader.imageLimit else { return nil }
+        return data
+    }
+
     private func loadSharedClue() async {
         var sharedURL: URL?
-        var sharedText: String?
+        var texts: [String] = []
+        var screenshot: NSItemProvider?
+        let inbox = RecipeInbox.shared
+        importOwner = try? inbox?.activeOwner()
         var suggestedName: String?
 
         for item in extensionContext?.inputItems.compactMap({ $0 as? NSExtensionItem }) ?? [] {
-            if sharedText == nil { sharedText = item.attributedContentText?.string }
+            if let text = item.attributedContentText?.string, !text.isEmpty, texts.count < 8, !texts.contains(text) {
+                texts.append(String(text.prefix(RecipeReader.limit)))
+            }
             for provider in item.attachments ?? [] {
                 if suggestedName == nil { suggestedName = provider.suggestedName }
                 if sharedURL == nil,
                    provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
                    let value = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier),
-                   let url = value as? URL {
+                   let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)),
+                   !url.isFileURL {
                     sharedURL = url
                 }
-                if sharedText == nil,
-                   provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+                if screenshot == nil, provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+                    screenshot = provider
+                }
+                if texts.count < 8, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
                    let value = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) {
-                    sharedText = value as? String
-                        ?? (value as? NSAttributedString)?.string
+                    let data = (value as? Data).flatMap { String(data: $0.prefix(RecipeReader.limit), encoding: .utf8) }
+                    if let text = (value as? String) ?? (value as? NSAttributedString)?.string ?? data,
+                       !text.isEmpty, !texts.contains(text) { texts.append(String(text.prefix(RecipeReader.limit))) }
                 }
             }
         }
 
+        var sharedText = texts.joined(separator: "\n")
+        let imageOnly = screenshot != nil && sharedURL == nil
+        placeInput = (sharedURL, sharedText, suggestedName)
+        recipe = RecipeReader.read(sharedText, source: sharedURL?.absoluteString ?? "")
+        let initial = RecipeShareDestination.decide(recipe, offeredURL: sharedURL, screenshot: imageOnly)
+        guard inbox?.sharesPaused == false else {
+            importOwner = nil
+            route = initial.whenPaused(hasImage: imageOnly)
+            if route == .place { await loadPlace() }
+            return
+        }
+        if let screenshot, importOwner != nil, initial != .place, !recipe.hasEvidence,
+           let imageData = await Self.screenshotData(screenshot),
+           let recognized = try? await RecipeSourceLoader.text(in: imageData) {
+            sharedText = [sharedText, recognized].filter { !$0.isEmpty }.joined(separator: "\n")
+            recipe = RecipeReader.read(sharedText, source: sharedURL?.absoluteString ?? "")
+            recipe.warnings.append("Check the amounts and line breaks from the screenshot.")
+        }
+        route = RecipeShareDestination.decide(recipe, offeredURL: sharedURL, screenshot: imageOnly)
+        if route == .place { await loadPlace() }
+    }
+
+    func choosePlace() {
+        route = .place
+        Task { await loadPlace() }
+    }
+
+    private func loadPlace() async {
+        guard let (sharedURL, sharedText, suggestedName) = placeInput else { return }
         let clue = await SharedPlaceClueExtractor.clue(
             url: sharedURL,
             text: sharedText,
@@ -243,6 +320,44 @@ private struct ShareImportView: View {
     }
 
     var body: some View {
+        switch model.route {
+        case .none:
+            VStack(spacing: 14) {
+                ProgressView("Opening in Mugshot…")
+                Button("Cancel", action: onFinished).frame(minHeight: 44)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(Color.espressoBrown).background(Color.creamWhite.ignoresSafeArea())
+        case .place: placePicker
+        case .ask:
+            VStack(spacing: 14) {
+                Text("What would you like to save?").font(.system(.title2, design: .serif, weight: .bold))
+                Button { model.route = .recipe } label: {
+                    Label("Save a recipe", systemImage: "book.closed")
+                }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("share.recipe")
+                Button(action: model.choosePlace) {
+                    Label("Save a cafe", systemImage: "mappin.and.ellipse")
+                }.buttonStyle(RecipeActionStyle(primary: false)).accessibilityIdentifier("share.cafe")
+                Button("Cancel", action: onFinished).frame(minHeight: 44)
+            }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(Color.espressoBrown).background(Color.creamWhite.ignoresSafeArea())
+        case .recipe:
+            if let owner = model.importOwner {
+                RecipeImportReview(model.recipe, inExtension: true, onSave: { draft, confirmed in
+                    guard let inbox = RecipeInbox.shared else { throw RecipeImportError.unavailable }
+                    try inbox.put(.init(draft: draft, owner: owner, confirmed: confirmed), fromShare: true)
+                }, onClose: onFinished, switchToCafe: model.choosePlace)
+            } else {
+                VStack(spacing: 16) {
+                    Text(RecipeInbox.shared?.sharesPaused == true ? "Recipe sharing is paused. Your saved recipes are safe." :
+                         "Open Mugshot first, then share the recipe again.")
+                    Button("Done", action: onFinished).buttonStyle(RecipeActionStyle())
+                    Button("Find a cafe instead", action: model.choosePlace).frame(minHeight: 44)
+                }.padding()
+            }
+        }
+    }
+
+    private var placePicker: some View {
         NavigationStack {
             Group {
                 if model.state == .saved {
@@ -262,6 +377,11 @@ private struct ShareImportView: View {
                 if model.state != .saved {
                     MugshotToolbarAction(placement: .cancellationAction) {
                         Button("Cancel", action: onFinished)
+                    }
+                }
+                if model.importOwner != nil && model.state != .saved && model.state != .loading && editing == nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Recipe") { model.route = .recipe }
                     }
                 }
                 if editing != nil {

@@ -125,6 +125,13 @@ struct JournalTabView: View {
                 onShare: onComposeDraft
             )
             .id(authModel.authenticatedUser?.id)
+        } else if homeRecipesEnabled, RoadmapFeatureFlags.libraryEnabled, selectedFilter == .recipes {
+            let owner = LocalAccountScope.forUserID(authModel.authenticatedUser?.id)
+            RecipeLibraryView(owner: owner, origin: "Journal", onClose: { selectedFilter = .all },
+                              onCompose: onComposeDraft) { use in
+                guard owner.userID == authModel.authenticatedUser?.id else { return }
+                onComposeDraft(use.draft(ownerID: owner.userID))
+            }.id(owner)
         } else if homeRecipesEnabled, selectedFilter == .home || selectedFilter == .recipes {
             HomeRecipeExperienceView(ownerID: authModel.authenticatedUser?.id,
                 initialCollection: selectedFilter == .recipes ? "Recipes" : nil,

@@ -1,8 +1,33 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-30
+last_verified: 2026-12-21
 ---
+
+## Home recipe library compatibility — candidate, 2026-12-21
+
+[Migration 20261221215809](../supabase/migrations/20261221215809_home_recipe_library_compatibility.sql)
+adds an authenticated owner capability check, a versioned writer and a
+before-update trigger. It has **not been deployed**. It adds no bucket,
+anonymous access, direct table writes, schedule or public recipe projection.
+
+1. On a disposable database, run the baseline Home migrations and the
+   [compatibility tests](../supabase/tests/home_recipe_library_compatibility.sql).
+   `node qa/pglite/check-home-recipes.mjs` includes that contract.
+2. On an isolated hosted project, verify that `home_recipe_library_ready_v1`
+   is true only for the current owner. Exercise `save_home_workspace_v2`
+   with private media, stale revisions and a repeated operation. Confirm
+   legacy writes preserve the collection and captions of surviving sips,
+   leave deleted sips absent and retain the 8,000,000-byte limit.
+3. Verify the projected recipe and sip as owner, friend and outsider.
+   Confirm that uploaded originals and private replacements are owner-only.
+   Test an interrupted download, account switch, export and deletion.
+4. Require separate production authorization and a reviewed dry run before
+   any deployment. Check function grants and revision behavior after rollout.
+   Enable the [app preview](HOME_RECIPES_IMPLEMENTATION.md) for distribution
+   only after compatibility and device acceptance. If intake must pause,
+   disable sharing or the new app route. Retain the compatibility trigger
+   while any stored library depends on it.
 
 ## Cafe summary authority repair deployed — 2026-11-30
 

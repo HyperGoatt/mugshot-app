@@ -6,6 +6,27 @@ enum RoadmapFeatureFlags {
     /// rollback switch and never removes saved Home data.
     static let homeRecipes = "MugshotRoadmap.homeRecipes.v1"
     static let homeRecipesEnabledByDefault = true
+    static let recipeLibrary = "MugshotRoadmap.recipeLibrary.v1"
+    static let recipeShare = "MugshotRoadmap.recipeShare.v1"
+    // Preview locally. Keep distribution on the established route until the
+    // compatibility migration and real-device share checks are accepted.
+    #if DEBUG
+    static let recipeLibraryPreview = true
+    #else
+    static let recipeLibraryPreview = false
+    #endif
+    static var libraryEnabled: Bool { isLibraryEnabled(in: .standard) }
+    static var shareEnabled: Bool { areRecipeSharesEnabled(in: .standard) }
+
+    static func isLibraryEnabled(in defaults: UserDefaults) -> Bool {
+        isHomeRecipesEnabled(in: defaults) &&
+            (defaults.object(forKey: recipeLibrary) == nil ? recipeLibraryPreview : defaults.bool(forKey: recipeLibrary))
+    }
+
+    static func areRecipeSharesEnabled(in defaults: UserDefaults) -> Bool {
+        isLibraryEnabled(in: defaults) &&
+            (defaults.object(forKey: recipeShare) == nil || defaults.bool(forKey: recipeShare))
+    }
     /// Controls only the central Log a Sip route. Turning it off restores the
     /// prior Home library handoff without deleting V3 recipes or attempts.
     static let homeSipV3Route = "MugshotRoadmap.homeSipV3Route.v1"

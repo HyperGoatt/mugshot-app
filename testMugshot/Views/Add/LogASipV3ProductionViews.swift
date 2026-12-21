@@ -55,6 +55,7 @@ struct LogASipV3ProductionView: View {
     @State private var contextCoachIndex = 0
     @State private var trackedHomeCompletionVisitID: UUID?
     @State private var homeSaveError: String?
+    @State private var advancedBrew = false
     @State private var isSavingHomeAttempt = false
     @ObservedObject private var homeStore = HomeRecipeWorkspaceStore.shared
     @AppStorage(RoadmapFeatureFlags.homeRecipes) private var homeRecipesEnabled = RoadmapFeatureFlags.homeRecipesEnabledByDefault
@@ -227,21 +228,26 @@ struct LogASipV3ProductionView: View {
                             .accessibilityLabel("Back to saved sip")
                         }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Text(homeProgressAccessibilityLabel)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.mugshotSageText)
-                            .fixedSize()
-                            .accessibilityIdentifier("logASipV3.home.progress")
+                    if !usesLibrary || draft.homeWorkbenchPhase == .publish {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Text(homeProgressLabel)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Color.mugshotSageText)
+                                .fixedSize()
+                                .accessibilityLabel(homeProgressAccessibilityLabel)
+                                .accessibilityIdentifier("logASipV3.home.progress")
+                        }
                     }
                 } else { toolbarContent }
             }
+            .disabled(isSavingHomeAttempt)
             .mugshotKeyboardControls()
             .sheet(item: $presentedSheet) { sheet in
                 sheetContent(sheet)
                     .presentationBackground(Color.creamWhite)
             }
             .onChange(of: draft.visibility) { _, visibility in
+                if draft.isLibraryHome { draft.restrictHomeAudience() }
                 if draft.rawNoteVisibility.breadth > visibility.breadth {
                     draft.rawNoteVisibility = visibility
                 }
@@ -345,46 +351,51 @@ struct LogASipV3ProductionView: View {
     private var homeSurface: some View {
         switch draft.homeWorkbenchPhase {
         case .workbench:
-            HomeSipV3SetupView(
-                draft: $draft,
-                isRecoveryLocked: isRecoveryLocked,
-                onStartMaking: startHomePreparation,
-                onSkipGuidance: {
-                    draft.homeSipPath = .guided
-                    MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
-                    moveHome(to: .capture)
-                },
-                onQuickLog: {
-                    draft.homeSipPath = .quick
-                    draft.homeAttemptActuals = HomeAttemptActuals()
-                    MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
-                    moveHome(to: .quickCapture)
-                },
-                onResumeSession: resumeHomeSession
-            )
-        case .quickCapture:
-            LogASipV3HomeCaptureSurface(
-                draft: $draft,
-                photoImages: $photoImages,
-                isRecoveryLocked: isRecoveryLocked,
-                onAddPhoto: onAddPhoto,
-                onRemovePhoto: onRemovePhoto,
-                onOrganizePhotos: onOrganizePhotos,
-                onContinue: { moveHome(to: .sip) }
-            )
+            if let cup = draft.recipeCup {
+                makingView(cup)
+            } else if usesLibrary && !advancedBrew && !draft.brewDetails.hasStructuredData &&
+                        draft.brewMethod.isEmpty && draft.launchContext.sourceRecipeIdentityID == nil {
+                RecipeHomeStart(draft: $draft, store: homeStore, resumeCount: resumeDraftCount,
+                                onResumeDraft: onResumeDraft, onResumeSession: resumeHomeSession,
+                                onAdvanced: { advancedBrew = true }, onCompose: openHomeDraft,
+                                onUse: startRecipe)
+                    .disabled(isRecoveryLocked)
+            } else {
+                HomeSipV3SetupView(
+                    draft: $draft,
+                    isRecoveryLocked: isRecoveryLocked,
+                    onStartMaking: startHomePreparation,
+                    onSkipGuidance: {
+                        draft.homeSipPath = .guided
+                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
+                        moveHome(to: .capture)
+                    },
+                    onQuickLog: {
+                        draft.homeSipPath = .quick
+                        draft.homeAttemptActuals = HomeAttemptActuals()
+                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
+                        moveHome(to: .quickCapture)
+                    },
+                    onResumeSession: resumeHomeSession
+                )
+            }
         case .brew:
-            LogASipV3HomeBrewSurface(
-                draft: $draft,
-                content: homeContentFromDraft(),
-                session: activeHomeSession,
-                isRecoveryLocked: isRecoveryLocked,
-                onSessionChange: persistHomeSession,
-                onSkipGuidance: {
-                    MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
-                },
-                onSaveDraft: onCancel,
-                onContinue: completeHomePreparation
-            )
+            if let cup = draft.recipeCup {
+                makingView(cup)
+            } else {
+                LogASipV3HomeBrewSurface(
+                    draft: $draft,
+                    content: homeContentFromDraft(),
+                    session: activeHomeSession,
+                    isRecoveryLocked: isRecoveryLocked,
+                    onSessionChange: persistHomeSession,
+                    onSkipGuidance: {
+                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
+                    },
+                    onSaveDraft: onCancel,
+                    onContinue: completeHomePreparation
+                )
+            }
         case .actuals:
             LogASipV3HomeActualsSurface(
                 draft: $draft,
@@ -393,16 +404,26 @@ struct LogASipV3ProductionView: View {
                     moveHome(to: .capture)
                 }
             )
-        case .capture:
-            LogASipV3HomeCaptureSurface(
-                draft: $draft,
-                photoImages: $photoImages,
-                isRecoveryLocked: isRecoveryLocked,
-                onAddPhoto: onAddPhoto,
-                onRemovePhoto: onRemovePhoto,
-                onOrganizePhotos: onOrganizePhotos,
-                onContinue: { moveHome(to: .sip) }
-            )
+        case .quickCapture, .capture:
+            if usesLibrary {
+                LogASipV3SetupSurface(
+                    draft: $draft, photoImages: $photoImages, resumeDraftCount: 0,
+                    isRecoveryLocked: isRecoveryLocked, onResumeDraft: onResumeDraft,
+                    onAddPhoto: onAddPhoto, onRemovePhoto: onRemovePhoto,
+                    onOrganizePhotos: onOrganizePhotos, onChooseCafe: onChooseCafe,
+                    onContinue: { moveHome(to: .sip) }
+                )
+            } else {
+                LogASipV3HomeCaptureSurface(
+                    draft: $draft,
+                    photoImages: $photoImages,
+                    isRecoveryLocked: isRecoveryLocked,
+                    onAddPhoto: onAddPhoto,
+                    onRemovePhoto: onRemovePhoto,
+                    onOrganizePhotos: onOrganizePhotos,
+                    onContinue: { moveHome(to: .sip) }
+                )
+            }
         case .sip:
             LogASipV3SipSurface(
                 draft: $draft,
@@ -416,7 +437,8 @@ struct LogASipV3ProductionView: View {
                 onAddCriterion: { presentedSheet = .addCriterion(.sip) },
                 onUseLastSetup: onUseLastSipSetup,
                 onContinue: {
-                    saveHomeAttempt()
+                    if usesLibrary { moveHome(to: .publish) }
+                    else { saveHomeAttempt() }
                 }
             )
         case .recipe:
@@ -443,12 +465,12 @@ struct LogASipV3ProductionView: View {
             LogASipV3PublishSurface(
                 draft: $draft,
                 photoImages: $photoImages,
-                isSaving: isSaving,
+                isSaving: isSaving || isSavingHomeAttempt,
                 checkingAudience: checkingAudience,
                 publicationConfirmed: publicationConfirmed,
                 cafeVisit: nil,
                 isRecoveryLocked: isRecoveryLocked,
-                statusMessage: statusMessage,
+                statusMessage: homeSaveError ?? statusMessage,
                 onAddPhoto: onAddPhoto,
                 onRemovePhoto: onRemovePhoto,
                 onOrganizePhotos: onOrganizePhotos,
@@ -456,9 +478,32 @@ struct LogASipV3ProductionView: View {
                 onTagPeople: onTagPeople,
                 onRepairProtectedSave: onRepairProtectedSave,
                 onDiscardProtectedSave: onDiscardProtectedSave,
-                onPublish: onPublish
+                onPublish: confirmHomeReview
             )
         }
+    }
+
+    private var usesLibrary: Bool { RoadmapFeatureFlags.libraryEnabled || draft.recipeCup != nil }
+
+    private func makingView(_ cup: HomeRecipeContent) -> some View {
+        RecipeMakingView(draft: $draft, store: homeStore, cup: cup,
+                         onStart: { moveHome(to: .brew) }, onCapture: { moveHome(to: .capture) })
+            .disabled(isRecoveryLocked)
+    }
+
+    private func startRecipe(_ use: RecipeUse) {
+        guard !isRecoveryLocked else { return }
+        advancedBrew = false
+        draft = draft.selectingForCurrentSip(use)
+        step = .setup
+        homeSaveError = nil
+    }
+
+    private func openHomeDraft(_ next: SipDraft) {
+        guard next.ownerUserID == draft.ownerUserID else { return }
+        photoImages = SipDraftStore.shared.load(id: next.id, in: .forUserID(next.ownerUserID))?.images ?? []
+        draft = next
+        step = next.v3Step ?? (next.homeWorkbenchPhase == .publish ? .publish : .setup)
     }
 
     @ToolbarContentBuilder
@@ -487,7 +532,7 @@ struct LogASipV3ProductionView: View {
             }
         }
 
-        if completion == nil {
+        if completion == nil && (!isHomeFlow || !homeProgressLabel.isEmpty) {
             ToolbarItem(placement: .topBarTrailing) {
                 Text(isHomeFlow ? homeProgressLabel : "\(stepNumber) of 4")
                     .font(.system(size: 12, weight: .bold))
@@ -528,10 +573,21 @@ struct LogASipV3ProductionView: View {
 
     private var canMoveBack: Bool {
         guard isHomeFlow else { return step != .setup }
-        return ![.workbench, .recipe, .saved].contains(draft.homeWorkbenchPhase)
+        if draft.homeWorkbenchPhase == .workbench { return advancedBrew || draft.recipeCup != nil }
+        return ![.recipe, .saved].contains(draft.homeWorkbenchPhase)
     }
 
     private var homeProgressLabel: String {
+        if usesLibrary {
+            switch draft.homeWorkbenchPhase {
+            case .workbench: return draft.recipeCup == nil ? "" : "This cup"
+            case .brew, .actuals: return "Make"
+            case .quickCapture, .capture: return "1 of 3"
+            case .sip: return "2 of 3"
+            case .publish: return "3 of 3"
+            case .recipe, .saved: return "Saved"
+            }
+        }
         switch draft.homeWorkbenchPhase {
         case .brew, .actuals: return "Make"
         case .quickCapture: return "1 of 2"
@@ -547,6 +603,7 @@ struct LogASipV3ProductionView: View {
     private var homeProgressAccessibilityLabel: String {
         switch homeProgressLabel {
         case "Make": return "Making"
+        case "This cup", "Saved": return homeProgressLabel
         case "Share": return "Optional sharing"
         default: return "Step \(homeProgressLabel)"
         }
@@ -631,15 +688,26 @@ struct LogASipV3ProductionView: View {
 
     private func moveBackHome() {
         switch draft.homeWorkbenchPhase {
-        case .workbench: break
-        case .quickCapture: moveHome(to: .workbench)
+        case .workbench:
+            guard usesLibrary else { return }
+            advancedBrew = false
+            draft = draft.selectingForCurrentSip(nil)
+            moveHome(to: .workbench)
+        case .quickCapture:
+            if draft.recipeCup != nil {
+                let name = draft.drinkName
+                draft = draft.selectingForCurrentSip(nil)
+                draft.drinkName = name
+            }
+            moveHome(to: .workbench)
         case .brew: moveHome(to: .workbench)
         case .actuals: moveHome(to: .brew)
         case .capture:
-            moveHome(to: draft.launchContext.homePreparationSessionID == nil ? .workbench : .brew)
+            let guided = draft.launchContext.homePreparationSessionID != nil || draft.recipeGuideStep != nil
+            moveHome(to: guided ? .brew : .workbench)
         case .sip: moveHome(to: draft.homeSipPath == .quick ? .quickCapture : .capture)
         case .recipe, .saved: moveHome(to: .sip)
-        case .publish: moveHome(to: .saved)
+        case .publish: moveHome(to: draft.launchContext.homeAttemptID == nil ? .sip : .saved)
         }
     }
 
@@ -660,6 +728,13 @@ struct LogASipV3ProductionView: View {
     }
 
     private func homeContentFromDraft() -> HomeRecipeContent {
+        if var cup = draft.recipeCup {
+            if draft.homeSipPath == .quick && cup.name != draft.drinkName.recipeTrim {
+                return homeStore.workspace.setup(for: .namedCup(draft.drinkName))
+            }
+            cup.name = draft.drinkName.recipeTrim
+            return cup
+        }
         if let selectedHomeRecipeVersion {
             let baseline = selectedHomeRecipeVersion.version.content.asBrewDetails(
                 recipeID: selectedHomeRecipeVersion.recipe.id,
@@ -694,62 +769,100 @@ struct LogASipV3ProductionView: View {
         return content
     }
 
+    private func confirmHomeReview() {
+        guard usesLibrary, !isRecoveryLocked, !publicationConfirmed else { onPublish(); return }
+        guard !isSavingHomeAttempt, !isSaving, !checkingAudience,
+              homeStore.scope == .forUserID(draft.ownerUserID) else { return }
+        if let id = draft.launchContext.homeAttemptID {
+            if draft.visibility == .private {
+                draft.restrictHomeAudience()
+                moveHome(to: .saved)
+            } else {
+                do {
+                    if let saved = homeStore.workspace.attempts.first(where: { $0.id == id }),
+                       saved.publicationDraftID == nil {
+                        try linkPublication(for: id)
+                    }
+                    onPublish()
+                } catch { homeSaveError = "Sip saved. Couldn’t prepare the post. \(error.localizedDescription)" }
+            }
+        } else { saveHomeAttempt() }
+    }
+
+    private func linkPublication(for id: UUID) throws {
+        guard homeStore.scope == .forUserID(draft.ownerUserID) else { throw RecipeImportError.changedAccount }
+        let publication = draft.reviewedHomePublication(for: id)
+        let saved = try SipDraftStore.shared.save(publication, images: photoImages, in: homeStore.scope)
+        try homeStore.setPublicationDraft(saved.id, for: id)
+        draft = saved
+    }
+
     private func saveHomeAttempt() {
-        guard !isSavingHomeAttempt,
-              let name = draft.drinkName.remoteTrimmedNonEmpty else { return }
+        guard !isSavingHomeAttempt, !draft.drinkName.recipeTrim.isEmpty else { return }
         isSavingHomeAttempt = true
         homeSaveError = nil
         let currentDraft = draft
         let images = photoImages
         let originalScope = homeStore.scope
+        let selected = selectedHomeRecipeVersion
+        let content = homeContentFromDraft()
+        let social = usesLibrary && currentDraft.homeWorkbenchPhase == .publish && currentDraft.visibility != .private
         Task { @MainActor in
+            defer { isSavingHomeAttempt = false }
+            var photoNames: [String] = []
+            var committed = false
             do {
-                guard homeStore.scope == originalScope,
-                      originalScope == .forUserID(currentDraft.ownerUserID) else {
-                    throw HomeRecipeWorkspaceError.invalid("Your account changed. This sip was not moved to another account.")
-                }
-                var photoNames: [String] = []
-                for image in images {
-                    guard let data = image.jpegData(compressionQuality: 0.9) else { continue }
-                    photoNames.append(try await homeStore.savePhotoAsync(data, attemptID: currentDraft.id))
-                    guard homeStore.scope == originalScope else {
-                        throw HomeRecipeWorkspaceError.invalid("Your account changed. This sip was not moved to another account.")
+                guard homeStore.scope == originalScope, originalScope == .forUserID(currentDraft.ownerUserID),
+                      draft.id == currentDraft.id else { throw RecipeImportError.changedAccount }
+                if let existing = homeStore.workspace.attempts.first(where: { $0.id == currentDraft.id }) {
+                    photoNames = existing.photoNames
+                    committed = true
+                } else {
+                    if currentDraft.launchContext.homeRecipeVersionID != nil && selected == nil {
+                        throw HomeRecipeWorkspaceError.unavailableReference
                     }
+                    for image in images {
+                        guard let data = image.jpegData(compressionQuality: 0.9) else {
+                            throw HomeRecipeWorkspaceError.invalid("Couldn’t save a photo. Replace it or try again.")
+                        }
+                        photoNames.append(try await homeStore.savePhotoAsync(data, attemptID: currentDraft.id))
+                        guard homeStore.scope == originalScope, draft.id == currentDraft.id else {
+                            throw RecipeImportError.changedAccount
+                        }
+                    }
+                    let reference = selected.map { HomeRecipeReference(recipeID: $0.recipe.id, versionID: $0.version.id) }
+                    let attempt = currentDraft.homeAttempt(content: content, reference: reference,
+                                                           baseline: selected?.version.content, photos: photoNames)
+                    let keep = currentDraft.homeMakeAgain == .withATweak && currentDraft.keepRecipeChanges == true
+                    try homeStore.saveAttempt(attempt, keepPortions: keep)
+                    committed = true
+                    rememberCurrentHomeSetup()
+                    MugshotAnalytics.shared.capture(.homeWorkbench(
+                        action: attempt.rating == nil ? .privateResultSavedUnrated : .privateResultSavedRated
+                    ))
                 }
-
-                guard homeStore.scope == originalScope else {
-                    throw HomeRecipeWorkspaceError.invalid("Your account changed. This sip was not moved to another account.")
+                draft.launchContext.homeAttemptID = currentDraft.id
+                if homeStore.workspace.library.pendingDefaults.contains(currentDraft.id) {
+                    do { try homeStore.keepPortions(from: currentDraft.id) }
+                    catch { homeSaveError = "Sip saved. Try the recipe change again in Recipes." }
                 }
-                let selected = selectedHomeRecipeVersion
-                let content = homeContentFromDraft()
-                var attempt = HomeAttemptRecord(id: currentDraft.id, name: name)
-                attempt.recipe = selected.map {
-                    HomeRecipeReference(recipeID: $0.recipe.id, versionID: $0.version.id)
+                if social {
+                    try linkPublication(for: currentDraft.id)
+                    onPublish()
+                } else {
+                    if usesLibrary { draft.restrictHomeAudience() }
+                    moveHome(to: .saved)
                 }
-                attempt.targets = selected?.version.content
-                attempt.preparation = content
-                attempt.actuals = currentDraft.homeAttemptActuals
-                attempt.rating = currentDraft.resolvedOverallScore > 0 ? currentDraft.resolvedOverallScore : nil
-                attempt.manualRating = currentDraft.manualOverallScoreForPersistence
-                attempt.ratingCriteria = currentDraft.ratingCriteria
-                attempt.sensorySnapshot = currentDraft.sensorySnapshot
-                attempt.privateNote = currentDraft.privateNotes
-                attempt.nextTimeNote = currentDraft.homeNextTimeNote
-                attempt.makeAgain = currentDraft.homeMakeAgain
-                attempt.photoNames = photoNames
-                try homeStore.saveAttempt(attempt)
-                draft.launchContext.homeAttemptID = attempt.id
-                draft.localPhotoNames = photoNames
-                rememberCurrentHomeSetup()
-                MugshotAnalytics.shared.capture(.homeWorkbench(
-                    action: attempt.rating == nil ? .privateResultSavedUnrated : .privateResultSavedRated
-                ))
-                moveHome(to: .saved)
                 Task { await homeStore.synchronize() }
             } catch {
-                homeSaveError = error.localizedDescription
+                if !committed {
+                    for name in photoNames {
+                        try? FileManager.default.removeItem(at: homeStore.directory(originalScope).appendingPathComponent(name))
+                    }
+                }
+                guard homeStore.scope == originalScope, draft.id == currentDraft.id else { return }
+                homeSaveError = committed ? "Sip saved. Couldn’t prepare the post. \(error.localizedDescription)" : error.localizedDescription
             }
-            isSavingHomeAttempt = false
         }
     }
 
@@ -838,6 +951,15 @@ struct LogASipV3ProductionView: View {
     private func startHomeRepeat() {
         guard let attemptID = draft.launchContext.homeAttemptID,
               let attempt = homeStore.workspace.attempts.first(where: { $0.id == attemptID }) else { return }
+        if usesLibrary {
+            let use = RecipeUse.repeatSip(attempt, in: homeStore.workspace)
+            SipDraftStore.shared.remove(draft, in: homeStore.scope)
+            draft = use.draft(ownerID: draft.ownerUserID)
+            photoImages = []
+            step = .setup
+            homeSaveError = nil
+            return
+        }
         restoreHomeDraft(from: attempt, id: UUID())
         draft.launchContext.homeAttemptID = nil
         draft.homeAttemptActuals = HomeAttemptActuals()
@@ -1064,7 +1186,8 @@ private struct LogASipV3SetupSurface: View {
     }
 
     private var canContinue: Bool {
-        isHome || (hasVisual && hasContext && draft.drinkName.remoteTrimmedNonEmpty != nil)
+        if draft.isLibraryHome { return draft.drinkName.remoteTrimmedNonEmpty != nil }
+        return isHome || (hasVisual && hasContext && draft.drinkName.remoteTrimmedNonEmpty != nil)
     }
 
     private var isHome: Bool {
@@ -1073,9 +1196,9 @@ private struct LogASipV3SetupSurface: View {
 
     var body: some View {
         LogASipV3ScrollableSurface(
-            actionTitle: isHome ? "Use recipe & brew" : "Start my reflection",
+            actionTitle: isHome && !draft.isLibraryHome ? "Use recipe & brew" : "Start my reflection",
             actionSubtitle: setupActionSubtitle,
-            actionIcon: isHome ? "cup.and.heat.waves.fill" : "arrow.right",
+            actionIcon: isHome && !draft.isLibraryHome ? "cup.and.heat.waves.fill" : "arrow.right",
             actionEnabled: canContinue,
             contentEnabled: !isRecoveryLocked,
             action: onContinue
@@ -1128,7 +1251,7 @@ private struct LogASipV3SetupSurface: View {
             )
             .padding(.horizontal, DesignSystem.Space.md)
 
-            if isHome {
+            if isHome && !draft.isLibraryHome {
                 HomeWorkbenchView(draft: $draft)
                     .padding(.horizontal, DesignSystem.Space.md)
             } else {
@@ -1136,6 +1259,7 @@ private struct LogASipV3SetupSurface: View {
                     images: photoImages,
                     posterPhotoIndex: $draft.posterPhotoIndex,
                     usesPlaceholder: placeholderBinding,
+                    isOptional: draft.isLibraryHome,
                     onRemovePhoto: onRemovePhoto,
                     onAddPhoto: onAddPhoto,
                     onOrganizePhotos: onOrganizePhotos
@@ -1151,8 +1275,9 @@ private struct LogASipV3SetupSurface: View {
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
 
-                contextField
-                    .padding(.horizontal, DesignSystem.Space.md)
+                if !draft.isLibraryHome {
+                    contextField.padding(.horizontal, DesignSystem.Space.md)
+                }
 
                 Text(contextHelper)
                     .font(.footnote)
@@ -1225,6 +1350,7 @@ private struct LogASipV3SetupSurface: View {
     }
 
     private var setupActionSubtitle: String {
+        if draft.isLibraryHome { return canContinue ? "Rating and notes are optional." : "Enter a drink name." }
         if isHome {
             return "Actual values can be corrected when you finish."
         }
@@ -1241,7 +1367,7 @@ private struct LogASipV3SetupSurface: View {
         case .cafe:
             return "You’ll rate the drink and the cafe separately."
         case .home, .recipe:
-            return "Save as much or as little recipe evidence as helps future you."
+            return draft.isLibraryHome ? "A name is enough for a private sip." : "Save as much or as little recipe evidence as helps future you."
         case .elsewhere:
             return "A setting is required. You can leave out the exact location."
         }
@@ -1334,6 +1460,10 @@ private struct LogASipV3HomeSavedSurface: View {
             if let attempt {
                 VStack(alignment: .leading, spacing: 16) {
                     savedHero(attempt)
+                    if RoadmapFeatureFlags.libraryEnabled {
+                        RecipeDefaultRetry(store: store, attempt: attempt)
+                        RecipePinControl(store: store, attempt: attempt)
+                    }
 
                     if let summary = preparationSummary(attempt) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -1394,16 +1524,20 @@ private struct LogASipV3HomeSavedSurface: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
 
-                        Button(action: onShare) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity)
+                        if draft.recipeCup == nil {
+                            Button(action: onShare) {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
                         }
-                        .buttonStyle(SecondaryButtonStyle())
                     }
-                    Text("Share opens a separate post for review. Your make notes stay private.")
-                        .font(.footnote)
-                        .foregroundStyle(Color.roastBrown)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if draft.recipeCup == nil {
+                        Text("Share opens a separate post for review. Your make notes stay private.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.roastBrown)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     VStack(alignment: .leading, spacing: 0) {
                         if attempt.recipe == nil {
@@ -1412,7 +1546,7 @@ private struct LogASipV3HomeSavedSurface: View {
                             } label: {
                                 receiptAction("Save as recipe", icon: "book.pages")
                             }
-                        } else if hasRecipeChange {
+                        } else if hasRecipeChange && draft.recipeCup == nil {
                             Button {
                                 MugshotAnalytics.shared.capture(.homeWorkbench(action: .recipeUpdateOffered))
                                 showsRecipeChoice = true
@@ -1500,7 +1634,7 @@ private struct LogASipV3HomeSavedSurface: View {
                 Text(attempt.name)
                     .font(.system(.title2, design: .serif))
                     .fixedSize(horizontal: false, vertical: true)
-                if method.title.caseInsensitiveCompare(attempt.name) != .orderedSame {
+                if method != .other && method.title.caseInsensitiveCompare(attempt.name) != .orderedSame {
                     Text(method.title)
                         .font(.subheadline)
                         .foregroundStyle(Color.roastBrown)
@@ -1515,12 +1649,18 @@ private struct LogASipV3HomeSavedSurface: View {
     }
 
     private func summaryTitle(_ attempt: HomeAttemptRecord) -> String {
+        if draft.recipeCup != nil { return "In this cup" }
         let values = attempt.actuals
         return values.dose != nil || values.output != nil || values.seconds != nil
             ? "Recorded measurements" : "Planned setup"
     }
 
     private func preparationSummary(_ attempt: HomeAttemptRecord) -> String? {
+        if draft.recipeCup != nil, let cup = attempt.preparation {
+            return cup.ingredients.map { row in
+                [row.name, row.recipeAmount].filter { !$0.isEmpty }.joined(separator: " · ")
+            }.joined(separator: "\n").remoteTrimmedNonEmpty
+        }
         let actuals = attempt.actuals
         var parts: [String] = []
         if let dose = actuals.dose { parts.append("\(HomeRecipeContent.number(dose)) g \(method.inputLabel.lowercased())") }
@@ -1555,10 +1695,15 @@ private struct LogASipV3HomeSavedSurface: View {
 
     private func saveAsRecipe(_ attempt: HomeAttemptRecord) {
         do {
-            var content = attempt.recipeCandidate
-            content.template = .preparation
-            content.name = attempt.name
-            let recipeID = try store.saveRecipe(HomeRecipeEditorDraft(content: content))
+            let recipeID: UUID
+            if draft.recipeCup != nil {
+                recipeID = try store.saveDrink(from: attempt.id, owner: .forUserID(draft.ownerUserID))
+            } else {
+                var content = attempt.recipeCandidate
+                content.template = .preparation
+                content.name = attempt.name
+                recipeID = try store.saveRecipe(HomeRecipeEditorDraft(content: content))
+            }
             recipeNotice = .saved("Saved to Recipes.")
             if let version = store.workspace.recipes.first(where: { $0.id == recipeID })?.current {
                 draft.launchContext.sourceRecipeIdentityID = recipeID
@@ -2458,9 +2603,27 @@ private struct LogASipV3SipSurface: View {
         )
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        ScrollViewReader { proxy in
+            reflection
+                .onChange(of: draft.homeMakeAgain) { _, choice in
+                    guard isHomeFlow, choice == .withATweak else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard draft.homeMakeAgain == .withATweak else { return }
+                        withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
+                            proxy.scrollTo("home.tweak", anchor: .center)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var reflection: some View {
         LogASipV3ScrollableSurface(
-            actionTitle: isHomeFlow ? "Save private sip" : continueTitle,
+            actionTitle: isHomeFlow ? (draft.isLibraryHome ? "Review Mugshot" : "Save private sip") : continueTitle,
             actionSubtitle: isHomeFlow
                 ? "Rating, criteria, and make-again intent are optional."
                 : draft.overallScore > 0
@@ -2506,10 +2669,10 @@ private struct LogASipV3SipSurface: View {
 
             if isHomeFlow {
                 LogASipV3JournalEditor(
-                    title: "Just for my journal",
+                    title: draft.isLibraryHome ? "Sip note" : "Just for my journal",
                     prompt: "What hit first? What stayed with you?",
                     text: $draft.privateNotes,
-                    privacyLabel: "Only you"
+                    privacyLabel: draft.isLibraryHome ? "Raw note · choose who can see it at review" : "Only you"
                 )
                 .padding(.horizontal, DesignSystem.Space.md)
 
@@ -2521,16 +2684,19 @@ private struct LogASipV3SipSurface: View {
                     LogASipV3MakeAgainControl(selection: $draft.homeMakeAgain)
 
                     if draft.homeMakeAgain == .withATweak {
-                        TextField("What would you change next time?", text: $draft.homeNextTimeNote, axis: .vertical)
-                            .mugshotInput()
-                            .lineLimit(2...5)
-                            .padding(14)
-                            .background(Color.foamWhite)
-                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
-                        Label("Private · shown the next time you make this", systemImage: "lock.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.roastBrown)
+                        VStack(alignment: .leading, spacing: 10) {
+                            KeepRecipePortionsChoice(draft: $draft)
+                            TextField("What would you change next time?", text: $draft.homeNextTimeNote, axis: .vertical)
+                                .mugshotInput()
+                                .lineLimit(2...5)
+                                .padding(14)
+                                .background(Color.foamWhite)
+                                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: DesignSystem.Radius.control).stroke(Color.mugshotLine))
+                            Label("Private · shown the next time you make this", systemImage: "lock.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.roastBrown)
+                        }.id("home.tweak")
                     }
                 }
                 .padding(.horizontal, DesignSystem.Space.md)
@@ -2552,7 +2718,7 @@ private struct LogASipV3SipSurface: View {
             title: "What shaped it?",
             subtitle: "Optional",
             suggestionLabel: isHomeFlow
-                ? "Suggested for your \(HomeBrewMethod(storedValue: draft.brewMethod).title)"
+                ? (draft.recipeCup != nil ? "Suggested for this drink" : "Suggested for your \(HomeBrewMethod(storedValue: draft.brewMethod).title)")
                 : "Suggested for this drink",
             criteria: $draft.ratingCriteria,
             suggestions: LogASipV3CriterionSuggestion.sip(for: draft),
@@ -3005,8 +3171,11 @@ private struct LogASipV3PublishSurface: View {
         draft.context != .cafe || (draft.contextScore ?? 0) >= 1
     }
 
+    private var privateHome: Bool { draft.isLibraryHome && draft.visibility == .private }
+
     private var isReadyToPublish: Bool {
-        draft.drinkName.remoteTrimmedNonEmpty != nil
+        if privateHome { return draft.drinkName.remoteTrimmedNonEmpty != nil && !captionIsOverLimit }
+        return draft.drinkName.remoteTrimmedNonEmpty != nil
             && SipCaptionPolicy.validationError(for: draft.socialCaption) == nil
             && draft.overallScore > 0
             && hasRequiredContextScore
@@ -3094,7 +3263,7 @@ private struct LogASipV3PublishSurface: View {
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
                 captionLayout {
                     Text("Caption").font(.headline)
-                    Text("Required").font(.footnote).foregroundStyle(Color.roastBrown)
+                    Text(privateHome ? "Optional" : "Required").font(.footnote).foregroundStyle(Color.roastBrown)
                     if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
                     Text("\(captionCharacterCount.formatted()) / \(SipCaptionPolicy.maximumLength.formatted())")
                         .font(.footnote.monospacedDigit())
@@ -3103,7 +3272,7 @@ private struct LogASipV3PublishSurface: View {
                 TextField("What do you want to remember?", text: $draft.socialCaption, axis: .vertical)
                     .mugshotInput()
                     .font(.body)
-                    .accessibilityLabel("Caption, required")
+                    .accessibilityLabel(privateHome ? "Caption, optional" : "Caption, required")
                     .lineLimit(2...4)
                     .padding(14)
                     .background(Color.foamWhite)
@@ -3127,7 +3296,7 @@ private struct LogASipV3PublishSurface: View {
                         : "Your choice limits raw note sharing and is remembered for future cafe sips.",
                     systemImage: "person.2.fill",
                     selection: $draft.visibility,
-                    enabledOptions: isHome ? [.friends, .everyone] : VisitVisibility.allCases
+                    enabledOptions: isHome && !draft.isLibraryHome ? [.friends, .everyone] : VisitVisibility.allCases
                 )
 
                 Text(cafeVisit?.explanation ?? draft.visibility.postAudienceExplanation)
@@ -3142,7 +3311,7 @@ private struct LogASipV3PublishSurface: View {
 
                 LogASipV3VisibilitySelector(
                     title: "Raw note",
-                    detail: isHome && !hasRawNote
+                    detail: privateHome ? "Only you can read your note." : isHome && !hasRawNote
                         ? "Your private make notes stay out of this post."
                         : "Only the same audience or a smaller one",
                     systemImage: "lock.doc.fill",
@@ -3162,23 +3331,24 @@ private struct LogASipV3PublishSurface: View {
                         .padding(.bottom, DesignSystem.Space.md)
                 }
 
-                if draft.includesRecipeBlueprint {
+                if draft.includesRecipeBlueprint && !draft.isLibraryHome {
                     Divider()
                     LogASipV3RecipeSharingControls(draft: $draft, instructions: instructions)
-                } else if let instructions {
+                } else if let instructions, !draft.isLibraryHome {
                     HomeRecipeAttachmentNotice(disclosure: instructions)
                 }
 
-                Divider()
-
-                LogASipV3PeopleStrip(
-                    title: "Tag people",
-                    emptyDetail: "Tags give credit. They don’t change ownership.",
-                    populatedDetail: { "\($0) tagged" },
-                    people: draft.taggedCompanions ?? [],
-                    actionAccessibilityLabel: "Choose people to tag",
-                    action: onTagPeople
-                )
+                if !privateHome {
+                    Divider()
+                    LogASipV3PeopleStrip(
+                        title: "Tag people",
+                        emptyDetail: "Tags give credit. They don’t change ownership.",
+                        populatedDetail: { "\($0) tagged" },
+                        people: draft.taggedCompanions ?? [],
+                        actionAccessibilityLabel: "Choose people to tag",
+                        action: onTagPeople
+                    )
+                }
             }
             .padding(.horizontal, DesignSystem.Space.md)
             .accessibilityElement(children: .contain)
@@ -3207,7 +3377,7 @@ private struct LogASipV3PublishSurface: View {
             }
             .padding(.horizontal, DesignSystem.Space.md)
 
-            if isHome, draft.brewDetails.hasStructuredData {
+            if isHome && !draft.isLibraryHome, draft.brewDetails.hasStructuredData {
                 LogASipV3HomePublishSummary(draft: draft)
                     .padding(.horizontal, DesignSystem.Space.md)
 
@@ -3514,6 +3684,7 @@ private struct LogASipV3PublishSurface: View {
     private var publishTitle: String {
         let audience = draft.visibility.rawValue
         if checkingAudience { return "Checking sharing…" }
+        if privateHome && !isRecoveryLocked { return isSaving ? "Saving…" : "Save to Journal" }
         if cafeVisit != nil {
             if isSaving { return publicationConfirmed ? "Finishing save…" : "Adding to cafe visit…" }
             if publicationConfirmed { return "Finish save" }
@@ -3548,6 +3719,11 @@ private struct LogASipV3PublishSurface: View {
         if isSaving { return "Your draft stays protected while you wait." }
         if onDiscardProtectedSave != nil { return "Review the interrupted save before continuing." }
         if isRecoveryLocked { return "Retry continues the same save with its original details." }
+        if privateHome {
+            if draft.drinkName.recipeTrim.isEmpty { return "Enter a drink name." }
+            if captionIsOverLimit { return "Shorten the caption to save." }
+            return "Only you can see this sip."
+        }
         switch draft.recipePublicationRequirement {
         case .ready:
             break
@@ -4260,23 +4436,31 @@ private struct LogASipV3LabeledField: View {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.roastBrown)
-            TextField(placeholder, text: $text)
-                .mugshotInput()
-                .focused($isFocused)
-                .textInputAutocapitalization(.sentences)
-                .font(.body)
-                .accessibilityLabel(title)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 50)
-                .contentShape(Rectangle())
-                .onTapGesture { isFocused = true }
-                .background(Color.foamWhite)
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                        .stroke(Color.mugshotLine, lineWidth: 1)
-                )
-                .accessibilityIdentifier(accessibilityIdentifier ?? "")
+            ZStack(alignment: .leading) {
+                if text.isEmpty {
+                    Text(placeholder).foregroundStyle(Color.roastBrown.opacity(0.82))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                TextField("", text: $text)
+                    .mugshotInput()
+                    .focused($isFocused)
+                    .textInputAutocapitalization(.sentences)
+                    .accessibilityLabel(title)
+                    .accessibilityHint(placeholder)
+                    .accessibilityIdentifier(accessibilityIdentifier ?? "")
+            }
+            .font(.body)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+            .onTapGesture { isFocused = true }
+            .background(Color.foamWhite)
+            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                    .stroke(Color.mugshotLine, lineWidth: 1)
+            )
         }
     }
 }
@@ -5157,7 +5341,8 @@ private struct LogASipV3MakeAgainControl: View {
             options: HomeMakeAgain.allCases.map(Optional.some),
             selection: $selection,
             title: { $0?.title ?? "" },
-            accessibilityIdentifier: { option in option.map { "logASipV3.homeMakeAgain.\($0.rawValue)" } }
+            accessibilityIdentifier: { option in option.map { "logASipV3.homeMakeAgain.\($0.rawValue)" } },
+            stacksAtAccessibilitySizes: true
         )
     }
 }

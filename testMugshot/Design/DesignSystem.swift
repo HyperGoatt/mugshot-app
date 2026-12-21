@@ -354,6 +354,7 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
     var icon: ((Option) -> String?)? = nil
     var accessibilityIdentifier: ((Option) -> String?)? = nil
     var selectedColor: Color = .foamWhite
+    var stacksAtAccessibilitySizes = false
 
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -361,7 +362,9 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
 
     var body: some View {
         Group {
-            if textSize >= .xxLarge {
+            if stacksAtAccessibilitySizes && textSize.isAccessibilitySize {
+                optionsRow
+            } else if textSize >= .xxLarge {
                 ScrollViewReader { reader in
                     ScrollView(.horizontal, showsIndicators: false) {
                         optionsRow
@@ -381,7 +384,10 @@ struct MugshotSegmentedControl<Option: Hashable>: View {
     }
 
     private var optionsRow: some View {
-        HStack(spacing: 4) {
+        let layout = stacksAtAccessibilitySizes && textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
             ForEach(options, id: \.self) { option in
                 Button {
                     withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {

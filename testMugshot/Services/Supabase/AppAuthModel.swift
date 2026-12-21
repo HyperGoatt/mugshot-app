@@ -740,6 +740,7 @@ final class AppAuthModel: ObservableObject {
         do {
             _ = try HomeLibraryStore.shared.adoptGuestLibrary(for: userId)
             try HomeRecipeWorkspaceStore.shared.adoptGuestWorkspace(for: userId)
+            try RecipeInbox.shared?.adoptGuest(into: LocalAccountScope.user(userId).defaultsComponent)
         } catch {
             guestSavedMergeError = "Your guest Home recipes and makes are still safe on this device. Try merging again."
             return false
@@ -1195,6 +1196,8 @@ final class AppAuthModel: ObservableObject {
         HomeLibraryStore.shared.removeAll(ownerUserID: userID)
         MugsyReminderCoordinator.shared.removeAll(accountID: userID)
         NearbyCafeReminderCoordinator.shared.removeAll(accountID: userID)
+        do { try RecipeInbox.shared?.removeAll(for: LocalAccountScope.user(userID).defaultsComponent) }
+        catch { completed = false }
         do { try HomeRecipeWorkspaceStore.shared.removeAll(ownerUserID: userID) }
         catch { completed = false }
         TastingLensPreferencesStore().removeAll(userID: userID)
@@ -1370,6 +1373,7 @@ final class AppAuthModel: ObservableObject {
     }
 
     private func clearAuthenticatedAccountState(dataManager: DataManager) {
+        RecipeInboxCoordinator.shared.activate(nil)
         HomeRecipeWorkspaceStore.shared.activate(.guest)
         authenticatedUser = nil
         profile = nil

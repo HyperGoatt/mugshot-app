@@ -354,6 +354,7 @@ struct HomeAttemptDetailScreen: View {
                         }
                     }
                     Text(attempt.resolvedRating.map { "\(HomeRecipeContent.number($0)) / 5" } ?? "Unrated")
+                    if let caption = attempt.caption { Text(caption) }
                     if !attempt.reaction.isEmpty { Text(attempt.reaction) }
                     if !attempt.privateNote.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -363,6 +364,13 @@ struct HomeAttemptDetailScreen: View {
                         }
                     }
                     if let makeAgain = attempt.makeAgain { HomeRecipeValue("Make again", value: makeAgain.title) }
+                }
+                if let cup = attempt.preparation, !cup.ingredients.isEmpty {
+                    Section("In this cup") {
+                        ForEach(cup.ingredients) { row in
+                            HomeRecipeValue(row.name, value: row.recipeAmount)
+                        }
+                    }
                 }
                 Section("Recorded measurements") {
                     let preparation = attempt.preparation ?? attempt.targets
@@ -421,8 +429,23 @@ struct HomeAttemptDetailScreen: View {
                     }
                     Button("Make again") { onRepeat(recipe, recipe == nil ? attempt.preparation : nil) }
                         .buttonStyle(PrimaryButtonStyle())
+                    if RoadmapFeatureFlags.libraryEnabled {
+                        RecipePinControl(store: store, attempt: attempt)
+                        RecipeDefaultRetry(store: store, attempt: attempt)
+                    }
                     Button("Use this attempt’s setup") { onRepeat(recipe, attempt.recipeCandidate) }
-                    Button("Save as recipe") { onSaveRecipe(attempt.recipeCandidate) }
+                    if RoadmapFeatureFlags.libraryEnabled {
+                        if attempt.recipe == nil {
+                            Button("Save as recipe") {
+                                do {
+                                    try store.saveDrink(from: attempt.id, owner: store.scope)
+                                    Task { await store.synchronize() }
+                                } catch { store.errorMessage = error.localizedDescription }
+                            }
+                        }
+                    } else {
+                        Button("Save as recipe") { onSaveRecipe(attempt.recipeCandidate) }
+                    }
                     if attempt.publicationStatus != .published {
                         Button("Share this make", systemImage: "square.and.arrow.up") { onShare(attempt) }
                     }

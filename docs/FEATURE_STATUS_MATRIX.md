@@ -1,8 +1,20 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-21
 ---
+
+## Home library — development preview, 2026-12-21
+
+| Area | Implemented in source | Still to establish |
+| --- | --- | --- |
+| Recipe intake | Share sheet, caption, screenshot, website and To review | Real source payloads, timing and accuracy on iPhone |
+| Library | Photo grid, linked components, ingredient search, new drink and personal versions | Owner review on hardware and manual VoiceOver use |
+| Home logging | One name or repeat, opt-in guidance, shared Capture, Sip and Review | Live role-by-role post visibility using disposable accounts |
+| Sync | Local atomic save, private media and old-writer compatibility contract | Hosted compatibility and deployment before enabling distribution |
+
+The [preview and its switches](HOME_RECIPES_IMPLEMENTATION.md) supersede
+earlier Home screen descriptions only for the enabled route.
 
 ## Native design review — local candidate
 

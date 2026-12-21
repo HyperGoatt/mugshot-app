@@ -10,7 +10,8 @@ final class MugshotHomeDesignUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
-            "-MugshotRoadmap.homeRecipes.v1", "YES"
+            // Keep coverage of the distribution route and the advanced brew tools.
+            "-MugshotRoadmap.homeRecipes.v1", "YES", "-MugshotRoadmap.recipeLibrary.v1", "NO"
         ]
         if large { app.launchArguments.append("--ui-testing-accessibility-xxxl") }
         if guestWorkspace { app.launchArguments.append("--ui-testing-home-guest") }

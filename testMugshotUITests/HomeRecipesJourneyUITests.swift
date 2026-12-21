@@ -18,7 +18,7 @@ final class HomeRecipesJourneyUITests: XCTestCase {
         ]
         let run = String(UUID().uuidString.prefix(8))
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "-MugshotRoadmap.homeRecipes.v1", "YES"]
+        app.launchArguments = ["--ui-testing", "-MugshotRoadmap.homeRecipes.v1", "YES", "-MugshotRoadmap.recipeLibrary.v1", "NO"]
         app.launch()
         for (name, template, method) in examples {
             app.buttons["mugshot.tab.journal"].tap()
@@ -219,7 +219,7 @@ final class HomeRecipesJourneyUITests: XCTestCase {
     @MainActor
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "-MugshotRoadmap.homeRecipes.v1", "YES"]
+        app.launchArguments = ["--ui-testing", "-MugshotRoadmap.homeRecipes.v1", "YES", "-MugshotRoadmap.recipeLibrary.v1", "NO"]
         app.launch()
         return app
     }

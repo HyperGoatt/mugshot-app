@@ -38,6 +38,8 @@ grant usage on schema public,auth to authenticated;
 const migration = await readFile(new URL('../../supabase/migrations/20260915212702_home_recipe_workspace.sql', import.meta.url), 'utf8');
 await db.exec(migration);
 await db.exec(await readFile(new URL('../../supabase/migrations/20260916020417_home_recipe_http_conflicts.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../../supabase/migrations/20261221215809_home_recipe_library_compatibility.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../../supabase/tests/home_recipe_library_compatibility.sql', import.meta.url), 'utf8'));
 const projected = (await db.query('select private.home_recipe_public_content_v1($1) content', [{
   name: 'Safe recipe', privateNote: 'private', targets: { dose: 18, privateNote: 'private' },
   ingredients: [{ name: 'Syrup', recipe: { recipeID: randomUUID(), versionID: randomUUID(), instructions: 'private' }, privatePhotoPath: 'private' }],
@@ -132,4 +134,4 @@ await assert.rejects(save(3, stripped), /source attribution must be preserved/);
 await db.exec('reset role; set role anon');
 await assert.rejects(db.query('select public.get_home_workspace_v1($1)', [owner]), /permission denied/);
 await db.close();
-console.log('PASS Home recipe owner isolation, immutable versions, CAS, retries, linked privacy, cycles, source rights');
+console.log('PASS Home recipe legacy saves, private library, owner isolation, immutable versions, CAS, retries, linked privacy, cycles, source rights');

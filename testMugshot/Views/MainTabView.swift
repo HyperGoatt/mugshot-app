@@ -241,6 +241,7 @@ struct MainTabView: View {
 #endif
             UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(Color.mugshotSage)
             activateLocalStorage()
+            activateRecipeInbox()
             isGuidingFirstSip = MugshotFirstSipGuideStore.isActive(
                 accountID: authModel.authenticatedUser?.id
             )
@@ -291,6 +292,7 @@ struct MainTabView: View {
                 showsActivityCenter = false
             }
             activateLocalStorage(scope: .forUserID(userId))
+            activateRecipeInbox()
             automaticSipRecovery.activate(accountID: userId)
             if userId != nil {
                 authenticationPrompt = nil
@@ -334,6 +336,7 @@ struct MainTabView: View {
             dataManager.noteJournalMutation()
         }
         .onChange(of: authModel.status) { _, _ in
+            activateRecipeInbox()
             synchronizeActivityRouter()
             synchronizeReflectionReminderRouter()
             handlePendingSystemRoute()
@@ -363,6 +366,7 @@ struct MainTabView: View {
                 scheduleSignedInOnboardingIfNeeded()
             }
             guard phase == .active else { return }
+            activateRecipeInbox()
             let expectedAccountID = authModel.authenticatedUser?.id
             Task {
                 // A share extension success is a durable promise. Always drain
@@ -932,7 +936,13 @@ struct MainTabView: View {
             SavedTabView(
                 dataManager: dataManager,
                 onLogVisitRequested: beginCafeSip,
-                onAuthenticationRequired: requestAuthentication
+                onAuthenticationRequired: requestAuthentication,
+                onComposeRecipe: { draft in
+                    guard draft.ownerUserID == authModel.authenticatedUser?.id else { return }
+                    composerDraft = draft
+                    composerSessionID = UUID()
+                    withAnimation(DesignSystem.Motion.base) { tabCoordinator.selectedTab = .add }
+                }
             )
         case .journal:
             JournalTabView(dataManager: dataManager, reminderCard: mugsyJournalCard) { draft in
@@ -1664,6 +1674,25 @@ struct MainTabView: View {
             authModel.authenticatedUser?.id
                 ?? dataManager.appData.currentUser?.id
         )
+    }
+
+    private func activateRecipeInbox() {
+        #if DEBUG && targetEnvironment(simulator)
+        // The isolated Home fixture deliberately runs without the auth service.
+        if MugshotLaunchEnvironment.isUITesting,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-home-guest") {
+            RecipeInboxCoordinator.shared.activate(.guest)
+            return
+        }
+        #endif
+        switch authModel.status {
+        case .signedIn, .sessionUnavailable:
+            RecipeInboxCoordinator.shared.activate((authModel.authenticatedUser?.id).map(LocalAccountScope.user))
+        case .signedOut:
+            RecipeInboxCoordinator.shared.activate(.guest)
+        default:
+            RecipeInboxCoordinator.shared.activate(nil)
+        }
     }
 
     private func activateLocalStorage(scope: LocalAccountScope? = nil) {

@@ -1,8 +1,20 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-21
 ---
+
+## Recipe library and daily Home logging — 2026-12-21
+
+The [native development preview](HOME_RECIPES_IMPLEMENTATION.md) adds
+Saved → Recipes, ingredient exploration and a visual drink builder. The
+same library opens from Journal and Home. Add → Home now supports a name,
+the last drink and a favorite. Review comes before the private save or
+optional post. The older setup-first route remains the distribution default.
+
+Simulator input fixtures establish the handoff for the tested payloads.
+Real social app behavior, owner acceptance, a hosted migration and TestFlight
+delivery are separate open gates. An unreadable link can still be kept.
 
 ## Native design review — 2026-12-12
 
