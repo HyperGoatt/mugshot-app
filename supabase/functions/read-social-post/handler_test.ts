@@ -167,3 +167,81 @@ Deno.test("fail closed on incomplete, unsupported references, untrusted output a
   assert(!response.ok && !(await response.text()).includes("sensitive"));
   assert(!(await test.read(input)).ok);
 });
+
+Deno.test("Apple JPEG application metadata is removed before forwarding a bounded frame", async () => {
+  // Marker layout, not an image. The model is stubbed.
+  const fixture = (size: number) =>
+    btoa(String.fromCharCode(
+      255,
+      216,
+      255,
+      225,
+      0,
+      5,
+      1,
+      2,
+      3,
+      255,
+      237,
+      0,
+      6,
+      4,
+      5,
+      6,
+      7,
+      255,
+      192,
+      0,
+      17,
+      8,
+      3,
+      size,
+      2,
+      21,
+      3,
+      1,
+      34,
+      0,
+      2,
+      17,
+      1,
+      3,
+      17,
+      1,
+      255,
+      218,
+      0,
+      12,
+      3,
+      1,
+      1,
+      2,
+      17,
+      3,
+      17,
+      0,
+      63,
+      0,
+      255,
+      217,
+    ));
+  const frame = (size: number) => ({
+    kind: "frame",
+    text: "",
+    position: 1,
+    jpeg: fixture(size),
+  });
+  const test = make({
+    run: async (body) => {
+      const url = String(body.input[0].content[1].image_url);
+      const jpeg = atob(url.split(",")[1]);
+      assert(jpeg.charCodeAt(3) === 192);
+      return answer(reply);
+    },
+  });
+  assert(!(await test.read({ ...input, evidence: [frame(1)] })).ok);
+  assert(
+    !(await test.read({ ...input, evidence: Array(5).fill(frame(0)) })).ok,
+  );
+  assert((await test.read({ ...input, evidence: [frame(0)] })).ok);
+});

@@ -43,3 +43,7 @@ verify_jwt = false
 # Internal diagnostics require the existing worker secret and a one-use private grant.
 [functions.mugsy-owner-preview]
 verify_jwt = false
+
+# Development pilot. Also verifies the active user, per-post consent and a private budget.
+[functions.read-social-post]
+verify_jwt = true
