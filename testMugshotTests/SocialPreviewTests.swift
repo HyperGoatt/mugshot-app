@@ -39,6 +39,24 @@ struct SocialPreviewTests {
         #expect(resolved.acceptsPreview(original: long, resolved: long))
     }
 
+    @Test func aCreatorPrefixOnAnInstagramRedirectKeepsTheSamePostIdentity() throws {
+        let clean = try #require(SocialPostLink(reel))
+        let expanded = "https://www.instagram.com/coffee.host_7/reel/abcd/?igsh=private"
+        #expect(SocialPostLink(expanded) == clean)
+        #expect(clean.acceptsPreview(original: reel, resolved: expanded))
+        #expect(!clean.acceptsPreview(original: reel, resolved: expanded.replacingOccurrences(of: "abcd", with: "Abcd")))
+        #expect(!clean.acceptsPreview(original: reel, resolved: expanded.replacingOccurrences(of: "reel/", with: "p/")))
+        #expect(SocialPostLink("https://instagram.com/coffee.host_7/p/a-b_C")?.url.absoluteString ==
+            "https://www.instagram.com/p/a-b_C")
+        let shared = try #require(SocialPostLink("https://www.instagram.com/share/reel/abcd"))
+        #expect(shared.isShort && shared != clean)
+        #expect(!clean.acceptsPreview(original: reel, resolved: shared.url.absoluteString))
+        for name in ["..", ".", "bad.", "a..b", "a%2Fb", "accounts", "stories", "direct", "x/y",
+                     String(repeating: "x", count: 31)] {
+            #expect(SocialPostLink("https://instagram.com/\(name)/reel/abcd") == nil)
+        }
+    }
+
     @Test func noDetailsKeepsOneBookmarkAndAllowsLaterEnrichment() throws {
         let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: inbox.root) }
