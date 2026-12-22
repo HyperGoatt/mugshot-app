@@ -448,6 +448,73 @@ class DataManager: ObservableObject {
 #endif
     
     // MARK: - Cafe Operations
+#if DEBUG
+    func keepsSocialData(for scope: LocalAccountScope) -> Bool {
+        switch (storageScope, scope) {
+        case (.guest, .guest): return true
+        case let (.user(active), .user(owner)): return active == owner
+        default: return false
+        }
+    }
+
+    /// Save only a verified branch. A cafe name alone is never a match.
+    @discardableResult
+    func keepSocialCafe(_ place: SocialMapPlace, owner: LocalAccountScope, operation: UUID? = nil) throws -> UUID {
+        guard keepsSocialData(for: owner), place.valid else { throw RecipeImportError.changedAccount }
+        if let operation, let existing = appData.pendingSocialCafeWrites[operation.uuidString] {
+            guard existing == place.id, let cafe = appData.cafes.first(where: { $0.appleMapsPlaceID == existing }) else {
+                throw RecipeImportError.unavailable
+            }
+            return cafe.id
+        }
+        var next = appData
+        if let operation { next.pendingSocialCafeWrites[operation.uuidString] = place.id }
+        let id: UUID
+        if let index = next.cafes.firstIndex(where: { $0.appleMapsPlaceID == place.id }) {
+            id = next.cafes[index].id
+            next.cafes[index].wantToTry = true
+        } else {
+            let cafe = Cafe(name: place.name,
+                            location: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                            address: place.address, wantToTry: true, appleMapsPlaceID: place.id,
+                            discoverySource: .shareImport, discoveredAt: Date())
+            id = cafe.id
+            next.cafes.append(cafe)
+        }
+        next.personalLibraryCafeIDs.insert(id)
+        guard persist(next, forKey: activeStorageKey) else { throw RecipeImportError.unavailable }
+        appData = next
+        return id
+    }
+
+    func acknowledgeSocialCafes(_ completed: Set<UUID>, owner: LocalAccountScope) {
+        guard keepsSocialData(for: owner), !appData.pendingSocialCafeWrites.isEmpty else { return }
+        var next = appData
+        for key in completed { next.pendingSocialCafeWrites.removeValue(forKey: key.uuidString) }
+        if next.pendingSocialCafeWrites.count != appData.pendingSocialCafeWrites.count, persist(next, forKey: activeStorageKey) {
+            appData = next
+        }
+    }
+
+    private var pendingSocialCafeStates: [UUID: Bool] {
+        let pending = Set(appData.pendingSocialCafeWrites.values)
+        guard !pending.isEmpty else { return [:] }
+        var states: [UUID: Bool] = [:]
+        for cafe in appData.cafes where pending.contains(cafe.appleMapsPlaceID ?? "") { states[cafe.id] = cafe.wantToTry }
+        return states
+    }
+
+    private func preservePendingSocialCafes(_ states: [UUID: Bool]) {
+        guard !states.isEmpty else { return }
+        for index in appData.cafes.indices {
+            let id = appData.cafes[index].id
+            guard let value = states[id] else { continue }
+            appData.cafes[index].wantToTry = value
+            synchronizePersonalLibraryMembership(for: id)
+        }
+    }
+#endif
+
     func addCafe(_ cafe: Cafe) {
         appData.cafes.append(cafe)
         save()
@@ -484,6 +551,9 @@ class DataManager: ObservableObject {
     }
 
     func applyRemoteCafeStates(_ summaries: [RemoteCafeStateSummary]) {
+        #if DEBUG
+        let pending = pendingSocialCafeStates
+        #endif
         // A fetched snapshot is authoritative for the signed-in account.
         // Reset first so remotely removed states cannot survive locally.
         for index in appData.cafes.indices {
@@ -508,6 +578,9 @@ class DataManager: ObservableObject {
             )
             appData.personalLibraryCafeIDs.insert(cafe.id)
         }
+        #if DEBUG
+        preservePendingSocialCafes(pending)
+        #endif
         prunePersonalLibraryMembership()
         save()
     }
@@ -527,6 +600,9 @@ class DataManager: ObservableObject {
         }
         guard belongsToActiveAccount else { return }
 
+        #if DEBUG
+        let pending = pendingSocialCafeStates
+        #endif
         personalMapSnapshotUserID = userID
         personalMapSnapshotCache = snapshot
 
@@ -549,6 +625,9 @@ class DataManager: ObservableObject {
         }
 
         appData.personalLibraryCafeIDs = authoritativeIDs
+        #if DEBUG
+        preservePendingSocialCafes(pending)
+        #endif
         prunePersonalLibraryMembership()
         save()
     }

@@ -1,0 +1,124 @@
+#if DEBUG
+@preconcurrency import AVFoundation
+import Foundation
+import Speech
+
+/// Works only with a file explicitly shared into the protected owner folder.
+/// No playlist, remote reference, speech service or model download.
+enum SocialMovieReader {
+    struct Result: Sendable {
+        var evidence: [SocialEvidence] = []
+        var incomplete = false
+    }
+
+    static func read(_ url: URL) async throws -> Result {
+        try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
+        let asset = AVURLAsset(url: url, options: [
+            AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
+        ])
+        let seconds = try await asset.load(.duration).seconds
+        guard seconds.isFinite, seconds > 0, seconds <= 90,
+              !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
+            throw RecipeImportError.unsupported
+        }
+        let frames = AVAssetImageGenerator(asset: asset)
+        frames.appliesPreferredTrackTransform = true
+        frames.maximumSize = CGSize(width: 1280, height: 1280)
+        frames.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
+        frames.requestedTimeToleranceAfter = frames.requestedTimeToleranceBefore
+        var result = Result()
+        var seen: Set<String> = []
+        let step = max(1, seconds / 45)
+        for second in stride(from: 0.0, to: seconds, by: step).prefix(45) {
+            try Task.checkCancellation()
+            let time = CMTime(seconds: second, preferredTimescale: 600)
+            do {
+                let (image, _) = try await frames.image(at: time)
+                guard let text = try? autoreleasepool(invoking: { try RecipeSourceLoader.recognizedText(in: image) }),
+                      seen.insert(text.ingredientKey).inserted else { continue }
+                result.evidence.append(.init(kind: .frame, position: Int(second), text: text))
+            } catch {
+                try Task.checkCancellation()
+                result.incomplete = true
+            }
+        }
+        try Task.checkCancellation()
+        if !(try await asset.loadTracks(withMediaType: .audio)).isEmpty {
+            if #available(iOS 26.0, *), let speech = try? await spokenWords(asset) {
+                result.evidence.append(contentsOf: speech)
+            } else {
+                result.incomplete = true
+            }
+        }
+        try Task.checkCancellation()
+        result.evidence.sort { $0.position < $1.position }
+        return result
+    }
+
+    @available(iOS 26.0, *)
+    private static func spokenWords(_ asset: AVAsset) async throws -> [SocialEvidence] {
+        guard SpeechTranscriber.isAvailable,
+              let language = await SpeechTranscriber.installedLocales.first(where: { $0.language.languageCode == "en" }),
+              let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw RecipeImportError.unsupported
+        }
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent("MugshotAudio-" + UUID().uuidString)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false,
+                                    attributes: [.protectionKey: FileProtectionType.complete])
+        defer { try? manager.removeItem(at: directory) }
+        let audio = directory.appendingPathComponent("excerpt.m4a")
+        try await export.export(to: audio, as: .m4a)
+        try Task.checkCancellation()
+        let file = try AVAudioFile(forReading: audio)
+        let module = SpeechTranscriber(locale: language, transcriptionOptions: [],
+                                       reportingOptions: [], attributeOptions: [])
+        let analyzer = SpeechAnalyzer(modules: [module])
+        let collect = Task { () throws -> [SocialEvidence] in
+            var lines = [SocialEvidence]()
+            for try await word in module.results {
+                try Task.checkCancellation()
+                let start = word.range.start.seconds
+                guard start.isFinite, start >= 0, start <= 90 else { continue }
+                lines.append(.init(kind: .speech, position: Int(start), text: String(word.text.characters)))
+            }
+            return lines
+        }
+        do {
+            guard let end = try await analyzer.analyzeSequence(from: file) else { throw RecipeImportError.unreadable }
+            try Task.checkCancellation()
+            try await analyzer.finalizeAndFinish(through: end)
+            return try await collect.value
+        } catch {
+            collect.cancel()
+            await analyzer.cancelAndFinishNow()
+            throw error
+        }
+    }
+}
+
+extension SocialTicket {
+    /// Preserve the original caption results and exclusions. Machine-read
+    /// quantities require review even when a caption names the same drink.
+    mutating func incorporate(_ result: SocialMovieReader.Result) {
+        let more = SocialReader.read(source: source, caption: "", supplemental: result.evidence)
+        unavailable = result.evidence.isEmpty
+        findings.incomplete = findings.incomplete || result.incomplete || more.incomplete || unavailable
+        for part in more.recipes {
+            if let index = findings.recipes.firstIndex(where: { $0.drink.name.ingredientKey == part.drink.name.ingredientKey }) {
+                findings.recipes[index].warn("Compare the video and caption before saving the amounts.")
+            } else if findings.recipes.count < 8 {
+                findings.recipes.append(part)
+            } else { findings.incomplete = true }
+        }
+        if findings.recipes.count > 1 {
+            for index in findings.recipes.indices { findings.recipes[index].multipleFromPost = true }
+        }
+        for cafe in more.cafes where !findings.cafes.contains(where: { $0.query.ingredientKey == cafe.query.ingredientKey }) {
+            if findings.cafes.count < 24 { findings.cafes.append(cafe) }
+            else { findings.incomplete = true }
+        }
+        needsLookup = !findings.cafes.isEmpty
+    }
+}
+#endif

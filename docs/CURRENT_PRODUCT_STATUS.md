@@ -1,8 +1,16 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
+
+## Private post imports — development only, 2026-12-22
+
+[Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
+Saved → Import. Local evidence can produce a group of cafes and recipes.
+A bare link can be kept. A confirmed delayed request resumes in the app.
+No approved reader for arbitrary social links, physical share coverage or
+production activation is established. Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21
 

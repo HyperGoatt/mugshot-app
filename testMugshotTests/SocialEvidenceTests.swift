@@ -134,6 +134,64 @@ struct SocialEvidenceTests {
         #expect(batch.recipes.first?.asComponent == true)
     }
 
+    static let sharedBlend = """
+    Recipe: Cinnamon Latte
+    2 shots espresso
+    10 ml cinnamon syrup
+    Stir the syrup into the espresso.
+    Recipe: Cinnamon Cold Brew
+    150 ml cold brew
+    15 ml cinnamon syrup
+    Stir in the syrup.
+    Cinnamon syrup:
+    1 cup water
+    1 cup sugar
+    1 tsp cinnamon
+    Simmer for ten minutes.
+    """
+
+    @Test func oneExplicitBatchLinksToTwoDistinctServings() throws {
+        let drinks = SocialReader.read(source: source, caption: Self.sharedBlend).recipes
+        try #require(drinks.count == 2)
+        let one = try #require(drinks[0].selected.first)
+        let two = try #require(drinks[1].selected.first)
+        #expect(one == two && one.items.count == 3)
+        #expect(drinks[0].drink.items.last?.componentID == one.id)
+        #expect(drinks[0].drink.items.last?.amount == 10 && drinks[1].drink.items.last?.amount == 15)
+        #expect(drinks.allSatisfy { $0.isCompleteForSocialSave })
+    }
+
+    @Test func spokenFactsRemainReviewableAndNoStandardAmountsAreInferred() throws {
+        let voice = "Let's make an iced maple latte. Start with two shots of espresso. Add 15 milliliters of maple syrup. Pour in 120 ml of oat milk. Stir over ice."
+        let result = SocialReader.read(source: source, caption: "", supplemental: [.init(kind: .speech, position: 0, text: voice)])
+        let draft = try #require(result.recipes.first)
+        #expect(draft.drink.name.lowercased() == "iced maple latte")
+        #expect(draft.drink.items.map(\.name) == ["espresso", "maple syrup", "oat milk"])
+        #expect(draft.drink.items.map(\.amount) == [2,15,120])
+        #expect(draft.drink.steps.count == 4 && !draft.isCompleteForSocialSave)
+        let mention = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .speech, position: 0, text: "Let's make an iced maple latte. It tastes amazing.")
+        ])
+        #expect(mention.isEmpty)
+    }
+
+    @Test func spokenCafeKeepsItsOwnOrder() throws {
+        let speech = "First stop is Morning Coffee in Eastside, Austin. Try their iced matcha. Next stop is Dawn Cafe in Northside, Austin. Order the mocha."
+        let result = SocialReader.read(source: source, caption: "", supplemental: [.init(kind: .speech, position: 2, text: speech)])
+        #expect(result.cafes.map(\.query) == ["Morning Coffee, Eastside, Austin", "Dawn Cafe, Northside, Austin"])
+        #expect(result.cafes.map(\.tip) == ["Try their iced matcha.", "Order the mocha."])
+        #expect(result.recipes.isEmpty)
+    }
+
+    @Test func multiSlideDosesAreNotDeduplicatedAcrossDifferentDrinks() throws {
+        let result = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .slide, position: 1, text: "Recipe: Gold latte\n2 shots espresso\n100 ml milk\nStir over ice."),
+            .init(kind: .slide, position: 2, text: "Recipe: Red latte\n2 shots espresso\n100 ml milk\nStir over ice.")
+        ])
+        #expect(result.recipes.map(\.drink.name) == ["Gold latte","Red latte"])
+        #expect(result.recipes.allSatisfy { $0.drink.items.count == 2 && $0.drink.steps.count == 1 })
+    }
+
     @Test func conflictingQuantitiesDemandReview() throws {
         let caption = "Iced latte\n15 ml syrup\n1 shot espresso\nStir with ice."
         let draft = try #require(SocialReader.read(source: source, caption: caption + "\n50 ml syrup").recipes.first)

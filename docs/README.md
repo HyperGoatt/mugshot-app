@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-11-24
+last_verified: 2026-12-22
 ---
 
 # Mugshot documentation
@@ -20,6 +20,7 @@ with it.
 | [Marketing-site brand handoff](brand/WEBSITE_HANDOFF.md) | Source audit, adoption plan, and website acceptance checklist |
 | [Current product status](CURRENT_PRODUCT_STATUS.md) | Shipped behavior, validation state, and release gates |
 | [Home and Recipes implementation](HOME_RECIPES_IMPLEMENTATION.md) | Native product, data ownership, production evidence, and rollout state |
+| [Social import pilot](SOCIAL_IMPORT_PILOT.md) | Development flow, source access, retention and real-device coverage |
 | [Feature status matrix](FEATURE_STATUS_MATRIX.md) | Feature-by-feature implementation and risk status |
 | [Real data flow status](REAL_DATA_FLOW_STATUS.md) | Remote authority, local fallback, and ownership boundaries |
 | [Repository map](REPO_MAP.md) | App, target, service, test, and backend architecture |

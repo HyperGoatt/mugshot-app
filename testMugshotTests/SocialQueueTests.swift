@@ -13,6 +13,17 @@ struct SocialQueueTests {
         SocialReader.read(source: link, caption: "📍 Juniper Coffee | Eastside | Austin\nRecipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.")
     }
 
+    @Test func aRoundupDescribesAllPendingPlacesAndThenJustTheRemainingOne() throws {
+        let stops = SocialReader.read(source: link, caption: SocialEvidenceTests.roundup)
+        var ticket = SocialTicket(owner: alice, source: link, findings: stops)
+        #expect(ticket.title == "SAN + 1 more")
+        #expect(ticket.reviewHeading == "2 cafes to try")
+        ticket.excluded.insert(try #require(stops.cafes.first).id)
+        ticket.confirm(.review)
+        #expect(ticket.title == "La Macaria")
+        #expect(ticket.reviewHeading == "A cafe to try")
+    }
+
     @Test func needsACurrentOwnerAndAnExplicitAction() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.activate(alice)
@@ -90,6 +101,112 @@ struct SocialQueueTests {
         missing.confirm(.linkOnly)
         #expect(missing.action == .linkOnly && !missing.isFinished)
         #expect(missing.readyIDs(automatic: true).isEmpty)
+    }
+
+    @Test func saveWhenReadyHonorsABranchAlreadyChosenBeforeLeaving() throws {
+        var ticket = SocialTicket(owner: alice, source: link, findings: findings)
+        let cafe = try #require(ticket.findings.cafes.first)
+        let place = SocialMapPlace(id: "picked", name: cafe.name, address: "Eastside, Austin",
+                                   latitude: 30.25, longitude: -97.73, coffeeCategory: true)
+        var unconfirmed = ticket
+        ticket.findings.cafes[0].choose(place)
+        ticket.confirm(.whenReady)
+        #expect(ticket.readyIDs(automatic: true).contains(cafe.id))
+        unconfirmed.confirm(.whenReady)
+        unconfirmed.findings.cafes[0].choose(place)
+        #expect(!unconfirmed.readyIDs(automatic: true).contains(cafe.id))
+    }
+
+    @Test func aSeparateCafeSlideDoesNotHoldUpACompleteWrittenRecipe() throws {
+        let written = "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice."
+        let results = SocialReader.read(source: link, caption: written,
+                                        supplemental: [.init(kind: .slide, position: 1, text: "📍 Juniper Coffee | Austin")])
+        let drink = try #require(results.recipes.first)
+        var ticket = SocialTicket(owner: alice, source: link, findings: results)
+        ticket.confirm(.whenReady)
+        #expect(ticket.findings.cafes.count == 1)
+        #expect(ticket.readyIDs(automatic: true) == [drink.id])
+        let second = SocialReader.read(source: link, caption: written, supplemental: [
+            .init(kind: .slide, position: 1, text: "Recipe: Iced tea\n3 g black tea\n120 ml water\nSteep and pour.")
+        ])
+        #expect(second.recipes.count == 2)
+        #expect(second.recipes.filter(\.isCompleteForSocialSave).map(\.drink.name) == ["Maple cold brew"])
+    }
+
+    @Test func aLongKeptLinkCanStillBecomeAFreshReview() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var linkOnly = SocialTicket(owner: alice, source: link, findings: .init(),
+                                    created: Date().addingTimeInterval(-10 * 86_400))
+        linkOnly.confirm(.linkOnly)
+        var pending = try store.submitSocial(linkOnly)
+        pending.findings = findings
+        pending.confirm(.review)
+        pending = try store.replaceSocial(pending)
+        let report = try store.socialReport(owner: alice)
+        #expect(report.tickets.first?.id == pending.id)
+        #expect(pending.expires > Date().addingTimeInterval(6 * 86_400))
+    }
+
+    @Test func exportDistinguishesAnUnusedInboxFromSomebodyElsesRecords() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        #expect(try store.socialExport(owner: alice).tickets.isEmpty)
+        try store.activate(alice)
+        var ticket = SocialTicket(owner: alice, source: link, findings: findings)
+        ticket.confirm(.review)
+        let saved = try store.submitSocial(ticket)
+        let exported = try store.socialExport(owner: alice)
+        #expect(exported.unreadable == 0 && exported.tickets == [saved])
+        #expect(exported.tickets.first?.findings.recipes.first?.sourceText.isEmpty == true)
+        try store.activate(bob)
+        #expect(try store.socialExport(owner: bob).tickets.isEmpty)
+        #expect(throws: RecipeImportError.self) { try store.socialExport(owner: alice) }
+        #expect(throws: RecipeImportError.self) { try store.socialReport(owner: alice) }
+        try store.activate(alice, sharesEnabled: false)
+        #expect(try store.socialExport(owner: alice).tickets == [saved])
+        #expect(throws: RecipeImportError.self) { try store.socialExport(owner: "guest") }
+    }
+
+    @Test func mediaExpiresIndependentlyAndCannotBeOpenedByTheNextAccount() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var pending = SocialTicket(owner: alice, source: link, findings: .init())
+        pending.media = .movie
+        pending.confirm(.whenReady)
+        let input = store.root.appendingPathComponent("input.mov")
+        try Data([17, 2, 3]).write(to: input)
+        let current = try store.submitSocial(pending, movie: input)
+        let url = try store.socialMovie(current)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        try store.activate(bob)
+        #expect(throws: RecipeImportError.self) { try store.socialMovie(current) }
+        try store.activate(alice)
+        let later = try store.socialReport(owner: alice, now: current.created.addingTimeInterval(86_401))
+        #expect(later.tickets.first?.unavailable == true && later.tickets.first?.media == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(try store.socialReport(owner: alice, now: current.expires).tickets.isEmpty)
+    }
+
+    @Test func differentCreatorsAndTheSameCafeHaveSeparateRemovableCredits() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate("guest")
+        let place = SocialMapPlace(id: "one", name: "Clover Coffee", address: "Eastside, Austin",
+                                   latitude: 30, longitude: -97, coffeeCategory: true)
+        let record = UUID()
+        for number in 1...2 {
+            var cafe = SocialCafe(name: place.name, tip: "Order \(number)")
+            cafe.choose(place)
+            var ticket = SocialTicket(owner: "guest", source: link + String(number), findings: .init(cafes: [cafe]))
+            ticket.confirm(.selection)
+            ticket = try store.submitSocial(ticket)
+            ticket.complete(cafe.id, record: record)
+            _ = try store.replaceSocial(ticket)
+        }
+        let rows = try store.socialReport(owner: "guest").tickets
+        try #require(rows.count == 2)
+        #expect(Set(rows.flatMap(\.cafeSources).map(\.tip)) == ["Order 1", "Order 2"])
+        try store.discardSocial(rows[0])
+        #expect(try store.socialReport(owner: "guest").tickets == [rows[1]])
     }
 
     @Test func staleCallbacksCannotReviveACanceledOrExpiredDraft() throws {

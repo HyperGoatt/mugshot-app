@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
 
 # Repository map
@@ -72,6 +72,15 @@ hosts the local request form. `testMugshot/Recipes` shares the reader,
 review UI and protected inbox with the app. `RecipeInboxCoordinator`
 commits library selections in the app. `PendingPlaceImportCoordinator`
 retains the cafe queue and destination recovery in `MainTabView`.
+
+For [Debug social imports](SOCIAL_IMPORT_PILOT.md), see
+`Recipes/SocialShareInput.swift`, `SocialEvidence.swift`, `SocialTicket.swift`,
+`SocialQueue.swift`, `SocialReviewView.swift` and `SocialMapLookup.swift`.
+The app owns `Services/SocialImportCenter.swift`, `SocialDelivery.swift`,
+`SocialMovieReader.swift` and `Views/Saved/SocialImportsView.swift`. The
+extension stages explicit files through `SocialMovieInput.swift`. Check
+controls live under Developer settings. The local report reader and tests
+are in [qa/social-share](../qa/social-share).
 
 ## App entry and shell
 

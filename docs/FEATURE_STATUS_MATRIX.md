@@ -1,8 +1,19 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
+
+## Shared posts — development preview, 2026-12-22
+
+| Area | Implemented in Debug | Still to establish |
+| --- | --- | --- |
+| Device check | Time-limited diagnostic with anonymous counts on this device | 24 distinct authorized shares on physical hardware and separate repeats |
+| Reading posts | Supplied caption, on-device image and frame text, installed English speech model when available | Approved ordinary link access, creator rights, real-device speech and independent accuracy |
+| Private results | Mixed review, per-item receipts, linked batches, cafe attribution, recovery in Saved | Hosted retry and owner checks, optional list audience guarantees and release acceptance |
+
+The [pilot protocol](SOCIAL_IMPORT_PILOT.md) governs the social route.
+A simulated link is a test input only.
 
 ## Home library — development preview, 2026-12-21
 

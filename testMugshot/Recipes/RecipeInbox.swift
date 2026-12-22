@@ -59,6 +59,35 @@ struct RecipeInbox: Sendable {
         return try operation()
     }
 
+    #if DEBUG
+    /// Export authenticates the owner separately. An account that never shared
+    /// anything has an empty export even before the extension is activated.
+    /// Reading any existing inbox still requires the active owner. This path
+    /// never activates an account or removes files during an export.
+    func socialExport(owner: String) throws -> SocialReport {
+        try coordinated {
+            guard owner.hasPrefix("user.") else { throw RecipeImportError.changedAccount }
+            let directory = try folder(owner).appendingPathComponent("Social-v1", isDirectory: true)
+            do {
+                let attributes = try FileManager.default.attributesOfItem(atPath: directory.path)
+                guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw RecipeImportError.unreadable }
+            } catch CocoaError.fileReadNoSuchFile {
+                return SocialReport()
+            }
+            guard try active() == owner else { throw RecipeImportError.changedAccount }
+            return try SocialFiles.report(in: directory, owner: owner, now: Date(), readOnly: true)
+        }
+    }
+
+    func socialDirectory<T>(owner: String, fromShare: Bool = false, _ operation: (URL) throws -> T) throws -> T {
+        try coordinated {
+            if fromShare && sharesPaused { throw RecipeImportError.unavailable }
+            guard try active() == owner else { throw RecipeImportError.changedAccount }
+            return try operation(folder(owner).appendingPathComponent("Social-v1", isDirectory: true))
+        }
+    }
+    #endif
+
     private func active() throws -> String {
         guard let owner = try? String(contentsOf: current, encoding: .utf8), !owner.isEmpty else {
             throw RecipeImportError.changedAccount

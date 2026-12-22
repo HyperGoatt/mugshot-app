@@ -108,10 +108,13 @@ enum SocialReader {
         var lastCafe: Int?
         var total = 0
         var seen: Set<String> = []
-        var text = [String]()
-        let blocks = [caption] + supplemental.prefix(80).map(\.text)
+        var text: [(line: String, fromMedia: Bool)] = []
+        var drinkUsesMedia = false
+        let blocks = [caption] + supplemental.prefix(80).map { part in
+            part.kind == .speech ? spoken(part.text) : part.text
+        }
         if supplemental.count > 80 { findings.incomplete = true }
-        for block in blocks {
+        for (blockIndex, block) in blocks.enumerated() {
             for sourceLine in block.split(whereSeparator: \.isNewline) {
                 let line = String(sourceLine).recipeTrim
                 if line.isEmpty { continue }
@@ -121,15 +124,18 @@ enum SocialReader {
                 }
                 // Drop only repeated lines across evidence sources. Repeated
                 // ingredients inside a drink and its own batch are meaningful.
+                if line.recipeContains(#"^(?:recipe|drink)\s*:\s*\S"#) && !seen.contains(line.ingredientKey) {
+                    seen.removeAll()
+                }
                 if seen.contains(line.ingredientKey) { continue }
                 total += line.utf8.count
-                text.append(line)
+                text.append((line, blockIndex != 0))
             }
-            if blocks.count > 1 { seen.formUnion(text.map(\.ingredientKey)) }
+            if blocks.count > 1 { seen.formUnion(text.map { $0.line.ingredientKey }) }
         }
 
         func finishDrink() {
-            defer { lines = [] }
+            defer { lines = []; drinkUsesMedia = false }
             guard !lines.isEmpty else { return }
             guard findings.recipes.count < 8 else { findings.incomplete = true; return }
             guard var draft = drink(from: lines, link: link) else { return }
@@ -142,13 +148,13 @@ enum SocialReader {
                 }
                 return
             }
-            if !supplemental.isEmpty {
+            if drinkUsesMedia {
                 draft.warn("Check the amounts read from the shared media.")
             }
             findings.recipes.append(draft)
         }
 
-        for raw in text {
+        for (raw, fromMedia) in text {
             let line = raw.replacingOccurrences(of: #"(?i)https?://\S+"#, with: "", options: .regularExpression).recipeTrim
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("@") { continue }
             if let town = line.recipeGroups(#"^(?:coffee crawl|coffee shops|cafes|coffee spots|where to get coffee|matcha spots)(?:\s+in|\s*:|\s+·)\s+(.{2,75})$"#).first {
@@ -186,13 +192,83 @@ enum SocialReader {
                 inRoundup = false
             }
             if lastCafe != nil || inRoundup { continue }
+            drinkUsesMedia = drinkUsesMedia || fromMedia
             lines.append(line.replacingOccurrences(of: #"(?i)^(recipe|drink)\s*:\s*"#, with: "", options: .regularExpression))
         }
         finishDrink()
         if findings.recipes.count > 1 {
-            for index in findings.recipes.indices { findings.recipes[index].multipleFromPost = true }
+            shareBatches(&findings.recipes)
         }
         return findings
+    }
+
+    /// Speech results usually contain sentences, not line-separated amounts.
+    /// Recognize only named drinks, explicitly measured additions and named
+    /// stops. Keep the spoken instructions in order and always require review.
+    private static func spoken(_ input: String) -> String {
+        guard input.utf8.count <= RecipeReader.limit else { return input }
+        let sentences = input.replacingOccurrences(of: #"(?<=[.!?])\s+"#, with: "\n", options: .regularExpression)
+        var output: [String] = []
+        var ingredients: [String] = []
+        var steps: [String] = []
+        func flush() {
+            output += ingredients
+            if !steps.isEmpty { output += ["Method:"] + steps }
+            ingredients = []
+            steps = []
+        }
+        for sentence in sentences.split(whereSeparator: \.isNewline) {
+            let original = String(sentence).recipeTrim
+            let line = original.trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+            if let title = line.recipeGroups(#"^(?:let['’]s make|today (?:i['’]m|we['’]re) making|here['’]s how to make)\s+(?:an?\s+|my\s+)?(.{1,90}\b(?:latte|mocha|matcha|tea|cold brew|cappuccino|syrup|foam))$"#).first {
+                flush()
+                output.append("Recipe: " + title)
+                continue
+            }
+            let stop = line.recipeGroups(#"^(?:(?:our |the )?(?:first|next|second|third|last|final) stop (?:is|was)|we (?:visited|tried)|we went to)\s+(.{1,80}?\b(?:coffee|cafe|roasters|coffeehouse|tea)) in (.{1,80})$"#)
+            if stop.count == 2 {
+                flush()
+                output.append("Cafe: " + stop[0] + " | " + stop[1])
+                continue
+            }
+            let step = line.recipeGroups(#"^(?:then |next |now )?(?:start with|add|pour in|use|combine|stir in|mix in|whisk in|brew|pull)\s+(.{1,155})$"#)
+            if let raw = step.first {
+                var amount = raw
+                for (word, number) in [("one", "1"), ("two", "2"), ("three", "3"), ("half a", "1/2"), ("a quarter of a", "1/4")] {
+                    amount = amount.replacingOccurrences(of: "(?i)^" + word + " ", with: number + " ", options: .regularExpression)
+                }
+                let portion = RecipePortion.parse(amount)
+                if portion.amount != nil, !portion.unit.isEmpty,
+                   !portion.name.recipeContains(#"(?:\b(?:and|then|or|with|into|over)\b|[,;])"#) {
+                    ingredients.append(amount)
+                }
+                steps.append(original)
+            } else if !steps.isEmpty && line.hasRecipeAction {
+                steps.append(original)
+            } else {
+                flush()
+                output.append(original)
+            }
+        }
+        flush()
+        return output.joined(separator: "\n")
+    }
+
+    private static func shareBatches(_ recipes: inout [RecipeImport]) {
+        let groups = Dictionary(grouping: recipes.flatMap(\.components), by: { $0.name.ingredientKey })
+        let checkBatches = Set(recipes.filter { !$0.warnings.isEmpty }.flatMap(\.components).map(\.id))
+        for index in recipes.indices {
+            recipes[index].multipleFromPost = true
+            let drink = recipes[index].drink
+            for item in drink.items where item.amount != nil && item.componentID == nil {
+                guard let matches = groups[item.name.ingredientKey], matches.count == 1, let original = matches.first,
+                      !recipes[index].components.contains(where: { $0.id == original.id }) else { continue }
+                RecipeReader.link(original, to: &recipes[index])
+                if checkBatches.contains(original.id) {
+                    recipes[index].warn("Check the shared component before saving this drink.")
+                }
+            }
+        }
     }
 
     private static func cafe(line: String, city: String, inRoundup: Bool) -> SocialCafe? {

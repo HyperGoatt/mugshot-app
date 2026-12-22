@@ -148,6 +148,10 @@
 				Recipes/RecipeSourceLoader.swift,
 				Recipes/RecipeWebsite.swift,
 				Recipes/SocialEvidence.swift,
+				Recipes/SocialMapLookup.swift,
+				Recipes/SocialReviewView.swift,
+				Recipes/SocialQueue.swift,
+				Recipes/SocialTicket.swift,
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,
 			);

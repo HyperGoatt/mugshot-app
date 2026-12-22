@@ -43,6 +43,9 @@ final class ShareImportViewModel: ObservableObject {
 
     #if DEBUG
     @Published var check: (SocialShareInput, SocialShareCheck.Session)?
+    @Published var social: SocialTicket?
+    @Published var unavailable: String?
+    private var movie: NSItemProvider?
     #endif
     @Published var route: RecipeShareDestination?
     @Published var recipe = RecipeImport()
@@ -229,14 +232,34 @@ final class ShareImportViewModel: ObservableObject {
 
     private func loadSharedClue() async {
         #if DEBUG
-        if let session = SocialShareCheck.shared?.active() {
-            let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
-            let input = await SocialShareInput.read(items)
-            guard !Task.isCancelled else { return }
+        let session = SocialShareCheck.shared?.active()
+        let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
+        let input = await SocialShareInput.read(items)
+        guard !Task.isCancelled else { return }
+        if let session {
             check = (input, session)
             return
         }
-        #endif
+        let inbox = RecipeInbox.shared
+        importOwner = try? inbox?.activeOwner()
+        if input.observation.multipleLinks {
+            unavailable = "Share one post at a time so the details stay together."
+            return
+        }
+        if input.link != nil || !input.movies.isEmpty || input.images.count > 1 {
+            guard let owner = importOwner, let inbox else {
+                unavailable = inbox?.sharesPaused == true ? "Sharing is paused. Your saved items are safe." :
+                    "Open Mugshot first, then share this post again."
+                return
+            }
+            await prepareSocial(input, owner: owner, inbox: inbox)
+            return
+        }
+        let sharedURL = input.firstURL
+        let texts = input.texts
+        let screenshot = input.images.first
+        let suggestedName = input.suggestedName
+        #else
         var sharedURL: URL?
         var texts: [String] = []
         var screenshot: NSItemProvider?
@@ -269,6 +292,7 @@ final class ShareImportViewModel: ObservableObject {
             }
         }
 
+        #endif
         var sharedText = texts.joined(separator: "\n")
         let imageOnly = screenshot != nil && sharedURL == nil
         placeInput = (sharedURL, sharedText, suggestedName)
@@ -290,6 +314,57 @@ final class ShareImportViewModel: ObservableObject {
         route = RecipeShareDestination.decide(recipe, offeredURL: sharedURL, screenshot: imageOnly)
         if route == .place { await loadPlace() }
     }
+
+    #if DEBUG
+    private func prepareSocial(_ input: SocialShareInput, owner: String, inbox: RecipeInbox) async {
+        let source = input.link?.url.absoluteString ?? ""
+        var supplementary: [SocialEvidence] = []
+        var incomplete = input.observation.incomplete
+        movie = input.movies.first
+        if movie == nil {
+            let deadline = ProcessInfo.processInfo.systemUptime + 8
+            for (index, provider) in input.images.prefix(10).enumerated() {
+                guard !Task.isCancelled else { return }
+                if let bytes = await SocialShareInput.image(provider, until: deadline),
+                   let text = try? await RecipeSourceLoader.text(in: bytes) {
+                    supplementary.append(.init(kind: .slide, position: index + 1, text: text))
+                } else { incomplete = true }
+            }
+        }
+        let caption = input.caption
+        var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
+            SocialReader.read(source: source, caption: caption, supplemental: supplementary)
+        }.value
+        guard !Task.isCancelled, (try? inbox.activeOwner()) == owner else {
+            unavailable = "Open Mugshot to check your account, then share again."
+            return
+        }
+        findings.incomplete = findings.incomplete || incomplete
+        placeInput = (input.link?.url, nil, nil)
+        recipe = findings.recipes.first ?? RecipeReader.read(caption, source: source)
+        var ticket = SocialTicket(owner: owner, source: source, findings: findings)
+        ticket.needsLookup = !findings.cafes.isEmpty
+        if movie != nil { ticket.media = .movie }
+        if !source.isEmpty, let previous = try? inbox.socialReport(owner: owner).tickets.first(where: { $0.source == source }),
+           previous.action != .linkOnly || (findings.isEmpty && movie == nil) {
+            ticket = previous
+        }
+        social = ticket
+    }
+
+    func saveSocial(_ ticket: SocialTicket) async throws -> SocialTicket {
+        guard let inbox = RecipeInbox.shared, ticket.owner == importOwner else { throw RecipeImportError.changedAccount }
+        if ticket.revision > 0 { return try inbox.replaceSocial(ticket) }
+        if ticket.media == .movie {
+            guard let movie else { throw RecipeImportError.unreadable }
+            let file = try await SocialMovieInput.read(movie)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try Task.checkCancellation()
+            return try inbox.submitSocial(ticket, movie: file)
+        }
+        return try inbox.submitSocial(ticket)
+    }
+    #endif
 
     func choosePlace() {
         route = .place
@@ -335,6 +410,15 @@ private struct ShareImportView: View {
         #if DEBUG
         if let (input, session) = model.check {
             SocialShareCheckView(input: input, session: session, close: onFinished)
+        } else if let message = model.unavailable {
+            VStack(spacing: 16) {
+                Text(message).multilineTextAlignment(.center)
+                Button("Done", action: onFinished).buttonStyle(RecipeActionStyle())
+            }.padding(20).background(Color.creamWhite)
+        } else if let ticket = model.social {
+            SocialReviewView(ticket: ticket, inExtension: true, save: model.saveSocial, close: onFinished,
+                             addRecipe: { model.route = .recipe; model.social = nil },
+                             findCafe: { model.social = nil; model.choosePlace() })
         } else {
             content
         }
@@ -348,7 +432,17 @@ private struct ShareImportView: View {
         switch model.route {
         case .none:
             VStack(spacing: 14) {
+                #if DEBUG
+                if let path = Bundle.main.path(forResource: "MugsyPoseGuide", ofType: "png"),
+                   let guide = UIImage(contentsOfFile: path) {
+                    Image(uiImage: guide).resizable().scaledToFit().frame(width: 94, height: 94)
+                        .accessibilityHidden(true)
+                }
+                Text("Mugshot").font(.system(.title2, design: .serif, weight: .bold))
+                ProgressView("Finding the details…")
+                #else
                 ProgressView("Opening in Mugshot…")
+                #endif
                 Button("Cancel", action: onFinished).frame(minHeight: 44)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(Color.espressoBrown).background(Color.creamWhite.ignoresSafeArea())

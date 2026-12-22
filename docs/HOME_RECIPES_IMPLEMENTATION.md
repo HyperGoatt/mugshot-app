@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
 
 # Native Home and Recipes implementation
@@ -15,6 +15,21 @@ setup and quick log. The baseline Home server contract was deployed through
 migration in this branch has only been exercised on disposable databases.
 An older device installation, an app launch or a Simulator pass does not
 establish physical or TestFlight acceptance for this preview.
+
+## Social imports in the development preview — 2026-12-22
+
+The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
+multi-image behavior below in Debug. One Mugshot sheet can show several
+cafes, drinks and homemade parts. The app reads supplied text, images and
+short video files locally. A link alone cannot provide the underlying
+video. Keep it in **Saved links** or share the missing details later.
+
+**Save when ready** applies to one post and the current owner. On activation
+Mugshot files clear results in Want to Try and Recipes. Uncertain items go
+to **Saved → To review**. The app preserves original servings, optional
+variations and equipment, and can reuse one batch across drinks from the
+same post. Existing favorites, user notes and personal versions stay intact.
+No login to a social app, inventory change or public action is involved.
 
 ## Recipe library and Home preview — 2026-12-21
 
@@ -38,8 +53,8 @@ continues to own saved recipes, immutable versions, attempts and brew sessions.
    ingredient and instruction fields, then readable recipe text. It asks
    which drink to save for distinct results.
    A short or restricted social link alone cannot establish a recipe. Keep
-   it for later, paste a caption or add a screenshot. There is no video
-   transcription, social sign-in, scraping or automatic video cover download.
+   it for later, paste a caption or add a screenshot. The website reader
+   cannot transcribe a linked video or download its cover.
 4. **Ingredients & steps** opens the drink. The amount of syrup in one latte
    belongs to the latte. A syrup batch has its own ingredients, yield and
    instructions. Recognized homemade components start selected together.
@@ -111,12 +126,13 @@ uses a combination once. **Save as a new recipe** keeps it for reuse.
 
 ### Storage and rollout boundaries
 
-The Debug share extension uses `Info-RecipePreview.plist` to accept a
-single image. Distribution retains its existing text and link activation
-until the image route is explicitly enabled at release. The app group has
+The Debug share extension uses `Info-RecipePreview.plist` to accept up to
+ten images and one short movie alongside text and a web URL. Distribution
+retains its existing text and link activation. The app group has
 separate development and distribution inboxes. Only the
 active owner can submit or acknowledge an entry. Guest adoption copies and
-checks the request before removal. Source text stays in the review draft.
+checks the original recipe inbox before removal. Pending social work stays
+in its original guest space. Social records strip raw captions.
 The private recipe retains its source credit and link where supplied.
 The owner export includes pending reviews, local workspace records and
 referenced private photos. Account deletion removes the local account data.

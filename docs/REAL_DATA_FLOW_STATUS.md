@@ -1,8 +1,29 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
+
+## Social shares in Debug — 2026-12-22
+
+The extension and Saved use a development-only owner folder under the
+existing recipe inbox. Source links lose tracking parameters. The protected
+request contains compact results, choices, a revision and completed IDs.
+A movie has a separate short-lived file. A delayed save resumes on app
+activation. The app rechecks active ownership across lookups, keeps
+unresolved results separate and acknowledges each committed library write.
+The same user can reopen a prior post. Unclaimed requests never transfer
+to another account. Owner deletion removes the folder. Export includes
+the requests and receipts without raw source media. An unused inbox
+exports an empty collection. A mismatched active owner cannot read an
+existing inbox. An export never changes the active owner or drains work.
+
+The existing workspace stores recipe versions and linked batch references.
+The local cafe save and pending operation are written together. Only the
+verified place and the signed-in owner's Want to Try membership go through
+the existing cafe route. The private creator tip stays on the device.
+Source access, retention and rollout limits are in the
+[device pilot](SOCIAL_IMPORT_PILOT.md). There is no provider endpoint.
 
 ## Home recipe preview — 2026-12-21
 

@@ -1,8 +1,18 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
+
+## 2026-12-22 — Private social import preview
+
+- Accept locally supplied TikTok and Instagram post details, images and
+  short movie files in Debug. Keep a link when the post cannot be read.
+- Review cafes, drinks and linked batches in one sheet. Save clear results
+  privately, resume pending work in Saved and preserve notes and favorites.
+- Add an opt-in 30-minute device check with a content-free report. The
+  [access pilot](SOCIAL_IMPORT_PILOT.md) remains open for both platforms.
+  No general link reader, remote migration or distribution change.
 
 ## 2026-12-21 — Home recipe library preview
 

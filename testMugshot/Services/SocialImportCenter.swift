@@ -1,0 +1,198 @@
+#if DEBUG
+import Combine
+import Foundation
+
+/// The extension records intent. Only the owning foreground app can file
+/// items, and every async result must match the current owner and revision.
+@MainActor
+final class SocialImportCenter: ObservableObject {
+    typealias Search = @MainActor (String) async throws -> [SocialMapPlace]
+    typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
+    typealias ReadMovie = (URL) async throws -> SocialMovieReader.Result
+
+    static let shared = SocialImportCenter(inbox: RecipeInboxCoordinator.shared.socialInbox)
+    @Published private(set) var tickets: [SocialTicket] = []
+    @Published private(set) var issue: String?
+    @Published private(set) var owner: LocalAccountScope?
+    @Published private(set) var processing: Set<UUID> = []
+
+    private let inbox: RecipeInbox?
+    private let store: HomeRecipeWorkspaceStore
+    private let data: DataManager
+    private let search: Search
+    private let sync: Sync
+    private let readMovie: ReadMovie
+    private var generation = UUID()
+    private var work: Task<Void, Never>?
+
+    init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil,
+         data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
+         sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read) {
+        self.inbox = inbox
+        self.store = store ?? .shared
+        self.data = data
+        self.search = search
+        self.sync = sync
+        self.readMovie = readMovie
+    }
+
+    func activate(_ next: LocalAccountScope?) {
+        if next != owner {
+            owner = next
+            tickets = []
+            issue = nil
+        }
+        refresh()
+    }
+
+    func refresh() {
+        work?.cancel()
+        work = nil
+        generation = UUID()
+        processing = []
+        guard let owner, let inbox, store.scope == owner else { return }
+        let key = generation
+        work = Task { [weak self] in
+            await self?.resume(owner: owner, inbox: inbox, key: key)
+        }
+    }
+
+    func finishCurrentWork() async { await work?.value }
+
+    @discardableResult
+    func submit(_ ticket: SocialTicket) throws -> SocialTicket {
+        guard let inbox, let owner, store.scope == owner, ticket.owner == owner.defaultsComponent else {
+            throw RecipeImportError.changedAccount
+        }
+        var accepted = try ticket.revision == 0 ? inbox.submitSocial(ticket) : inbox.replaceSocial(ticket)
+        defer { refresh() }
+        if accepted.id == ticket.id, !accepted.readyIDs(automatic: false).isEmpty {
+            let writer = SocialDelivery(inbox: inbox, recipes: store, data: data)
+            accepted = try writer.apply(accepted, owner: owner, automatic: false)
+            if owner.userID != nil, !ticket.findings.recipes.isEmpty {
+                Task { if self.owner == owner && store.scope == owner { await store.synchronize() } }
+            }
+        }
+        return accepted
+    }
+
+    func discard(_ ticket: SocialTicket) throws {
+        guard let inbox, let owner, owner.defaultsComponent == ticket.owner else { throw RecipeImportError.changedAccount }
+        try inbox.discardSocial(ticket)
+        refresh()
+    }
+
+    private func active(_ scope: LocalAccountScope, _ key: UUID, _ inbox: RecipeInbox) -> Bool {
+        !Task.isCancelled && generation == key && owner == scope && store.scope == scope &&
+            (try? inbox.activeOwner()) == scope.defaultsComponent
+    }
+
+    private func publish(_ report: RecipeInbox.SocialReport) {
+        tickets = report.tickets
+        if let owner {
+            let acknowledged = Set(tickets.filter { $0.needsSync.isEmpty }.flatMap { $0.completed.keys })
+            data.acknowledgeSocialCafes(acknowledged, owner: owner)
+        }
+        if report.unreadable > 0 { issue = "Some shared posts couldn’t be opened. They’re still on this device." }
+    }
+
+    private func resume(owner: LocalAccountScope, inbox: RecipeInbox, key: UUID) async {
+        func current() -> Bool { active(owner, key, inbox) }
+        func reload() async throws -> RecipeInbox.SocialReport {
+            try await Task.detached(priority: .utility) { try inbox.socialReport(owner: owner.defaultsComponent) }.value
+        }
+        guard current() else { return }
+        do {
+            let report = try await reload()
+            guard current() else { return }
+            issue = nil
+            publish(report)
+            var saveRecipes = false
+            let writer = SocialDelivery(inbox: inbox, recipes: store, data: data)
+            // One slow movie should never hold up an already confirmed selection.
+            let ordered = report.tickets.filter { $0.media == nil } + report.tickets.filter { $0.media != nil }
+            for var ticket in ordered {
+                guard current() else { return }
+                guard !ticket.isFinished, ticket.action != .linkOnly else { continue }
+                processing.insert(ticket.id)
+                defer { if generation == key { processing.remove(ticket.id) } }
+                do {
+                    if ticket.media == .movie {
+                        do {
+                            let input = try inbox.socialMovie(ticket)
+                            let reading = try await readMovie(input)
+                            guard current() else { return }
+                            ticket.incorporate(reading)
+                        } catch {
+                            guard current() else { return }
+                            ticket.unavailable = true
+                            ticket.findings.incomplete = true
+                        }
+                        ticket.media = nil
+                        ticket = try inbox.replaceSocial(ticket)
+                    }
+                    if ticket.needsLookup {
+                        var failed = false
+                        for index in ticket.findings.cafes.indices {
+                            let clue = ticket.findings.cafes[index]
+                            guard !clue.confirmedManually, clue.choices.isEmpty,
+                                  ticket.pendingIDs.contains(clue.id) else { continue }
+                            do {
+                                let matches = try await search(clue.query)
+                                guard current() else { return }
+                                ticket.findings.cafes[index].resolve(matches)
+                            } catch {
+                                guard current() else { return }
+                                failed = true
+                                issue = "Some locations couldn’t be checked. Try again when you’re connected."
+                            }
+                        }
+                        ticket.needsLookup = failed
+                        ticket = try inbox.replaceSocial(ticket)
+                    }
+                    if !ticket.readyIDs(automatic: true).isEmpty {
+                        let hadRecipes = !ticket.findings.recipes.isEmpty
+                        ticket = try writer.apply(ticket, owner: owner, automatic: true)
+                        saveRecipes = saveRecipes || hadRecipes
+                    }
+                    if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
+                } catch {
+                    guard current() else { return }
+                    issue = "Some items still need saving. Try again or open the post to review."
+                }
+            }
+            guard current() else { return }
+            if let userID = owner.userID {
+                if saveRecipes { await store.synchronize() }
+                for var ticket in tickets where !ticket.needsSync.isEmpty {
+                    for place in ticket.needsSync {
+                        guard current(), data.keepsSocialData(for: owner) else { return }
+                        do {
+                            guard let cafe = data.appData.cafes.first(where: { $0.appleMapsPlaceID == place }) else {
+                                throw RecipeImportError.unavailable
+                            }
+                            // An explicit removal while offline takes precedence.
+                            if cafe.wantToTry { try await sync(cafe, userID) }
+                            guard current() else { return }
+                            ticket.needsSync.remove(place)
+                            ticket = try inbox.replaceSocial(ticket)
+                            let operationIDs = Set(ticket.completed.filter { $0.value == cafe.id }.keys)
+                            data.acknowledgeSocialCafes(operationIDs, owner: owner)
+                        } catch {
+                            guard current() else { return }
+                            issue = "A cafe is saved on this device. Try again to sync it."
+                        }
+                    }
+                }
+            }
+            guard current() else { return }
+            let latest = try await reload()
+            guard current() else { return }
+            publish(latest)
+        } catch {
+            guard current() else { return }
+            issue = "Couldn’t open shared posts. Try again."
+        }
+    }
+}
+#endif

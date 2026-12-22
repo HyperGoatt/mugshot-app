@@ -70,6 +70,42 @@ struct SocialShareTests {
         #expect(ambiguous.observation.multipleLinks)
     }
 
+    @MainActor @Test func droppedSlidesAndMultipleFilmsCannotAppearComplete() async {
+        let item = NSExtensionItem()
+        let slides = (0..<11).map { _ in NSItemProvider(item: NSData(), typeIdentifier: UTType.png.identifier) }
+        item.attachments = Array(slides.prefix(10))
+        let complete = await SocialShareInput.read([item])
+        #expect(!complete.observation.incomplete)
+        item.attachments = slides
+        let overLimit = await SocialShareInput.read([item])
+        #expect(overLimit.observation.imageCount == 11)
+        #expect(overLimit.observation.incomplete)
+        item.attachments = (0..<2).map { _ in NSItemProvider(item: NSData(), typeIdentifier: UTType.mpeg4Movie.identifier) }
+        let twoMovies = await SocialShareInput.read([item])
+        #expect(twoMovies.observation.movieCount == 2)
+        #expect(twoMovies.observation.incomplete)
+    }
+
+    @MainActor @Test func slideLoadingIsBoundedEvenIfAHostNeverResponds() async throws {
+        let provider = NSItemProvider()
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, fileOptions: [], visibility: .all) { _ in nil }
+        let start = ProcessInfo.processInfo.systemUptime
+        let stalled = await SocialShareInput.image(provider, until: start + 0.05)
+        #expect(stalled == nil)
+        #expect(ProcessInfo.processInfo.systemUptime - start < 1)
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20), format: format).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        }
+        let available = NSItemProvider(object: image)
+        let bytes = await SocialShareInput.image(available, until: ProcessInfo.processInfo.systemUptime + 2)
+        #expect(UIImage(data: try #require(bytes)) != nil)
+        let expired = await SocialShareInput.image(available, until: start)
+        #expect(expired == nil)
+    }
+
     @MainActor @Test func aProviderThatNeverReturnsCannotBlockTheSheet() async {
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { _ in nil }
@@ -78,6 +114,29 @@ struct SocialShareTests {
         let intake = await SocialShareInput.read([item], timeout: 0.05)
         #expect(intake.observation.incomplete)
         #expect(intake.caption.isEmpty)
+    }
+
+    @Test func finishTheCheckRestoresNormalSharingAndRetainsOnlyTemporaryCounts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SocialShareCheck(root: root)
+        let now = Date()
+        try store.configure(["--check-social-shares"], now: now)
+        let current = try #require(store.active(at: now))
+        var entry = SocialShareCheck.Record(observation: .init(platform: .instagram, url: true))
+        entry.origin = .instagram
+        entry.example = .caption
+        try store.record(entry, id: UUID(), session: current, now: now)
+        try store.finish(current)
+        #expect(store.active(at: now) == nil)
+        #expect(throws: RecipeImportError.self) { try store.record(entry, id: UUID(), session: current, now: now) }
+        let report = try #require(try store.summary(at: now))
+        #expect(report.session.id == current.id)
+        #expect(report.entries == 1 && report.linkOnly == 1)
+        #expect(report.active == false && report.nativeCount == (entry.simulator ? 0 : 1))
+        try store.configure([], now: now.addingTimeInterval(86_400))
+        #expect(try store.summary(at: now.addingTimeInterval(86_400)) == nil)
+        #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 
     @Test func temporaryCheckRequiresOptInAndRejectsLateOrRepeatedCallbacks() throws {

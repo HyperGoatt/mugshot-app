@@ -41,8 +41,10 @@ def load_record(path):
     return value["simulator"], entry
 
 
-def summarize(folder):
+def analyze(folder):
     totals = Counter()
+    repeats = Counter()
+    controls = {source: Counter() for source in ("Pasted link", "Supplied media")}
     rows = {(p, c): Counter() for p in PLATFORMS for c in CASES}
     seen = set()
     if not folder.is_dir() or folder.is_symlink():
@@ -59,29 +61,43 @@ def summarize(folder):
         if simulator or origin == "Local test":
             totals["Local trials"] += 1
             continue
+        obs = item["observation"]
+        features = Counter(shares=1, text=int(obs["textSize"] != "none"),
+                           images=int(obs["imageCount"] > 0), movies=int(obs["movieCount"] > 0),
+                           audio=int(obs["audioCount"] > 0))
         if origin not in ORIGINS[:2] or item["example"] not in CASES:
             totals["Other or unclassified"] += 1
-            continue
-        if item["repeated"]:
-            totals["Repeats"] += 1
+            if origin in controls:
+                controls[origin].update(features)
             continue
         platform = origin.split()[0]
+        contradicted = item["caption"] in ("Complete", "Partial") and obs["textSize"] == "none"
+        needs_check = (contradicted or obs["incomplete"] or obs["multipleLinks"] or item["caption"] == "Not checked"
+                       or item["display"] == "Not checked" or obs.get("platform", platform) != platform)
+        category = "Not checked" if needs_check else item["caption"]
+        if item["repeated"]:
+            totals["Repeats"] += 1
+            key = (platform, item["example"], item["display"])
+            repeats[key, "attempts"] += 1
+            repeats[key, category] += 1
+            continue
         row = rows[platform, item["example"]]
-        obs = item["observation"]
-        row["shares"] += 1
+        row.update(features)
         row["links"] += obs.get("platform") == platform
-        row["text"] += obs["textSize"] != "none"
-        row["images"] += obs["imageCount"] > 0
-        row["movies"] += obs["movieCount"] > 0
-        row["audio"] += obs["audioCount"] > 0
-        row["complete"] += item["caption"] == "Complete" and obs["textSize"] != "none" and not obs["incomplete"]
-        row["needs_check"] += (obs["incomplete"] or obs["multipleLinks"] or item["caption"] == "Not checked"
-                               or item["display"] == "Not checked" or obs.get("platform", platform) != platform)
+        row["needs_check"] += needs_check
+        row["complete"] += item["caption"] == "Complete" and not needs_check
+        row[item["display"], "attempts"] += 1
+        row[item["display"], category] += 1
+    return rows, totals, repeats, controls
+
+
+def summarize(folder):
+    rows, totals, _, _ = analyze(folder)
     return rows, totals
 
 
 def report(folder):
-    rows, totals = summarize(folder)
+    rows, totals, repeats, controls = analyze(folder)
     print("# Share check\n")
     print("Reported native shares by post type. Media counts describe offers. Confirm unique posts,")
     print("caption comparisons, permission and successful reads separately before deciding coverage.\n")
@@ -90,9 +106,31 @@ def report(folder):
     fields = "shares links text complete images movies audio needs_check".split()
     for (platform, sample), row in rows.items():
         print("|", " | ".join([platform, sample] + [str(row[field]) for field in fields]), "|")
+    print("\n## Visible caption when sharing\n")
+    print("| App | Caption view | Attempts | Complete | Partial | Missing | No original caption | Check |")
+    print("|---|---|---|---|---|---|---|---|")
+    for platform in PLATFORMS:
+        for view in DISPLAY:
+            values = [sum(rows[platform, sample][view, key] for sample in CASES)
+                      for key in ("attempts", "Complete", "Partial", "Missing", "No original caption", "Not checked")]
+            print("|", " | ".join([platform, view] + [str(value) for value in values]), "|")
+    if repeats:
+        print("\n## Repeated native shares\n")
+        print("These observations do not add to initial coverage. Compare individual posts in the permission register.\n")
+        print("| App | Post type | Caption view | Attempts | Complete | Partial | Missing | No original caption | Check |")
+        print("|---|---|---|---|---|---|---|---|---|")
+        for key in sorted({key for key, _ in repeats}):
+            values = [repeats[key, label] for label in
+                      ("attempts", "Complete", "Partial", "Missing", "No original caption", "Not checked")]
+            print("|", " | ".join([*key] + [str(value) for value in values]), "|")
+    print("\n## Separate controls on the device\n")
+    print("| Source | Attempts | Text | Images | Video | Audio |")
+    print("|---|---|---|---|---|---|")
+    for source, counts in controls.items():
+        print("|", " | ".join([source] + [str(counts[key]) for key in "shares text images movies audio".split()]), "|")
     print()
     for key in ("Local trials", "Other or unclassified", "Repeats"):
-        print(f"- {key} excluded from native rows · {totals[key]}")
+        print(f"- {key} excluded from initial coverage · {totals[key]}")
     print("\nTwo distinct authorized posts are required in each of the 12 rows. This report never authorizes access.")
 
 

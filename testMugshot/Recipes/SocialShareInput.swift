@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 import UIKit
 
@@ -94,6 +95,13 @@ struct SocialShareInput {
     private(set) var movies: [NSItemProvider] = []
     private(set) var caption = ""
 
+    static func pasted(_ text: String) -> Self {
+        var input = Self()
+        input.append(text)
+        input.finish()
+        return input
+    }
+
     static func read(_ items: [NSExtensionItem], timeout: TimeInterval = 2.5) async -> Self {
         var result = Self()
         let deadline = ProcessInfo.processInfo.systemUptime + min(5, max(0.01, timeout))
@@ -121,7 +129,7 @@ struct SocialShareInput {
                 if offers(.audio) { result.observation.audioCount += 1 }
                 if offers(.url), !offers(.fileURL) {
                     result.observation.urlOffered = true
-                    if let value = await ShareItemRead().load(provider, type: .url, deadline: deadline),
+                    if let value = await ShareItemRead<String>().load(provider, type: .url, deadline: deadline),
                        value.utf8.count <= 4096, let url = URL(string: value),
                        !url.isFileURL, url.scheme != nil {
                         result.observation.url = true
@@ -131,7 +139,7 @@ struct SocialShareInput {
                 }
                 if offers(.plainText) {
                     result.observation.textOffered = true
-                    if let value = await ShareItemRead().load(provider, type: .plainText, deadline: deadline) {
+                    if let value = await ShareItemRead<String>().load(provider, type: .plainText, deadline: deadline) {
                         result.observation.plainText = true
                         result.append(value)
                     } else { result.observation.incomplete = true }
@@ -140,6 +148,10 @@ struct SocialShareInput {
         }
         result.observation.imageCount = result.images.count
         result.observation.movieCount = result.movies.count
+        if result.images.count > 10 || result.movies.count > 1 ||
+            result.images.contains(where: { picture in !result.movies.isEmpty && !result.movies.contains { $0 === picture } }) {
+            result.observation.incomplete = true
+        }
         result.finish()
         return result
     }
@@ -179,14 +191,16 @@ struct SocialShareInput {
     }
 }
 
-/// A misbehaving host must not hold the extension open. Late callbacks are
-/// safely ignored, including a callback racing the deadline.
+/// A host may never call a provider completion or deliver a second result
+/// after the deadline. Run one request per reader and finish it only once.
 @MainActor
-private final class ShareItemRead {
-    private var pending: CheckedContinuation<String?, Never>?
+private final class ShareItemRead<Value: Sendable> {
+    private var pending: CheckedContinuation<Value?, Never>?
     private var timer: Task<Void, Never>?
+    private var progress: Progress?
 
-    func load(_ provider: NSItemProvider, type: UTType, deadline: TimeInterval) async -> String? {
+    func load(until deadline: TimeInterval,
+              start: (@escaping @Sendable (Value?) -> Void) -> Progress?) async -> Value? {
         let remaining = deadline - ProcessInfo.processInfo.systemUptime
         guard remaining > 0, !Task.isCancelled else { return nil }
         return await withTaskCancellationHandler {
@@ -194,39 +208,102 @@ private final class ShareItemRead {
                 pending = continuation
                 timer = Task {
                     do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-                    finish(nil)
+                    finish(nil, cancel: true)
                 }
-                if type == .url, provider.canLoadObject(ofClass: NSURL.self) {
-                    provider.loadObject(ofClass: NSURL.self) { [weak self] object, _ in
-                        let value = (object as? URL)?.absoluteString
-                        Task { @MainActor in self?.finish(value) }
-                    }
-                    return
-                }
-                provider.loadItem(forTypeIdentifier: type.identifier) { [weak self] object, _ in
-                    let text: String?
-                    switch object {
-                    case let url as URL: text = url.absoluteString
-                    case let value as String: text = value
-                    case let value as NSAttributedString: text = value.string
-                    case let data as Data where data.count <= 131_072:
-                        text = String(data: data, encoding: .utf8)
-                    default: text = nil
-                    }
-                    Task { @MainActor in self?.finish(text) }
+                progress = start { [weak self] value in
+                    Task { @MainActor in self?.finish(value) }
                 }
             }
         } onCancel: {
-            Task { @MainActor in self.finish(nil) }
+            Task { @MainActor in self.finish(nil, cancel: true) }
         }
     }
 
-    private func finish(_ value: String?) {
+    private func finish(_ value: Value?, cancel: Bool = false) {
+        guard let continuation = pending else { return }
+        pending = nil
         timer?.cancel()
         timer = nil
-        let continuation = pending
-        pending = nil
-        continuation?.resume(returning: value)
+        if cancel { progress?.cancel() }
+        progress = nil
+        continuation.resume(returning: value)
+    }
+}
+
+private extension ShareItemRead where Value == String {
+    func load(_ provider: NSItemProvider, type: UTType, deadline: TimeInterval) async -> String? {
+        await load(until: deadline) { complete in
+            if type == .url, provider.canLoadObject(ofClass: NSURL.self) {
+                return provider.loadObject(ofClass: NSURL.self) { object, _ in
+                    complete((object as? URL)?.absoluteString)
+                }
+            }
+            provider.loadItem(forTypeIdentifier: type.identifier) { object, _ in
+                switch object {
+                case let url as URL: complete(url.absoluteString)
+                case let value as String: complete(value)
+                case let value as NSAttributedString: complete(value.string)
+                case let data as Data where data.count <= 131_072: complete(String(data: data, encoding: .utf8))
+                default: complete(nil)
+                }
+            }
+            return nil
+        }
+    }
+}
+
+extension SocialShareInput {
+    private enum ImageFile: Sendable { case bytes(Data), rejected }
+
+    /// One deadline is shared by all representations and slides. An oversized
+    /// original must not be requested a second time as an unbounded UIImage.
+    static func image(_ provider: NSItemProvider, until deadline: TimeInterval) async -> Data? {
+        let concrete = provider.registeredTypeIdentifiers.filter {
+            $0 != UTType.image.identifier && UTType($0)?.conforms(to: .image) == true
+        }
+        let limit = RecipeSourceLoader.imageLimit
+        for type in Array(concrete.prefix(3)) + [UTType.image.identifier] {
+            let file = await ShareItemRead<ImageFile>().load(until: deadline) { complete in
+                provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+                    guard let url else { complete(nil); return }
+                    do {
+                        try SocialFiles.validateFile(url, limit: limit)
+                        let handle = try FileHandle(forReadingFrom: url)
+                        defer { try? handle.close() }
+                        guard let bytes = try handle.read(upToCount: limit + 1), bytes.count <= limit else {
+                            complete(.rejected)
+                            return
+                        }
+                        complete(.bytes(bytes))
+                    } catch { complete(.rejected) }
+                }
+            }
+            switch file {
+            case .rejected: return nil
+            case .bytes(let data):
+                if let source = CGImageSourceCreateWithData(data as CFData, nil),
+                   CGImageSourceGetCount(source) > 0, CGImageSourceGetType(source) != nil { return data }
+            case nil: continue
+            }
+        }
+        return await ShareItemRead<Data>().load(until: deadline) { complete in
+            provider.loadItem(forTypeIdentifier: UTType.image.identifier) { value, _ in
+                guard let image = value as? UIImage, let cg = image.cgImage,
+                      cg.width <= 8192, cg.height <= 8192, cg.width * cg.height <= 16_000_000 else {
+                    complete(nil)
+                    return
+                }
+                Task {
+                    let scaled = await image.byPreparingThumbnail(ofSize: CGSize(width: 2048, height: 2048))
+                    guard let bytes = scaled?.jpegData(compressionQuality: 0.92), bytes.count <= limit else {
+                        complete(nil)
+                        return
+                    }
+                    complete(bytes)
+                }
+            }
+            return nil
+        }
     }
 }
 #endif

@@ -32,6 +32,7 @@ struct SavedTabView: View {
     @State private var feedbackTask: Task<Void, Never>?
 #if DEBUG
     @State private var auditRetrySucceeded = false
+    @State private var showingPostImports = false
 #endif
 
     @AppStorage("saved.library.sort") private var sortRaw = SavedCafeSort.recentActivity.rawValue
@@ -148,6 +149,11 @@ struct SavedTabView: View {
             }
         }
         .onChange(of: authModel.authenticatedUser?.id) { _, _ in recipesOpen = false }
+        #if DEBUG
+        .sheet(isPresented: $showingPostImports) {
+            SocialImportsView(owner: .forUserID(authModel.authenticatedUser?.id))
+        }
+        #endif
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .detail(let cafe):
@@ -256,6 +262,12 @@ struct SavedTabView: View {
     }
 
     @ViewBuilder private var recipesRow: some View {
+        #if DEBUG
+        if RoadmapFeatureFlags.shareEnabled {
+            SocialImportsRow(owner: .forUserID(authModel.authenticatedUser?.id)) { showingPostImports = true }
+                .padding(.horizontal, 16)
+        }
+        #endif
         if RoadmapFeatureFlags.libraryEnabled, onComposeRecipe != nil {
             RecipeLibraryRow(owner: .forUserID(authModel.authenticatedUser?.id)) {
                 searchFocused = false
@@ -264,17 +276,36 @@ struct SavedTabView: View {
         }
     }
 
+    @ViewBuilder private var cafeCount: some View {
+        let count = projectedCafes.count
+        if count > 0 || (!displayedIsLoading && displayedLoadError == nil) {
+            Text(MugshotCount.cafes(count))
+                .font(.subheadline)
+                .foregroundStyle(Color.roastBrown)
+                .accessibilityValue("Shown")
+        }
+    }
+
     private var cafeLibrary: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 MugshotScreenHeader("Saved") {
-                    let count = projectedCafes.count
-                    if count > 0 || (!displayedIsLoading && displayedLoadError == nil) {
-                        Text(MugshotCount.cafes(count))
-                            .font(.subheadline)
-                            .foregroundStyle(Color.roastBrown)
-                            .accessibilityValue("Shown")
+                    #if DEBUG
+                    if RoadmapFeatureFlags.shareEnabled {
+                        Button {
+                            searchFocused = false
+                            showingPostImports = true
+                        } label: {
+                            Label("Import", systemImage: "square.and.arrow.down")
+                                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                        }.foregroundStyle(Color.mugshotSageText).accessibilityLabel("Import a post")
+                            .accessibilityIdentifier("saved.import")
+                    } else {
+                        cafeCount
                     }
+                    #else
+                    cafeCount
+                    #endif
                 }
 
                 recipesRow
