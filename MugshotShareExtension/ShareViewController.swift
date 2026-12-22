@@ -340,6 +340,14 @@ final class ShareImportViewModel: ObservableObject {
         var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
             SocialReader.read(source: source, caption: caption, supplemental: supplementary)
         }.value
+        if findings.isEmpty, let bytes = await input.hostPreview(),
+           let text = try? await RecipeSourceLoader.text(in: bytes) {
+            findings = await Task.detached(priority: .userInitiated) {
+                SocialReader.read(source: source, caption: caption,
+                                  supplemental: [.init(kind: .slide, position: 1, text: text)])
+            }.value
+            incomplete = true
+        }
         guard !Task.isCancelled, (try? inbox.activeOwner()) == owner else {
             unavailable = "Open Mugshot to check your account, then share again."
             return

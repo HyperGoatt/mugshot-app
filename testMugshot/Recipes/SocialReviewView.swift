@@ -225,7 +225,7 @@ struct SocialReviewView: View {
     private var unavailable: some View {
         VStack(alignment: .leading, spacing: 12) {
             if ticket.unavailable {
-                Text("Try a shorter video or check the original. Nothing was added to your library.")
+                Text("Mugshot couldn’t get enough detail from this video to save a cafe or recipe.")
             } else if ticket.source.isEmpty {
                 Text("We couldn’t find a cafe or a drink recipe in this file.")
             } else if ticket.previewStatus == .unavailable {

@@ -99,6 +99,7 @@ struct SocialShareInput {
     private(set) var suggestedName: String?
     private(set) var images: [NSItemProvider] = []
     private(set) var movies: [NSItemProvider] = []
+    private var linkedProvider: NSItemProvider?
     private(set) var caption = ""
 
     static func pasted(_ text: String) -> Self {
@@ -141,6 +142,9 @@ struct SocialShareInput {
                         result.observation.url = true
                         if result.firstURL == nil { result.firstURL = url }
                         result.identify(value)
+                        if let post = SocialPostLink(value), post == result.link && result.linkedProvider == nil {
+                            result.linkedProvider = provider
+                        }
                     } else { result.observation.incomplete = true }
                 }
                 if offers(.plainText) {
@@ -260,6 +264,26 @@ private extension ShareItemRead where Value == String {
 
 extension SocialShareInput {
     private enum ImageFile: Sendable { case bytes(Data), rejected }
+
+    /// The host can vend a link thumbnail separately from its attachments.
+    /// Only ask after routing a single post, outside the opt-in device check.
+    func hostPreview() async -> Data? {
+        guard link != nil, !observation.multipleLinks, images.isEmpty, movies.isEmpty,
+              let provider = linkedProvider else { return nil }
+        let deadline = ProcessInfo.processInfo.systemUptime + 1.2
+        return await ShareItemRead<Data>().load(until: deadline) { complete in
+            provider.loadPreviewImage(options: nil) { value, _ in
+                if let bytes = value as? Data, !bytes.isEmpty, bytes.count <= RecipeSourceLoader.imageLimit {
+                    complete(bytes)
+                } else if let image = value as? UIImage, let cg = image.cgImage,
+                          cg.width <= 2048, cg.height <= 2048, let bytes = image.jpegData(compressionQuality: 0.9),
+                          bytes.count <= RecipeSourceLoader.imageLimit {
+                    complete(bytes)
+                } else { complete(nil) }
+            }
+            return nil
+        }
+    }
 
     /// One deadline is shared by all representations and slides. An oversized
     /// original must not be requested a second time as an unbounded UIImage.
