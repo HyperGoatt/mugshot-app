@@ -190,15 +190,23 @@ struct SocialImportsView: View {
         text = ""
     }
 
+    // A lazy row can move between sections without changing its ticket ID.
+    // Capture progress here so the new section never reuses a stale action.
+    private struct PostRow: Identifiable {
+        let ticket: SocialTicket
+        let checking: Bool
+        var id: String { "\(ticket.id)-\(ticket.revision)-\(checking)" }
+    }
+
     @ViewBuilder private func section(_ name: String, items: [SocialTicket]) -> some View {
         if !items.isEmpty {
             Text(name).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(items) { ticket in row(ticket) }
+            let posts = items.map { PostRow(ticket: $0, checking: center.processing.contains($0.id)) }
+            ForEach(posts) { post in row(post.ticket, busy: post.checking) }
         }
     }
 
-    private func row(_ ticket: SocialTicket) -> some View {
-        let busy = center.processing.contains(ticket.id)
+    private func row(_ ticket: SocialTicket, busy: Bool) -> some View {
         let saved = Set(ticket.completed.values)
         let names = store.workspace.libraryItems.filter { saved.contains($0.id) }.map(\.displayName) +
             data.appData.cafes.filter { saved.contains($0.id) }.map(\.name)
