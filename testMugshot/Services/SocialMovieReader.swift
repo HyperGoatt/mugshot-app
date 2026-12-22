@@ -140,9 +140,33 @@ enum SocialMovieReader {
 extension SocialTicket {
     /// Preserve the original caption results and exclusions. Machine-read
     /// quantities require review even when a caption names the same drink.
-    mutating func incorporate(_ result: SocialMovieReader.Result) {
-        let more = SocialReader.read(source: source, caption: "", supplemental: result.evidence)
-        unavailable = result.evidence.isEmpty
+    mutating func incorporate(_ result: SocialMovieReader.Result, suggestions: SocialFindings? = nil) {
+        let local = SocialReader.read(source: source, caption: "", supplemental: result.evidence)
+        var more = suggestions ?? local
+        if suggestions != nil {
+            // Keep useful local discoveries if a model omitted them. A
+            // conflicting local measurement must never be filed silently.
+            for draft in local.recipes {
+                if let index = more.recipes.firstIndex(where: { $0.drink.name.ingredientKey == draft.drink.name.ingredientKey }) {
+                    let proposed = more.recipes[index].drink.items
+                    if draft.drink.items.contains(where: { local in
+                        local.amount != nil && !proposed.contains {
+                            $0.name.ingredientKey == local.name.ingredientKey && $0.quantity == local.quantity
+                        }
+                    }) {
+                        more.recipes[index].warn("Compare the amounts with the original video.")
+                    }
+                } else { more.recipes.append(draft) }
+            }
+            for place in local.cafes where !more.cafes.contains(where: {
+                $0.name.ingredientKey == place.name.ingredientKey &&
+                    ($0.query.ingredientKey == place.query.ingredientKey || (place.city.isEmpty && place.area.isEmpty))
+            }) {
+                more.cafes.append(place)
+                more.incomplete = true
+            }
+        }
+        unavailable = result.evidence.isEmpty && more.isEmpty
         findings.incomplete = findings.incomplete || result.incomplete || more.incomplete || unavailable
         for part in more.recipes {
             if let index = findings.recipes.firstIndex(where: { $0.drink.name.ingredientKey == part.drink.name.ingredientKey }) {

@@ -25,6 +25,7 @@ struct SocialReviewView: View {
     @State private var committing = false
     @State private var write: Task<Void, Never>?
     @State private var showDetails = false
+    @State private var assist = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     init(ticket: SocialTicket, inExtension: Bool,
@@ -65,12 +66,21 @@ struct SocialReviewView: View {
                         Text("Open Mugshot to finish checking the post. You’ll find it in Saved.")
                     } else if ticket.media != nil {
                         Text("When you open Mugshot, your iPhone will check the video for recipes and cafes. Only clear results will be saved. You can check the rest in Saved.")
+                        if SocialTicket.analysisPilot && ticket.mayRequestAnalysis && ticket.revision == 0 {
+                            Toggle("Use OpenAI for this video", isOn: $assist)
+                                .accessibilityIdentifier("social.analysis")
+                            Text("If you have permission, Mugshot can send up to four frames and short text and speech excerpts to OpenAI through Mugshot’s server. Images can include people and names. Leave this off to check on your iPhone only.")
+                                .font(.footnote).foregroundStyle(Color.roastBrown)
+                        }
                         Label("The video stays on this iPhone and is removed after the check.", systemImage: "lock")
                             .font(.callout).foregroundStyle(Color.roastBrown)
                     } else if noResult {
                         unavailable
                     } else {
-                        if ticket.previewStatus == .found {
+                        if ticket.analysisUnavailable == true {
+                            Label("OpenAI couldn’t check this video. These details came from your iPhone.", systemImage: "iphone")
+                                .font(.callout)
+                        } else if ticket.previewStatus == .found {
                             Label("We found these details in the preview. Check them against the original.", systemImage: "eye")
                                 .font(.callout)
                         } else if ticket.findings.incomplete {
@@ -318,6 +328,9 @@ struct SocialReviewView: View {
         var next = ticket
         if action == .whenReady && next.canCheckLink { next.requestPreview() }
         else { next.confirm(action) }
+        if SocialTicket.analysisPilot && next.mayRequestAnalysis && assist && action == .whenReady {
+            next.requestAnalysis = true
+        }
         guard next.action == action else { return }
         committing = true
         write = Task { await persist(next, action: action) }

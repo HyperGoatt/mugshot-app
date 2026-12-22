@@ -8,7 +8,7 @@ import Foundation
 final class SocialImportCenter: ObservableObject {
     typealias Search = @MainActor (String) async throws -> [SocialMapPlace]
     typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
-    typealias ReadMovie = (URL) async throws -> SocialMovieReader.Result
+    typealias ReadMovie = (URL, Bool) async throws -> SocialMovieReader.Result
     typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
 
     static let shared = SocialImportCenter(inbox: RecipeInboxCoordinator.shared.socialInbox)
@@ -24,13 +24,14 @@ final class SocialImportCenter: ObservableObject {
     private let sync: Sync
     private let readMovie: ReadMovie
     private let readPreview: ReadPreview
+    private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
 
     init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil,
          data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
          sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read,
-         readPreview: @escaping ReadPreview = SocialPreviewReader.read) {
+         readPreview: @escaping ReadPreview = SocialPreviewReader.read, analysis: SocialAnalysisClient = .configured) {
         self.inbox = inbox
         self.store = store ?? .shared
         self.data = data
@@ -38,6 +39,7 @@ final class SocialImportCenter: ObservableObject {
         self.sync = sync
         self.readMovie = readMovie
         self.readPreview = readPreview
+        self.analysis = analysis
     }
 
     func activate(_ next: LocalAccountScope?) {
@@ -128,15 +130,35 @@ final class SocialImportCenter: ObservableObject {
                         ticket = try inbox.replaceSocial(ticket)
                     } else if ticket.media == .movie {
                         do {
+                            let wantsAnalysis = ticket.requestAnalysis == true
+                            var eligible = false
+                            if wantsAnalysis, let user = owner.userID {
+                                eligible = (try? await analysis.eligible(user)) == true
+                                guard current() else { return }
+                            }
                             let input = try inbox.socialMovie(ticket)
-                            let reading = try await readMovie(input)
+                            let reading = try await readMovie(input, eligible)
                             guard current() else { return }
-                            ticket.incorporate(reading)
+                            var suggestions: SocialFindings?
+                            if eligible, let user = owner.userID {
+                                let parts = SocialReadingInput.build(evidence: reading.evidence, images: reading.images)
+                                if !parts.isEmpty {
+                                    // Revalidate the file, owner and revision just before sending.
+                                    _ = try inbox.socialMovie(ticket)
+                                    let reply = try? await analysis.analyze(user, ticket.id, parts)
+                                    guard current() else { return }
+                                    suggestions = try? reply?.findings(source: ticket.source, evidence: parts)
+                                }
+                            }
+                            guard current() else { return }
+                            ticket.analysisUnavailable = wantsAnalysis && suggestions == nil ? true : nil
+                            ticket.incorporate(reading, suggestions: suggestions)
                         } catch {
                             guard current() else { return }
                             ticket.unavailable = true
                             ticket.findings.incomplete = true
                         }
+                        ticket.requestAnalysis = nil
                         ticket.media = nil
                         ticket = try inbox.replaceSocial(ticket)
                     }

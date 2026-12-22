@@ -73,6 +73,8 @@ extension RecipeInbox {
         try socialDirectory(owner: ticket.owner, fromShare: true) { directory in
             let current = try SocialFiles.read(ticket.id, in: directory, owner: ticket.owner)
             guard current.revision == ticket.revision, current.media == .movie,
+                  current.requestAnalysis == ticket.requestAnalysis,
+                  Date().timeIntervalSince(current.created) < 86_400,
                   !SocialFiles.expired(current, now: Date()) else { throw RecipeImportError.unavailable }
             let path = SocialFiles.movie(current.id, in: directory)
             try SocialFiles.validateFile(path, limit: SocialFiles.movieLimit)
@@ -185,6 +187,7 @@ enum SocialFiles {
                     ticket = try write(ticket, in: directory)
                 } else if ticket.media == .movie, now.timeIntervalSince(ticket.created) >= 86_400 {
                     ticket.media = nil
+                    ticket.requestAnalysis = nil
                     ticket.unavailable = true
                     ticket.findings.incomplete = true
                     ticket = try write(ticket, in: directory)

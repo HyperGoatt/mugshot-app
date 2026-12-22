@@ -27,6 +27,20 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     var needsLookup = false
     var media: SocialMediaKind?
     private(set) var previewStatus: PreviewStatus?
+    var requestAnalysis: Bool?
+    var analysisUnavailable: Bool?
+
+    static var analysisPilot: Bool {
+        #if MUGSHOT_SOCIAL_READ_PILOT
+        true
+        #else
+        false
+        #endif
+    }
+
+    var mayRequestAnalysis: Bool {
+        media == .movie && owner.hasPrefix("user.") && UUID(uuidString: String(owner.dropFirst(5))) != nil
+    }
     var needsSync: Set<String> = []
     var unavailable = false
     var reviewStarted: Date?
@@ -122,6 +136,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             guard !source.isEmpty, completed.isEmpty else { return }
             findings = .init()
             media = nil
+            requestAnalysis = nil
             needsLookup = false
             confirmed = []
         }
@@ -160,6 +175,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     mutating func clearUnfinished() {
         findings = .init()
         media = nil
+        requestAnalysis = nil
         needsLookup = false
         unavailable = false
         confirmed = []
@@ -176,6 +192,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
+              requestAnalysis != true || (mayRequestAnalysis && action == .whenReady),
               action != .linkOnly || (!source.isEmpty && media == nil && findings.isEmpty),
               media != .preview || (!source.isEmpty && action == .whenReady && findings.isEmpty && completed.isEmpty),
               findings.recipes.count <= 8, findings.cafes.count <= 24,
