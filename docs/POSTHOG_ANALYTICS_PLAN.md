@@ -11,6 +11,9 @@ The opt-in development check uses a short-lived local report with fixed
 choices, attachment type counts and length ranges. Keep links, caption
 text, media, speech, search clues, addresses, tips and owner identifiers
 out of analytics. An offered attachment counts only as an offer.
+Link preview outcomes, model input, output, job identifiers, token counts
+and errors stay out of PostHog. The synthetic cost measurement is a local
+engineering check. It adds no product telemetry.
 
 ## Smart reminder catalog — November 30
 

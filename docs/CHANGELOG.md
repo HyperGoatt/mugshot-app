@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-22
 ---
 
+## 2026-12-22 — Post previews and visual recipe reading
+
+- In Debug, check a host thumbnail or, after **Save when ready**, the
+  system preview of a single TikTok or Instagram link. Keep an unreadable
+  post as a private link and allow a later check or richer share. Fix a
+  lingering **Reading** status when a check moves a post to Saved links.
+- Read adjacent cafe and drink labels and scrolling recipe text. Separate
+  a serving from a homemade batch, ignore screen controls and retain
+  alternatives. No file picker is required by the social flow.
+- Add a disabled [visual analysis pilot](SOCIAL_IMPORT_PILOT.md) and an
+  undeployed, account-limited Supabase function. Synthetic OpenAI tests
+  used no personal media. The two tested TikTok previews yielded no usable
+  cafes or recipes. Full post access and phone acceptance remain open.
+
 ## 2026-12-22 — Private social import preview
 
 - Accept locally supplied TikTok and Instagram post details, images and

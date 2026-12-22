@@ -21,8 +21,11 @@ establish physical or TestFlight acceptance for this preview.
 The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
 multi-image behavior below in Debug. One Mugshot sheet can show several
 cafes, drinks and homemade parts. The app reads supplied text, images and
-short video files locally. A link alone cannot provide the underlying
-video. Keep it in **Saved links** or share the missing details later.
+short video files locally. A single link can carry a host thumbnail or a
+system preview. **Save when ready** requests the system check on activation.
+**Keep just the link** skips that check. Unreadable previews stay in
+**Saved links** and can be checked again. A later share with readable
+details can replace the bookmark without duplicating the original.
 
 **Save when ready** applies to one post and the current owner. On activation
 Mugshot files clear results in Want to Try and Recipes. Uncertain items go
@@ -30,6 +33,8 @@ to **Saved → To review**. The app preserves original servings, optional
 variations and equipment, and can reuse one batch across drinks from the
 same post. Existing favorites, user notes and personal versions stay intact.
 No login to a social app, inventory change or public action is involved.
+The separate OpenAI pilot is off. It can process a permitted attached
+movie after opt-in and a server eligibility check. It cannot fetch a post.
 
 ## Recipe library and Home preview — 2026-12-21
 

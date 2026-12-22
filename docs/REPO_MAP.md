@@ -74,11 +74,14 @@ commits library selections in the app. `PendingPlaceImportCoordinator`
 retains the cafe queue and destination recovery in `MainTabView`.
 
 For [Debug social imports](SOCIAL_IMPORT_PILOT.md), see
-`Recipes/SocialShareInput.swift`, `SocialEvidence.swift`, `SocialTicket.swift`,
-`SocialQueue.swift`, `SocialReviewView.swift` and `SocialMapLookup.swift`.
+`Recipes/SocialShareInput.swift`, `SocialEvidence.swift`, `SocialVisualEvidence.swift`,
+`SocialTicket.swift`, `SocialQueue.swift`, `SocialReviewView.swift` and `SocialMapLookup.swift`.
 The app owns `Services/SocialImportCenter.swift`, `SocialDelivery.swift`,
-`SocialMovieReader.swift` and `Views/Saved/SocialImportsView.swift`. The
-extension stages explicit files through `SocialMovieInput.swift`. Check
+`SocialMovieReader.swift`, `SocialPreviewReader.swift` and `Views/Saved/SocialImportsView.swift`.
+The app and extension stage local files through `Recipes/SocialMovieInput.swift`.
+`SocialReadingInput.swift`, `SocialReading.swift` and `Services/SocialAnalysisClient.swift`
+connect the opt-in pilot to `supabase/functions/read-social-post`. Its
+reservation contract runs in `qa/pglite/check-social-read.mjs`. Check
 controls live under Developer settings. The local report reader and tests
 are in [qa/social-share](../qa/social-share).
 

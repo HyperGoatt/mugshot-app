@@ -23,7 +23,19 @@ The local cafe save and pending operation are written together. Only the
 verified place and the signed-in owner's Want to Try membership go through
 the existing cafe route. The private creator tip stays on the device.
 Source access, retention and rollout limits are in the
-[device pilot](SOCIAL_IMPORT_PILOT.md). There is no provider endpoint.
+[device pilot](SOCIAL_IMPORT_PILOT.md). An explicit link check uses Apple
+Link Presentation on the device. It can contact the source platform.
+Only derived drafts and a small outcome flag persist. Preview candidates
+require review. A failed check leaves a private bookmark.
+
+The separate `read-social-post` function and
+[budget migration](SUPABASE_RELEASE_WORKFLOW.md) are undeployed. Both the
+client and service switches default off. Only an eligible signed-in owner
+can opt into analysis of an attached movie. The app sends the owner and job
+IDs for authorization. Only bounded text excerpts and up to four small
+frames go to OpenAI. The application database would retain an expiring
+allowance and opaque job IDs, with no media or prompt storage. Model output
+can propose drafts only. The normal app writers retain authority.
 
 ## Home recipe preview — 2026-12-21
 
