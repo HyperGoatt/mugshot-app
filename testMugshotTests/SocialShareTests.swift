@@ -79,5 +79,41 @@ struct SocialShareTests {
         #expect(intake.observation.incomplete)
         #expect(intake.caption.isEmpty)
     }
+
+    @Test func temporaryCheckRequiresOptInAndRejectsLateOrRepeatedCallbacks() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SocialShareCheck(root: root)
+        let start = Date()
+        try store.configure([], now: start)
+        #expect(store.active(at: start) == nil)
+        try store.configure(["--check-social-shares"], now: start)
+        let session = try #require(store.active(at: start))
+        let example = SocialShareCheck.Record(observation: .init(platform: .tiktok, url: true))
+        let id = UUID()
+        let folder = root.appendingPathComponent(session.id.uuidString)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        try store.record(example, id: id, session: session, now: start)
+        try store.record(example, id: id, session: session, now: start)
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(files == [id.uuidString + ".json"])
+        let data = try Data(contentsOf: folder.appendingPathComponent(files[0]))
+        let contents = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(contents["simulator"] as? Bool == example.simulator)
+        #expect(Set(contents.keys) == ["simulator", "record"])
+        #expect(store.active(at: start.addingTimeInterval(1800)) == nil)
+        #expect(store.active(at: start.addingTimeInterval(-100)) == nil)
+        #expect(throws: RecipeImportError.self) {
+            try store.record(example, id: UUID(), session: session, now: start.addingTimeInterval(1801))
+        }
+        try store.configure(["--check-social-shares"], now: start)
+        #expect(throws: RecipeImportError.self) { try store.record(example, id: UUID(), session: session, now: start) }
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        try store.configure(["--end-share-check"], now: start)
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+        try store.configure(["--check-social-shares"], now: start)
+        try store.configure([], now: start.addingTimeInterval(86_400))
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
 }
 #endif

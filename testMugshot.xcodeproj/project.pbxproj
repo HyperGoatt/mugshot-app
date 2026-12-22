@@ -147,6 +147,8 @@
 				Recipes/RecipeSource.swift,
 				Recipes/RecipeSourceLoader.swift,
 				Recipes/RecipeWebsite.swift,
+				Recipes/SocialShareCheck.swift,
+				Recipes/SocialShareInput.swift,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
 		};

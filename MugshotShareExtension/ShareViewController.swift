@@ -41,6 +41,9 @@ final class ShareImportViewModel: ObservableObject {
         case saved
     }
 
+    #if DEBUG
+    @Published var check: (SocialShareInput, SocialShareCheck.Session)?
+    #endif
     @Published var route: RecipeShareDestination?
     @Published var recipe = RecipeImport()
     private(set) var importOwner: String?
@@ -225,6 +228,15 @@ final class ShareImportViewModel: ObservableObject {
     }
 
     private func loadSharedClue() async {
+        #if DEBUG
+        if let session = SocialShareCheck.shared?.active() {
+            let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
+            let input = await SocialShareInput.read(items)
+            guard !Task.isCancelled else { return }
+            check = (input, session)
+            return
+        }
+        #endif
         var sharedURL: URL?
         var texts: [String] = []
         var screenshot: NSItemProvider?
@@ -320,6 +332,19 @@ private struct ShareImportView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        if let (input, session) = model.check {
+            SocialShareCheckView(input: input, session: session, close: onFinished)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch model.route {
         case .none:
             VStack(spacing: 14) {
