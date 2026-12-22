@@ -57,6 +57,12 @@ final class SocialPostImportUITests: XCTestCase {
         tap("social.paste")
         item("social.paste").typeText("https://www.instagram.com/reel/DEMO0000/?igsh=unused")
         tap("social.check")
+        XCTAssertTrue(item("social.checkPreview").waitForExistence(timeout: 5))
+        XCTAssertEqual(item("social.checkPreview").label, "Save when ready")
+        let post = XCTAttachment(screenshot: app.screenshot())
+        post.name = "Check a shared link"
+        post.lifetime = .keepAlways
+        add(post)
         tap("social.keep")
         XCTAssertTrue(item("social.receipt").waitForExistence(timeout: 5))
         app.terminate()

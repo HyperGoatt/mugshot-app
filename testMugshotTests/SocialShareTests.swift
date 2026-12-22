@@ -70,6 +70,24 @@ struct SocialShareTests {
         #expect(ambiguous.observation.multipleLinks)
     }
 
+    @MainActor @Test func readsAPreviewSuppliedByTheHostEvenWithoutAnImageAttachment() async throws {
+        let item = NSExtensionItem()
+        let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        provider.previewImageHandler = { finish, _, _ in finish?(image as NSData, nil) }
+        item.attachments = [provider]
+        let input = await SocialShareInput.read([item])
+        #expect(input.images.isEmpty && input.observation.imageCount == 0)
+        let preview = try #require(await input.hostPreview())
+        #expect(UIImage(data: preview) != nil)
+        item.attributedContentText = NSAttributedString(string: short)
+        let ambiguous = await SocialShareInput.read([item])
+        #expect(await ambiguous.hostPreview() == nil)
+    }
+
     @MainActor @Test func droppedSlidesAndMultipleFilmsCannotAppearComplete() async {
         let item = NSExtensionItem()
         let slides = (0..<11).map { _ in NSItemProvider(item: NSData(), typeIdentifier: UTType.png.identifier) }
