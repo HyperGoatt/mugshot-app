@@ -226,6 +226,79 @@ struct SocialCenterTests {
         #expect(data.personalLibraryCafes.isEmpty)
     }
 
+    @Test func preflightAndAnalysisAreBoundToOneConfirmedMovieAndTheSameOwner() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let account = UUID()
+        let scope = LocalAccountScope.user(account)
+        try inbox.activate(scope.defaultsComponent)
+        store.activate(scope)
+        data.preserveAuthenticatedAccountScope(userID: account)
+        let file = root.appendingPathComponent("movie.mov")
+        try Data([1, 2, 3]).write(to: file)
+        var proposal = SocialTicket(owner: scope.defaultsComponent, source: source, findings: .init())
+        proposal.media = .movie
+        proposal.requestAnalysis = true
+        proposal.confirm(.whenReady)
+        let ticket = try inbox.submitSocial(proposal, movie: file)
+        var checks = 0, reads = 0
+        let client = SocialAnalysisClient(eligible: { id in
+            #expect(id == account)
+            checks += 1
+            return true
+        }, analyze: { id, job, input in
+            #expect(id == account && job == ticket.id)
+            #expect(input.count == 1 && input.first?.jpeg == Data([1]))
+            reads += 1
+            return SocialReading(cafes: [.init(name: "Leaf", city: "Portland", area: "", tip: "", refs: [1])],
+                                 recipes: [], partial: true)
+        })
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { _ in [] },
+                                        readMovie: { _, enabled in
+            #expect(enabled)
+            return .init(images: [0: Data([1])])
+        }, analysis: client)
+        center.activate(scope)
+        await center.finishCurrentWork()
+        center.refresh()
+        await center.finishCurrentWork()
+        #expect(checks == 1 && reads == 1)
+        let result = try #require(center.tickets.first)
+        #expect(result.findings.cafes.first?.name == "Leaf" && result.media == nil)
+        #expect(result.requestAnalysis == nil && !result.unavailable)
+        #expect(result.completed.isEmpty && data.personalLibraryCafes.isEmpty)
+    }
+
+    @Test func signingOutDuringEligibilityNeverReadsOrUploadsTheMovie() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let scope = LocalAccountScope.user(UUID())
+        try inbox.activate(scope.defaultsComponent)
+        store.activate(scope)
+        let input = root.appendingPathComponent("fixture.mov")
+        try Data([1]).write(to: input)
+        var ticket = SocialTicket(owner: scope.defaultsComponent, source: source, findings: .init())
+        ticket.media = .movie
+        ticket.requestAnalysis = true
+        ticket.confirm(.whenReady)
+        let before = try inbox.submitSocial(ticket, movie: input)
+        let client = SocialAnalysisClient(eligible: { _ in
+            try inbox.activate(nil)
+            return true
+        }, analyze: { _, _, _ in
+            Issue.record("No analysis may start after a sign out.")
+            throw RecipeImportError.unavailable
+        })
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readMovie: { _, _ in
+            Issue.record("The previous account no longer owns this session.")
+            throw RecipeImportError.unavailable
+        }, analysis: client)
+        center.activate(scope)
+        await center.finishCurrentWork()
+        try inbox.activate(scope.defaultsComponent)
+        #expect(try inbox.socialReport(owner: scope.defaultsComponent).tickets == [before])
+    }
+
     @Test func onlyExplicitFilesAreReadAndClearedAfterExtraction() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()
@@ -237,7 +310,8 @@ struct SocialCenterTests {
         let request = try inbox.submitSocial(ticket, movie: input)
         let staged = try inbox.socialMovie(request)
         var reads = 0
-        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readMovie: { file in
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readMovie: { file, images in
+            #expect(!images)
             #expect(file == staged)
             reads += 1
             return .init(evidence: [.init(kind: .frame, position: 0, text: SocialEvidenceTests.spice)])

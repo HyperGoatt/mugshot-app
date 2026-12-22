@@ -8,6 +8,18 @@ struct SocialPreviewTests {
     let long = "https://www.tiktok.com/@fixture/video/123"
     let reel = "https://www.instagram.com/reel/abcd"
 
+    @Test func aGuestOrLinkPreviewCannotGrantPermissionToSendContent() {
+        var guest = SocialTicket(owner: "guest", source: short, findings: .init())
+        guest.media = .movie
+        guest.confirm(.whenReady)
+        guest.requestAnalysis = true
+        #expect(!guest.valid)
+        var post = SocialTicket(owner: "user." + UUID().uuidString.lowercased(), source: long, findings: .init())
+        post.requestPreview()
+        post.requestAnalysis = true
+        #expect(!post.valid)
+    }
+
     @Test func ordinarySocialTitlesAreNeverEvidenceOfAPlace() {
         #expect(SocialReader.labelledTitle("Watch the full video now! TikTok · My Coffee Cafe").isEmpty)
         #expect(SocialReader.labelledTitle("Coffee by Emma on Instagram").isEmpty)
