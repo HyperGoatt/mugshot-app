@@ -8,10 +8,11 @@ last_verified: 2026-12-22
 
 **Development only. The access pilot is open.** The owner reported link-only
 results from TikTok and Instagram on build 33. No native payload was
-measured in that exercise. Signed development build 36 is installed and
-launched on the paired iPhone. Native share acceptance remains open.
-No approved source agreement or authorized pilot corpus was available for
-this check. A shared link, an offered preview and
+measured in that exercise. The later [iPhone checks](#iphone-share-checks)
+on development build 36 measured three real shares. Each supplied a link
+alone. Native share acceptance remains open. No approved source agreement
+or authorized pilot corpus was available for this check.
+A shared link, an offered preview and
 readable media are three different things. Simulator results describe only
 Mugshot's behavior for the specified inputs. Do not use them for platform
 coverage, accuracy, latency or vendor selection.
@@ -91,13 +92,56 @@ the same write boundary. A shared list must never receive the source or tip.
 
 ## Access decision by source
 
-| Source | Measured native cases | Permitted path established here | Decision |
+| Source | Authorized matrix coverage | Permitted path established here | Decision |
 | --- | --- | --- | --- |
 | TikTok | 0 of 12 | Examine a post that a tester is allowed to supply. [Query Videos](https://developers.tiktok.com/docs/en/tiktok-api-v2-video-query) checks ownership against the authorized TikTok account. [Embed](https://developers.tiktok.com/doc/embed-videos/) is a display feature. | No live reader for arbitrary creator links. Measure direct shares, including short links, slides and missing captions. |
 | Instagram | 0 of 12 | Test authorized direct shares. [Instagram oEmbed](https://developers.facebook.com/documentation/instagram-platform/oembed) limits the returned content and derivatives to embedding. [Instagram terms](https://srt.facebook.com/help/instagram/581066165581870) address permission for automated collection. | Keep oEmbed out of extraction. Measure Reels, carousels and single images separately. |
 | Supplied originals | Separate controls only | A tester supplies a file they have permission to process. [Apple SpeechAnalyzer](https://developer.apple.com/videos/play/wwdc2025/277/) is used only with an installed English model on a supported device. | Test screen text and speech separately. A file cannot prove a link-only route. |
 
-### What the link checks established
+### iPhone share checks
+
+On December 22 the owner supplied two TikTok short links and an Instagram
+Reel. Each original address opened the expected post in its native app on
+the paired iPhone running iOS 27.0.1. Selecting Mugshot from the iOS share
+sheet ran the time-limited diagnostic in signed development 0.5.3 (36).
+
+| Sender | Shares | Recognized links | Titles or text beyond the link | Images / movies / audio offered |
+| --- | ---: | ---: | ---: | ---: |
+| TikTok 48.2.0 | 2 | 2 short links | 0 | 0 / 0 / 0 |
+| Instagram 459.1.0 | 1 | 1 link | 0 | 0 / 0 / 0 |
+
+Three distinct records came back from the iPhone. None flagged an incomplete
+read or multiple links. The check ends before analysis or library writes.
+No captions were added. The check was turned off and its on-device report
+cleared. These unclassified observations are outside the 24-case authorized
+matrix. They measure what the extension received in these three handoffs.
+
+Separate iPhone checks requested previews of the original URLs, including
+subresources, with no supplied cookies. Each API matched all three expected
+destinations and creators and offered a title and image. Neither exposed
+video or a remote player URL. The older
+[LPMetadataProvider](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
+returned in 1.04–1.81 seconds and the Swift
+[LinkMetadata](https://developer.apple.com/documentation/linkpresentation/linkmetadata)
+check in 0.85–1.19 seconds. These single samples include possible cache
+effects. They measure preview availability only.
+
+An isolated hardware test separately passed two generated local movies
+through the build 36 attachment, frame, speech and parsing code. It used
+no caption, social URL, account or external model. A silent clip yielded
+two fictional cafe candidates in 2.33 seconds. A narrated clip yielded a
+drink draft and English speech in 3.74 seconds. Neither test verified a
+venue or wrote a receipt. The Simulator lacked the English speech model
+and marked the narrated read partial, retaining the frame evidence.
+
+The phone transcribed a finishing instruction correctly, but the original
+parser put the sentence in the ingredient list. The corrected parser
+recognizes “finish with” as an instruction, including unpunctuated lines
+ending in syrup or foam. Replaying the same evidence locally retained
+three measured ingredients and the directions. Amounts from media still
+require review.
+
+### What the earlier link checks established
 
 On December 22 the two short links supplied by the owner returned a creator
 title and representative image through Link Presentation on macOS. Neither
@@ -126,8 +170,8 @@ the creator's singular Reel URL. The preview arrived in 4.52 seconds in a
 standalone iOS check. After the matching fix, a new check through the share
 sheet added the creator credit. Across two TikTok and two Instagram URLs,
 the Simulator retained four distinct bookmarks, four bylines, no playable
-movies, no extracted recipes and no completed cafe saves. The native
-platform cases in the table above remain unmeasured.
+movies, no extracted recipes and no completed cafe saves. The Simulator
+sender exercised a different path from the native app checks above.
 
 ### Private caption check on iOS Simulator
 
@@ -176,9 +220,13 @@ Mugshot to use the same route.
 An authorized first-party option to investigate for a subset of Instagram
 creators is [Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery).
 It requires the username of a professional account and qualifying access.
-Licensed audio can suppress a video URL. Verify the app's reviewed use,
+Licensed audio, copyright restrictions or disabled Reel downloads can
+suppress the video URL for another creator's media. Verify the app's reviewed use,
 exact post identity, processing rights and deletion path before any trial.
 The TikTok owner check above rules out a general link reader via Query Videos.
+The [US terms](https://t.tiktok.com/legal/page/us/terms-of-service/en)
+require written approval for automated extraction. The presence of a
+third-party API or a retrievable media URL does not establish permission.
 An independently authorized creator catalog could match canonical post
 IDs to supplied originals. It would cover only participating creators.
 Neither route is configured. Verify any third-party use against
@@ -193,6 +241,9 @@ documentation and availability of an API do not establish Mugshot's rights.
 
 | Candidate | TikTok | Instagram | Evidence still required |
 | --- | --- | --- | --- |
+| ShortVid API | Hold | Hold | [Single-post pricing](https://shortvidapi.com/pricing) differs from feed pricing. Its [terms](https://shortvidapi.com/terms) leave platform compliance with the customer. Review [request logging and retrieval partners](https://shortvidapi.com/privacy) before sending any link. |
+| ScrapeCreators | Hold | Hold | [Prepaid detail requests](https://scrapecreators.com/pricing) can return metadata and temporary addresses. Hosted media is a separate cost and retention decision. [Terms](https://scrapecreators.com/terms) leave third-party compliance with the customer. |
+| Importly | Hold | Hold | [File delivery](https://www.importly.io/pricing) is priced by size. Its [terms](https://www.importly.io/terms-of-service) require the caller to have rights. Verify source permission and retention before any transfer. |
 | Supadata | Hold | Hold | [Extract](https://docs.supadata.ai/get-extract) and metadata coverage, including full captions and slides. [Terms, section 5](https://supadata.ai/legal/terms) assign compliance responsibilities to the customer. Scope of platform permission and [data handling](https://supadata.ai/legal/dpa) need review. |
 | mamitsu | Hold | Hold | Check coverage of TikTok photo posts, carousels and evidence references. The [service terms](https://usemamitsu.com/terms) alone do not establish permission for this use. |
 | ClipParse | Hold | Hold | [Terms](https://clipparse.com/terms) grant no rights to the posts. Confirm rights, silent text, multi-drink handling and processor dependencies before considering a recipe pilot. |
@@ -374,9 +425,10 @@ before first launch. The foreground process and five main tabs were
 verified. Production stayed on 0.5.3 (8). The caption exercise used a
 separate Simulator library.
 
-These checks do not establish the native share matrix, speech model on
-the owner's device, hosted sync, manual VoiceOver, physical acceptance
-or TestFlight.
+The later isolated [iPhone checks](#iphone-share-checks) established local
+English speech on one phone with a generated clip. The native share matrix,
+real-post speech accuracy, hosted sync, manual VoiceOver, physical acceptance
+and TestFlight remain open.
 
 Use a separate held-out set of 50 cases per platform and category, plus
 20 mixed and 20 negative cases. Count unsupported shares. Report useful

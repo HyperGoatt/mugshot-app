@@ -21,7 +21,10 @@ establish physical or TestFlight acceptance for this preview.
 The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
 multi-image behavior below in Debug. One Mugshot sheet can show several
 cafes, drinks and homemade parts. The app reads supplied text, images and
-short video files locally. A single link can carry a host thumbnail or a
+short video files locally. A spoken “finish with” direction belongs in
+the method even when the sentence ends in a component name. Only an
+explicit amount and unit can produce a measured portion from that direction.
+Media-derived amounts require review. A single link can carry a host thumbnail or a
 system preview. **Save when ready** requests the system check on activation.
 **Keep just the link** skips that check. Unreadable previews stay in
 **Saved links** and can be checked again. A later share with readable

@@ -321,7 +321,8 @@ enum RecipeReader {
                 .trimmingCharacters(in: CharacterSet(charactersIn: ": "))
             let partHeader = clean.recipeContains(#"(?i)\b(syrup|cold foam|foam|cream|sauce|puree|topping|compote|concentrate|base|drizzle|whip|butter|mix)(?: recipe)?$"#)
                 && !line.recipeContains(#"^[\d½¼¾⅓⅔⅛⅜⅝⅞]"#) && clean.count < 80
-            let action = line.recipeContains(#"^(?:\d+[\).]\s|step\s*\d|stir|add|steep|combine|mix|pour|whisk|heat|let|simmer|boil|blend|froth|grind|brew|serve|fill|strain|chill|shake|top|pull|dissolve|place|cool|warm|muddle|steam|bring|remove|scoop|drizzle|garnish|shake)\b"#)
+            // An unpunctuated instruction can end in a batch name such as "cold foam".
+            let action = line.recipeContains(#"^(?:\d+[\).]\s|step\s*\d|stir|add|steep|combine|mix|pour|whisk|heat|let|simmer|boil|blend|froth|grind|brew|serve|fill|strain|chill|shake|top|pull|dissolve|place|cool|warm|muddle|steam|bring|remove|scoop|drizzle|garnish|(?:(?:then|next|now)\s+)?finish\s+with(?=\s+\S))\b"#)
             let index = sections.count - 1
             if !action, !explicitIngredients || line.hasSuffix(":") || line.lowercased().hasPrefix("for "),
                partHeader, sections[index].hasDetails, line.hasSuffix(":") || line != clean || method {

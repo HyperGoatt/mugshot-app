@@ -296,7 +296,7 @@ enum SocialReader {
                 output.append("Cafe: " + stop[0] + " | " + stop[1])
                 continue
             }
-            let step = line.recipeGroups(#"^(?:then |next |now )?(?:start with|add|pour in|use|combine|stir in|mix in|whisk in|brew|pull)\s+(.{1,155})$"#)
+            let step = line.recipeGroups(#"^(?:then |next |now )?(?:start with|finish with|add|pour in|use|combine|stir in|mix in|whisk in|brew|pull)\s+(.{1,155})$"#)
             if let raw = step.first {
                 var amount = raw
                 for (word, number) in [("one", "1"), ("two", "2"), ("three", "3"), ("half a", "1/2"), ("a quarter of a", "1/4")] {

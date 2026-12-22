@@ -4,6 +4,21 @@ status: current
 last_verified: 2026-12-22
 ---
 
+## 2026-12-22 — iPhone video access and spoken directions
+
+- [Measured three native shares](SOCIAL_IMPORT_PILOT.md#iphone-share-checks)
+  on development build 36. Two TikToks and one Instagram Reel each
+  supplied only a link. Two separate Apple preview APIs identified the
+  posts without offering playable media. The controlled matrix remains
+  open. No third-party acquisition service was enabled.
+- Verified local frame reading and English speech on generated iPhone
+  controls. Corrected an instruction beginning with “finish with” that
+  appeared as an ingredient. Keep spoken amounts reviewable and avoid
+  treating an instruction ending in syrup or foam as a new batch.
+- Signed development 0.5.3 (37) and its three extensions passed local
+  signing and configuration checks. The focused iOS Simulator run passed
+  78 tests in six suites. No distribution change.
+
 ## 2026-12-22 — Faster review of shared posts
 
 - Reopen the owner's existing import before repeating image recognition.

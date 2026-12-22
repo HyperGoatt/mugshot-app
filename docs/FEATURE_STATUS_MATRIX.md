@@ -8,8 +8,8 @@ last_verified: 2026-12-22
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
-| Device check | Time-limited diagnostic with anonymous counts on this device | 24 distinct authorized shares on physical hardware and separate repeats |
-| Reading posts | Supplied caption, on-device image and frame text, installed English speech model when available | Approved ordinary link access, creator rights, real-device speech and independent accuracy |
+| Device check | Three build 36 iPhone checks received only links from TikTok and Instagram | 24 distinct authorized shares on physical hardware and separate repeats |
+| Reading posts | Supplied caption, local image and frame text, English speech verified on one iPhone with a generated clip | Approved ordinary link access, creator rights and independent accuracy on real posts |
 | Private results | Mixed review, per-item receipts, linked batches, cafe attribution, recovery in Saved | Hosted retry and owner checks, optional list audience guarantees and release acceptance |
 
 The [pilot protocol](SOCIAL_IMPORT_PILOT.md) governs the social route.

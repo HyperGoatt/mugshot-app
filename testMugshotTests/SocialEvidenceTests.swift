@@ -251,6 +251,41 @@ struct SocialEvidenceTests {
         #expect(mention.isEmpty)
     }
 
+    @Test func spokenFinishBetweenFramesStaysInTheMethod() throws {
+        let finish = "Finish with a pinch of nutmeg, stir well, and serve over ice."
+        let result = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .frame, position: 0, text: "Drink: Maple Latte\n2 shots espresso\n150 ml oat milk\n15 ml maple syrup"),
+            .init(kind: .speech, position: 0, text: finish),
+            .init(kind: .frame, position: 4, text: "Steps\nMix the syrup and espresso.\nPour over milk.")
+        ])
+        let draft = try #require(result.recipes.first)
+        #expect(draft.drink.items.map(\.name) == ["espresso", "oat milk", "maple syrup"])
+        #expect(draft.drink.items.map(\.amount) == [2, 150, 15])
+        #expect(draft.drink.steps == [finish, "Mix the syrup and espresso.", "Pour over milk."])
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func spokenFinishesDoNotStartNewBatchesWithoutPunctuation() throws {
+        let result = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .frame, position: 0, text: "Drink: Maple Latte\n2 shots espresso\n150 ml oat milk"),
+            .init(kind: .speech, position: 1, text: "Finish with 10 ml maple syrup"),
+            .init(kind: .speech, position: 2, text: "Then finish with cold foam")
+        ])
+        let draft = try #require(result.recipes.first)
+        #expect(draft.drink.items.map(\.name) == ["espresso", "oat milk", "maple syrup"])
+        #expect(draft.drink.items.last?.quantity == "10 ml")
+        #expect(draft.drink.steps == ["Finish with 10 ml maple syrup", "Then finish with cold foam"])
+        #expect(draft.components.isEmpty)
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func aSpokenFinishAloneDoesNotIdentifyADrink() {
+        let result = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .speech, position: 0, text: "Finish with a little oat milk.")
+        ])
+        #expect(result.isEmpty)
+    }
+
     @Test func spokenCafeKeepsItsOwnOrder() throws {
         let speech = "First stop is Morning Coffee in Eastside, Austin. Try their iced matcha. Next stop is Dawn Cafe in Northside, Austin. Order the mocha."
         let result = SocialReader.read(source: source, caption: "", supplemental: [.init(kind: .speech, position: 2, text: speech)])
