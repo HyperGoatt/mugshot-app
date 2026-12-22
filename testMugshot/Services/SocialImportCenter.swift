@@ -11,7 +11,19 @@ final class SocialImportCenter: ObservableObject {
     typealias ReadMovie = (URL, Bool) async throws -> SocialMovieReader.Result
     typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
 
-    static let shared = SocialImportCenter(inbox: RecipeInboxCoordinator.shared.socialInbox)
+    static let shared: SocialImportCenter = {
+        let inbox = RecipeInboxCoordinator.shared.socialInbox
+        #if targetEnvironment(simulator)
+        if MugshotLaunchEnvironment.isUITesting,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-empty-post-preview") {
+            return SocialImportCenter(inbox: inbox, readPreview: { _ in
+                try await Task.sleep(for: .seconds(2))
+                return .init()
+            })
+        }
+        #endif
+        return SocialImportCenter(inbox: inbox)
+    }()
     @Published private(set) var tickets: [SocialTicket] = []
     @Published private(set) var issue: String?
     @Published private(set) var owner: LocalAccountScope?

@@ -5,6 +5,38 @@ import XCTest
 /// be evaluated independently on a signed phone with approved material.
 @MainActor
 final class SocialPostImportUITests: XCTestCase {
+    func testCompletedCheckNeverLeavesAReadingRowInSavedLinks() {
+        continueAfterFailure = false
+        let id = UUID().uuidString
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-home-guest", "--ui-testing-reduce-motion",
+                               "--ui-testing-empty-post-preview", "--ui-testing-recipe-library=" + id,
+                               "--ui-testing-recipe-inbox=" + id]
+        app.launch()
+        func element(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+            let control = element(id)
+            XCTAssertTrue(control.waitForExistence(timeout: 12), id, file: file, line: line)
+            control.tap()
+        }
+        tap("mugshot.tab.saved")
+        tap("saved.import")
+        tap("social.paste")
+        element("social.paste").typeText("https://www.tiktok.com/t/EXAMPLE/")
+        tap("social.check")
+        tap("social.checkPreview")
+        XCTAssertTrue(app.staticTexts["Saved links"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["TikTok · Link"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Checking this post…"].exists)
+        XCTAssertTrue(element("social.reviewPost").exists)
+        tap("social.reviewPost")
+        tap("social.checkPreview")
+        XCTAssertTrue(app.staticTexts["TikTok · Link"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.staticTexts["Checking this post…"].exists)
+    }
+
     func testCheckRequiresStartAndCanEndWithoutLosingCounts() {
         continueAfterFailure = false
         let app = XCUIApplication()
