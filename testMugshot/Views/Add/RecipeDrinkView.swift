@@ -53,6 +53,11 @@ struct RecipeDrinkView: View {
                         }
                         RecipeIngredients(store: store, cup: cup, adjust: isPart ? nil : { changing = true })
                         RecipeDirections(cup: cup)
+                        let options = cup.fields.filter { $0.stableKey?.hasPrefix("creator-variation-") == true && $0.isVisible }
+                        if !options.isEmpty {
+                            Text("Variations").font(.headline)
+                            ForEach(options) { option in Text(option.value) }
+                        }
                         if !cup.notes.recipeTrim.isEmpty {
                             Text("My notes").font(.headline)
                             Text(cup.notes)

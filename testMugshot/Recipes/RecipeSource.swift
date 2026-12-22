@@ -85,6 +85,8 @@ struct RecipePart: Identifiable, Equatable, Codable, Sendable {
     var steps: [String] = []
     var yield = ""
     var included = true
+    var alternatives: [String]?
+    var tools: [String]?
     var hasDetails: Bool { items.contains { !$0.name.recipeTrim.isEmpty } || steps.contains { !$0.recipeTrim.isEmpty } }
     var hasMethod: Bool { steps.contains { !$0.recipeTrim.isEmpty } }
 }
@@ -96,6 +98,7 @@ struct RecipeImport: Identifiable, Equatable, Codable, Sendable {
     var drink = RecipePart()
     var components: [RecipePart] = []
     var asComponent = false
+    var multipleFromPost: Bool?
     var warnings: [String] = []
     var cover: Data?
     var sourceText = ""

@@ -14,6 +14,10 @@ extension RecipePart {
         value.creatorCredit = creator.recipeTrim
         if !source.isEmpty { value.sourceReuseAllowed = false }
         value.yieldDescription = yield.recipeTrim
+        value.equipment = (tools ?? []).map { EquipmentSnapshot(role: .other, displayName: $0) }
+        for choice in alternatives ?? [] {
+            value.fields.append(HomeCustomField(label: "Variation", value: choice, stableKey: "creator-variation-\(value.fields.count)"))
+        }
         value.ingredients = try items.map { item in
             guard !item.name.recipeTrim.isEmpty else {
                 throw HomeRecipeWorkspaceError.invalid("Name each ingredient or remove the empty row.")

@@ -141,9 +141,9 @@ struct SocialEvidenceTests {
         let mismatch = SocialReader.read(source: source, caption: caption,
                                          supplemental: [.init(kind: .speech, position: 12, text: "50 ml syrup")])
         #expect(mismatch.recipes.first?.warnings.contains { $0.contains("syrup") } == true)
-        #expect(!mismatch.recipes.contains(where: \.isCompleteForSocialSave))
+        #expect(!mismatch.recipes.contains { $0.isCompleteForSocialSave })
         let partial = SocialReader.read(source: source, caption: "Iced latte\n15 ml syrup\n1 shot espresso")
-        #expect(!partial.recipes.contains(where: \.isCompleteForSocialSave))
+        #expect(!partial.recipes.contains { $0.isCompleteForSocialSave })
     }
 }
 #endif

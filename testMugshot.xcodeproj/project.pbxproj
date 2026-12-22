@@ -147,6 +147,7 @@
 				Recipes/RecipeSource.swift,
 				Recipes/RecipeSourceLoader.swift,
 				Recipes/RecipeWebsite.swift,
+				Recipes/SocialEvidence.swift,
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,
 			);

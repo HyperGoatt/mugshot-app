@@ -83,7 +83,7 @@ extension HomeRecipeWorkspace {
             // A post identifies the drink. Its foam and syrup share that URL,
             // so a component must also match the original part name.
             let isSocialDrink = !draft.asComponent && RecipeReader.isSocial(URL(string: source)?.host ?? "")
-            return isSocialDrink || origin.name.ingredientKey == draft.drink.name.ingredientKey
+            return (isSocialDrink && draft.multipleFromPost != true) || origin.name.ingredientKey == draft.drink.name.ingredientKey
         }
     }
 
