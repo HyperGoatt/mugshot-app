@@ -22,11 +22,18 @@ last_verified: 2026-12-22
   suggestions and require confirmation for an exact restaurant match.
 - Match singular and plural Instagram Reel routes with the same exact ID.
   Keep verified creator credit through a richer share and recover a bookmark
-  upgrade interrupted between writes. Read supplied videos up to two minutes locally with the same
-  48 MiB and 45-frame limits. The optional model input limits are unchanged.
+  upgrade interrupted between writes. Read supplied videos up to two minutes
+  locally with the same 48 MiB and 45-frame limits. The optional model input
+  limits are unchanged.
 - The [access pilot](SOCIAL_IMPORT_PILOT.md) is still open. Two TikTok
   links and two Instagram links produced no automatic cafe or recipe saves
   in the Simulator. No external video service was enabled.
+- A separate Simulator sender supplied three actual captions. Two confirmed
+  cafes and three recipe records persisted. Two locations stayed in review.
+  Repeat shares reopened the same results.
+- Development 0.5.3 (36) replaced build 35 on the paired iPhone. The checked
+  files matched before first launch and the five main tabs appeared.
+  Native TikTok and Instagram acceptance remains open.
 
 ## 2026-12-22 — Post previews and visual recipe reading
 

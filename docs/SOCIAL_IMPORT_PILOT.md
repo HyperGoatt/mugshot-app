@@ -8,7 +8,7 @@ last_verified: 2026-12-22
 
 **Development only. The access pilot is open.** The owner reported link-only
 results from TikTok and Instagram on build 33. No native payload was
-measured in that exercise. Signed development build 35 is installed and
+measured in that exercise. Signed development build 36 is installed and
 launched on the paired iPhone. Native share acceptance remains open.
 No approved source agreement or authorized pilot corpus was available for
 this check. A shared link, an offered preview and
@@ -150,6 +150,12 @@ originating post and author. Repeating the three links alone reopened
 the corresponding local results, including the outstanding locations.
 The private tester's choices do not affect a real account. Nothing was
 sent to a paid model. No production worker or distribution was enabled.
+
+In one recording of this controlled run, the first details appeared
+about 1–2 seconds after the sheet started opening and about 4–5 seconds
+after the automated share target tap. The captions were supplied and
+the links already had bookmarks. These estimates include display and
+test harness delays. They do not measure finding or reading a new video.
 
 A separate Mac check started with four known names and cities. The bounded
 Maps lookup returned its first suggestions in 371 ms and all four groups
@@ -358,6 +364,16 @@ simulated in those tests. Development builds 34 and 35 launched in place
 on the paired iPhone. Existing development files matched before launch
 and the main tabs appeared. The separate production installation did not
 change.
+
+The build 36 pass covered 206 tests across 14 Simulator suites, three
+app UI tests and four controlled share tests. The signed development app
+and its three extensions passed the signing and configuration checks.
+Development 0.5.3 (36) from `c3c4f1b8420c57998f12be8d4c508fad38de8251`
+replaced build 35 in place. All 54 compared development files matched
+before first launch. The foreground process and five main tabs were
+verified. Production stayed on 0.5.3 (8). The caption exercise used a
+separate Simulator library.
+
 These checks do not establish the native share matrix, speech model on
 the owner's device, hosted sync, manual VoiceOver, physical acceptance
 or TestFlight.
