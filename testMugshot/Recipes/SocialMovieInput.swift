@@ -3,7 +3,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// The host owns the URL only for its completion callback. An explicitly
-/// requested local video can be staged in this extension, never by web URL.
+/// requested local video can be staged by the app or extension, never by web URL.
 @MainActor
 final class SocialMovieInput {
     private var continuation: CheckedContinuation<URL, Error>?

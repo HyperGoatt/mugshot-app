@@ -150,6 +150,7 @@
 				Recipes/SocialEvidence.swift,
 				Recipes/SocialVisualEvidence.swift,
 				Recipes/SocialMapLookup.swift,
+				Recipes/SocialMovieInput.swift,
 				Recipes/SocialReviewView.swift,
 				Recipes/SocialQueue.swift,
 				Recipes/SocialTicket.swift,

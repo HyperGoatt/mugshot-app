@@ -8,6 +8,12 @@ struct SocialPreviewTests {
     let long = "https://www.tiktok.com/@fixture/video/123"
     let reel = "https://www.instagram.com/reel/abcd"
 
+    @Test func ordinarySocialTitlesAreNeverEvidenceOfAPlace() {
+        #expect(SocialReader.labelledTitle("Watch the full video now! TikTok · My Coffee Cafe").isEmpty)
+        #expect(SocialReader.labelledTitle("Coffee by Emma on Instagram").isEmpty)
+        #expect(SocialReader.labelledTitle("Cafe: Juniper Coffee, Portland") == "Cafe: Juniper Coffee, Portland")
+    }
+
     @Test func onlyTheRequestedPlatformAndPostMayProvideThePreview() throws {
         let ref = try #require(SocialPostLink(short))
         let resolved = try #require(SocialPostLink(long))

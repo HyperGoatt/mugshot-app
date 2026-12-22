@@ -226,6 +226,11 @@ struct SocialImportsView: View {
                     }.accessibilityLabel("Options for \(label)")
                 }
             }
+            if !busy, ticket.action == .linkOnly, let status = ticket.previewStatus {
+                Text(status == .unavailable ? "Preview unavailable. Your link is saved." :
+                        "Link saved. The preview didn’t show a clear cafe or recipe.")
+                    .font(.callout).foregroundStyle(Color.roastBrown)
+            }
             ForEach(ticket.cafeSources, id: \.placeID) { source in
                 if !source.tip.isEmpty, let cafe = data.appData.cafes.first(where: { $0.appleMapsPlaceID == source.placeID }) {
                     Text(cafe.name + " · " + source.tip).font(.callout).foregroundStyle(Color.roastBrown)
@@ -246,7 +251,7 @@ struct SocialImportsView: View {
                     }
                     Spacer()
                     if !ticket.isFinished, !busy {
-                        Button(ticket.action == .linkOnly ? "Add details" : "Review") { review = ticket }
+                        Button(ticket.action == .linkOnly ? "Check post" : "Review") { review = ticket }
                             .frame(minHeight: 44).accessibilityIdentifier("social.reviewPost")
                     }
                 }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)

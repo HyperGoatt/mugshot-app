@@ -44,9 +44,13 @@ struct SocialReviewView: View {
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
+        if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
         if noResult && ticket.unavailable { return "Couldn’t read the video" }
-        if noResult { return ticket.source.isEmpty ? "No clear match" : "Only the link is available" }
+        if noResult {
+            if ticket.source.isEmpty { return "No clear match" }
+            return ticket.revision > 0 ? "Link saved" : "Save this post"
+        }
         return ticket.reviewHeading
     }
 
@@ -57,6 +61,8 @@ struct SocialReviewView: View {
                     header
                     if receipt != nil || ticket.isFinished {
                         confirmation
+                    } else if ticket.media == .preview {
+                        Text("Open Mugshot to finish checking the post. You’ll find it in Saved.")
                     } else if ticket.media != nil {
                         Text("When you open Mugshot, your iPhone will check the video for recipes and cafes. Only clear results will be saved. You can check the rest in Saved.")
                         Label("The video stays on this iPhone and is removed after the check.", systemImage: "lock")
@@ -64,7 +70,10 @@ struct SocialReviewView: View {
                     } else if noResult {
                         unavailable
                     } else {
-                        if ticket.findings.incomplete {
+                        if ticket.previewStatus == .found {
+                            Label("We found these details in the preview. Check them against the original.", systemImage: "eye")
+                                .font(.callout)
+                        } else if ticket.findings.incomplete {
                             Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
                                 .font(.callout)
                         }
@@ -209,10 +218,16 @@ struct SocialReviewView: View {
                 Text("Try a shorter video or check the original. Nothing was added to your library.")
             } else if ticket.source.isEmpty {
                 Text("We couldn’t find a cafe or a drink recipe in this file.")
-            } else if ticket.revision == 0 {
-                Text("The post came through without a readable recipe or cafe. You can keep a link to the original.")
+            } else if ticket.previewStatus == .unavailable {
+                Text("The preview didn’t open. Your link is safe in Saved.")
+            } else if ticket.previewStatus == .noDetails {
+                Text("The preview didn’t show enough to identify a cafe or recipe. Your link is in Saved.")
             } else {
-                Text("This link is in Saved. Open the original to see the post.")
+                Text("When you open Mugshot, your iPhone will check the post preview for cafes and recipes. If there’s too little to read, we’ll keep the link in Saved.")
+            }
+            if ticket.canCheckLink {
+                Label("Checking the preview opens a connection to " + ticket.platform + ".", systemImage: "lock")
+                    .font(.footnote)
             }
             if addRecipe != nil || findCafe != nil {
                 DisclosureGroup("Add details yourself", isExpanded: $showDetails) {
@@ -234,13 +249,17 @@ struct SocialReviewView: View {
             if let problem {
                 Text(problem).font(.callout).accessibilityIdentifier("social.issue")
             }
-            if receipt != nil || ticket.isFinished || (noResult && (ticket.revision > 0 || ticket.source.isEmpty)) {
+            if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
                 Button("Done", action: close).buttonStyle(RecipeActionStyle())
             } else {
                 Label("Private · Only you", systemImage: "lock").font(.caption.weight(.medium))
                 if noResult {
-                    Button("Keep link in Saved") { submit(.linkOnly) }.buttonStyle(RecipeActionStyle())
-                        .accessibilityIdentifier("social.keep")
+                    Button(ticket.revision == 0 ? "Save when ready" : "Check preview") { submit(.whenReady) }
+                        .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.checkPreview")
+                    if ticket.revision == 0 {
+                        Button("Keep just the link") { submit(.linkOnly) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.keep")
+                    }
                 } else if delayed {
                     Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
                         .accessibilityIdentifier("social.delayed")
@@ -297,7 +316,8 @@ struct SocialReviewView: View {
     private func submit(_ action: SocialTicket.Action) {
         guard !committing, receipt == nil else { return }
         var next = ticket
-        next.confirm(action)
+        if action == .whenReady && next.canCheckLink { next.requestPreview() }
+        else { next.confirm(action) }
         guard next.action == action else { return }
         committing = true
         write = Task { await persist(next, action: action) }

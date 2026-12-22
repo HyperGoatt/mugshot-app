@@ -9,6 +9,7 @@ final class SocialImportCenter: ObservableObject {
     typealias Search = @MainActor (String) async throws -> [SocialMapPlace]
     typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
     typealias ReadMovie = (URL) async throws -> SocialMovieReader.Result
+    typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
 
     static let shared = SocialImportCenter(inbox: RecipeInboxCoordinator.shared.socialInbox)
     @Published private(set) var tickets: [SocialTicket] = []
@@ -22,18 +23,21 @@ final class SocialImportCenter: ObservableObject {
     private let search: Search
     private let sync: Sync
     private let readMovie: ReadMovie
+    private let readPreview: ReadPreview
     private var generation = UUID()
     private var work: Task<Void, Never>?
 
     init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil,
          data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
-         sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read) {
+         sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read,
+         readPreview: @escaping ReadPreview = SocialPreviewReader.read) {
         self.inbox = inbox
         self.store = store ?? .shared
         self.data = data
         self.search = search
         self.sync = sync
         self.readMovie = readMovie
+        self.readPreview = readPreview
     }
 
     func activate(_ next: LocalAccountScope?) {
@@ -117,7 +121,12 @@ final class SocialImportCenter: ObservableObject {
                 processing.insert(ticket.id)
                 defer { if generation == key { processing.remove(ticket.id) } }
                 do {
-                    if ticket.media == .movie {
+                    if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
+                        let result = try? await readPreview(link)
+                        guard current() else { return }
+                        ticket.finishPreview(result)
+                        ticket = try inbox.replaceSocial(ticket)
+                    } else if ticket.media == .movie {
                         do {
                             let input = try inbox.socialMovie(ticket)
                             let reading = try await readMovie(input)

@@ -99,6 +99,16 @@ extension RecipeImport {
 /// Conservative extraction for material actually supplied to Mugshot. Never
 /// invokes a resolver. A mention or an attractive photo is not a recipe.
 enum SocialReader {
+    static func labelledTitle(_ title: String?) -> String {
+        guard let title, title.utf8.count <= 1_024 else { return "" }
+        let line = title.recipeTrim
+        if line.recipeContains(#"^(?:📍|cafe\s*:|coffee shop\s*:).{2,80}[|,·—–]\s*[\p{L}]"#) ||
+            (line.recipeContains(#"^(?:drink|recipe)\s*:"#) && line.contains("\n")) {
+            return line
+        }
+        return ""
+    }
+
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = []) -> SocialFindings {
         let link = SocialPostLink(source)?.url.absoluteString ?? ""
         var findings = SocialFindings()

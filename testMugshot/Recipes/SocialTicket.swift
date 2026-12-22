@@ -6,6 +6,7 @@ import Foundation
 /// per item. Only a committed record ID counts as a completed save.
 struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     enum Action: String, Codable { case selection, whenReady, linkOnly, review }
+    enum PreviewStatus: String, Codable { case found, noDetails, unavailable }
     struct CafeSource: Codable, Equatable, Sendable {
         let placeID: String
         let tip: String
@@ -25,6 +26,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     private(set) var cafeSources: [CafeSource] = []
     var needsLookup = false
     var media: SocialMediaKind?
+    private(set) var previewStatus: PreviewStatus?
     var needsSync: Set<String> = []
     var unavailable = false
     var reviewStarted: Date?
@@ -72,6 +74,37 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let places = findings.cafes.filter { $0.chosen != nil }.map(\.id)
         let drinks = findings.recipes.filter { $0.canSave && ($0.isCompleteForSocialSave || reviewed.contains($0.id)) }.map(\.id)
         return Set(places + drinks).intersection(pendingIDs)
+    }
+
+    var canCheckLink: Bool {
+        !source.isEmpty && media == nil && findings.isEmpty && completed.isEmpty &&
+            (action == nil || action == .linkOnly)
+    }
+
+    mutating func requestPreview() {
+        guard canCheckLink else { return }
+        previewStatus = nil
+        media = .preview
+        confirm(.whenReady)
+    }
+
+    mutating func finishPreview(_ result: SocialFindings?) {
+        guard media == .preview, action == .whenReady else { return }
+        media = nil
+        guard var result, !result.isEmpty else {
+            confirm(.linkOnly)
+            previewStatus = result == nil ? .unavailable : .noDetails
+            return
+        }
+        // A preview can stand for only part of a post. A cover is never
+        // enough to confirm a recipe or choose a branch without review.
+        result.incomplete = true
+        for index in result.recipes.indices {
+            result.recipes[index].warn("Check the recipe against the original post.")
+        }
+        findings = result
+        previewStatus = .found
+        needsLookup = !result.cafes.isEmpty
     }
 
     mutating func confirm(_ decision: Action) {
@@ -143,7 +176,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
-              action != .linkOnly || !source.isEmpty,
+              action != .linkOnly || (!source.isEmpty && media == nil && findings.isEmpty),
+              media != .preview || (!source.isEmpty && action == .whenReady && findings.isEmpty && completed.isEmpty),
               findings.recipes.count <= 8, findings.cafes.count <= 24,
               findings.recipes.allSatisfy({ $0.source == source && $0.pendingText == nil && $0.sourceText.isEmpty }),
               findings.cafes.allSatisfy({ $0.choices.count <= 12 && $0.choices.allSatisfy(\.valid) })
@@ -155,6 +189,6 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 }
 
 enum SocialMediaKind: String, Codable, Sendable {
-    case movie
+    case movie, preview
 }
 #endif

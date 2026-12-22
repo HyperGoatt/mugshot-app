@@ -16,6 +16,12 @@ struct SocialPostLink: Hashable, Sendable {
     let url: URL
     let isShort: Bool
 
+    func acceptsPreview(original: String, resolved: String) -> Bool {
+        guard SocialPostLink(original) == self, let final = SocialPostLink(resolved),
+              final.platform == platform else { return false }
+        return self == final || (isShort && !final.isShort)
+    }
+
     init?(_ raw: String) {
         guard raw.utf8.count <= 4096, let parts = URLComponents(string: raw),
               parts.scheme?.lowercased() == "https", parts.user == nil, parts.password == nil,

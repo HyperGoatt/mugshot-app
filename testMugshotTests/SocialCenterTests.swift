@@ -90,6 +90,56 @@ struct SocialCenterTests {
         #expect(data.appData.cafes.count == 1 && store.workspace.libraryItems.count == 2)
     }
 
+    @Test func previewIsExplicitRunsOnceAndDoesNotOverwriteASavedLinkOnFailure() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        var item = SocialTicket(owner: "guest", source: source, findings: .init())
+        item.confirm(.linkOnly)
+        _ = try inbox.submitSocial(item)
+        var calls = 0
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { post in
+            #expect(post.url.absoluteString == source)
+            calls += 1
+            if calls == 1 { throw URLError(.notConnectedToInternet) }
+            return SocialReader.read(source: source, caption: SocialEvidenceTests.spice)
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(calls == 0)
+        for expected in 1...2 {
+            var current = try #require(center.tickets.first)
+            current.requestPreview()
+            try center.submit(current)
+            await center.finishCurrentWork()
+            center.refresh()
+            await center.finishCurrentWork()
+            #expect(calls == expected)
+            #expect(center.tickets.count == 1)
+            #expect(center.tickets.first?.id == item.id)
+            #expect(center.tickets.first?.previewStatus == (expected == 1 ? .unavailable : .found))
+        }
+        #expect(center.tickets.first?.findings.recipes.count == 1)
+        #expect(store.workspace.libraryItems.isEmpty)
+    }
+
+    @Test func signOutDuringAPreviewDiscardsTheResult() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        var item = SocialTicket(owner: "guest", source: source, findings: .init())
+        item.requestPreview()
+        let before = try inbox.submitSocial(item)
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { _ in
+            try inbox.activate(nil)
+            return SocialReader.read(source: source, caption: SocialEvidenceTests.spice)
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        center.activate(nil)
+        #expect(center.tickets.isEmpty && store.workspace.libraryItems.isEmpty)
+        try inbox.activate("guest")
+        #expect(try inbox.socialReport(owner: "guest").tickets.first == before)
+    }
+
     @Test func signOutDuringLookupPreventsLateDelivery() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()

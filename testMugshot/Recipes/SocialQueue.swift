@@ -31,7 +31,7 @@ extension RecipeInbox {
                 // A fresh share cannot overwrite somebody's unfinished edits.
                 guard previous.action == .linkOnly, ticket.action != .linkOnly,
                       previous.completed.isEmpty, previous.id != ticket.id,
-                      previous.revision == 1 else { return previous }
+                      previous.findings.isEmpty, previous.media == nil else { return previous }
                 let written = try SocialFiles.create(ticket, directory: directory, movie: movie)
                 try SocialFiles.remove(previous.id, in: directory)
                 return written
@@ -132,7 +132,7 @@ enum SocialFiles {
         let bytes = try JSONEncoder().encode(next)
         guard bytes.count <= ticketLimit else { throw RecipeImportError.tooLarge }
         try bytes.write(to: directory.appendingPathComponent(ticket.id.uuidString + ".json"), options: protection)
-        if next.media == nil { try? files.removeItem(at: movie(next.id, in: directory)) }
+        if next.media != .movie { try? files.removeItem(at: movie(next.id, in: directory)) }
         return next
     }
 
@@ -172,20 +172,24 @@ enum SocialFiles {
                     result.tickets.append(ticket)
                     continue
                 }
-                if expired(ticket, now: now) {
+                if ticket.media == .preview, expired(ticket, now: now) {
+                    // A delayed preview must not discard the original link.
+                    ticket.finishPreview(nil)
+                    ticket = try write(ticket, in: directory)
+                } else if expired(ticket, now: now) {
                     if ticket.completed.isEmpty {
                         try remove(id, in: directory)
                         continue
                     }
                     ticket.clearUnfinished()
                     ticket = try write(ticket, in: directory)
-                } else if ticket.media != nil, now.timeIntervalSince(ticket.created) >= 86_400 {
+                } else if ticket.media == .movie, now.timeIntervalSince(ticket.created) >= 86_400 {
                     ticket.media = nil
                     ticket.unavailable = true
                     ticket.findings.incomplete = true
                     ticket = try write(ticket, in: directory)
                 }
-                if ticket.media != nil { retained.insert(id) }
+                if ticket.media == .movie { retained.insert(id) }
                 result.tickets.append(ticket)
             } catch { result.unreadable += 1 }
         }

@@ -331,6 +331,11 @@ final class ShareImportViewModel: ObservableObject {
                 } else { incomplete = true }
             }
         }
+        let title = SocialReader.labelledTitle(input.title)
+        if !title.isEmpty && !input.caption.contains(title) {
+            supplementary.append(.init(kind: .slide, position: 0, text: title))
+            incomplete = true
+        }
         let caption = input.caption
         var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
             SocialReader.read(source: source, caption: caption, supplemental: supplementary)
