@@ -15,7 +15,10 @@ enum SocialMapLookup {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
         request.resultTypes = .pointOfInterest
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe, .bakery])
+        // A coffee counter can share a Maps listing with its restaurant.
+        // Require the exact venue name and leave these for manual review.
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe, .bakery, .restaurant])
+        let requestedName = String(query.prefix { $0 != "," }).recipeTrim
         let search = MKLocalSearch(request: request)
         let response: MKLocalSearch.Response
         do {
@@ -32,6 +35,8 @@ enum SocialMapLookup {
         return response.mapItems.prefix(12).compactMap { item in
             guard let identifier = item.identifier?.rawValue, seen.insert(identifier).inserted,
                   let name = item.name, let address = item.placemark.title else { return nil }
+            if item.pointOfInterestCategory == .restaurant,
+               name.compare(requestedName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame { return nil }
             let coordinate = item.placemark.coordinate
             let place = SocialMapPlace(id: identifier, name: name, address: address,
                                        latitude: coordinate.latitude, longitude: coordinate.longitude,

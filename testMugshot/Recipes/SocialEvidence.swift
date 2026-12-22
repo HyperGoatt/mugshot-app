@@ -40,14 +40,21 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
         var seen: Set<String> = []
-        choices = Array(matches.filter { $0.valid && seen.insert($0.id).inserted }.prefix(12))
+        let town = city.placeWords, local = area.placeWords, expected = name.placeWords
+        choices = Array(matches.filter { place in
+            guard place.valid, seen.insert(place.id).inserted else { return false }
+            // A suburb can have a different postal city. Keep exact names for
+            // manual review, but discard a fuzzy name with no local evidence.
+            if town.isEmpty || place.name.placeWords == expected { return true }
+            let address = " " + place.address.placeWords + " "
+            return address.contains(" " + town + " ") || (!local.isEmpty && address.contains(" " + local + " "))
+        }.prefix(12))
         confirmedManually = false
         selectedID = nil
-        let town = city.placeWords, local = area.placeWords
-        guard !town.isEmpty, !local.isEmpty, local != town, !name.placeWords.isEmpty else { return }
+        guard !town.isEmpty, !local.isEmpty, local != town, !expected.isEmpty else { return }
         let inTown = choices.filter { place in
             let address = " " + place.address.placeWords + " "
-            return place.name.placeWords == name.placeWords && address.contains(" " + town + " ") &&
+            return place.name.placeWords == expected && address.contains(" " + town + " ") &&
                 address.contains(" " + local + " ")
         }
         if inTown.count == 1, let single = inTown.first, single.coffeeCategory { selectedID = single.id }
@@ -63,7 +70,8 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
 
 private extension String {
     var placeWords: String {
-        ingredientKey.components(separatedBy: CharacterSet.alphanumerics.inverted)
+        folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
