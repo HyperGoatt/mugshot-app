@@ -10,7 +10,9 @@ The extension and Saved use a development-only owner folder under the
 existing recipe inbox. Source links lose tracking parameters. The protected
 request contains compact results, choices, a revision and completed IDs.
 A movie has a separate short-lived file. A delayed save resumes on app
-activation. The app rechecks active ownership across lookups, keeps
+activation. Repeated activations of the same owner let the active check
+finish and rescan for later arrivals. A change of owner cancels pending
+work. The app rechecks active ownership across lookups, keeps
 unresolved results separate and acknowledges each committed library write.
 The same user can reopen a prior post. Unclaimed requests never transfer
 to another account. Owner deletion removes the folder. Export includes
@@ -25,8 +27,36 @@ the existing cafe route. The private creator tip stays on the device.
 Source access, retention and rollout limits are in the
 [device pilot](SOCIAL_IMPORT_PILOT.md). An explicit link check uses Apple
 Link Presentation on the device. It can contact the source platform.
-Only derived drafts and a small outcome flag persist. Preview candidates
-require review. A failed check leaves a private bookmark.
+An accepted preview can add a clean canonical address and the creator
+handle from that address to the original owner-scoped request. They are
+part of the existing local export and deletion path. They can identify a
+repeat share but cannot select a place or complete a recipe. No preview
+image, platform session, query string or player URL is kept. Preview
+candidates require review. A failed check leaves a private bookmark.
+
+Verified aliases remain within one owner's inbox. Singular and plural
+Instagram Reel routes compare by the exact, case-sensitive post code.
+The saved source keeps its original spelling. After an interrupted richer
+write, recovery can remove an older link-only record that matches the
+verified post. It preserves edited drafts, completed records and other owners.
+The optional caption review marker links only to a draft in this request.
+Only an explicit confirmation can file that reconstructed draft.
+New completed records can retain the saved name, kind and up to eight
+component names, each limited to 120 characters, in the same owner-scoped
+receipt. A repeat share can identify a prior result without opening the
+main library. These are historical labels. The app uses the current library
+names for finished items when available. Labels follow the existing export
+and deletion rules. Older receipts continue to work without labels.
+
+The share sheet checks its active owner before resuming an existing request.
+It can display a small host thumbnail in memory. Up to three lookups of
+place clues run together. An inconclusive city-only query can retry once
+with the word Coffee. The city stays the same. The reader can suggest a
+business name from a tagged recommendation within a named coffee roundup.
+These suggestions require manual address selection and the raw tag is never
+part of the Maps query. A late result cannot override a changed address.
+The 120-second local movie limit is independent of the optional service's
+0 to 90 second timestamp range.
 
 The separate `read-social-post` function and
 [budget migration](SUPABASE_RELEASE_WORKFLOW.md) are undeployed. Both the

@@ -27,6 +27,24 @@ system preview. **Save when ready** requests the system check on activation.
 **Saved links** and can be checked again. A later share with readable
 details can replace the bookmark without duplicating the original.
 
+For repeat shares, Mugshot checks the current owner's saved request before
+reading images again. A verified preview can provide a creator handle and a
+clean post address. A handle alone never creates a library item. A roundup
+shows names while Maps checks the addresses. Tap a row to choose a branch
+or search, and use its checkmark to change the selection. More options holds
+the manual alternatives. The private action stays at the bottom.
+
+When a sender supplies a collapsed recipe or a list with steps between
+ingredients, a single complete, measured recipe can show **Confirm & save**.
+The action includes the selected homemade components. **Keep for review**
+is also available in More options on a new share. A conflicting amount,
+missing method, partial read or preview cannot take this shortcut. A standalone
+syrup belongs in Components. Ordinary repeat shares keep the same creator
+credit and original link if a bookmark gains details.
+An existing receipt can identify the drink and linked homemade parts when
+sharing the same URL again. A partially saved roundup reopens the remaining
+locations with the prior saves available to expand.
+
 **Save when ready** applies to one post and the current owner. On activation
 Mugshot files clear results in Want to Try and Recipes. Uncertain items go
 to **Saved → To review**. The app preserves original servings, optional

@@ -21,16 +21,34 @@ coverage, accuracy, latency or vendor selection.
 1. From the iOS share sheet choose Mugshot. Alternatively use **Saved → Import**
    or **Recipes → + → Import a post**. A known guest or signed-in account must
    already be active. TikTok and Instagram post links are recognized locally.
+   An existing draft or receipt for the same owner and verified post can
+   reopen before image recognition. A link by itself stays eligible for an
+   upgrade. A thumbnail supplied by the host is displayed in memory only.
    For a share missing readable details, ask the host for a thumbnail within
    1.2 seconds. A thumbnail never counts as a full movie. **Keep just the
    link** stores a bookmark without requesting a network preview. A later
-   share with a useful caption can replace it.
+   share with a useful caption can replace it. A verified short-link
+   destination keeps its owner and creator association through the upgrade.
+   After a completed write, sharing the same link again can show the names
+   from the private receipt. Expand **already saved** on a partial import
+   to see which cafes or recipes are done. Older receipts without names
+   still show a count.
 2. The sheet separates cafes from drinks. Distinct addresses need a matching
    city and local clue before a single exact coffee venue is preselected.
-   Review other branches by name and address, change a match or skip it.
+   The names appear together. Up to three lookups run concurrently in the
+   sheet. Expand a row to compare branches, search or skip it. A checkmark
+   controls inclusion for a resolved address. An exact restaurant name can
+   be offered for review. Filter unrelated businesses even in the right city.
+   When a city-only lookup finds no plausible name, a single retry may add
+   Coffee to that query. A business tag within a clearly named coffee
+   roundup can suggest a name, never a confirmed address.
    Map lookup sends place clues to Apple. It does not send the post link.
    A recommendation stays with its cafe and apart from the personal note.
 3. Check amounts, adjust instructions and include or skip the homemade parts.
+   A single measured recipe reconstructed from a supplied caption keeps
+   **Confirm & save** at the bottom. A new share can instead use **More
+   options → Keep for review**. Missing methods, differing amounts, partial
+   reads, mixed results and system previews require the fuller review.
    One confirmation covers the checked results. A shared syrup links to one
    exact recipe version, with a separate dose on each drink. Preview images
    are transient. Use the existing Mugshot artwork when no usable cover has
@@ -47,7 +65,14 @@ coverage, accuracy, latency or vendor selection.
 5. A link check asks [Apple Link Presentation](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
    for a preview, which can contact TikTok or Instagram. Only the original
    post or a same-platform expansion of a supported short link qualifies.
-   The app can read a labelled title, a supplied image or a representative
+   An Instagram creator prefix must resolve to the same kind and exact
+   shortcode. The singular and plural Reel paths can identify the same
+   Reel. Other media kinds and changes in case remain distinct.
+   The checked address and creator handle can distinguish
+   bookmarks and identify a repeat. A handle never supplies a place name.
+   Repeated foreground events for the same account no longer restart an
+   in-flight check. The app allows ten seconds for TikTok and twenty seconds
+   for Instagram. The app can read a labelled title, a supplied image or a representative
    local clip. It ignores remote player URLs. A preview suggestion requires
    review. If the preview fails or lacks details, keep the original in
    **Saved links**. **Check post** allows a retry. Neither a failed lookup
@@ -72,7 +97,7 @@ the same write boundary. A shared list must never receive the source or tip.
 | Instagram | 0 of 12 | Test authorized direct shares. [Instagram oEmbed](https://developers.facebook.com/documentation/instagram-platform/oembed) limits the returned content and derivatives to embedding. [Instagram terms](https://srt.facebook.com/help/instagram/581066165581870) address permission for automated collection. | Keep oEmbed out of extraction. Measure Reels, carousels and single images separately. |
 | Supplied originals | Separate controls only | A tester supplies a file they have permission to process. [Apple SpeechAnalyzer](https://developer.apple.com/videos/play/wwdc2025/277/) is used only with an installed English model on a supported device. | Test screen text and speech separately. A file cannot prove a link-only route. |
 
-### What the two TikTok links established
+### What the link checks established
 
 On December 22 the two short links supplied by the owner returned a creator
 title and representative image through Link Presentation on macOS. Neither
@@ -82,7 +107,77 @@ usable cafes or recipes. Both original links survived relaunch, with no
 completed receipts. The first run exposed a stale **Reading** status when
 a row changed sections. A regression test reproduced it on build 34 and
 passed on build 35. These checks are separate from the native share matrix.
-Neither post was sent to OpenAI. There was no matching Instagram link test.
+Neither post was sent to OpenAI.
+
+The next development check repeated the two links on a fresh Simulator
+and added a separate public Instagram Reel. The sending app passed only
+the URL through the iOS share sheet. Standalone iOS Link Presentation
+checks returned an image for each, with no movie provider or player URL.
+The TikTok previews identified the creators. The first Reel checks failed
+during app activation. A trace showed cancellation and a ten-second
+timeout. After preserving the active request and extending the Instagram
+budget, a valid preview arrived in 17.14 seconds. It identified the
+creator and supplied no recipe. The full share tests produced
+three retained links, zero cafes and zero recipes. Results from looking at
+the public posts in a browser are separate from these measurements.
+
+A second Instagram test reproduced a redirect from a plural Reel URL to
+the creator's singular Reel URL. The preview arrived in 4.52 seconds in a
+standalone iOS check. After the matching fix, a new check through the share
+sheet added the creator credit. Across two TikTok and two Instagram URLs,
+the Simulator retained four distinct bookmarks, four bylines, no playable
+movies, no extracted recipes and no completed cafe saves. The native
+platform cases in the table above remain unmeasured.
+
+### Private caption check on iOS Simulator
+
+An isolated share sender passed the same two TikTok URLs and second
+Instagram URL with their corresponding visible captions. These posts
+were already available in a public browser session. The sender supplied
+the unedited text explicitly, outside the app target. The extension
+received the text through the iOS share sheet. No automatic page reader
+or external analysis was involved. These examples and receipts remain
+outside source control. Coverage of fresh links remains unknown.
+
+| Input | Local result after opening Mugshot |
+| --- | --- |
+| Coffee roundup | Four names and tips. Two manually confirmed Apple Maps venues saved to Want to Try. Two names without a specified branch stayed open for review. |
+| Drink caption | One drink with eight ingredients, five steps, two alternatives and one tool. The quarter-teaspoon serving points to the exact version of a four-ingredient mix yielding about 15 drinks. |
+| Standalone component | One syrup with six ingredients, one simmering instruction and the optional ingredient preserved. |
+
+The three records in the recipe library each had one version and kept the
+originating post and author. Repeating the three links alone reopened
+the corresponding local results, including the outstanding locations.
+The private tester's choices do not affect a real account. Nothing was
+sent to a paid model. No production worker or distribution was enabled.
+
+A separate Mac check started with four known names and cities. The bounded
+Maps lookup returned its first suggestions in 371 ms and all four groups
+in 608 ms in one run. Two names had multiple branches. An exact restaurant
+match required confirmation. These timings exclude acquiring and reading
+the post. Do not use them as an end-to-end latency claim.
+
+### Access options without a new subscription
+
+[Mio's guide](https://mio.travel/lounge/how-does-mio-travel-find-places-in-a-video)
+describes returning existing places on repeat shares and finishing new reads
+later. Its [folder guide](https://mio.travel/lounge/how-does-mio-travel-import-saved-folders)
+describes sending post links from the Instagram export flow. Its
+[privacy notice](https://mio.travel/privacy) mentions extraction providers.
+These sources do not identify the video acquisition method or authorize
+Mugshot to use the same route.
+
+An authorized first-party option to investigate for a subset of Instagram
+creators is [Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery).
+It requires the username of a professional account and qualifying access.
+Licensed audio can suppress a video URL. Verify the app's reviewed use,
+exact post identity, processing rights and deletion path before any trial.
+The TikTok owner check above rules out a general link reader via Query Videos.
+An independently authorized creator catalog could match canonical post
+IDs to supplied originals. It would cover only participating creators.
+Neither route is configured. Verify any third-party use against
+[Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)
+before release.
 
 ### Provider review
 
@@ -167,7 +262,9 @@ a preview, private durable write, relaunch and sync separately.
   empty list. Existing records require matching ownership and are read
   without queue maintenance. Owner deletion clears the whole owner folder.
 - An attached movie requires explicit consent to stage. The maximum is
-  48 MiB and 90 seconds. The app samples up to 45 frames. External media
+  48 MiB and 120 seconds. The app samples up to 45 frames, including the end
+  of a long clip. The optional service still accepts only positions 0 to
+  90. External media
   references are disabled. Slide providers share an eight-second delivery
   deadline. Missing or excess files mark the input incomplete. The local
   reader routes machine-read amounts to review. A separate cafe slide does
@@ -176,7 +273,9 @@ a preview, private durable write, relaunch and sync separately.
   cleanup while iOS keeps the app suspended. No model is downloaded.
 - Raw input text is stripped from saved social requests after extraction.
   Selected ingredients, steps, credit, place details, tips and source links
-  are private content. No new analytics event contains these fields.
+  are private content. The protected receipt can retain short names of
+  saved items and their components until the owner deletes the history.
+  It stores no duplicate recipe body. No new analytics event contains these fields.
   The diagnostic instead records coarse types, counts, size bands and
   tester choices. It runs before map lookup, media reading or library writes.
 - A cafe retry uses the existing verified place identity and writes only

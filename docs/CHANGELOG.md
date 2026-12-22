@@ -4,6 +4,30 @@ status: current
 last_verified: 2026-12-22
 ---
 
+## 2026-12-22 — Faster review of shared posts
+
+- Reopen the owner's existing import before repeating image recognition.
+  Keep richer shares eligible to replace bookmarks. Display the handle
+  from a verified post address when available. Keep a host photo transient.
+  Show receipt names only for committed results. Distinguish pending locations
+  from those already in Want to Try.
+- Avoid canceling and repeating a preview during same-account activation.
+  Show amounts without an extra tap on short, single recipes.
+- Recover measured bullet recipes, ingredients listed after a preparation
+  step and cafe lists with line breaks inside business tags. For one fully
+  measured caption, keep confirmation visible while scrolling. Require
+  a deliberate tap before filing the recipe and its selected components.
+- Show cafe names together. Check up to three addresses at a time and
+  offer branch choices in expandable rows. Remove unrelated out-of-town
+  suggestions and require confirmation for an exact restaurant match.
+- Match singular and plural Instagram Reel routes with the same exact ID.
+  Keep verified creator credit through a richer share and recover a bookmark
+  upgrade interrupted between writes. Read supplied videos up to two minutes locally with the same
+  48 MiB and 45-frame limits. The optional model input limits are unchanged.
+- The [access pilot](SOCIAL_IMPORT_PILOT.md) is still open. Two TikTok
+  links and two Instagram links produced no automatic cafe or recipe saves
+  in the Simulator. No external video service was enabled.
+
 ## 2026-12-22 — Post previews and visual recipe reading
 
 - In Debug, check a host thumbnail or, after **Save when ready**, the

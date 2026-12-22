@@ -103,6 +103,67 @@ struct SocialEvidenceTests {
         #expect(cafe.chosen == nil)
     }
 
+    @MainActor @Test func aSlowOrFailedAddressCannotBlockOtherNamesOrLaunchEverySearch() async {
+        let stops = (0..<7).map { SocialCafe(name: "Stop \($0)") }
+        var active = 0, peak = 0
+        var received = [String]()
+        var failed = [String]()
+        await SocialMapLookup.lookup(stops, search: { name in
+            active += 1
+            peak = max(peak, active)
+            defer { active -= 1 }
+            if name == "Stop 0" { try await Task.sleep(for: .milliseconds(100)) }
+            if name == "Stop 1" { throw RecipeImportError.unavailable }
+            return []
+        }, receive: { clue, hits in
+            received.append(clue.name)
+            if hits == nil { failed.append(clue.name) }
+            return true
+        })
+        #expect(Set(received) == Set(stops.map(\.name)))
+        #expect(received.first != "Stop 0")
+        #expect(failed == ["Stop 1"])
+        #expect((2...3).contains(peak))
+        #expect(active == 0)
+    }
+
+    @MainActor @Test func leavingReviewStopsNewAddressSearchesAndLateUpdates() async {
+        var started = 0, delivered = 0
+        let stops = (0..<12).map { SocialCafe(name: "Example \($0)") }
+        await SocialMapLookup.lookup(stops, search: { _ in
+            started += 1
+            return []
+        }, receive: { _, _ in
+            delivered += 1
+            return false
+        })
+        #expect(started <= 3)
+        #expect(delivered == 1)
+    }
+
+    @MainActor @Test func anUnrelatedLocalBakeryIsNeverPresentedAsABranch() async {
+        let clue = SocialCafe(name: "Edie’s", city: "Portland")
+        let unrelated = SocialMapPlace(id: "unrelated", name: "Other Bakery", address: "Main St, Portland, OR",
+                                       latitude: 45, longitude: -122, coffeeCategory: false)
+        var branch = unrelated
+        branch.id = "branch"
+        branch.name = "Edies on Market"
+        branch.coffeeCategory = true
+        var result = clue
+        result.resolve([unrelated, branch])
+        #expect(result.choices == [branch] && result.chosen == nil)
+        var queries = [String]()
+        await SocialMapLookup.lookup([clue], search: { query in
+            queries.append(query)
+            return query.contains("Coffee") ? [branch] : [unrelated]
+        }, receive: { _, hits in
+            result.resolve(hits ?? [])
+            return true
+        })
+        #expect(queries == ["Edie’s, Portland", "Edie’s Coffee, Portland"])
+        #expect(result.choices == [branch] && result.chosen == nil)
+    }
+
     @Test func keepAnExactVenueForReviewWithoutOfferingASimilarNameInAnotherCity() {
         var cafe = SocialCafe(name: "Briar", city: "Portland", area: "Pearl District")
         let unrelated = SocialMapPlace(id: "unrelated", name: "Brian Coffee", address: "Somewhere, Salem, OR",

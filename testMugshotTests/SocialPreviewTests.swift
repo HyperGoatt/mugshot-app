@@ -20,6 +20,98 @@ struct SocialPreviewTests {
         #expect(!post.valid)
     }
 
+    @Test func aPreviewCanIdentifyABookmarkWithoutInventingAResult() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let request = try #require(SocialPostLink(short))
+        let canonical = try #require(SocialPostLink(long))
+        var item = SocialTicket(owner: "guest", source: short, findings: .init())
+        item.requestPreview()
+        var saved = try inbox.submitSocial(item)
+        var reply = SocialFindings()
+        reply.credit = SocialPreviewCredit(request: request, original: short, resolved: long + "?tracking=private")
+        saved.finishPreview(reply)
+        let record = try inbox.replaceSocial(saved)
+        #expect(record.creator == "@fixture")
+        #expect(record.previewStatus == .noDetails && record.action == .linkOnly)
+        #expect(!record.isFinished && record.selectedIDs.isEmpty)
+        #expect(try inbox.sharedPost(owner: "guest", link: canonical) == record)
+        #expect(try inbox.sharedPost(owner: "guest", link: request) == record)
+        let other = try #require(SocialPostLink(long + "4"))
+        #expect(try inbox.sharedPost(owner: "guest", link: other) == nil)
+        let data = try JSONEncoder().encode(record)
+        #expect(!String(decoding: data, as: UTF8.self).contains("tracking"))
+        var again = SocialTicket(owner: "guest", source: long, findings: .init())
+        again.confirm(.linkOnly)
+        #expect(try inbox.submitSocial(again) == record)
+        #expect(try inbox.socialReport(owner: "guest").tickets.count == 1)
+
+        // Simulate termination after writing the full post but before
+        // removing the corresponding short-link bookmark.
+        let cafe = SocialCafe(name: "Meadow", city: "Austin")
+        var rich = SocialTicket(owner: "guest", source: long, findings: .init(cafes: [cafe]))
+        rich.confirm(.review)
+        let written = try inbox.socialDirectory(owner: "guest") { directory in
+            try SocialFiles.create(rich, directory: directory, movie: nil)
+        }
+        #expect(try inbox.socialReport(owner: "guest").tickets == [written])
+        #expect(try inbox.socialReport(owner: "guest").tickets == [written])
+    }
+
+    @Test func aRicherShareKeepsTheVerifiedAuthorAndBothWaysBackToThePost() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let request = try #require(SocialPostLink(short))
+        let canonical = try #require(SocialPostLink(long))
+        var bookmark = SocialTicket(owner: "guest", source: short, findings: .init())
+        bookmark.requestPreview()
+        var reply = SocialFindings()
+        reply.credit = SocialPreviewCredit(request: request, original: short, resolved: long)
+        bookmark.finishPreview(reply)
+        _ = try inbox.submitSocial(bookmark)
+        let recipe = "Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice."
+        let reading = SocialReader.read(source: long, caption: recipe)
+        var upgrade = SocialTicket(owner: "guest", source: long, findings: reading)
+        upgrade.confirm(.review)
+        let result = try inbox.submitSocial(upgrade)
+        #expect(result.action == .review && result.valid)
+        #expect(result.creator == "@fixture")
+        #expect(result.findings.recipes.first?.creator == "@fixture")
+        #expect(try inbox.sharedPost(owner: "guest", link: canonical) == result)
+        #expect(try inbox.sharedPost(owner: "guest", link: request) == result)
+        #expect(try inbox.socialReport(owner: "guest").tickets.count == 1)
+    }
+
+    @Test func onlyTheExactRedirectCanSupplyAnInstagramByline() throws {
+        let url = try #require(SocialPostLink(reel))
+        let resolved = "https://www.instagram.com/one.bar/reel/abcd/?ignored=true"
+        let credit = try #require(SocialPreviewCredit(request: url, original: reel, resolved: resolved))
+        #expect(credit.handle == "@one.bar")
+        #expect(credit.canonical == reel)
+        #expect(SocialPreviewCredit(request: url, original: reel, resolved: resolved.replacingOccurrences(of: "abcd", with: "aBcd")) == nil)
+        #expect(SocialPreviewCredit(request: url, original: short, resolved: resolved) == nil)
+        #expect(SocialPreviewCredit(request: url, original: reel, resolved: long) == nil)
+    }
+
+    @Test func pluralReelsAndCreatorRoutesReferToTheSameCaseSensitiveReelOnly() throws {
+        let shared = "https://www.instagram.com/reels/abcd/"
+        let link = try #require(SocialPostLink(shared))
+        let creator = "https://www.instagram.com/one.bar/reel/abcd/"
+        let credit = try #require(SocialPreviewCredit(request: link, original: shared, resolved: creator))
+        #expect(credit.valid(for: shared))
+        #expect(credit.handle == "@one.bar")
+        let saved = SocialTicket(owner: "guest", source: shared, findings: .init())
+        #expect(saved.source.hasSuffix("/reels/abcd"))
+        #expect(saved.matchesPost(reel))
+        for different in ["one.bar/p/abcd", "one.bar/reel/abcD", "accounts/reel/abcd", "tv/abcd"] {
+            let url = "https://www.instagram.com/" + different
+            #expect(!link.acceptsPreview(original: shared, resolved: url))
+            #expect(!saved.matchesPost(url))
+        }
+    }
+
     @Test func ordinarySocialTitlesAreNeverEvidenceOfAPlace() {
         #expect(SocialReader.labelledTitle("Watch the full video now! TikTok · My Coffee Cafe").isEmpty)
         #expect(SocialReader.labelledTitle("Coffee by Emma on Instagram").isEmpty)

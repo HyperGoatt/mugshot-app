@@ -24,6 +24,56 @@ struct SocialQueueTests {
         #expect(ticket.reviewHeading == "A cafe to try")
     }
 
+    @Test func repeatShareOnlyResumesAnOwnersExactAvailablePost() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var draft = SocialTicket(owner: alice, source: link, findings: findings)
+        draft.confirm(.review)
+        let held = try store.submitSocial(draft)
+        let tracked = try #require(SocialPostLink("https://instagram.com/morning/reel/Abcde/?igsh=example"))
+        #expect(try store.sharedPost(owner: alice, link: tracked) == held)
+        let different = try #require(SocialPostLink("https://instagram.com/reel/abcde"))
+        #expect(try store.sharedPost(owner: alice, link: different) == nil)
+        try store.activate(alice, sharesEnabled: false)
+        #expect(throws: RecipeImportError.self) { try store.sharedPost(owner: alice, link: tracked) }
+        try store.activate(bob)
+        #expect(throws: RecipeImportError.self) { try store.sharedPost(owner: alice, link: tracked) }
+        #expect(try store.sharedPost(owner: bob, link: tracked) == nil)
+    }
+
+    @Test func aRepeatShareNamesOnlyCommittedResultsAndKeepsCreditWhenClearingPendingItems() throws {
+        let short = "https://www.tiktok.com/t/fixture"
+        let post = "https://www.tiktok.com/@studio/video/9876"
+        let request = try #require(SocialPostLink(short))
+        var result = SocialReader.read(source: short, caption: SocialEvidenceTests.spice)
+        result.credit = SocialPreviewCredit(request: request, original: short, resolved: post)
+        result.cafes.append(SocialCafe(name: "Unresolved", city: "Seattle"))
+        let recipe = try #require(result.recipes.first)
+        var ticket = SocialTicket(owner: alice, source: short, findings: result)
+        ticket.reviewed.insert(recipe.id)
+        ticket.confirm(.selection)
+        ticket.minimize()
+        #expect(ticket.savedItems.isEmpty)
+        let record = UUID()
+        ticket.complete(recipe.id, record: record)
+        ticket.complete(recipe.id, record: record)
+        #expect(ticket.savedItems.count == 1)
+        #expect(ticket.savedItems.first?.name == recipe.drink.name)
+        #expect(ticket.savedItems.first?.parts == recipe.selected.map(\.name))
+        #expect(!ticket.isFinished && ticket.valid)
+        ticket.clearUnfinished()
+        #expect(ticket.creator == "@studio" && ticket.matchesPost(post))
+        #expect(ticket.isFinished && ticket.findings.recipes.isEmpty)
+        let encoded = try JSONEncoder().encode(ticket)
+        #expect(try JSONDecoder().decode(SocialTicket.self, from: encoded) == ticket)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("Unresolved"))
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("cinnamon"))
+        var legacy = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy["savedItemLabels"] = nil
+        let earlier = try JSONDecoder().decode(SocialTicket.self, from: JSONSerialization.data(withJSONObject: legacy))
+        #expect(earlier.isFinished && earlier.savedItems.isEmpty && earlier.valid)
+    }
+
     @Test func needsACurrentOwnerAndAnExplicitAction() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.activate(alice)

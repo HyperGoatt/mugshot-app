@@ -8,6 +8,20 @@ import UniformTypeIdentifiers
 /// Works only with a file explicitly shared into the protected owner folder.
 /// No playlist, remote reference, speech service or model download.
 enum SocialMovieReader {
+    private static let localDurationLimit: Double = 120
+
+    /// A recipe may finish with a short list of amounts or the batch yield.
+    /// Include the end of a longer clip without increasing the frame budget.
+    static func sampleTimes(for seconds: Double) throws -> [Double] {
+        guard seconds.isFinite, seconds > 0, seconds <= localDurationLimit else {
+            throw RecipeImportError.unsupported
+        }
+        let count = min(45, Int(ceil(seconds)))
+        guard count > 1 else { return [0] }
+        let last = max(Double(count - 1), seconds - 0.25)
+        return (0..<count).map { Double($0) * last / Double(count - 1) }
+    }
+
     struct Result: Sendable {
         var evidence: [SocialEvidence] = []
         var incomplete = false
@@ -24,8 +38,8 @@ enum SocialMovieReader {
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
         ])
         let seconds = try await asset.load(.duration).seconds
-        guard seconds.isFinite, seconds > 0, seconds <= 90,
-              !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
+        let times = try sampleTimes(for: seconds)
+        guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
             throw RecipeImportError.unsupported
         }
         let frames = AVAssetImageGenerator(asset: asset)
@@ -36,8 +50,7 @@ enum SocialMovieReader {
         var result = Result()
         var seen: Set<String> = []
         var samples = [Int: (position: Int, score: Int, bytes: Data)]()
-        let step = max(1, seconds / 45)
-        for second in stride(from: 0.0, to: seconds, by: step).prefix(45) {
+        for second in times {
             try Task.checkCancellation()
             let time = CMTime(seconds: second, preferredTimescale: 600)
             do {
@@ -47,7 +60,7 @@ enum SocialMovieReader {
                 if let text, novel {
                     result.evidence.append(.init(kind: .frame, position: Int(second), text: text))
                 }
-                if includeImages {
+                if includeImages, second <= 90 {
                     let segment = min(3, Int(4 * second / seconds))
                     let score = novel ? min(text?.count ?? 0, 800) : 0
                     if score > (samples[segment]?.score ?? -1),
@@ -119,7 +132,7 @@ enum SocialMovieReader {
             for try await word in module.results {
                 try Task.checkCancellation()
                 let start = word.range.start.seconds
-                guard start.isFinite, start >= 0, start <= 90 else { continue }
+                guard start.isFinite, start >= 0, start <= localDurationLimit else { continue }
                 lines.append(.init(kind: .speech, position: Int(start), text: String(word.text.characters)))
             }
             return lines

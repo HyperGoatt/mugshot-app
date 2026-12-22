@@ -4,6 +4,26 @@ import Testing
 @testable import testMugshot
 
 struct SocialAnalysisTests {
+    @Test func localReadingIncludesTheEndOfALongerRecipeWithoutGrowingTheRequest() throws {
+        for duration in [0.15, 8.0, 30.1, 91.17, 120.0] {
+            let times = try SocialMovieReader.sampleTimes(for: duration)
+            #expect(times.first == 0)
+            #expect(times.count <= 45)
+            #expect(times == times.sorted())
+            #expect(times.allSatisfy { $0 >= 0 && $0 < duration })
+            let last = try #require(times.last)
+            #expect(duration - last <= 1)
+        }
+        for invalid in [Double.nan, .infinity, -.infinity, -1, 0, 120.001] {
+            #expect(throws: RecipeImportError.self) { try SocialMovieReader.sampleTimes(for: invalid) }
+        }
+        let input = SocialReadingInput.build(evidence: [
+            .init(kind: .speech, position: 91, text: "A late instruction"),
+            .init(kind: .frame, position: 119, text: "The final amounts")
+        ], images: [119: Data([1])])
+        #expect(input.isEmpty)
+    }
+
     @Test func aMinuteOfEvidenceFitsOneBoundedRequestWithoutLinksOrHandles() throws {
         let frames = (0..<45).map {
             SocialEvidence(kind: .frame, position: $0, text: "Frame \($0) 15 ml syrup @creator https://example.org/a?token=private")

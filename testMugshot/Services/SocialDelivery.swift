@@ -22,14 +22,14 @@ struct SocialDelivery {
             var hadProblem = false
             for draft in ticket.findings.recipes where ready.contains(draft.id) {
                 do {
-                    let identifier: UUID
                     if let saved = recipes.workspace.savedSource(draft) {
                         guard !saved.isArchived else { throw RecipeImportError.duplicate }
-                        identifier = saved.id
+                        let parts = saved.current?.content.ingredients.filter { $0.recipe != nil }.map(\.name) ?? []
+                        current.complete(draft.id, record: saved.id, savedName: saved.displayName, savedParts: parts)
                     } else {
-                        identifier = try recipes.accept(draft, owner: owner)
+                        let identifier = try recipes.accept(draft, owner: owner)
+                        current.complete(draft.id, record: identifier)
                     }
-                    current.complete(draft.id, record: identifier)
                 } catch { hadProblem = true; continue }
                 current = try SocialFiles.write(current, in: directory)
             }

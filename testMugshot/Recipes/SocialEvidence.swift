@@ -25,6 +25,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     var choices: [SocialMapPlace] = []
     var selectedID: String?
     var confirmedManually = false
+    var requiresLocationConfirmation: Bool?
     var chosen: SocialMapPlace? { choices.first { $0.id == selectedID && $0.valid } }
     var query: String { [name, area, city].filter { !$0.recipeTrim.isEmpty }.joined(separator: ", ") }
 
@@ -45,13 +46,18 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             guard place.valid, seen.insert(place.id).inserted else { return false }
             // A suburb can have a different postal city. Keep exact names for
             // manual review, but discard a fuzzy name with no local evidence.
-            if town.isEmpty || place.name.placeWords == expected { return true }
+            let candidate = place.name.placeWords
+            if candidate == expected { return true }
+            let named = " " + candidate + " "
+            guard !expected.isEmpty, named.contains(" " + expected + " ") else { return false }
+            if town.isEmpty { return true }
             let address = " " + place.address.placeWords + " "
             return address.contains(" " + town + " ") || (!local.isEmpty && address.contains(" " + local + " "))
         }.prefix(12))
         confirmedManually = false
         selectedID = nil
-        guard !town.isEmpty, !local.isEmpty, local != town, !expected.isEmpty else { return }
+        guard requiresLocationConfirmation != true,
+              !town.isEmpty, !local.isEmpty, local != town, !expected.isEmpty else { return }
         let inTown = choices.filter { place in
             let address = " " + place.address.placeWords + " "
             return place.name.placeWords == expected && address.contains(" " + town + " ") &&
@@ -71,6 +77,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
 private extension String {
     var placeWords: String {
         folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: #"['’]"#, with: "", options: .regularExpression)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
@@ -88,13 +95,19 @@ struct SocialFindings: Equatable, Codable, Sendable {
     var recipes: [RecipeImport] = []
     var cafes: [SocialCafe] = []
     var incomplete = false
+    var credit: SocialPreviewCredit?
+    var captionRecipe: UUID?
     var isEmpty: Bool { recipes.isEmpty && cafes.isEmpty }
 }
 
 extension RecipeImport {
     var isCompleteForSocialSave: Bool {
+        warnings.isEmpty && hasMeasuredParts
+    }
+
+    var hasMeasuredParts: Bool {
         let parts = [drink] + selected
-        guard canSave, warnings.isEmpty, parts.allSatisfy({ part in
+        guard canSave, parts.allSatisfy({ part in
             !part.name.recipeTrim.isEmpty && part.hasMethod && !part.items.isEmpty &&
                 part.items.contains { $0.amount != nil } && part.items.allSatisfy { !$0.name.recipeTrim.isEmpty }
         }) else { return false }
@@ -128,7 +141,8 @@ enum SocialReader {
         var seen: Set<String> = []
         var text: [(line: String, fromMedia: Bool)] = []
         var drinkUsesMedia = false
-        let blocks = [caption] + supplemental.prefix(80).map { part in
+        let structured = SocialVisualEvidence.listedRecipe(caption) ?? SocialVisualEvidence.compactDrink(caption)
+        let blocks = [structured?.joined(separator: "\n") ?? caption] + supplemental.prefix(80).map { part in
             part.kind == .speech ? spoken(part.text) : part.text
         }
         if supplemental.count > 80 { findings.incomplete = true }
@@ -171,6 +185,10 @@ enum SocialReader {
             }
             if drinkUsesMedia {
                 draft.warn("Check the amounts read from the shared media.")
+            }
+            if structured != nil && findings.recipes.isEmpty {
+                if supplemental.isEmpty && draft.isCompleteForSocialSave { findings.captionRecipe = draft.id }
+                draft.warn("Check the amounts and steps from the post.")
             }
             findings.recipes.append(draft)
         }
@@ -217,6 +235,13 @@ enum SocialReader {
             lines.append(line.replacingOccurrences(of: #"(?i)^(recipe|drink)\s*:\s*"#, with: "", options: .regularExpression))
         }
         finishDrink()
+        if findings.isEmpty {
+            let cafes = SocialVisualEvidence.inlineRoundup(caption)
+            if !cafes.isEmpty {
+                findings.cafes = cafes
+                findings.incomplete = true
+            }
+        }
         if findings.recipes.isEmpty,
            let lines = SocialVisualEvidence.interleaved(text.map(\.line)),
            var draft = drink(from: lines, link: link) {

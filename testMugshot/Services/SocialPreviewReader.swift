@@ -10,8 +10,11 @@ enum SocialPreviewReader {
     static func read(_ link: SocialPostLink) async throws -> SocialFindings {
         let provider = LPMetadataProvider()
         provider.shouldFetchSubresources = true
-        provider.timeout = 10
-        var request = URLRequest(url: link.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        // A valid Reel preview took over 17 seconds on cold launch. This
+        // budget applies to a requested check in the app, never the sheet.
+        let limit: TimeInterval = link.platform == .instagram ? 20 : 10
+        provider.timeout = limit
+        var request = URLRequest(url: link.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: limit)
         request.httpShouldHandleCookies = false
         let metadata = try await withTaskCancellationHandler {
             try await provider.startFetchingMetadata(for: request)
@@ -41,7 +44,10 @@ enum SocialPreviewReader {
         // A social title is often only a creator's display name. Keep only
         // explicitly labelled facts with a location or preparation context.
         let caption = SocialReader.labelledTitle(metadata.title)
-        return SocialReader.read(source: link.url.absoluteString, caption: caption, supplemental: evidence)
+        var findings = SocialReader.read(source: link.url.absoluteString, caption: caption, supplemental: evidence)
+        findings.credit = SocialPreviewCredit(request: link, original: original.absoluteString,
+                                              resolved: resolved.absoluteString)
+        return findings
     }
 }
 #endif

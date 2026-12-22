@@ -16,10 +16,17 @@ struct SocialPostLink: Hashable, Sendable {
     let url: URL
     let isShort: Bool
 
+    /// Apple's preview can redirect /reels/<id> to /<creator>/reel/<id>.
+    /// Compare normalized identities while keeping the original saved link.
+    var identity: String {
+        guard platform == .instagram, url.path.hasPrefix("/reels/") else { return url.absoluteString }
+        return url.absoluteString.replacingOccurrences(of: "/reels/", with: "/reel/")
+    }
+
     func acceptsPreview(original: String, resolved: String) -> Bool {
         guard SocialPostLink(original) == self, let final = SocialPostLink(resolved),
               final.platform == platform else { return false }
-        return self == final || (isShort && !final.isShort)
+        return identity == final.identity || (isShort && !final.isShort)
     }
 
     init?(_ raw: String) {
@@ -64,6 +71,34 @@ struct SocialPostLink: Hashable, Sendable {
         }
         guard let clean = URL(string: "https://" + canonicalHost + path) else { return nil }
         url = clean
+    }
+}
+
+/// An address from a requested preview can distinguish otherwise identical
+/// bookmarks. It is never evidence of the subject, recipe or location.
+struct SocialPreviewCredit: Codable, Equatable, Sendable {
+    let canonical: String
+    let handle: String
+
+    init?(request: SocialPostLink, original: String, resolved: String) {
+        guard request.acceptsPreview(original: original, resolved: resolved),
+              let target = SocialPostLink(resolved), !target.isShort,
+              let path = URLComponents(string: resolved)?.percentEncodedPath else { return nil }
+        let parts = path.split(separator: "/")
+        guard parts.count == 3 else { return nil }
+        canonical = target.url.absoluteString
+        handle = target.platform == .tiktok ? String(parts[0]) : "@" + parts[0]
+        guard valid(for: request.url.absoluteString) else { return nil }
+    }
+
+    func valid(for source: String) -> Bool {
+        guard let request = SocialPostLink(source), let target = SocialPostLink(canonical),
+              !target.isShort, target.url.absoluteString == canonical,
+              request.acceptsPreview(original: source, resolved: canonical) else { return false }
+        if target.platform == .tiktok { return target.url.pathComponents.dropFirst().first == handle }
+        guard handle.utf8.count <= 31, handle.range(of: #"^@[A-Za-z0-9_.]{1,30}$"#, options: .regularExpression) != nil else { return false }
+        let path = "https://www.instagram.com/" + handle.dropFirst() + target.url.path
+        return SocialPostLink(path) == target
     }
 }
 
@@ -188,8 +223,8 @@ struct SocialShareInput {
 
     private mutating func identify(_ string: String) {
         guard let candidate = SocialPostLink(string), !observation.multipleLinks else { return }
-        if link == nil || link == candidate { link = candidate }
-        else { observation.multipleLinks = true; link = nil }
+        if link == nil { link = candidate }
+        else if link?.identity != candidate.identity { observation.multipleLinks = true; link = nil }
     }
 
     private mutating func finish() {

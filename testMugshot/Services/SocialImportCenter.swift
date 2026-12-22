@@ -39,6 +39,7 @@ final class SocialImportCenter: ObservableObject {
     private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
+    private var rescanAfterWork = false
 
     init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil,
          data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
@@ -55,6 +56,13 @@ final class SocialImportCenter: ObservableObject {
     }
 
     func activate(_ next: LocalAccountScope?) {
+        // Cold launch and foreground activation can announce the same owner
+        // several times. Keep the in-flight check and drain any later arrivals
+        // once. Explicit edits, removal or an owner change still invalidate it.
+        if let next, next == owner, store.scope == next, work != nil {
+            rescanAfterWork = true
+            return
+        }
         if next != owner {
             owner = next
             tickets = []
@@ -66,12 +74,18 @@ final class SocialImportCenter: ObservableObject {
     func refresh() {
         work?.cancel()
         work = nil
+        rescanAfterWork = false
         generation = UUID()
         processing = []
         guard let owner, let inbox, store.scope == owner else { return }
         let key = generation
         work = Task { [weak self] in
-            await self?.resume(owner: owner, inbox: inbox, key: key)
+            guard let self, self.generation == key else { return }
+            defer { if self.generation == key { self.work = nil } }
+            repeat {
+                self.rescanAfterWork = false
+                await self.resume(owner: owner, inbox: inbox, key: key)
+            } while self.rescanAfterWork && self.active(owner, key, inbox)
         }
     }
 
@@ -181,7 +195,7 @@ final class SocialImportCenter: ObservableObject {
                             guard !clue.confirmedManually, clue.choices.isEmpty,
                                   ticket.pendingIDs.contains(clue.id) else { continue }
                             do {
-                                let matches = try await search(clue.query)
+                                let matches = try await SocialMapLookup.matches(for: clue, search: search)
                                 guard current() else { return }
                                 ticket.findings.cafes[index].resolve(matches)
                             } catch {

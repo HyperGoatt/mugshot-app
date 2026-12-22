@@ -15,6 +15,15 @@ extension RecipeInbox {
         }
     }
 
+    /// Reuse only an exact, active share. This is the same private receipt
+    /// store used by submitSocial, including pause, expiry and owner checks.
+    func sharedPost(owner: String, link: SocialPostLink) throws -> SocialTicket? {
+        try socialDirectory(owner: owner, fromShare: true) { directory in
+            try SocialFiles.report(in: directory, owner: owner, now: Date())
+                .tickets.first { $0.matchesPost(link.url.absoluteString) }
+        }
+    }
+
     func submitSocial(_ proposal: SocialTicket, movie: URL? = nil) throws -> SocialTicket {
         try socialDirectory(owner: proposal.owner, fromShare: true) { directory in
             var ticket = proposal
@@ -25,13 +34,14 @@ extension RecipeInbox {
                   !SocialFiles.expired(ticket, now: Date()) else { throw RecipeImportError.missingDetails }
             let items = try SocialFiles.report(in: directory, owner: ticket.owner, now: Date())
             if let previous = items.tickets.first(where: {
-                $0.id == ticket.id || (!$0.source.isEmpty && $0.source == ticket.source)
+                $0.id == ticket.id || $0.matchesPost(ticket.source)
             }) {
                 // A link held by choice can become a real, confirmed selection.
                 // A fresh share cannot overwrite somebody's unfinished edits.
                 guard previous.action == .linkOnly, ticket.action != .linkOnly,
                       previous.completed.isEmpty, previous.id != ticket.id,
                       previous.findings.isEmpty, previous.media == nil else { return previous }
+                ticket.inheritBookmark(previous)
                 let written = try SocialFiles.create(ticket, directory: directory, movie: movie)
                 try SocialFiles.remove(previous.id, in: directory)
                 return written
@@ -209,11 +219,13 @@ enum SocialFiles {
         }
         // Recover a link upgrade interrupted between the durable richer write
         // and removal of the old bookmark. Never discard edited drafts.
-        let upgraded = Set(result.tickets.filter { $0.action != .linkOnly && !$0.source.isEmpty }.map(\.source))
-        for old in result.tickets where old.action == .linkOnly && upgraded.contains(old.source) {
-            try remove(old.id, in: directory)
+        let upgraded = Set(result.tickets.filter { $0.action != .linkOnly }.flatMap(\.postKeys))
+        let redundant = result.tickets.filter {
+            $0.action == .linkOnly && !upgraded.isDisjoint(with: $0.postKeys)
         }
-        result.tickets.removeAll { $0.action == .linkOnly && upgraded.contains($0.source) }
+        let removed = Set(redundant.map(\.id))
+        for old in redundant { try remove(old.id, in: directory) }
+        result.tickets.removeAll { removed.contains($0.id) }
         result.tickets.sort { $0.created > $1.created }
         return result
     }

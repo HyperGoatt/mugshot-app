@@ -91,6 +91,8 @@ final class SocialPostImportUITests: XCTestCase {
         tap("social.check")
         XCTAssertTrue(item("social.checkPreview").waitForExistence(timeout: 5))
         XCTAssertEqual(item("social.checkPreview").label, "Save when ready")
+        XCTAssertTrue(item("social.more").exists)
+        XCTAssertFalse(item("social.addRecipe").exists)
         let post = XCTAttachment(screenshot: app.screenshot())
         post.name = "Check a shared link"
         post.lifetime = .keepAlways
@@ -106,6 +108,7 @@ final class SocialPostImportUITests: XCTestCase {
         tap("social.paste")
         item("social.paste").typeText("https://www.instagram.com/reel/DEMO0000/\nMaple Latte\n2 shots espresso\n15 ml maple syrup\nStir over ice.")
         tap("social.check")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "15 ml")).firstMatch.waitForExistence(timeout: 6))
         tap("social.save")
         XCTAssertTrue(item("social.receipt").waitForExistence(timeout: 6))
         app.terminate()

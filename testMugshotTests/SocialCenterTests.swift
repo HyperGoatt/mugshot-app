@@ -53,6 +53,9 @@ struct SocialCenterTests {
         let ticket = try #require(center.tickets.first)
         #expect(queries == ["SAN, Roma Norte, Mexico City", "La Macaria, Condesa, Mexico City"])
         #expect(ticket.completed.count == 2)
+        #expect(ticket.savedItems.count == 2)
+        #expect(ticket.savedItems.contains { $0.name == "SAN" && $0.kind == .cafe })
+        #expect(!ticket.savedItems.contains { $0.name == "La Macaria" })
         #expect(ticket.findings.cafes.map(\.name) == ["La Macaria"])
         #expect(ticket.cafeSources.first?.tip == "Try the Earl Grey matcha latte.")
         #expect(data.appData.cafes.count == 1 && store.workspace.libraryItems.count == 2)
@@ -120,6 +123,39 @@ struct SocialCenterTests {
         }
         #expect(center.tickets.first?.findings.recipes.count == 1)
         #expect(store.workspace.libraryItems.isEmpty)
+    }
+
+    @Test func reactivationDuringAPreviewRetainsTheReadAndChecksNewShares() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        var first = SocialTicket(owner: "guest", source: source, findings: .init())
+        first.requestPreview()
+        _ = try inbox.submitSocial(first)
+        let second = "https://www.instagram.com/reel/Another"
+        var calls = [String]()
+        weak var active: SocialImportCenter?
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { link in
+            calls.append(link.url.absoluteString)
+            if calls.count == 1 {
+                var later = SocialTicket(owner: "guest", source: second, findings: .init())
+                later.requestPreview()
+                _ = try inbox.submitSocial(later)
+                // Re-enter the same account during cold launch, before
+                // the first preview has a chance to return.
+                active?.activate(.guest)
+                active?.activate(.guest)
+                #expect(!Task.isCancelled)
+            }
+            return .init()
+        })
+        active = center
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        await center.finishCurrentWork()
+        #expect(calls == [source, second])
+        #expect(center.tickets.count == 2)
+        #expect(center.tickets.allSatisfy { $0.action == .linkOnly && $0.previewStatus == .noDetails })
+        #expect(center.processing.isEmpty)
     }
 
     @Test func signOutDuringAPreviewDiscardsTheResult() async throws {

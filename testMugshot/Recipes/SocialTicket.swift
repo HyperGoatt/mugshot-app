@@ -12,9 +12,19 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let tip: String
     }
 
+    /// The extension cannot open the app's library. Retain only the labels
+    /// needed to identify a prior save, never a second editable recipe.
+    struct SavedItem: Identifiable, Codable, Equatable, Sendable {
+        enum Kind: String, Codable, Sendable { case cafe, drink, component }
+        let id: UUID
+        let kind: Kind
+        let name: String
+        let parts: [String]
+    }
+
     let id: UUID
     let owner: String
-    let source: String
+    private(set) var source: String
     let created: Date
     var revision = 0
     var findings: SocialFindings
@@ -23,6 +33,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     private(set) var action: Action?
     private(set) var confirmed: Set<UUID> = []
     private(set) var completed: [UUID: UUID] = [:]
+    private var savedItemLabels: [SavedItem]?
+    var savedItems: [SavedItem] { savedItemLabels ?? [] }
     private(set) var cafeSources: [CafeSource] = []
     var needsLookup = false
     var media: SocialMediaKind?
@@ -55,6 +67,39 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     var platform: String { SocialPostLink(source)?.platform.rawValue ?? "Shared media" }
+    var creator: String? {
+        if let credit = findings.credit, credit.valid(for: source) { return credit.handle }
+        return SocialPostLink(source)?.url.pathComponents.first { $0.hasPrefix("@") }
+    }
+
+    var postKeys: Set<String> {
+        guard let link = SocialPostLink(source) else { return [] }
+        var keys = Set([link.identity])
+        if let credit = findings.credit, credit.valid(for: source),
+           let target = SocialPostLink(credit.canonical) { keys.insert(target.identity) }
+        return keys
+    }
+
+    func matchesPost(_ other: String) -> Bool {
+        guard let identity = SocialPostLink(other)?.identity else { return false }
+        return postKeys.contains(identity)
+    }
+
+    /// A richer share can arrive under the expanded URL. Preserve the original
+    /// bookmark and its verified redirect so either address reopens one receipt.
+    mutating func inheritBookmark(_ previous: SocialTicket?) {
+        guard revision == 0, action != .linkOnly, let previous, previous.owner == owner,
+              previous.action == .linkOnly, previous.matchesPost(source),
+              let credit = previous.findings.credit, credit.valid(for: previous.source),
+              findings.recipes.allSatisfy({ $0.source == source }) else { return }
+        source = previous.source
+        findings.credit = credit
+        for index in findings.recipes.indices {
+            findings.recipes[index].source = source
+            findings.recipes[index].creator = credit.handle
+        }
+    }
+
     var pendingIDs: Set<UUID> {
         Set(findings.recipes.map(\.id) + findings.cafes.map(\.id)).subtracting(excluded).subtracting(completed.keys)
     }
@@ -90,6 +135,17 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         return Set(places + drinks).intersection(pendingIDs)
     }
 
+    /// The sender supplied a single, measured recipe in a collapsed caption.
+    /// Its review action is explicit. It never qualifies for unattended saving.
+    var captionForConfirmation: RecipeImport? {
+        guard media == nil, !findings.incomplete, findings.cafes.isEmpty,
+              findings.recipes.count == 1, let recipe = findings.recipes.first,
+              findings.captionRecipe == recipe.id, recipe.warnings.count == 1,
+              recipe.hasMeasuredParts, !reviewed.contains(recipe.id), pendingIDs.contains(recipe.id)
+        else { return nil }
+        return recipe
+    }
+
     var canCheckLink: Bool {
         !source.isEmpty && media == nil && findings.isEmpty && completed.isEmpty &&
             (action == nil || action == .linkOnly)
@@ -105,15 +161,19 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     mutating func finishPreview(_ result: SocialFindings?) {
         guard media == .preview, action == .whenReady else { return }
         media = nil
+        let credit = result?.credit ?? findings.credit
         guard var result, !result.isEmpty else {
             confirm(.linkOnly)
+            if let credit, credit.valid(for: source) { findings.credit = credit }
             previewStatus = result == nil ? .unavailable : .noDetails
             return
         }
         // A preview can stand for only part of a post. A cover is never
         // enough to confirm a recipe or choose a branch without review.
         result.incomplete = true
+        result.credit = credit?.valid(for: source) == true ? credit : nil
         for index in result.recipes.indices {
+            if let handle = result.credit?.handle { result.recipes[index].creator = handle }
             result.recipes[index].warn("Check the recipe against the original post.")
         }
         findings = result
@@ -142,6 +202,9 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         }
         action = decision
         findings.recipes.removeAll { excluded.contains($0.id) }
+        if let id = findings.captionRecipe, !findings.recipes.contains(where: { $0.id == id }) {
+            findings.captionRecipe = nil
+        }
         findings.cafes.removeAll { excluded.contains($0.id) }
     }
 
@@ -157,23 +220,36 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
-    mutating func complete(_ item: UUID, record: UUID) {
+    mutating func complete(_ item: UUID, record: UUID, savedName: String? = nil, savedParts: [String]? = nil) {
         guard pendingIDs.contains(item) else { return }
+        if let recipe = findings.recipes.first(where: { $0.id == item }) {
+            remember(record, kind: recipe.asComponent ? .component : .drink,
+                     name: savedName ?? recipe.drink.name, parts: savedParts ?? recipe.selected.map(\.name))
+        }
         if let cafe = findings.cafes.first(where: { $0.id == item }), let place = cafe.chosen {
+            remember(record, kind: .cafe, name: place.name, parts: [])
             if !cafeSources.contains(where: { $0.placeID == place.id }) {
                 cafeSources.append(.init(placeID: place.id, tip: cafe.tip))
             }
             if owner != "guest" { needsSync.insert(place.id) }
         }
         completed[item] = record
+        if findings.captionRecipe == item { findings.captionRecipe = nil }
         confirmed.remove(item)
         findings.recipes.removeAll { $0.id == item }
         findings.cafes.removeAll { $0.id == item }
         reviewed.remove(item)
     }
 
+    private mutating func remember(_ record: UUID, kind: SavedItem.Kind, name: String, parts: [String]) {
+        guard !savedItems.contains(where: { $0.id == record }) else { return }
+        let label = SavedItem(id: record, kind: kind, name: String(name.prefix(120)),
+                              parts: parts.prefix(8).map { String($0.prefix(120)) })
+        savedItemLabels = savedItems + [label]
+    }
+
     mutating func clearUnfinished() {
-        findings = .init()
+        findings = .init(credit: findings.credit)
         media = nil
         requestAnalysis = nil
         needsLookup = false
@@ -192,6 +268,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
+              findings.credit?.valid(for: source) != false,
               requestAnalysis != true || (mayRequestAnalysis && action == .whenReady),
               action != .linkOnly || (!source.isEmpty && media == nil && findings.isEmpty),
               media != .preview || (!source.isEmpty && action == .whenReady && findings.isEmpty && completed.isEmpty),
@@ -200,6 +277,10 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
               findings.cafes.allSatisfy({ $0.choices.count <= 12 && $0.choices.allSatisfy(\.valid) })
         else { return false }
         let all = findings.recipes.map(\.id) + findings.cafes.map(\.id)
+        let records = Set(savedItems.map(\.id))
+        guard records.count == savedItems.count, records.isSubset(of: completed.values),
+              savedItems.allSatisfy({ $0.name.count <= 120 && $0.parts.count <= 8 && $0.parts.allSatisfy { $0.count <= 120 } })
+        else { return false }
         return Set(all).count == all.count && confirmed.isSubset(of: pendingIDs) &&
             Set(all).isDisjoint(with: completed.keys)
     }

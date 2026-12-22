@@ -44,6 +44,7 @@ final class ShareImportViewModel: ObservableObject {
     #if DEBUG
     @Published var check: (SocialShareInput, SocialShareCheck.Session)?
     @Published var social: SocialTicket?
+    private(set) var socialCover: Data?
     @Published var unavailable: String?
     private var movie: NSItemProvider?
     #endif
@@ -318,6 +319,25 @@ final class ShareImportViewModel: ObservableObject {
     #if DEBUG
     private func prepareSocial(_ input: SocialShareInput, owner: String, inbox: RecipeInbox) async {
         let source = input.link?.url.absoluteString ?? ""
+        let caption = input.caption
+        placeInput = (input.link?.url, nil, nil)
+        var previous: SocialTicket?
+        if let link = input.link {
+            previous = try? await Task.detached(priority: .userInitiated) {
+                try inbox.sharedPost(owner: owner, link: link)
+            }.value
+            guard !Task.isCancelled, (try? inbox.activeOwner()) == owner else {
+                unavailable = "Open Mugshot to check your account, then share again."
+                return
+            }
+            // A bookmark may be upgraded by a richer share. Existing edits
+            // and receipts take priority over re-reading the same media.
+            if let previous, previous.action != .linkOnly {
+                recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
+                social = previous
+                return
+            }
+        }
         var supplementary: [SocialEvidence] = []
         var incomplete = input.observation.incomplete
         movie = input.movies.first
@@ -325,8 +345,12 @@ final class ShareImportViewModel: ObservableObject {
             let deadline = ProcessInfo.processInfo.systemUptime + 8
             for (index, provider) in input.images.prefix(10).enumerated() {
                 guard !Task.isCancelled else { return }
-                if let bytes = await SocialShareInput.image(provider, until: deadline),
-                   let text = try? await RecipeSourceLoader.text(in: bytes) {
+                if let bytes = await SocialShareInput.image(provider, until: deadline) {
+                    if index == 0 { setSocialCover(bytes) }
+                    guard let text = try? await RecipeSourceLoader.text(in: bytes) else {
+                        incomplete = true
+                        continue
+                    }
                     supplementary.append(.init(kind: .slide, position: index + 1, text: text))
                 } else { incomplete = true }
             }
@@ -336,33 +360,36 @@ final class ShareImportViewModel: ObservableObject {
             supplementary.append(.init(kind: .slide, position: 0, text: title))
             incomplete = true
         }
-        let caption = input.caption
         var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
             SocialReader.read(source: source, caption: caption, supplemental: supplementary)
         }.value
-        if findings.isEmpty, let bytes = await input.hostPreview(),
-           let text = try? await RecipeSourceLoader.text(in: bytes) {
-            findings = await Task.detached(priority: .userInitiated) {
-                SocialReader.read(source: source, caption: caption,
-                                  supplemental: [.init(kind: .slide, position: 1, text: text)])
-            }.value
-            incomplete = true
+        if findings.isEmpty, let bytes = await input.hostPreview() {
+            setSocialCover(bytes)
+            if let text = try? await RecipeSourceLoader.text(in: bytes) {
+                findings = await Task.detached(priority: .userInitiated) {
+                    SocialReader.read(source: source, caption: caption,
+                                      supplemental: [.init(kind: .slide, position: 1, text: text)])
+                }.value
+                incomplete = true
+            }
         }
         guard !Task.isCancelled, (try? inbox.activeOwner()) == owner else {
             unavailable = "Open Mugshot to check your account, then share again."
             return
         }
         findings.incomplete = findings.incomplete || incomplete
-        placeInput = (input.link?.url, nil, nil)
         recipe = findings.recipes.first ?? RecipeReader.read(caption, source: source)
         var ticket = SocialTicket(owner: owner, source: source, findings: findings)
+        ticket.inheritBookmark(previous)
         ticket.needsLookup = !findings.cafes.isEmpty
         if movie != nil { ticket.media = .movie }
-        if !source.isEmpty, let previous = try? inbox.socialReport(owner: owner).tickets.first(where: { $0.source == source }),
-           previous.action != .linkOnly || (findings.isEmpty && movie == nil) {
-            ticket = previous
-        }
-        social = ticket
+        social = (findings.isEmpty && movie == nil) ? previous ?? ticket : ticket
+    }
+
+    // Keep only a small re-encoded thumbnail in the lifetime of this sheet.
+    private func setSocialCover(_ data: Data) {
+        guard let image = try? RecipeSourceLoader.thumbnail(data, size: 256) else { return }
+        socialCover = UIImage(cgImage: image).jpegData(compressionQuality: 0.82)
     }
 
     func saveSocial(_ ticket: SocialTicket) async throws -> SocialTicket {
@@ -429,7 +456,7 @@ private struct ShareImportView: View {
                 Button("Done", action: onFinished).buttonStyle(RecipeActionStyle())
             }.padding(20).background(Color.creamWhite)
         } else if let ticket = model.social {
-            SocialReviewView(ticket: ticket, inExtension: true, save: model.saveSocial, close: onFinished,
+            SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, save: model.saveSocial, close: onFinished,
                              addRecipe: { model.route = .recipe; model.social = nil },
                              findCafe: { model.social = nil; model.choosePlace() })
         } else {
@@ -448,7 +475,7 @@ private struct ShareImportView: View {
                 #if DEBUG
                 if let path = Bundle.main.path(forResource: "MugsyPoseGuide", ofType: "png"),
                    let guide = UIImage(contentsOfFile: path) {
-                    Image(uiImage: guide).resizable().scaledToFit().frame(width: 94, height: 94)
+                    Image(uiImage: guide).resizable().scaledToFit().frame(width: 154, height: 154)
                         .accessibilityHidden(true)
                 }
                 Text("Mugshot").font(.system(.title2, design: .serif, weight: .bold))

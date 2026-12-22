@@ -178,11 +178,12 @@ struct SocialImportsView: View {
         inputFocused = false
         issue = nil
         let findings = SocialReader.read(source: source, caption: input.caption)
-        if let previous = center.tickets.first(where: { $0.source == source }),
-           previous.action != .linkOnly || findings.isEmpty {
+        let previous = center.tickets.first(where: { $0.matchesPost(source) })
+        if let previous, previous.action != .linkOnly || findings.isEmpty {
             review = previous
         } else {
             var ticket = SocialTicket(owner: owner.defaultsComponent, source: source, findings: findings)
+            ticket.inheritBookmark(previous)
             ticket.findings.incomplete = findings.incomplete || input.observation.incomplete
             ticket.needsLookup = !findings.cafes.isEmpty
             review = ticket
@@ -219,9 +220,12 @@ struct SocialImportsView: View {
                         .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 34)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(busy ? "Checking this post…" : label).font(.headline).lineLimit(3)
+                    let byline = ticket.action == .linkOnly ? ticket.creator : nil
+                    Text(busy ? "Checking this post…" : byline ?? label).font(.headline).lineLimit(3)
                     HStack {
-                        if !label.hasPrefix(ticket.platform) { Text(ticket.platform) }
+                        if byline != nil { Text(label) }
+                        else if !label.hasPrefix(ticket.platform) { Text(ticket.platform) }
+                        if byline == nil, let creator = ticket.creator { Text(creator).fontWeight(.semibold) }
                         Text(ticket.created, format: .dateTime.month(.abbreviated).day().hour().minute())
                     }.font(.caption).foregroundStyle(Color.roastBrown)
                 }
@@ -236,7 +240,7 @@ struct SocialImportsView: View {
             }
             if !busy, ticket.action == .linkOnly, let status = ticket.previewStatus {
                 Text(status == .unavailable ? "Preview unavailable. Your link is saved." :
-                        "Link saved. The preview didn’t show a clear cafe or recipe.")
+                        "No clear cafe or recipe in the preview.")
                     .font(.callout).foregroundStyle(Color.roastBrown)
             }
             ForEach(ticket.cafeSources, id: \.placeID) { source in
