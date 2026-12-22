@@ -1,7 +1,9 @@
 #if DEBUG
 @preconcurrency import AVFoundation
 import Foundation
+import ImageIO
 import Speech
+import UniformTypeIdentifiers
 
 /// Works only with a file explicitly shared into the protected owner folder.
 /// No playlist, remote reference, speech service or model download.
@@ -9,9 +11,14 @@ enum SocialMovieReader {
     struct Result: Sendable {
         var evidence: [SocialEvidence] = []
         var incomplete = false
+        var images: [Int: Data] = [:]
     }
 
     static func read(_ url: URL) async throws -> Result {
+        try await read(url, includeImages: false)
+    }
+
+    static func read(_ url: URL, includeImages: Bool) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
         let asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
@@ -28,15 +35,26 @@ enum SocialMovieReader {
         frames.requestedTimeToleranceAfter = frames.requestedTimeToleranceBefore
         var result = Result()
         var seen: Set<String> = []
+        var samples = [Int: (position: Int, score: Int, bytes: Data)]()
         let step = max(1, seconds / 45)
         for second in stride(from: 0.0, to: seconds, by: step).prefix(45) {
             try Task.checkCancellation()
             let time = CMTime(seconds: second, preferredTimescale: 600)
             do {
                 let (image, _) = try await frames.image(at: time)
-                guard let text = try? autoreleasepool(invoking: { try RecipeSourceLoader.recognizedText(in: image) }),
-                      seen.insert(text.ingredientKey).inserted else { continue }
-                result.evidence.append(.init(kind: .frame, position: Int(second), text: text))
+                let text = try? autoreleasepool(invoking: { try RecipeSourceLoader.recognizedText(in: image) })
+                let novel = text.map { seen.insert($0.ingredientKey).inserted } ?? false
+                if let text, novel {
+                    result.evidence.append(.init(kind: .frame, position: Int(second), text: text))
+                }
+                if includeImages {
+                    let segment = min(3, Int(4 * second / seconds))
+                    let score = novel ? min(text?.count ?? 0, 800) : 0
+                    if score > (samples[segment]?.score ?? -1),
+                       let bytes = autoreleasepool(invoking: { Self.jpeg(image) }) {
+                        samples[segment] = (Int(second), score, bytes)
+                    }
+                }
             } catch {
                 try Task.checkCancellation()
                 result.incomplete = true
@@ -51,8 +69,30 @@ enum SocialMovieReader {
             }
         }
         try Task.checkCancellation()
+        for sample in samples.values { result.images[sample.position] = sample.bytes }
         result.evidence.sort { $0.position < $1.position }
         return result
+    }
+
+    /// Render into a fresh bitmap. No movie metadata, GPS, file name or
+    /// original attachment goes into this transient, bounded JPEG.
+    private static func jpeg(_ image: CGImage) -> Data? {
+        let scale = min(1, 768 / Double(max(image.width, image.height)))
+        let width = max(1, Int(Double(image.width) * scale))
+        let height = max(1, Int(Double(image.height) * scale))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = NSMutableData()
+        guard let bitmap = context.makeImage(),
+              let target = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(target, bitmap,
+                                   [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary)
+        guard CGImageDestinationFinalize(target), bytes.length <= 196_608 else { return nil }
+        return bytes as Data
     }
 
     @available(iOS 26.0, *)
