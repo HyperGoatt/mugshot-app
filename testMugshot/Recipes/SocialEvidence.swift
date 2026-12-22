@@ -122,6 +122,7 @@ enum SocialReader {
                     findings.incomplete = true
                     continue
                 }
+                if blockIndex != 0, SocialVisualEvidence.isInterfaceLabel(line) { continue }
                 // Drop only repeated lines across evidence sources. Repeated
                 // ingredients inside a drink and its own batch are meaningful.
                 if line.recipeContains(#"^(?:recipe|drink)\s*:\s*\S"#) && !seen.contains(line.ingredientKey) {
@@ -139,6 +140,8 @@ enum SocialReader {
             guard !lines.isEmpty else { return }
             guard findings.recipes.count < 8 else { findings.incomplete = true; return }
             guard var draft = drink(from: lines, link: link) else { return }
+            if drinkUsesMedia, !draft.drink.hasMethod,
+               !draft.drink.items.contains(where: { $0.amount != nil && !$0.unit.isEmpty }) { return }
             if let match = findings.recipes.firstIndex(where: {
                 $0.drink.name.ingredientKey == draft.drink.name.ingredientKey
             }) {
@@ -196,6 +199,25 @@ enum SocialReader {
             lines.append(line.replacingOccurrences(of: #"(?i)^(recipe|drink)\s*:\s*"#, with: "", options: .regularExpression))
         }
         finishDrink()
+        if findings.recipes.isEmpty,
+           let lines = SocialVisualEvidence.interleaved(text.map(\.line)),
+           var draft = drink(from: lines, link: link) {
+            draft.warn("Check the amounts and steps from the post.")
+            findings.recipes.append(draft)
+        }
+        for part in supplemental.prefix(80) where part.kind != .speech {
+            for place in SocialVisualEvidence.overlays(in: part.text) {
+                if let index = findings.cafes.firstIndex(where: { $0.name.ingredientKey == place.name.ingredientKey }) {
+                    if findings.cafes[index].tip.isEmpty,
+                       findings.cafes.filter({ $0.name.ingredientKey == place.name.ingredientKey }).count == 1 {
+                        findings.cafes[index].tip = place.tip
+                    }
+                } else if findings.cafes.count < 24 {
+                    findings.cafes.append(place)
+                }
+                findings.incomplete = true
+            }
+        }
         if findings.recipes.count > 1 {
             shareBatches(&findings.recipes)
         }

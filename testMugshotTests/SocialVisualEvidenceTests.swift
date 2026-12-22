@@ -11,7 +11,7 @@ struct SocialVisualEvidenceTests {
     Find related content
     Creator • 12-6
     Iced Orchard Latte:
-    * brew a double shot of espresso & add
+    * brew a double shot of espresso & add.
     1/2 tsp butter so it can melt
     * meanwhile, add to 4 oz / 120ml milk of
     choice (use 5 oz / 150ml for a milder
@@ -31,6 +31,7 @@ struct SocialVisualEvidenceTests {
     Add comment...
     """
     static let bottom = """
+    9:01
     Find related content
     * froth everything together
     * pour it over ice
@@ -60,6 +61,7 @@ struct SocialVisualEvidenceTests {
         #expect(drink.drink.items.first { $0.name.contains("milk") }?.amount == 120)
         #expect(drink.drink.items.first { $0.name.contains("maple") }?.amount == 15)
         #expect(drink.drink.items.first { $0.name.contains("butter") }?.amount == 0.5)
+        #expect(drink.drink.items.contains { $0.name == "butter" })
         #expect(drink.drink.steps.contains { $0.contains("froth") })
         #expect(drink.drink.alternatives?.count == 2)
         #expect(!drink.isCompleteForSocialSave)
@@ -77,6 +79,14 @@ struct SocialVisualEvidenceTests {
         #expect(result.cafes.map(\.tip) == ["earl grey matcha latte", "iced mocha"])
         #expect(result.cafes.allSatisfy { $0.chosen == nil && $0.city.isEmpty })
         #expect(result.recipes.isEmpty && result.incomplete)
+    }
+
+    @Test func aRecommendationWithScreenCountsIsNotARecipe() {
+        let result = SocialReader.read(source: source, caption: "", supplemental: [
+            .init(kind: .frame, position: 1, text: "Cinnamon latte\n@ Leaf\n55 likes\n2 comments\nTry the latte")
+        ])
+        #expect(result.cafes.count == 1)
+        #expect(result.recipes.isEmpty)
     }
 
     @Test func handlesAndUnrelatedFramesNeverBecomePlaces() {
