@@ -37,6 +37,17 @@ struct SocialPostLink: Hashable, Sendable {
         case "www.instagram.com", "instagram.com", "m.instagram.com":
             platform = .instagram
             isShort = matches(#"^/share/(?:reel/|p/)?[-_A-Za-z0-9]{1,128}$"#)
+            // Instagram adds the account name to some shortcodes in Apple's
+            // preview. Only normalize a well-formed, non-routing prefix. Keep
+            // the exact case-sensitive post ID and the post type.
+            if !isShort, matches(#"^/[A-Za-z0-9_][A-Za-z0-9_.]{0,29}/(?:reel|p)/[-_A-Za-z0-9]{1,128}$"#) {
+                let components = path.split(separator: "/")
+                let username = components[0].lowercased()
+                guard !username.contains(".."), !username.hasSuffix("."),
+                      !["accounts", "direct", "explore", "stories", "share", "login", "reel", "reels", "p", "tv"].contains(username)
+                else { return nil }
+                path = "/" + components.dropFirst().joined(separator: "/")
+            }
             guard isShort || matches(#"^/(?:reel|reels|tv|p)/[-_A-Za-z0-9]{1,128}$"#) else { return nil }
             canonicalHost = "www.instagram.com"
         case "vm.tiktok.com", "vt.tiktok.com":
