@@ -12,7 +12,7 @@ measured in that exercise. The later [iPhone checks](#iphone-share-checks)
 on development build 36 measured three real shares. Each supplied a link
 alone. The owner first confirmed permission for those three posts and
 later extended this private test to public Instagram Reels and TikTok
-videos they choose to share. The [on-device test](#on-device-public-video-test)
+posts they choose to share. The [on-device test](#on-device-public-video-test)
 and [paired Mac test](#paired-mac-test) are separate from the controlled
 matrix. This scope does not establish
 rights for other users or production deployment.
@@ -225,8 +225,8 @@ subscription is required. The build setting is unset by default and has no
 effect in Release. The owner's authorization covers this private test.
 Distribution requires separate confirmation of permitted scope.
 
-1. In TikTok or Instagram, share one eligible public video or Reel to
-   Mugshot. The extension first looks for that owner's receipt. Where the
+1. Share one eligible public TikTok video, TikTok photo post or Instagram
+   Reel to Mugshot. The extension first looks for that owner's receipt. Where the
    share supplies only a supported link, **Private · On this iPhone** indicates
    the phone is checking it. The phone contacts the source site and its media
    host. Ordinary network and cellular data use applies.
@@ -237,6 +237,9 @@ Distribution requires separate confirmation of permitted scope.
    the audio could not supply speech. **From the caption** means a usable
    caption survived a failed or unsupported movie. A partial result still
    needs review. A branch sign can help select a location but never selects it.
+   For a TikTok photo post, **Checking photo** shows progress. **Photos
+   checked** means the supported set was decoded. A skipped image or
+   truncated set makes the result partial.
 3. Confirm a measured recipe to include the selected batches, or choose
    the right branches to add to Want to Try. A confirmation during the
    initial read fixes the measurements. Mugshot can add a matching spoken
@@ -251,7 +254,7 @@ Distribution requires separate confirmation of permitted scope.
    never queues a check. A link never counts as a saved drink or place.
 
 The reader works with the public structured data returned to a signed-out
-iPhone. A TikTok short address can expand once to a TikTok video. An Instagram
+iPhone. A TikTok short address can expand once to a video or photo post. An Instagram
 share address can expand once to a Reel. Validate the actual post and its
 creator before using a media address. A login wall, private or deleted
 post, region restriction, unexpected redirect, site change or absent
@@ -319,6 +322,65 @@ access, automated analysis and temporary media copies, including [Apple
 App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
+
+### TikTok recipe recovery in build 47
+
+Four fresh shares failed on the owner's phone in build 46. The reader
+checked two movies and missed the recipes. Two short links led to photo
+posts, which the video reader rejected. A later attempt from Saved reached
+the same unsupported format.
+
+With the private reader enabled, the iPhone can check the public photo
+list for that same post and creator. The reader fetches at most two
+pictures together and recognizes text one slide at a time, in order.
+Up to ten slides can be checked. It can join a continuation on the next
+slide and keep distinct recipes separate. For an insufficient written
+caption, an English timed text track offered with the movie can supplement
+local transcription. A usable movie still requires decoded frames.
+
+The following results used the four original links, an iOS Simulator
+sender supplying one URL at a time, the system share sheet and Mugshot's
+extension. The test library had no Mac pairing or preloaded results.
+
+| Original symptom | Source | Result after review |
+| --- | --- | --- |
+| No clear match | A syrup described aloud, with its name on screen | One component with five ingredients and seven steps |
+| Couldn’t open post | Eight pictures with instructions across slides | Four distinct syrup components |
+| No clear match | Three recipes in a single caption | Three drinks and two linked preparations |
+| Couldn’t open post | Seven pictures in drink order | One drink with six ingredients and seven steps |
+
+The disposable library held four drinks and seven components with one
+version each. A repeated share of the fourth link showed **Already saved**.
+In a separate run a single selected syrup went to Components. Sharing
+that link again offered only the other three. Both original TikTok
+examples and the original Instagram Reel still reached decoded frames.
+The new interpretations always need confirmation. Review uncertain text
+and missing doses against the original. **Save when ready** can finish
+the check in Mugshot and put those details in **To review**.
+
+For a saved link, open **Saved → Shared posts → Saved links**, choose
+**Check post**, then **Check again**. In two separate Simulator runs all
+four empty bookmarks written with build 46 code moved to **To review**.
+The original IDs, owners and links stayed the same. If the original was
+never kept, share it again. No receipt was written to the owner's library
+by these checks.
+This verifies the examples and recovery path. Native source app acceptance
+and the controlled share matrix remain separate.
+
+All 277 tests in 18 focused suites passed. On the owner's iPhone a
+temporary app used the same 17 reader and inbox source files, four public
+links and a disposable local library. It had no shared app group. Both
+movies reached **Video checked** and both photo sets reached **Photos
+checked**. The recipe counts were one, four, three and one. The third
+post also yielded two linked preparations. Each lookup found the same
+receipt on repeat and none qualified for automatic saving. These were
+direct iPhone reads. Share sheet and library screenshots came from the
+Simulator. The temporary app was removed and its absence verified.
+
+Development 0.5.3 (47) replaced build 46 in place. All 54 compared files
+matched before launch, the other installed app remained on build 8 and
+the development process was verified running. The check did not open or
+change the owner's saved recipes. TestFlight and Release are unchanged.
 
 ### Branch review on iPhone
 

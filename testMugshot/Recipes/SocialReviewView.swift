@@ -26,6 +26,7 @@ struct SocialReviewView: View {
     @State private var reading: Bool
     @State private var stage: SocialPostReader.Reading.Stage?
     @State private var initialCaption: RecipeImport?
+    @State private var photoProgress: (done: Int, total: Int)?
     @State private var signs: [String: String] = [:]
     @State private var lostConnection = false
     let save: (SocialTicket) async throws -> SocialTicket
@@ -104,7 +105,15 @@ struct SocialReviewView: View {
                         confirmation
                     } else if reading {
                         VStack(spacing: 16) {
-                            ProgressView().accessibilityLabel("Checking the post")
+                            if let photoProgress {
+                                ProgressView(value: Double(photoProgress.done), total: Double(photoProgress.total)) {
+                                    Text("Checking photo \(min(photoProgress.total, photoProgress.done + 1)) of \(photoProgress.total)")
+                                }
+                                .tint(Color.mugshotSageText)
+                                .frame(maxWidth: 260)
+                            } else {
+                                ProgressView().accessibilityLabel("Checking the post")
+                            }
                             Text("Looking for cafes and recipes. Save when ready to keep scrolling.")
                                 .font(.body).foregroundStyle(Color.roastBrown)
                             Label(canReadHere ? "Private · On this iPhone" : "Private · Paired Mac", systemImage: "lock")
@@ -165,11 +174,22 @@ struct SocialReviewView: View {
                         }
                         if !ticket.findings.recipes.isEmpty {
                             if !ticket.findings.cafes.isEmpty { section("Recipes", "book.closed") }
+                            if choosingRecipes {
+                                Text("Tap a name to check the details. Select the recipes you want to save.")
+                                    .font(.callout).foregroundStyle(Color.roastBrown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else if let warning = ticket.draftForConfirmation?.warnings.first {
+                                Label(warning, systemImage: "pencil")
+                                    .font(.callout).foregroundStyle(Color.roastBrown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             ForEach(ticket.findings.recipes) { recipe in
                                 SocialRecipeCard(recipe: $ticket.findings.recipes.socialItem(recipe),
                                                  excluded: $ticket.excluded,
                                                  reviewed: $ticket.reviewed,
-                                                 confirmInFooter: ticket.captionForConfirmation?.id == recipe.id,
+                                                 confirmInFooter: ticket.captionForConfirmation?.id == recipe.id ||
+                                                    ticket.draftForConfirmation?.id == recipe.id,
+                                                 choosing: choosingRecipes,
                                                  showName: ticket.findings.recipes.count > 1 || !ticket.findings.cafes.isEmpty)
                             }
                         }
@@ -346,6 +366,8 @@ struct SocialReviewView: View {
                                 Text("From caption · Checking video")
                             case .video:
                                 Label("Video checked", systemImage: "film")
+                            case .photos:
+                                Label("Photos checked", systemImage: "photo.on.rectangle")
                             case .frames:
                                 Label("Video frames checked", systemImage: "film")
                                     .accessibilityHint("Speech wasn’t available for this video.")
@@ -419,12 +441,12 @@ struct SocialReviewView: View {
     private var unavailable: some View {
         VStack(spacing: 16) {
             if let stage {
-                Text(stage == .video
-                     ? "Mugshot checked this video and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
-                     : "We could only read part of this video. You can keep the link and come back to it in Saved.")
+                Text(stage == .video || stage == .photos
+                     ? "Mugshot checked this post and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
+                     : "We could only read part of this post. You can keep the link and come back to it in Saved.")
                     .accessibilityIdentifier("social.noVideoMatch")
             } else if lostConnection && canReadHere {
-                Text("We couldn’t open the public video. Save the link and we’ll try again when you open Mugshot.")
+                Text("We couldn’t open the public post. Save the link and we’ll try again when you open Mugshot.")
                     .accessibilityIdentifier("social.deviceUnavailable")
             } else if lostConnection {
                 Text("The paired Mac couldn’t finish reading this post. Save it now and Mugshot will try again when you open the app.")
@@ -458,8 +480,17 @@ struct SocialReviewView: View {
         ticket.revision == 0 && ticket.captionForConfirmation != nil
     }
 
+    private var choosingRecipes: Bool {
+        ticket.findings.draftSource != nil && !ticket.findings.incomplete &&
+            ticket.findings.cafes.isEmpty && ticket.findings.recipes.count > 1 &&
+            ticket.findings.recipes.allSatisfy { $0.warnings.count == 1 && $0.drink.hasMethod }
+    }
+
     private var privateDestination: String {
-        guard let recipe = ticket.captionForConfirmation else { return "Private · Only you" }
+        if choosingRecipes {
+            return ticket.findings.recipes.allSatisfy(\.asComponent) ? "Private · Components" : "Private · Recipes"
+        }
+        guard let recipe = ticket.captionForConfirmation ?? ticket.draftForConfirmation else { return "Private · Only you" }
         if recipe.asComponent { return "Private · Components" }
         if let first = recipe.selected.first, recipe.selected.count == 1 {
             return "Private · Drink + " + first.name
@@ -497,11 +528,15 @@ struct SocialReviewView: View {
                 } else if delayed {
                     Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
                         .accessibilityIdentifier("social.delayed")
-                } else if let recipe = ticket.captionForConfirmation {
+                } else if let recipe = ticket.captionForConfirmation ?? ticket.draftForConfirmation {
                     Button(recipe.selected.isEmpty ? "Confirm & save" :
                            (recipe.selected.count == 1 ? "Confirm & save both" : "Confirm & save all")) {
                         submit(.selection, confirming: recipe.id)
                     }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.confirmRecipe")
+                    if ticket.draftForConfirmation != nil && ticket.revision == 0 {
+                        Button("Keep for review") { submit(.review) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.review")
+                    }
                 } else if count > 0 {
                     Button(saveLabel) { submit(.selection) }.buttonStyle(RecipeActionStyle())
                         .accessibilityIdentifier("social.save")
@@ -522,6 +557,10 @@ struct SocialReviewView: View {
 
     private var saveLabel: String {
         let recipes = ticket.findings.recipes.filter { ticket.selectedIDs.contains($0.id) }
+        if choosingRecipes && !recipes.isEmpty {
+            let noun = recipes.allSatisfy(\.asComponent) ? "component" : "recipe"
+            return "Confirm & save \(count) \(noun)\(count == 1 ? "" : "s")"
+        }
         if recipes.isEmpty { return count == 1 ? "Save to Want to Try" : "Save \(count) cafes" }
         if recipes.count < count { return count == 2 ? "Save both" : "Save \(count) items" }
         if let first = recipes.first, recipes.count == 1 {
@@ -535,7 +574,10 @@ struct SocialReviewView: View {
     private func readPost() async {
         guard reading, let request else { return }
         do {
-            let first = try await request.resolve(ticket, wait: 12)
+            let first = try await request.resolve(ticket, wait: 12) { done, total in
+                guard reading, !committing, receipt == nil, !Task.isCancelled else { return }
+                photoProgress = (done, total)
+            }
             guard !Task.isCancelled, !committing, receipt == nil else { return }
             reading = false
             guard let first else { return }
@@ -586,8 +628,11 @@ struct SocialReviewView: View {
         guard !committing, receipt == nil else { return }
         var next = ticket
         if let recipe {
-            guard action == .selection, next.captionForConfirmation?.id == recipe else { return }
-            next.confirmCaption(recipe, checking: stage == .caption ? initialCaption : nil)
+            guard action == .selection else { return }
+            if next.draftForConfirmation?.id == recipe { next.confirmDraft(recipe) }
+            else if next.captionForConfirmation?.id == recipe {
+                next.confirmCaption(recipe, checking: stage == .caption ? initialCaption : nil)
+            } else { return }
         } else if action == .whenReady && next.canCheckLink { next.requestPreview() }
         else { next.confirm(action) }
         if SocialTicket.analysisPilot && next.mayRequestAnalysis && assist && action == .whenReady {
@@ -678,8 +723,10 @@ private struct SocialRecipeCard: View {
     @Binding var excluded: Set<UUID>
     @Binding var reviewed: Set<UUID>
     let confirmInFooter: Bool
+    let choosing: Bool
     let showName: Bool
     @State private var expanded: Bool?
+    @State private var inspecting = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var showAmounts: Bool {
@@ -687,12 +734,53 @@ private struct SocialRecipeCard: View {
                      (!showName && recipe.drink.items.count <= 6 && recipe.drink.steps.count <= 3))
     }
 
+    private var summary: String {
+        let count = recipe.drink.items.count, steps = recipe.drink.steps.count
+        return "\(count) \(count == 1 ? "ingredient" : "ingredients") · \(steps) \(steps == 1 ? "step" : "steps")"
+    }
+
+    private var recipeChoice: some View {
+        HStack(spacing: 6) {
+            let selected = reviewed.contains(recipe.id)
+            Button {
+                if selected { reviewed.remove(recipe.id) } else { reviewed.insert(recipe.id) }
+            } label: {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2).foregroundStyle(Color.mugshotSageText)
+                    .frame(width: 44, height: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(!recipe.canSave)
+                .accessibilityLabel("Select " + recipe.drink.name)
+                .accessibilityValue(selected ? "Selected" : "Not selected")
+                .accessibilityIdentifier("social.selectRecipe")
+            Button {
+                inspecting.toggle()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(recipe.drink.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(summary).font(.subheadline).foregroundStyle(Color.roastBrown)
+                        if let component = recipe.selected.first {
+                            Label(component.name, systemImage: "drop").font(.footnote.weight(.medium))
+                                .foregroundStyle(Color.mugshotSageText)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: inspecting ? "chevron.up" : "chevron.down").font(.subheadline)
+                }.multilineTextAlignment(.leading).frame(minHeight: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityValue(inspecting ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier("social.showRecipe")
+        }.padding(.leading, -8)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if showName {
+            if choosing {
+                recipeChoice
+                if inspecting { Divider() }
+            } else if showName {
                 SocialSelection(id: recipe.id, label: recipe.drink.name, excluded: $excluded)
             }
-            if !excluded.contains(recipe.id) {
+            if !excluded.contains(recipe.id) && (!choosing || inspecting) {
                 HStack {
                     Text("Ingredients & steps").font(.headline)
                     Spacer()
@@ -731,9 +819,7 @@ private struct SocialRecipeCard: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 } label: {
-                    let ingredients = recipe.drink.items.count
-                    let steps = recipe.drink.steps.count
-                    Text("\(ingredients) \(ingredients == 1 ? "ingredient" : "ingredients") · \(steps) \(steps == 1 ? "step" : "steps")")
+                    Text(summary)
                         .font(.subheadline.weight(.medium)).foregroundStyle(Color.roastBrown)
                         .frame(minHeight: 44)
                 }.accessibilityIdentifier("social.amounts")
@@ -764,7 +850,7 @@ private struct SocialRecipeCard: View {
                     }
                     .padding(10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 14))
                 }
-                if !recipe.isCompleteForSocialSave && !confirmInFooter {
+                if !recipe.isCompleteForSocialSave && !confirmInFooter && !choosing {
                     ForEach(Array(recipe.warnings.enumerated()), id: \.offset) { _, warning in
                         Text(warning).font(.callout).foregroundStyle(Color.roastBrown)
                     }

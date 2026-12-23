@@ -1,6 +1,13 @@
 #if DEBUG
 import Foundation
 
+extension RecipePortion {
+    /// A vessel's advertised capacity is not a drink ingredient.
+    var isMeasuredVessel: Bool {
+        amount != nil && name.recipeContains(#"\b(?:mugs?|tumblers?|pitchers?|glass(?:es)?|bottles?)\.?$"#)
+    }
+}
+
 struct SocialMapPlace: Identifiable, Equatable, Sendable, Codable {
     var id: String
     var name: String
@@ -137,11 +144,13 @@ struct SocialEvidence: Sendable {
 }
 
 struct SocialFindings: Equatable, Codable, Sendable {
+    enum DraftSource: String, Codable, Sendable { case photos, narration, collection }
     var recipes: [RecipeImport] = []
     var cafes: [SocialCafe] = []
     var incomplete = false
     var credit: SocialPreviewCredit?
     var captionRecipe: UUID?
+    var draftSource: DraftSource?
     var isEmpty: Bool { recipes.isEmpty && cafes.isEmpty }
 }
 
@@ -178,6 +187,13 @@ enum SocialReader {
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = []) -> SocialFindings {
         let link = SocialPostLink(source)?.url.absoluteString ?? ""
         var findings = SocialFindings()
+        if !link.isEmpty, let drafts = SocialRecipeDrafts.read(source: link, caption: caption, evidence: supplemental) {
+            findings.recipes = drafts
+            findings.draftSource = supplemental.first?.kind == .slide ? .photos :
+                drafts.count > 1 ? .collection : .narration
+            if drafts.count > 1 { shareBatches(&findings.recipes) }
+            return findings
+        }
         if let part = SocialVisualEvidence.numberedRecipe(caption) {
             let handle = URL(string: link)?.pathComponents.first { $0.hasPrefix("@") } ?? ""
             var draft = RecipeImport(source: link, creator: handle, drink: part)
@@ -560,6 +576,7 @@ enum SocialReader {
             }
             if line.hasSuffix(":"), line.recipeContains(#"(?:syrup|foam|sauce|mix|topping|cream|base|concentrate)\s*:$"#) { part += 1 }
             let item = RecipePortion.parse(line)
+            if item.isMeasuredVessel { continue }
             if item.amount != nil {
                 let key = String(part) + "|" + item.name.ingredientKey
                 if let previous = observed[key], previous != item.quantity {

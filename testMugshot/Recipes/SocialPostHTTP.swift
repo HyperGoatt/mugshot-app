@@ -1,17 +1,21 @@
 #if DEBUG
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Each import has its own ephemeral, signed-out session. The page and its
 /// playback request can use ordinary in-memory site cookies during this read.
 /// No browser credentials, shared cookie jar, disk HTTP cache or JS execution.
 struct SocialPostHTTP {
     enum Part {
-        case redirect, page, movie
+        case redirect, page, movie, photo, subtitles
         var limit: Int {
             switch self {
             case .redirect: 0
             case .page: SocialPublicPost.pageLimit
             case .movie: SocialFiles.movieLimit
+            case .photo: 4 * 1024 * 1024
+            case .subtitles: 65_536
             }
         }
 
@@ -22,6 +26,10 @@ struct SocialPostHTTP {
             switch self {
             case .page: return type == "text/html" || type == "application/xhtml+xml"
             case .movie: return type == "video/mp4" || type == "application/octet-stream"
+            case .photo: return ["image/jpeg", "image/png", "image/webp"].contains(type)
+            // Some video CDNs serve the text track with the movie's MIME.
+            // Require a bounded, valid WebVTT document before using any text.
+            case .subtitles: return ["text/vtt", "text/plain", "video/mp4", "application/octet-stream"].contains(type)
             case .redirect: return false
             }
         }
@@ -51,7 +59,7 @@ struct SocialPostHTTP {
             guard let location = response.location else { throw RecipeImportError.unsupported }
             page = try SocialPublicPost.destination(location, for: link)
         } else { page = link }
-        guard !page.isShort, let target = URL(string: page.identity + (page.platform == .instagram ? "/" : "")) else {
+        guard let target = SocialPublicPost.detailURL(page) else {
             throw RecipeImportError.unsupported
         }
         var request = URLRequest(url: target)
@@ -59,6 +67,69 @@ struct SocialPostHTTP {
         let response = try await send(request, part: .page)
         try Task.checkCancellation()
         return try SocialPublicPost.parse(response.data, for: page, requested: link)
+    }
+
+    func photo(_ address: URL, from page: SocialPostLink) async throws -> Data {
+        guard page.platform == .tiktok, !page.isShort, page.url.path.contains("/photo/"),
+              SocialPublicPost.photoURL(address.absoluteString) == address else { throw RecipeImportError.unsupported }
+        var request = URLRequest(url: address, timeoutInterval: 8)
+        request.setValue("image/jpeg,image/png,image/webp", forHTTPHeaderField: "Accept")
+        request.setValue(page.identity, forHTTPHeaderField: "Referer")
+        return try await send(request, part: .photo).data
+    }
+
+    func subtitles(_ post: SocialPublicPost) async -> String? {
+        guard post.page.platform == .tiktok, post.movie != nil, let address = post.subtitles,
+              SocialPublicPost.movieURL(address.absoluteString, for: .tiktok) == address else { return nil }
+        var request = URLRequest(url: address, timeoutInterval: 4)
+        request.setValue("text/vtt", forHTTPHeaderField: "Accept")
+        request.setValue(post.page.identity, forHTTPHeaderField: "Referer")
+        guard let reply = try? await send(request, part: .subtitles) else { return nil }
+        return Self.cueText(reply.data)
+    }
+
+    static func cueText(_ data: Data) -> String? {
+        guard data.count <= Part.subtitles.limit, let text = String(data: data, encoding: .utf8),
+              !text.contains("\0") else { return nil }
+        let blocks = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}\n "))
+            .components(separatedBy: "\n\n").filter { !$0.recipeTrim.isEmpty }
+        guard (2...257).contains(blocks.count), blocks.first == "WEBVTT" else { return nil }
+        var lines = [String]()
+        var previous = -1.0
+        for block in blocks.dropFirst() {
+            var rows = block.split(separator: "\n").map(String.init)[...]
+            if rows.first?.recipeContains(#"^\d{1,5}$"#) == true { rows = rows.dropFirst() }
+            guard (2...5).contains(rows.count), let times = rows.popFirst() else { return nil }
+            let groups = times.recipeGroups(#"^(?:00:)?([0-2]\d):([0-5]\d\.\d{3}) --> (?:00:)?([0-2]\d):([0-5]\d\.\d{3})$"#).compactMap(Double.init)
+            guard groups.count == 4 else { return nil }
+            let start = groups[0] * 60 + groups[1], end = groups[2] * 60 + groups[3]
+            let line = rows.joined(separator: " ").recipeTrim
+            guard previous <= start, start < end, end <= SocialPublicPost.maxSeconds + 1, !line.isEmpty,
+                  line.utf8.count <= 640, !line.recipeContains(#"[<>]|https?://|[\p{Cc}]"#) else { return nil }
+            previous = start
+            lines.append(line)
+        }
+        let joined = lines.joined(separator: " ")
+        return joined.utf8.count <= 8192 ? joined : nil
+    }
+
+    /// Bound both the transfer and decoded dimensions. Inspect the actual
+    /// image type before handing any public bytes to the text recognizer.
+    static func slideText(_ data: Data) throws -> String {
+        guard !data.isEmpty, data.count <= Part.photo.limit,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              [UTType.jpeg, .png, .webP].contains(where: { $0.identifier == type }),
+              CGImageSourceGetCount(source) == 1,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              (1...8192).contains(width), (1...8192).contains(height), width * height <= 24_000_000
+        else { throw RecipeImportError.unsupported }
+        let image = try RecipeSourceLoader.thumbnail(data, size: 2048)
+        do { return try RecipeSourceLoader.recognizedText(in: image) }
+        catch RecipeImportError.unreadable { return "" }
     }
 
     func download(_ post: SocialPublicPost, to file: URL) async throws {

@@ -22,7 +22,7 @@ existing inbox. An export never changes the active owner or drains work.
 
 In the [on-device video test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test),
 choosing Mugshot for a supported public link starts a direct request.
-The source platform and its playback host see the device's network address
+The source platform and its media hosts see the device's network address
 and request. The app strips tracking parameters from the post URL. A
 signed-out, ephemeral session can use its own temporary site cookies.
 No login cookies, web view, shared credential store or disk HTTP cache
@@ -35,6 +35,18 @@ A forced termination can leave protected files in the system temp folder.
 The app does not persist playback URLs, frame text, speech transcripts or
 the original caption in the ticket. Recipe details, creator, source link
 and applicable place clues follow the usual private import rules.
+
+Build 47 can request the same public TikTok post's photo metadata,
+checking its ID, creator, visibility and photo list. It can request up to
+ten ordered stills from validated TikTok hosts. Each is at most 4 MiB and
+24 megapixels, with a maximum side of 8192 pixels. The reader examines
+one thumbnail at a time, at most 2048 pixels on its longest side.
+If the written video caption is insufficient, the reader can also check
+an English WebVTT track offered for that video, capped at 64 KiB.
+Photo and subtitle requests reject redirects. These inputs stay in memory.
+The inbox keeps no slide images, raw text, timed cues or media URLs.
+An optional source label distinguishes recovered drafts for manual review.
+Existing bookmarks can be checked on request without changing owners.
 
 Only **Save when ready**, a matching early confirmation or an explicit
 retry can schedule a new on-device read in the owning app. The temporary

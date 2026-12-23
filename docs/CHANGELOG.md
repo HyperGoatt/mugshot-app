@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Recover recipes from TikTok slides, speech and captions
+
+- Development 0.5.3 (47) reads eligible public TikTok photo posts in order.
+  It can follow a recipe onto the next slide, find separate drinks in
+  one caption and compare a syrup title with spoken directions.
+  Reconstructed recipes wait for confirmation. Unclear amounts stay open.
+- [Four URL-only shares](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47)
+  through the Simulator share sheet produced four drinks and seven
+  components including two linked preparations. All four bookmarks created
+  with the previous build also reached review through **Check again**.
+  The same reader recovered all four in an isolated iPhone test.
+  Build 47 launched in place after 54 files matched. The direct reader
+  remains a private, opt-in Debug test.
+
 ## 2026-12-23 — Review the cafe branch shown in a video
 
 - Development 0.5.3 (46) can find other local branches when a roundup

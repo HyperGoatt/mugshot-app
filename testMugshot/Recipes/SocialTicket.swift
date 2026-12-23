@@ -141,6 +141,22 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         return Set(places + drinks).intersection(pendingIDs)
     }
 
+    /// This button confirms only the draft currently displayed. Uncertain
+    /// inputs never become eligible for automatic saving through this path.
+    var draftForConfirmation: RecipeImport? {
+        guard findings.draftSource != nil, !findings.incomplete, media == nil, findings.cafes.isEmpty,
+              findings.recipes.count == 1, let draft = findings.recipes.first, pendingIDs.contains(draft.id),
+              draft.canSave, draft.drink.hasMethod, draft.warnings.count == 1,
+              !reviewed.contains(draft.id) else { return nil }
+        return draft
+    }
+
+    mutating func confirmDraft(_ id: UUID) {
+        guard draftForConfirmation?.id == id else { return }
+        reviewed.insert(id)
+        confirm(.selection)
+    }
+
     /// The sender supplied a single, measured recipe in a collapsed caption.
     /// Its review action is explicit. It never qualifies for unattended saving.
     var captionForConfirmation: RecipeImport? {

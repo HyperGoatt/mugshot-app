@@ -41,6 +41,17 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+Build 47 also supports [public TikTok photo posts](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47).
+**Checking photo** shows progress through the set. Expand a recipe to
+review ingredients and steps, then choose which drinks and components
+to keep. A homemade preparation can stay linked to its drink while the
+original drink keeps its own dose. Instructions can span adjacent slides.
+For a narrated syrup, a title and spoken directions must agree.
+Missing amounts are left open. Reconstructed recipes always require
+confirmation, including after **Save when ready**. For an earlier bookmark,
+use **Saved → Shared posts → Saved links → Check post → Check again**.
+Return to **To review** for the results. A repeat keeps earlier selections.
+
 In build 46, a city-only cafe roundup that finds just one named branch
 can check other addresses near that result. A single matching name can
 show **Matches the sign**. The person still chooses a branch. Opening an

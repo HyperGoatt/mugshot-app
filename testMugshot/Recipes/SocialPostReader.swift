@@ -52,7 +52,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
     /// These details are transient. Neither the film text nor a transcript
     /// goes in the private bookmark, the saved cafe or the recipe.
     struct Reading: Sendable {
-        enum Stage: Sendable { case caption, video, frames, captionOnly, partial }
+        enum Stage: Sendable { case caption, video, frames, photos, captionOnly, partial }
         let findings: SocialFindings
         let stage: Stage
         var signs: [String: String] = [:]
@@ -409,7 +409,8 @@ struct SocialPostRequest: Sendable {
     }
 
     @MainActor
-    func resolve(_ ticket: SocialTicket, wait: TimeInterval, finalOnly: Bool = false) async throws
+    func resolve(_ ticket: SocialTicket, wait: TimeInterval, finalOnly: Bool = false,
+                 progress: SocialDeviceReader.Progress? = nil) async throws
         -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
         guard ticket.owner == owner, ticket.source == link.url.absoluteString,
               try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
@@ -419,7 +420,7 @@ struct SocialPostRequest: Sendable {
         case .device(let device):
             guard ticket.sharedReadSession == nil,
                   (!ticket.checkingConfirmedRecipe && ticket.media == nil) || ticket.readOnDevice == true else { return nil }
-            reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing)
+            reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing, progress: progress)
         case .paired(let reader):
             guard ticket.readOnDevice == nil, inbox.reader(owner: owner) == reader else {
                 throw RecipeImportError.changedAccount

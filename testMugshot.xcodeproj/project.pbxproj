@@ -155,6 +155,8 @@
 				Recipes/SocialPostHTTP.swift,
 				Recipes/SocialPostReader.swift,
 				Recipes/SocialPublicPost.swift,
+				Recipes/SocialRecipeDrafts.swift,
+				Recipes/SocialPhotoRecipes.swift,
 				Recipes/SocialReviewView.swift,
 				Recipes/SocialQueue.swift,
 				Recipes/SocialTicket.swift,

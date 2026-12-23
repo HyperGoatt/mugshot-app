@@ -35,7 +35,7 @@ struct SocialDeviceReaderTests {
         return Data("<html><script type=\"application/json\" id=\"\(id)\">\(inline)</script></html>".utf8)
     }
 
-    private func tiktok(_ changes: Fields = [:], status: Int = 0) throws -> SocialPublicPost {
+    private func tiktok(_ changes: Fields = [:], status: Int = 0, photo: Bool = false) throws -> SocialPublicPost {
         let video: Fields = ["duration": 30, "bitrateInfo": [
             ["CodecType": "h264", "PlayAddr": ["DataSize": "9000", "UrlList": [movie]]]
         ]]
@@ -46,7 +46,73 @@ struct SocialDeviceReaderTests {
         item.merge(changes, uniquingKeysWith: { _, new in new })
         let detail: Fields = ["statusCode": status, "itemInfo": ["itemStruct": item]]
         let data = try page(["__DEFAULT_SCOPE__": ["webapp.video-detail": detail]])
-        return try SocialPublicPost.parse(data, for: #require(SocialPostLink(post)), requested: #require(SocialPostLink(source)))
+        let target = photo ? post.replacingOccurrences(of: "/video/", with: "/photo/") : post
+        return try SocialPublicPost.parse(data, for: #require(SocialPostLink(target)), requested: #require(SocialPostLink(source)))
+    }
+
+    private let image = "https://p22-common-sign.tiktokcdn-us.com/picture/item.jpeg?token=fake"
+
+    @Test func albumAccessRequiresTheOriginalCreatorIDAndPhotoPayload() throws {
+        let entry: Fields = ["imageURL": ["urlList": [movie, image]]]
+        let gallery: Fields = ["title": "Syrups", "images": [entry, ["imageURL": ["urlList": [movie]]]]]
+        let set = try tiktok(["imagePost": gallery, "desc": "Two batches"], photo: true)
+        #expect(set.credit.canonical == "https://www.tiktok.com/@baker/photo/742")
+        #expect(SocialPublicPost.detailURL(set.page)?.absoluteString == post)
+        #expect(set.movie == nil && set.caption == "Syrups\nTwo batches")
+        #expect(set.album?.pages.count == 2 && set.album?.pages.first??.absoluteString == image)
+        #expect(set.album?.pages.compactMap { $0 }.count == 1)
+        let long = try tiktok(["imagePost": ["images": Array(repeating: entry, count: 14)]], photo: true)
+        #expect(long.album?.pages.count == 10 && long.album?.truncated == true)
+        for fields: Fields in [["id": "740"], ["privateItem": true], ["secret": true], ["takeDown": 1],
+                               ["isProhibited": true], ["forFriend": true], ["isReviewing": true],
+                               ["author": ["uniqueId": "baker", "privateAccount": true]],
+                               ["author": ["uniqueId": "owner", "privateAccount": false]]] {
+            var info = fields
+            info["imagePost"] = gallery
+            #expect(throws: RecipeImportError.self) { try tiktok(info, photo: true) }
+        }
+        #expect(throws: RecipeImportError.self) { try tiktok(photo: true) }
+        #expect(throws: RecipeImportError.self) { try tiktok(["imagePost": gallery]) }
+    }
+
+    @Test func photoChecksRejectWrongHostsNonImagesAndOversizedFiles() throws {
+        for wrong in [movie, igMovie, "https://127.0.0.1/x", "http://p1.tiktokcdn.com/i",
+                      "https://p4.tiktokcdn.com.example.com/i", "https://p2.tiktokcdn-us.com:443/i",
+                      "https://x@p2.tiktokcdn.com/i", "https://p3.tiktokcdn.com/test#x"] {
+            #expect(SocialPublicPost.photoURL(wrong) == nil)
+        }
+        let link = try #require(URL(string: image))
+        func response(_ mime: String, _ length: Int, code: Int = 200) throws -> HTTPURLResponse {
+            try #require(HTTPURLResponse(url: link, statusCode: code, httpVersion: nil,
+                                         headerFields: ["Content-Type": mime, "Content-Length": "\(length)"]))
+        }
+        let part = SocialPostHTTP.Part.photo
+        #expect(try part.allows(response("image/jpeg", part.limit)))
+        #expect(try !part.allows(response("image/png", part.limit + 1)))
+        #expect(try !part.allows(response("image/jpeg", 512, code: 302)))
+        #expect(try !part.allows(response("text/html", 22)))
+        #expect(throws: RecipeImportError.self) { try SocialPostHTTP.slideText(Data("<html>Not a photo".utf8)) }
+    }
+
+    @Test func timedTextRequiresBoundedEnglishCuesOnAnEligibleClip() throws {
+        func check(_ address: String, language: String = "eng-US", seconds: Int = 30, size: Int = 200) throws -> URL? {
+            let track: Fields = ["Format": "webvtt", "Url": address, "LanguageCodeName": language, "Size": "\(size)"]
+            return try tiktok(["video": ["duration": seconds, "playAddr": movie, "subtitleInfos": [track]]]).subtitles
+        }
+        #expect(try check(movie) != nil)
+        #expect(try check(image) == nil)
+        #expect(try check(movie, language: "spa") == nil)
+        #expect(try check(movie, seconds: 121) == nil)
+        #expect(try check(movie, size: 65_537) == nil)
+        let start = "WEBVTT\n\n00:00:00.500 --> 00:00:03.000\n"
+        let valid = start + "Add water.\n\n2\n00:03.000 --> 00:06.500\nMash\nthe fruit.\n"
+        #expect(SocialPostHTTP.cueText(Data(valid.utf8)) == "Add water. Mash the fruit.")
+        #expect(SocialPostHTTP.cueText(Data(valid.replacingOccurrences(of: "\n", with: "\r\n").utf8)) == "Add water. Mash the fruit.")
+        for malformed in ["<html>", "WEBVTT", "WEBVTT\n\nno times", start + "https://example.com",
+                          start + "<img src='x'>", valid.replacingOccurrences(of: "06.500", with: "01.000"),
+                          valid.replacingOccurrences(of: "00:06", with: "03:06"), start + String(repeating: "a", count: 70_000)] {
+            #expect(SocialPostHTTP.cueText(Data(malformed.utf8)) == nil)
+        }
     }
 
     private func instagram(_ changes: Fields = [:], gated: Bool = false) throws -> SocialPublicPost {
@@ -98,7 +164,7 @@ struct SocialDeviceReaderTests {
         #expect(result == direct)
         let shortReel = try #require(SocialPostLink("https://www.instagram.com/share/reel/Fresh"))
         #expect(try SocialPublicPost.destination(reel, for: shortReel).identity.hasSuffix("/reel/AnotherReel"))
-        for bad in [source, reel, "http://www.tiktok.com/@baker/video/742", "https://www.tiktok.com/@baker/photo/742",
+        for bad in [source, reel, "http://www.tiktok.com/@baker/video/742", "https://www.tiktok.com/@baker/photo/noID",
                     "https://www.tiktok.com:443/@baker/video/742", "https://www.tiktok.com.evil.test/@baker/video/742",
                     "https://www.instagram.com/share/p/photo", "https://127.0.0.1/video"] {
             #expect(throws: RecipeImportError.self) { try SocialPublicPost.destination(bad, for: tiny) }
@@ -273,6 +339,73 @@ struct SocialDeviceReaderTests {
         let offline = SocialDeviceReader(load: { _ in unknown }, inspect: { _ in throw URLError(.timedOut) })
         await #expect(throws: URLError.self) {
             try await offline.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+    }
+
+    @Test func aMissedPhotoCannotTriggerAFalseSuccessOrCrossLibraryBoundaries() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(source))
+        let entry: Fields = ["imageURL": ["urlList": [image]]]
+        let clip = try tiktok(["imagePost": ["images": [entry]], "desc": ""], photo: true)
+        let failed = SocialDeviceReader(load: { _ in clip }, photo: { _, _ in throw URLError(.timedOut) },
+                                        inspect: { _ in Issue.record("Opened a photo as a movie"); return .init() })
+        await #expect(throws: URLError.self) {
+            try await failed.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+        let invalid = SocialDeviceReader(load: { _ in clip }, photo: { _, _ in Data("not an image".utf8) },
+                                         inspect: { _ in .init() })
+        await #expect(throws: RecipeImportError.self) {
+            try await invalid.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+        let changed = SocialDeviceReader(load: { _ in clip }, photo: { _, _ in
+            try inbox.activate("user." + UUID().uuidString)
+            return Data()
+        }, inspect: { _ in .init() })
+        do {
+            _ = try await changed.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            Issue.record("Old owner received a photo result")
+        } catch RecipeImportError.changedAccount { }
+        try inbox.activate("guest")
+        let unrelated = try #require(SocialPostLink("https://www.tiktok.com/@someone/photo/100"))
+        let mismatched = SocialDeviceReader(load: { _ in clip }, photo: { _, _ in
+            Issue.record("Fetched another post’s photos")
+            return Data()
+        }, inspect: { _ in .init() })
+        await #expect(throws: RecipeImportError.self) {
+            try await mismatched.read(unrelated, owner: "guest", inbox: inbox, finalOnly: false)
+        }
+        #expect(try inbox.socialReport(owner: "guest").tickets.isEmpty)
+    }
+
+    @Test func optionalSubtitleCuesNeedDecodedFramesAndNeverEnterTheReviewFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(source))
+        let track: Fields = ["Url": movie, "Format": "webvtt", "Size": 286, "LanguageCodeName": "en"]
+        let clip = try tiktok(["desc": "At home", "video": ["duration": 20, "playAddr": movie, "subtitleInfos": [track]]])
+        let narration = "Today we make peach, brown sugar coffee syrup. Water. Simmer for 9 minutes. Add a cup of sugar. Let it dissolve. Add a squeeze of lime juice."
+        let title = SocialEvidence(kind: .frame, position: 1, text: "peach brown sugar syrup")
+        let valid = SocialDeviceReader(load: { _ in clip }, subtitles: { _ in narration },
+                                       inspect: { _ in .init(evidence: [title], framesDecoded: 1, speechUnavailable: true) })
+        let read = try await valid.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        #expect(read.stage == .video)
+        let recipe = try #require(read.findings.recipes.first)
+        #expect(recipe.drink.items.map(\.name) == ["peach", "water", "brown sugar", "lime juice"])
+        var ticket = SocialTicket(owner: "guest", source: source, findings: read.findings)
+        ticket.confirm(.whenReady)
+        let written = try inbox.submitSocial(ticket)
+        #expect(written.readyIDs(automatic: true).isEmpty)
+        let json = String(decoding: try JSONEncoder().encode(written), as: UTF8.self)
+        #expect(!json.contains("Today we make") && !json.contains("expires=123"))
+        let failed = SocialDeviceReader(load: { _ in clip }, subtitles: { _ in narration },
+                                        inspect: { _ in .init(evidence: [title], framesDecoded: 0) })
+        await #expect(throws: RecipeImportError.self) {
+            try await failed.read(link, owner: "guest", inbox: inbox, finalOnly: true)
         }
     }
 
