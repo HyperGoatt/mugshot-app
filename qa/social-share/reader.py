@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Foreground macOS test reader for a closed set of approved posts.
+"""Foreground macOS test reader for a fixed list or one explicitly shared public video at a time.
 
-Apple developer tools carry a request number and a sealed reply. No public routes,
-account cookies, URLs from the network, third-party AI or hosted writes.
+Apple developer tools carry a slot or a sealed request and a sealed reply.
+No network listener, account cookies, third-party AI or hosted writes.
 """
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import argparse
 import base64
 import concurrent.futures
 import dataclasses
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -18,10 +20,16 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from uuid import UUID, uuid4
+
+if __name__ == "__main__":
+    # The development kit uses python -I, which omits the script directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shared_video
 
 MAX_BYTES = 48 * 1024 * 1024
 MAX_TEXT = 8192
@@ -259,24 +267,34 @@ def collect(item, folder, publish, model, vision):
 
     start = time.monotonic()
     caption = None
+    dynamic = isinstance(item, shared_video.Post)
+    target = item.resolve() if dynamic else item
+    canonical = None
 
     def verify(info, *, incomplete=False):
-        nonlocal caption
+        nonlocal caption, canonical
         if incomplete:
             return
-        if not item.matches(info):
+        if dynamic:
+            canonical = target.canonical(info)
+        elif item.matches(info):
+            canonical = item.canonical
+        else:
             return "Unexpected identity"
         caption = clean(info.get("description") or "", MAX_TEXT)
         if caption:
             print(f"{item.platform} caption · {round(time.monotonic()-start, 2)}s", flush=True)
-            publish({"state": "caption", "caption": caption})
+            publish({"state": "caption", "caption": caption, "canonical": canonical})
+        if (info.get("duration") or 0) > 120:
+            return "Movie exceeds the local processing limit"
         return None
 
     def progress(event):
         if event.get("downloaded_bytes", 0) > MAX_BYTES:
             raise ValueError("File is too large")
 
-    # The caller cannot choose a URL, executable, arguments or output path.
+    # A short URL has already resolved to a concrete, validated video in shared mode.
+    # No caller-supplied executable, arguments or output path.
     options = {
         "format": "best[ext=mp4][protocol=https]/bestvideo[ext=mp4][protocol=https]+bestaudio[ext=m4a][protocol=https]",
         "outtmpl": str(folder / "source.%(ext)s"), "merge_output_format": "mp4",
@@ -287,20 +305,34 @@ def collect(item, folder, publish, model, vision):
         "match_filter": verify, "progress_hooks": [progress], "max_filesize": MAX_BYTES,
     }
     with yt_dlp.YoutubeDL(options) as client:
-        info = client.extract_info(item.source, download=True)
+        info = client.extract_info(target.source, download=True)
     movie = folder / "source.mp4"
-    if (not info or caption is None or not item.matches(info) or movie.is_symlink()
+    if (not info or caption is None or (target.canonical(info) != canonical if dynamic else not item.matches(info))
+            or movie.is_symlink()
             or not movie.is_file() or not 0 < movie.stat().st_size <= MAX_BYTES):
         raise ValueError("Missing verified media")
     result = evidence(movie, folder, model, vision)
     print(f'{item.platform} verified · {result["sampled"]} frames · {len(result["speech"])} '
           f'speech characters · {round(time.monotonic()-start, 2)}s', flush=True)
-    return {"state": "ready", "caption": caption, **for_review(caption, result)}
+    return {"state": "ready", "caption": caption, "canonical": canonical, **for_review(caption, result)}
 
 
 GROUP = "group.co.mugshot.app.candlewood"
 NONCE = r"[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}"
 SLOT = r"(?:[0-9]|1[0-9]|2[0-3])"
+TOKEN = r"s[0-9a-f]{64}"
+REQUEST = re.compile(rf"({TOKEN})-({NONCE})\.ask")
+
+
+def shared_keys():
+    return {field: base64.b64encode(secrets.token_bytes(32)).decode() for field in ("key", "lookupKey")}
+
+
+def shared_packet(vision, session, name, key, body, *, opening):
+    fields = dict(session=str(session).upper(), name=name, key=key, body=base64.b64encode(body).decode())
+    mode = "--open-request" if opening else "--seal-shared"
+    return subprocess.run([vision, mode], input=json.dumps(fields).encode(), check=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=6).stdout
 
 
 def seal(vision, session, slot, key, body):
@@ -311,7 +343,7 @@ def seal(vision, session, slot, key, body):
 
 
 class Exchange:
-    """The paired Mac can see only this session's request names. No phone-supplied URL or path."""
+    """Use only this session's cache. Copy only bounded, named, encrypted requests in shared mode."""
 
     def __init__(self, session, *, device=None, simulator=None):
         if not isinstance(session, UUID) or bool(device) == bool(simulator):
@@ -346,7 +378,10 @@ class Exchange:
         with tempfile.TemporaryDirectory() as temp:
             file = Path(temp) / "names.json"
             self.apple("info", "files", "--subdirectory", self.folder, "--no-recurse", "--json-output", file)
-            return {entry["name"] for entry in json.loads(file.read_bytes())["result"]["files"]}
+            return {entry["name"] for entry in json.loads(file.read_bytes())["result"]["files"]
+                    if not REQUEST.fullmatch(entry["name"]) or
+                    (entry["resources"].get("isDirectory") is False and not entry["resources"].get("isSymbolicLink")
+                     and 29 <= entry["metadata"]["size"] <= 540)}
 
     @staticmethod
     def requests(names, limit):
@@ -359,8 +394,26 @@ class Exchange:
                 result.add((int(match[1]), match[2]))
         return result
 
+    def get(self, name):
+        if not REQUEST.fullmatch(name):
+            raise ValueError("Incorrect request name")
+
+        def read(path):
+            if path.is_symlink() or not path.is_file() or not 29 <= path.stat().st_size <= 540:
+                raise ValueError("Invalid request")
+            return path.read_bytes()
+
+        if self.local:
+            if self.local.is_symlink():
+                raise OSError("Unexpected simulator cache")
+            return read(self.local / name)
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "input"
+            self.apple("copy", "from", "--source", self.folder + "/" + name, "--destination", target)
+            return read(target)
+
     def put(self, name, body):
-        if not re.fullmatch(rf"{SLOT}-(?:(?:result|caption)\.box|{NONCE}\.failed)", name):
+        if not re.fullmatch(rf"(?:{SLOT}|{TOKEN})-(?:(?:result|caption)\.box|{NONCE}\.failed)", name):
             raise ValueError("Incorrect result name")
         if not 29 <= len(body) <= 131100:
             raise ValueError("Invalid result size")
@@ -388,8 +441,15 @@ class Service:
     def complete(self):
         return all(f"{i}-result.box" in self.sent for i in range(len(self.jobs)))
 
+    def requests(self, names):
+        return self.transport.requests(names, len(self.jobs))
+
+    def reply(self, i, name, state):
+        body = json.dumps(dict(state, canonical=self.jobs[i].item.canonical), ensure_ascii=False).encode()
+        return seal(self.vision, self.transport.session, i, self.posts[i]["key"], body)
+
     def step(self, names):
-        requests = self.transport.requests(names, len(self.jobs))
+        requests = self.requests(names)
         for request in sorted(requests - self.seen):
             i, _ = request
             if f"{i}-result.box" not in self.sent:
@@ -405,11 +465,9 @@ class Service:
             failed = state["state"] == "unavailable" or (state["state"] == "caption" and state.get("partial"))
             name = f"{i}-{nonce}.failed" if failed else f"{i}-result.box" if state["state"] == "ready" else f"{i}-caption.box"
             if name not in self.sent:
-                body = json.dumps(dict(state, canonical=job.item.canonical), ensure_ascii=False).encode()
-                secured = seal(self.vision, self.transport.session, i, self.posts[i]["key"], body)
                 try:
-                    self.transport.put(name, secured)
-                except (OSError, subprocess.TimeoutExpired):
+                    self.transport.put(name, self.reply(i, name, state))
+                except (OSError, subprocess.SubprocessError):
                     continue
                 self.sent.add(name)
                 print(f"Delivered {job.item.platform} {state['state']}.", flush=True)
@@ -417,9 +475,58 @@ class Service:
                 self.pending.discard((i, nonce))
 
 
+class SharedService(Service):
+    """Only an authenticated request can start a job. Pairing alone does no work."""
+
+    def __init__(self, transport, access, vision, create):
+        super().__init__(transport, {}, [], vision)
+        self.access = access
+        self.create = create
+        self.lookup = base64.b64decode(access["lookupKey"], validate=True)
+
+    @property
+    def complete(self):
+        # A person can choose a different video until they stop the test or the session expires.
+        return False
+
+    def requests(self, names):
+        result = set()
+        if "ready" not in names:
+            return result
+        for name in sorted(names):
+            match = REQUEST.fullmatch(name)
+            if not match or match.groups() in self.seen:
+                continue
+            token, nonce = match.groups()
+            if len(self.pending) + len(result) >= 8:
+                break
+            try:
+                packet = self.transport.get(name)
+                data = shared_packet(self.vision, self.transport.session, name, self.access["key"], packet, opening=True)
+                expected = "s" + hmac.new(self.lookup, data, hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(token, expected):
+                    raise ValueError("Request identity mismatch")
+                item = shared_video.Post.parse(data.decode("ascii"))
+            except (OSError, subprocess.TimeoutExpired):
+                continue  # Retry the same transfer when the device is available.
+            except (ValueError, subprocess.CalledProcessError):
+                self.seen.add((token, nonce))
+                continue
+            if token not in self.jobs:
+                self.jobs[token] = self.create(item)
+            result.add((token, nonce))
+        return result
+
+    def reply(self, i, name, state):
+        body = json.dumps({"canonical": "", **state}, ensure_ascii=False).encode()
+        return shared_packet(self.vision, self.transport.session, name, self.access["key"], body, opening=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--approved", required=True, type=Path, help="Private, operator-verified JSON array")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--approved", type=Path, help="Private, operator-verified JSON array")
+    mode.add_argument("--shared-videos", action="store_true", help="Read public videos actively shared in this test")
     parser.add_argument("--pair", required=True, type=Path, help="Create one private pairing outside the repo")
     parser.add_argument("--model", required=True, type=Path, help="Installed whisper.cpp model")
     parser.add_argument("--vision", required=True, type=Path, help="Compiled ReadFrames executable")
@@ -428,14 +535,14 @@ def main():
     target.add_argument("--simulator", help="Dedicated iOS Simulator identifier")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    if any(x.resolve().is_relative_to(root) for x in [args.approved, args.pair]):
+    if any(x is not None and x.resolve().is_relative_to(root) for x in [args.approved, args.pair]):
         parser.error("Keep approvals and pairing outside the checkout")
     if (not args.model.is_file() or not os.access(args.vision, os.X_OK) or
             not all(shutil.which(name) for name in ("ffmpeg", "ffprobe", "whisper-cli"))):
         parser.error("Install the local runtime before pairing")
     os.umask(0o077)
     os.environ["YTDLP_NO_PLUGINS"] = "1"
-    items = load_grants(args.approved.read_text())
+    items = load_grants(args.approved.read_text()) if args.approved else []
     # Refuse to start if the private runtime is missing.
     import yt_dlp
     if not hasattr(yt_dlp, "YoutubeDL"):
@@ -448,15 +555,23 @@ def main():
     transport = Exchange(session, device=args.device, simulator=args.simulator)
     with (tempfile.TemporaryDirectory() as temporary,
           concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool):
-        jobs = [Job(item, pool, fetch, temporary) for item in items]
         posts = [dict(source=item.source, canonical=item.canonical,
                       key=base64.b64encode(secrets.token_bytes(32)).decode()) for item in items]
-        service = Service(transport, jobs, posts, args.vision)
         expires = int(time.time()) + TTL
-        encoded = json.dumps(dict(session=str(session).upper(), posts=posts, expires=expires))
+        pairing = dict(session=str(session).upper(), posts=posts, expires=expires)
+        if args.shared_videos:
+            pairing["shared"] = shared_keys()
+            service = SharedService(transport, pairing["shared"], args.vision,
+                                    lambda item: Job(item, pool, fetch, temporary))
+            mode_label = "public videos you share during this test"
+        else:
+            jobs = [Job(item, pool, fetch, temporary) for item in items]
+            service = Service(transport, jobs, posts, args.vision)
+            mode_label = f"{len(items)} approved posts"
+        encoded = json.dumps(pairing)
         with args.pair.open("x") as handle:
             handle.write(encoded)
-        print(f"Waiting for Mugshot with {len(items)} approved posts.", flush=True)
+        print(f"Waiting for Mugshot with {mode_label}.", flush=True)
         connected = False
         try:
             while time.time() < expires and not service.complete:
@@ -466,7 +581,8 @@ def main():
                     names = set()
                 if "ready" in names:
                     if not connected:
-                        print("Mugshot connected. Share an approved post.", flush=True)
+                        print("Mugshot connected. Share a public video." if args.shared_videos else
+                              "Mugshot connected. Share an approved post.", flush=True)
                         connected = True
                     service.step(names)
                 if not service.complete:

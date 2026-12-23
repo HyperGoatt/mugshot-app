@@ -85,7 +85,9 @@ reservation contract runs in `qa/pglite/check-social-read.mjs`. Check
 controls live under Developer settings. The local report reader and tests
 are in [qa/social-share](../qa/social-share), alongside the optional
 foreground Mac reader, Vision and CryptoKit helper and development
-pairing utility.
+pairing utility. The optional public video mode validates one shared link,
+its redirect and the source metadata in `shared_video.py`. Its checks are
+in `test_shared_video.py`.
 
 ## App entry and shell
 

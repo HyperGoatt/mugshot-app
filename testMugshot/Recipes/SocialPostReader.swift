@@ -3,12 +3,51 @@ import Foundation
 @preconcurrency import LinkPresentation
 import CryptoKit
 
-/// Short-lived, operator-installed development pairing. The iOS app cannot
-/// request an arbitrary download. The Mac sees only a slot number and a random request ID.
+/// A time-limited development pairing supports either a fixed list of posts
+/// or public videos sent from the share sheet. The operator chooses one mode.
 struct SocialPostReader: Codable, Equatable, Sendable {
     let session: UUID
     let expires: TimeInterval
     let posts: [Post]
+    var shared: Shared?
+
+    /// A separate, opt-in session for links actively shared from the system sheet.
+    /// The reader indexes repeat requests without putting the URL in a filename.
+    struct Shared: Codable, Equatable, Sendable {
+        let key: Data
+        let lookupKey: Data
+
+        func token(for link: SocialPostLink) -> String {
+            let digest = HMAC<SHA256>.authenticationCode(for: Data(link.identity.utf8), using: SymmetricKey(data: lookupKey))
+            return "s" + digest.map { String(format: "%02x", $0) }.joined()
+        }
+
+        private func context(_ session: UUID, _ name: String) -> Data {
+            Data("MugshotReader-v2/\(session.uuidString)/\(name)".utf8)
+        }
+
+        func seal(_ bytes: Data, session: UUID, name: String) throws -> Data {
+            let sealed = try AES.GCM.seal(bytes, using: SymmetricKey(data: key), authenticating: context(session, name))
+            guard let result = sealed.combined else { throw RecipeImportError.unavailable }
+            return result
+        }
+
+        func open(_ bytes: Data, session: UUID, name: String) throws -> Data {
+            guard (29...131100).contains(bytes.count) else { throw RecipeImportError.unreadable }
+            return try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: SymmetricKey(data: key),
+                                    authenticating: context(session, name))
+        }
+
+        func decode(_ bytes: Data, for link: SocialPostLink, finalOnly: Bool) throws -> Reading? {
+            let response = try JSONDecoder().decode(Response.self, from: bytes)
+            if response.state == .unavailable { throw RecipeImportError.unavailable }
+            guard let target = SocialPostLink(response.canonical), !target.isShort, target.isVideoShare else {
+                throw RecipeImportError.unsupported
+            }
+            let post = Post(source: link.url.absoluteString, canonical: response.canonical, key: key)
+            return try post.decode(response, for: link, finalOnly: finalOnly)
+        }
+    }
 
     /// These details are transient. Neither the film text nor a transcript
     /// goes in the private bookmark, the saved cafe or the recipe.
@@ -31,7 +70,10 @@ struct SocialPostReader: Codable, Equatable, Sendable {
 
         func decode(_ bytes: Data, for input: SocialPostLink, finalOnly: Bool = false) throws -> Reading? {
             guard (1...131_072).contains(bytes.count) else { throw RecipeImportError.tooLarge }
-            let response = try JSONDecoder().decode(Response.self, from: bytes)
+            return try decode(JSONDecoder().decode(Response.self, from: bytes), for: input, finalOnly: finalOnly)
+        }
+
+        fileprivate func decode(_ response: Response, for input: SocialPostLink, finalOnly: Bool) throws -> Reading? {
             guard response.canonical == canonical, let credit, credit.valid(for: input.url.absoluteString) else {
                 throw RecipeImportError.unsupported
             }
@@ -98,7 +140,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
         }
     }
 
-    private struct Response: Decodable {
+    fileprivate struct Response: Decodable {
         enum State: String, Decodable { case reading, caption, ready, unavailable }
         struct Frame: Decodable {
             let position: Int
@@ -115,7 +157,11 @@ struct SocialPostReader: Codable, Equatable, Sendable {
 
     var valid: Bool {
         let remaining = expires - Date.now.timeIntervalSince1970
-        guard remaining > 0, remaining <= 21_660, (1...24).contains(posts.count) else { return false }
+        guard remaining > 0, remaining <= 21_660 else { return false }
+        if let shared {
+            return posts.isEmpty && shared.key.count == 32 && shared.lookupKey.count == 32 && shared.key != shared.lookupKey
+        }
+        guard (1...24).contains(posts.count) else { return false }
         var keys = Set<Data>(), sources = Set<String>(), destinations = Set<String>()
         for post in posts {
             guard let credit = post.credit, let approved = SocialPostLink(post.source),
@@ -170,7 +216,13 @@ struct SocialPostReader: Codable, Equatable, Sendable {
 
     func read(_ link: SocialPostLink, resolved: SocialPostLink? = nil,
               owner: String, inbox: RecipeInbox, wait: TimeInterval, finalOnly: Bool) async throws -> Reading? {
-        guard let post = post(for: link, resolved: resolved), let index = posts.firstIndex(of: post) else { return nil }
+        guard valid else { throw RecipeImportError.unavailable }
+        let post = post(for: link, resolved: resolved)
+        let slot = post.flatMap { posts.firstIndex(of: $0) }
+        let index: String
+        if let slot { index = String(slot) }
+        else if let shared, link.isVideoShare { index = shared.token(for: link) }
+        else { return nil }
         let folder = exchange(in: inbox)
         let handle = "\(index)-\(UUID().uuidString)"
         let request = folder.appendingPathComponent(handle + ".ask")
@@ -187,8 +239,15 @@ struct SocialPostReader: Codable, Equatable, Sendable {
                 // A developer copy may be mid-write. Never accept a prefix,
                 // an unauthenticated file, or a reply for a different slot.
                 guard (try? SocialFiles.validateFile(url, limit: 131100)) != nil,
-                      let data = try? open(Data(contentsOf: url), slot: index) else { continue }
-                if let reading = try post.decode(data, for: link, finalOnly: finalOnly) {
+                      let packet = try? Data(contentsOf: url) else { continue }
+                let response: Reading?
+                if let shared {
+                    guard let data = try? shared.open(packet, session: session, name: url.lastPathComponent) else { continue }
+                    response = try shared.decode(data, for: link, finalOnly: finalOnly)
+                } else if let slot, let post, let data = try? open(packet, slot: slot) {
+                    response = try post.decode(data, for: link, finalOnly: finalOnly)
+                } else { continue }
+                if let reading = response {
                     try Task.checkCancellation()
                     guard inbox.reader(owner: owner) == self else { throw RecipeImportError.changedAccount }
                     return reading
@@ -197,7 +256,8 @@ struct SocialPostReader: Codable, Equatable, Sendable {
             if !sent {
                 // Leave the marker when the share sheet exits. The foreground
                 // Mac can finish, and the owning app can consume the result.
-                try Data([1]).write(to: request, options: [.atomic, .completeFileProtection])
+                let body = try shared?.seal(Data(link.identity.utf8), session: session, name: request.lastPathComponent) ?? Data([1])
+                try body.write(to: request, options: [.atomic, .completeFileProtection])
                 sent = true
             }
             try await Task.sleep(for: .milliseconds(300))
@@ -241,6 +301,27 @@ extension RecipeInbox {
         }
     }
 
+    /// Recover only a previously checked clip in this owner's current session.
+    /// This lookup cannot initiate a network request or change a saved version.
+    func cachedCorrection(for prior: RecipeImport, owner: String) -> RecipeImport? {
+        guard !prior.asComponent, prior.components.isEmpty,
+              prior.drink.items.allSatisfy({ $0.amount == nil && $0.componentID == nil }),
+              prior.drink.items.contains(where: { SocialVisualEvidence.isInterfaceLabel($0.name) }),
+              let link = SocialPostLink(prior.source), let session = reader(owner: owner),
+              let access = session.shared else { return nil }
+        let name = access.token(for: link) + "-result.box"
+        let file = session.exchange(in: self).appendingPathComponent(name)
+        guard (try? SocialFiles.validateFile(file, limit: 131100)) != nil,
+              let bytes = try? access.open(Data(contentsOf: file), session: session.session, name: name),
+              let result = try? access.decode(bytes, for: link, finalOnly: true), result.stage == .video,
+              let next = SocialTicket(owner: owner, source: prior.source, findings: result.findings).captionForConfirmation,
+              !next.asComponent, next.components.isEmpty, next.creator == prior.creator,
+              next.drink.name.ingredientKey == prior.drink.name.ingredientKey,
+              next.drink.items.filter({ $0.amount != nil }).count >= 2,
+              reader(owner: owner) == session else { return nil }
+        return next
+    }
+
     func readerPath(owner: String) throws -> URL {
         try socialDirectory(owner: owner, fromShare: true) {
             $0.deletingLastPathComponent().appendingPathComponent("SocialReader-v1.pair")
@@ -272,21 +353,35 @@ extension RecipeInbox {
     }
 }
 
-/// The approved aliases resolve immediately. A fresh short share code is
-/// eligible only after Apple's preview identifies the exact approved post.
-/// Unknown URLs never leave for the reader, even with a session installed.
+private extension SocialPostLink {
+    var isVideoShare: Bool {
+        switch platform {
+        case .instagram: isShort ? !url.path.hasPrefix("/share/p/") : identity.hasPrefix("https://www.instagram.com/reel/")
+        case .tiktok: isShort || url.path.contains("/video/")
+        }
+    }
+}
+
+/// Only a new share can initiate a public video read. A deferred request
+/// belongs to that same owner and pairing, never a future session.
 struct SocialPostRequest: Sendable {
     let link: SocialPostLink
     let reader: SocialPostReader
     let inbox: RecipeInbox
     let owner: String
 
-    init?(_ ticket: SocialTicket, inbox: RecipeInbox) {
-        guard ticket.canCheckLink || ticket.media == .preview || ticket.checkingConfirmedRecipe,
-              let link = SocialPostLink(ticket.source), let reader = inbox.reader(owner: ticket.owner),
-              reader.post(for: link) != nil || (link.isShort && reader.posts.contains {
-                  SocialPostLink($0.canonical)?.platform == link.platform
-              }) else { return nil }
+    init?(_ ticket: SocialTicket, inbox: RecipeInbox, directShare: Bool = false) {
+        let pending = ticket.media == .preview || ticket.checkingConfirmedRecipe
+        guard ticket.canCheckLink || pending,
+              let link = SocialPostLink(ticket.source), let reader = inbox.reader(owner: ticket.owner) else { return nil }
+        if reader.shared != nil {
+            guard link.isVideoShare, (directShare && ticket.canCheckLink) ||
+                    (pending && ticket.sharedReadSession == reader.session) else { return nil }
+        } else {
+            guard ticket.sharedReadSession == nil, reader.post(for: link) != nil || (link.isShort && reader.posts.contains {
+                SocialPostLink($0.canonical)?.platform == link.platform
+            }) else { return nil }
+        }
         self.link = link
         self.reader = reader
         self.inbox = inbox
@@ -300,25 +395,36 @@ struct SocialPostRequest: Sendable {
             throw RecipeImportError.changedAccount
         }
         var expanded: SocialPostLink?
-        if reader.post(for: link) == nil {
-            if let credit = ticket.findings.credit, credit.valid(for: ticket.source) {
-                expanded = SocialPostLink(credit.canonical)
-            } else {
-                expanded = try await expansion()
+        if reader.shared == nil {
+            if reader.post(for: link) == nil {
+                if let credit = ticket.findings.credit, credit.valid(for: ticket.source) {
+                    expanded = SocialPostLink(credit.canonical)
+                } else {
+                    expanded = try await expansion()
+                }
+                guard expanded != nil else { return nil }
             }
-            guard expanded != nil else { return nil }
+            try Task.checkCancellation()
+            guard let post = reader.post(for: link, resolved: expanded),
+                  let target = SocialPostLink(post.canonical) else { return nil }
+            if ticket.media == nil, !ticket.checkingConfirmedRecipe,
+               let prior = try inbox.sharedPost(owner: owner, link: target),
+               prior.action != .linkOnly { return (prior, nil) }
         }
-        try Task.checkCancellation()
-        guard let post = reader.post(for: link, resolved: expanded),
-              let target = SocialPostLink(post.canonical) else { return nil }
-        if ticket.media == nil, !ticket.checkingConfirmedRecipe,
-           let prior = try inbox.sharedPost(owner: owner, link: target),
-           prior.action != .linkOnly { return (prior, nil) }
-        guard let reading = try await reader.read(link, resolved: expanded, owner: owner, inbox: inbox, wait: wait,
-                                                  finalOnly: finalOnly || ticket.media == .preview || ticket.checkingConfirmedRecipe),
-              !reading.findings.isEmpty else { return nil }
+        let finishing = finalOnly || ticket.media == .preview || ticket.checkingConfirmedRecipe
+        guard let reading = try await reader.read(link, resolved: expanded, owner: owner, inbox: inbox,
+                                                   wait: wait, finalOnly: finishing) else { return nil }
         let result = reading.findings
         try Task.checkCancellation()
+        if result.isEmpty {
+            // The sheet can explain a completed check with no matches. Deferred
+            // checks must still leave the reading state via the preview fallback.
+            return reader.shared != nil && !finishing ? (ticket, reading) : nil
+        }
+        if reader.shared != nil, ticket.media == nil, !ticket.checkingConfirmedRecipe,
+           let canonical = result.credit?.canonical, let target = SocialPostLink(canonical),
+           let prior = try inbox.sharedPost(owner: owner, link: target),
+           prior.action != .linkOnly { return (prior, nil) }
         var proposal = ticket
         if ticket.checkingConfirmedRecipe {
             proposal.finishConfirmedVideo(reading)

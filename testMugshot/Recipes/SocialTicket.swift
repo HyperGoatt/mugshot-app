@@ -39,6 +39,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     var needsLookup = false
     var media: SocialMediaKind?
     private var checkCaptionOnOpen: Bool?
+    /// Only a deferred share can resume a public video check on this pairing.
+    var sharedReadSession: UUID?
     private(set) var previewStatus: PreviewStatus?
     var requestAnalysis: Bool?
     var analysisUnavailable: Bool?
@@ -89,7 +91,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     /// A richer share can arrive under the expanded URL. Preserve the original
     /// bookmark and its verified redirect so either address reopens one receipt.
     mutating func inheritBookmark(_ previous: SocialTicket?) {
-        guard revision == 0, action != .linkOnly, let previous, previous.owner == owner,
+        guard revision == 0, action != .linkOnly, sharedReadSession == nil, let previous, previous.owner == owner,
               previous.action == .linkOnly, !previous.postKeys.isDisjoint(with: postKeys),
               let credit = previous.findings.credit, credit.valid(for: previous.source),
               findings.recipes.allSatisfy({ $0.source == source }) else { return }
@@ -176,6 +178,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     mutating func finishConfirmedVideo(_ reading: SocialPostReader.Reading?) {
         guard checkingConfirmedRecipe, let approved = findings.recipes.first else { return }
         checkCaptionOnOpen = nil
+        sharedReadSession = nil
         guard let reading, reading.stage == .video,
               reading.findings.credit == findings.credit else { return }
         let result = reading.findings
@@ -193,6 +196,22 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
+    /// A correction is a preview. The original stays on disk until the person
+    /// confirms the replacement. A late result must not change an edit.
+    mutating func previewCorrection(_ next: RecipeImport, replacing prior: RecipeImport) {
+        guard action == .review, media == nil, completed.isEmpty, reviewed.isEmpty,
+              findings.cafes.isEmpty, findings.recipes == [prior], prior.source == source,
+              next.source == source, next.creator == prior.creator, next.hasMeasuredParts else { return }
+        var repaired = prior
+        repaired.drink.items = next.drink.items
+        repaired.drink.steps = next.drink.steps
+        repaired.drink.name = next.drink.name
+        repaired.warnings = next.warnings
+        findings.recipes = [repaired]
+        findings.incomplete = false
+        findings.captionRecipe = repaired.id
+    }
+
     mutating func requestPreview() {
         guard canCheckLink else { return }
         previewStatus = nil
@@ -205,6 +224,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
               result.credit?.valid(for: source) == true,
               result.recipes.allSatisfy({ $0.source == source }) else { return }
         media = nil
+        sharedReadSession = nil
         findings = result
         needsLookup = !result.cafes.isEmpty
     }
@@ -245,6 +265,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     mutating func finishPreview(_ result: SocialFindings?) {
         guard media == .preview, action == .whenReady else { return }
         media = nil
+        sharedReadSession = nil
         let credit = result?.credit ?? findings.credit
         guard var result, !result.isEmpty else {
             confirm(.linkOnly)
@@ -285,6 +306,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             confirmed = []
         }
         checkCaptionOnOpen = nil
+        sharedReadSession = nil
         action = decision
         findings.recipes.removeAll { excluded.contains($0.id) }
         if let id = findings.captionRecipe, !findings.recipes.contains(where: { $0.id == id }) {
@@ -336,6 +358,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     mutating func clearUnfinished() {
         checkCaptionOnOpen = nil
+        sharedReadSession = nil
         findings = .init(credit: findings.credit)
         media = nil
         requestAnalysis = nil
@@ -355,6 +378,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
+              sharedReadSession == nil || media == .preview || checkingConfirmedRecipe,
               findings.credit?.valid(for: source) != false,
               checkCaptionOnOpen != true || checkingConfirmedRecipe,
               requestAnalysis != true || (mayRequestAnalysis && action == .whenReady),

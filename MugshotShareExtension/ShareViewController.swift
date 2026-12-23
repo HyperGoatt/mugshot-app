@@ -364,6 +364,19 @@ final class ShareImportViewModel: ObservableObject {
         var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
             SocialReader.read(source: source, caption: caption, supplemental: supplementary)
         }.value
+        // In the public video test, go directly to the reader for one unambiguous
+        // link. A missing host thumbnail shouldn't cost a second or mask the link.
+        guard !Task.isCancelled else { return }
+        if findings.isEmpty, movie == nil, !input.observation.incomplete, !source.isEmpty {
+            let fresh = SocialTicket(owner: owner, source: source, findings: .init())
+            let offered = previous.flatMap { $0.source == source ? $0 : nil } ?? fresh
+            if let request = SocialPostRequest(offered, inbox: inbox, directShare: true), request.reader.shared != nil {
+                recipe = RecipeReader.read(caption, source: source)
+                postRequest = request
+                social = offered
+                return
+            }
+        }
         if findings.isEmpty, let bytes = await input.hostPreview() {
             setSocialCover(bytes)
             if let text = try? await RecipeSourceLoader.text(in: bytes) {

@@ -4,12 +4,12 @@ status: current
 last_verified: 2026-12-23
 ---
 
-## Shared posts — development preview, 2026-12-22
+## Shared posts — development preview, 2026-12-23
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
 | Device check | Three build 36 iPhone checks received only links from TikTok and Instagram | 24 distinct authorized shares on physical hardware and separate repeats |
-| Paired Mac | Three authorized URLs through the build 42 Simulator share sheet. Caption first, 88 sampled frames, local speech and private saves. Both TikTok results reached the iPhone cache | Native screen and save checks, broader rights, reliability and cost at scale |
+| Paired Mac | The owner saw a checked Reel and shared a new public TikTok. Build 44 launched in place on iPhone. Readback found the earlier drink once. Four URL-only Simulator shares reached private saves. A separate correction test preserved the original version. | Physical correction acceptance, controlled device matrix, production rights, reliability and cost at scale |
 | Reading posts | Supplied caption, local image and frame text, English speech verified on one iPhone with a generated clip | Approved ordinary link access, creator rights and independent accuracy on real posts |
 | Private results | Mixed review, per-item receipts, linked batches, cafe attribution, recovery in Saved | Hosted retry and owner checks, optional list audience guarantees and release acceptance |
 

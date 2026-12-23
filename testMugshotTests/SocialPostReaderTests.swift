@@ -17,6 +17,223 @@ struct SocialPostReaderTests {
         .init(session: UUID(), expires: expires, posts: posts)
     }
 
+    private func sharedSettings() -> SocialPostReader {
+        var session = settings([])
+        session.shared = .init(key: Data(repeating: 11, count: 32), lookupKey: Data(repeating: 12, count: 32))
+        return session
+    }
+
+    @Test func sharedVideoModeRequiresASeparatePairingAndAnExplicitShare() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let reader = sharedSettings()
+        #expect(reader.valid && !settings([]).valid)
+        var mixed = settings([permit])
+        mixed.shared = reader.shared
+        #expect(!mixed.valid)
+        let id = UUID()
+        try JSONEncoder().encode(reader).write(to: root.appendingPathComponent("MugshotReader-\(id.uuidString).pair"))
+        _ = try inbox.acceptReader(id, owner: "guest", from: root)
+
+        for path in ["instagram.com/reels/Case_User-4/?igsh=private", "www.instagram.com/artist/reel/NewCode",
+                     "www.instagram.com/share/reel/copy", "www.tiktok.com/t/otherCode",
+                     "vm.tiktok.com/shared", "vt.tiktok.com/shared", "www.tiktok.com/@somebody/video/3928"] {
+            var ticket = SocialTicket(owner: "guest", source: "https://" + path, findings: .init())
+            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true) != nil)
+            ticket.requestPreview()
+            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
+            ticket.sharedReadSession = UUID()
+            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
+            ticket.sharedReadSession = reader.session
+            let pending = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
+            #expect(pending.valid && SocialPostRequest(pending, inbox: inbox) != nil)
+            ticket.finishPreview(nil)
+            #expect(ticket.sharedReadSession == nil)
+        }
+        for path in ["instagram.com/p/Still", "instagram.com/tv/movie", "instagram.com/share/p/Still",
+                     "instagram.com/stories/name/9", "www.tiktok.com/@tester/photo/123",
+                     "instagram.com.evil.test/reel/Case", "example.org/something", "instagram.com/artist"] {
+            let ticket = SocialTicket(owner: "guest", source: "https://" + path, findings: .init())
+            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true) == nil)
+        }
+    }
+
+    @Test func anUnlistedReelUsesAnEncryptedRequestAndAnAuthenticatedReply() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let reader = sharedSettings()
+        let access = try #require(reader.shared)
+        let id = UUID()
+        try JSONEncoder().encode(reader).write(to: root.appendingPathComponent("MugshotReader-\(id.uuidString).pair"))
+        _ = try inbox.acceptReader(id, owner: "guest", from: root)
+        let link = try #require(SocialPostLink("https://www.instagram.com/reels/AnotherReel/?igsh=tracking"))
+        let target = try #require(SocialPostLink("https://www.instagram.com/reel/AnotherReel"))
+        let token = access.token(for: link)
+        #expect(access.token(for: target) == token)
+        let different = try #require(SocialPostLink("https://www.instagram.com/reel/anotherreel"))
+        #expect(token != access.token(for: different))
+        let folder = reader.exchange(in: inbox)
+        let pending = Task { try await reader.read(link, owner: "guest", inbox: inbox, wait: 4, finalOnly: false) }
+        for _ in 0..<100 {
+            let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            if names.contains(where: { $0.hasSuffix(".ask") }) { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        let request = try #require(files.first { $0.hasSuffix(".ask") })
+        let packet = try Data(contentsOf: folder.appendingPathComponent(request))
+        #expect(request.hasPrefix(token + "-") && !request.contains("Reel"))
+        #expect(!String(decoding: packet, as: UTF8.self).contains("instagram"))
+        let payload = try access.open(packet, session: reader.session, name: request)
+        #expect(String(decoding: payload, as: UTF8.self) == link.identity)
+        #expect(throws: (any Error).self) { try access.open(packet, session: UUID(), name: request) }
+        let reply = token + "-result.box"
+        #expect(throws: (any Error).self) { try access.open(packet, session: reader.session, name: reply) }
+        let json = try JSONSerialization.data(withJSONObject: [
+            "canonical": "https://www.instagram.com/guide/reel/AnotherReel",
+            "state": "ready", "caption": "Orchard Tea:* 150 ml tea* 10 ml honey* stir well",
+            "frames": [], "sampled": 6, "seconds": 11.0, "speech": "", "partial": false
+        ])
+        let answer = try access.seal(json, session: reader.session, name: reply)
+        try answer.write(to: folder.appendingPathComponent(reply))
+        let result = try await pending.value
+        #expect(result?.stage == .video && result?.findings.credit?.handle == "@guide")
+        #expect(result?.findings.recipes.first?.drink.items.count == 2)
+        let wrong = try #require(SocialPostLink("https://www.instagram.com/reel/WrongClip"))
+        let other = access.token(for: wrong) + "-result.box"
+        try access.seal(json, session: reader.session, name: other).write(to: folder.appendingPathComponent(other))
+        await #expect(throws: RecipeImportError.self) {
+            try await reader.read(wrong, owner: "guest", inbox: inbox, wait: 1, finalOnly: false)
+        }
+        try inbox.activate("user." + UUID().uuidString)
+        await #expect(throws: RecipeImportError.self) {
+            try await reader.read(link, owner: "guest", inbox: inbox, wait: 1, finalOnly: false)
+        }
+    }
+
+    @Test @MainActor func sharedVideoWithoutAMatchKeepsTheCheckedStateSeparateFromAConnectionFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let reader = sharedSettings()
+        let access = try #require(reader.shared)
+        let id = UUID()
+        try JSONEncoder().encode(reader).write(to: root.appendingPathComponent("MugshotReader-\(id.uuidString).pair"))
+        _ = try inbox.acceptReader(id, owner: "guest", from: root)
+        let ticket = SocialTicket(owner: "guest", source: short, findings: .init())
+        let link = try #require(SocialPostLink(ticket.source))
+        let request = try #require(SocialPostRequest(ticket, inbox: inbox, directShare: true))
+        let name = access.token(for: link) + "-result.box"
+        let json = try JSONSerialization.data(withJSONObject: [
+            "canonical": canonical, "state": "ready", "caption": "Good morning!",
+            "frames": [], "sampled": 4, "seconds": 9.0, "speech": "A beautiful day.", "partial": false
+        ])
+        let packet = try access.seal(json, session: reader.session, name: name)
+        try packet.write(to: reader.exchange(in: inbox).appendingPathComponent(name))
+        let result = try await request.resolve(ticket, wait: 1)
+        #expect(result?.reading?.stage == .video)
+        #expect(result?.ticket.canCheckLink == true)
+        #expect(try inbox.socialReport(owner: "guest").tickets.isEmpty)
+
+        var deferred = ticket
+        deferred.requestPreview()
+        deferred.sharedReadSession = reader.session
+        let resumed = try await request.resolve(deferred, wait: 1)
+        #expect(resumed == nil)
+        deferred.finishPreview(nil)
+        #expect(deferred.action == .linkOnly && deferred.sharedReadSession == nil)
+    }
+
+    @Test func aPendingPublicReadDoesNotSwitchToAnOldShortLink() throws {
+        let link = try #require(SocialPostLink(short))
+        var prior = SocialTicket(owner: "guest", source: short, findings: .init())
+        prior.confirm(.linkOnly)
+        prior.findings.credit = try #require(SocialPreviewCredit(request: link, original: short, resolved: canonical))
+        var current = SocialTicket(owner: "guest", source: canonical, findings: .init())
+        current.requestPreview()
+        current.sharedReadSession = UUID()
+        current.inheritBookmark(prior)
+        #expect(current.source == canonical && current.valid)
+        current.clearUnfinished()
+        #expect(current.sharedReadSession == nil)
+    }
+
+    @Test @MainActor func correctedReviewUsesOnlyTheSameLocalMovieAndNeverReplacesAnEdit() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let reader = sharedSettings()
+        let access = try #require(reader.shared)
+        let id = UUID()
+        try JSONEncoder().encode(reader).write(to: root.appendingPathComponent("MugshotReader-\(id.uuidString).pair"))
+        _ = try inbox.acceptReader(id, owner: "guest", from: root)
+        let link = try #require(SocialPostLink(short))
+        let name = access.token(for: link) + "-result.box"
+        let caption = "Honey Latte. For one glass: - 100 ml milk - 1 tsp honey 1. Steam the milk. 2. Stir in honey."
+        let json = try JSONSerialization.data(withJSONObject: [
+            "canonical": canonical, "state": "ready", "caption": caption,
+            "frames": [], "sampled": 4, "seconds": 9.0, "speech": "", "partial": false
+        ])
+        let packet = try access.seal(json, session: reader.session, name: name)
+        let dir = reader.exchange(in: inbox)
+        var broken = RecipeImport(source: short, creator: "@tester", drink: .init(name: "honey latte",
+            items: [.init(name: "Full recipe in the caption"), .init(name: "My favorite recipe")],
+            steps: ["A little of this."]))
+        func cached(_ draft: RecipeImport) -> RecipeImport? {
+            inbox.cachedCorrection(for: draft, owner: "guest")
+        }
+        #expect(cached(broken) == nil)
+        try packet.write(to: dir.appendingPathComponent(name))
+        let repair = try #require(cached(broken))
+        #expect(repair.drink.items.map(\.quantity) == ["100 ml", "1 tsp"])
+        #expect(repair.drink.steps.count == 2 && repair.creator == broken.creator)
+        let evidence = SocialFindings(recipes: [broken], incomplete: true)
+        var review = SocialTicket(owner: "guest", source: short, findings: evidence)
+        review.confirm(.review)
+        review = try inbox.submitSocial(review)
+        var changed = review
+        changed.findings.recipes[0].drink.steps = ["My new method"]
+        changed.previewCorrection(repair, replacing: broken)
+        #expect(changed.findings.recipes[0].drink.steps == ["My new method"])
+        review.previewCorrection(repair, replacing: broken)
+        #expect(review.captionForConfirmation?.id == broken.id)
+        #expect(review.readyIDs(automatic: true).isEmpty)
+        #expect(try inbox.socialReport(owner: "guest").tickets.first?.findings == evidence)
+        var workspace = HomeRecipeWorkspace()
+        var content = try broken.drink.content(in: workspace, type: .drink, source: short, creator: "@tester")
+        content.notes = "Keep my note"
+        let record = HomeRecipeRecord(versions: [.init(content: content)])
+        workspace.recipes.append(record)
+        let edit = try #require(record.correction(in: inbox, owner: "guest"))
+        #expect(workspace.recipes == [record])
+        try HomeRecipeWorkspaceStore.stageRecipe(edit, in: &workspace)
+        let saved = try #require(workspace.record(record.id))
+        #expect(workspace.recipes.count == 1 && saved.versions.count == 2)
+        #expect(saved.original?.content == content && saved.current?.content.notes == content.notes)
+        #expect(saved.current?.content.ingredients.map(\.amount) == [100, 1])
+        #expect(saved.current?.content.sourceURL == short && saved.current?.content.creatorCredit == "@tester")
+        #expect(saved.correction(in: inbox, owner: "guest") == nil)
+        #expect(throws: HomeRecipeWorkspaceError.self) {
+            try HomeRecipeWorkspaceStore.stageRecipe(edit, in: &workspace)
+        }
+        broken.drink.items[0] = .init(name: "milk", amount: 65, unit: "ml")
+        #expect(cached(broken) == nil)
+        broken.drink.items[0] = .init(name: "Follow for more drinks")
+        broken.drink.name = "Other tea"
+        #expect(cached(broken) == nil)
+        broken.drink.name = "honey latte"
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).allSatisfy { !$0.hasSuffix(".ask") })
+        try inbox.activate("user." + UUID().uuidString)
+        #expect(cached(broken) == nil)
+    }
+
     @Test func earlyConfirmationKeepsMatchedSpeechWithoutReplacingAnEditOrAmount() throws {
         let link = try #require(SocialPostLink(short))
         let caption = """
@@ -283,6 +500,24 @@ struct SocialPostReaderTests {
         try JSONEncoder().encode(settings([permit], expires: 0)).write(to: input)
         #expect(throws: (any Error).self) { try inbox.acceptReader(id, owner: other, from: directory) }
         #expect(!FileManager.default.fileExists(atPath: input.path))
+    }
+
+    @Test func accountExportOmitsThePairingWithoutInterruptingTheCheck() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        let owner = "user." + UUID().uuidString
+        try inbox.activate(owner)
+        var ticket = SocialTicket(owner: owner, source: short, findings: .init())
+        ticket.requestPreview()
+        let session = UUID()
+        ticket.sharedReadSession = session
+        let written = try inbox.submitSocial(ticket)
+        let exported = try inbox.socialExport(owner: owner)
+        let entry = try #require(exported.tickets.first)
+        #expect(entry.sharedReadSession == nil && entry.source == short && entry.media == .preview)
+        #expect(!String(decoding: try JSONEncoder().encode(entry), as: UTF8.self).contains(session.uuidString))
+        #expect(try inbox.socialReport(owner: owner).tickets == [written])
     }
 
     @Test func sessionAndDuplicateReceiptsStayWithinTheOwner() throws {

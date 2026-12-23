@@ -31,8 +31,11 @@ system preview. **Save when ready** requests the system check on activation.
 details can replace the bookmark without duplicating the original.
 
 A developer can explicitly [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
-for specific authorized posts. On a matching link the sheet presents
-caption results while the video is checked. **Save when ready** continues
+for specific authorized posts or, from build 43, public Reels and TikTok
+videos the tester actively shares. An existing bookmark alone cannot start
+a public video check. The sheet shows useful caption results while the Mac
+checks the video. A checked video without a cafe or recipe offers a private
+bookmark. A failed transfer offers a retry. **Save when ready** continues
 that check on activation. Confirming a measured recipe in the sheet lets
 Mugshot add a verified finishing step before filing an unchanged recipe.
 Conflicting quantities go to review. A confirmed drink and its included
@@ -40,6 +43,20 @@ parts appear together. A standalone syrup goes to Components. Confirming in
 Saved can remove the source rows while presenting a receipt, so recipe,
 component and cafe edits resolve the current row by ID. An expired pairing
 returns the user to the ordinary preview and bookmark flow.
+
+From development build 44, a single measured recipe can be read from a
+long line of ingredients and numbered steps. The reader keeps optional
+toppings and measures such as a pinch or splash. Screen prompts and
+unmeasured subtitles alone cannot supply the ingredients.
+
+If an earlier import mistook those prompts for ingredients, open the
+drink in **Saved → Recipes** or the pending review in **Shared posts**.
+**Review corrected recipe** appears only for an eligible original drink
+with no measured ingredients and an identifiable prompt, while the same
+owner still has the matching checked reply. Review the measurements in
+the editor and choose **Save** to add a new version. Cancel leaves the
+original intact. An unsaved review still needs **Confirm & save**. The
+correction does not start a new read.
 
 For repeat shares, Mugshot checks the current owner's saved request before
 reading images again. A verified preview can provide a creator handle and a

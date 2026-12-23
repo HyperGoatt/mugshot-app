@@ -4,6 +4,31 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Share a new public video and review a recipe correction
+
+- Added an opt-in public video session to the development reader in
+  0.5.3 (43). A tester can share a public TikTok video or Instagram Reel
+  without registering a URL first. The Mac checks an encrypted request
+  for a single post. A saved bookmark cannot start a new request. Fixed
+  list mode remains available. The share sheet title stays legible on
+  the light background.
+- The owner saw a checked Reel in build 42 and shared a new TikTok on
+  build 43. The Mac checked the movie in 8.69 seconds. The first recipe
+  incorrectly treated subtitles and promotional text as ingredients.
+  Build 44 reads a long list with numbered instructions, retains optional
+  additions and checks conflicting amounts. **Review corrected recipe**
+  can use a matching cached result. A confirmed edit preserves the
+  original version and note. There is no automatic rewrite.
+- [Paired Mac results](SOCIAL_IMPORT_PILOT.md#public-video-test-on-builds-43-and-44)
+  include four URL-only Simulator imports, repeat and deferred saves,
+  correction and an unrelated-video control. Passed 250 focused iOS tests
+  in 16 suites, 31 Mac tests and 12 Simulator flow tests. Both builds
+  launched in place on the development iPhone. All 54 checked files
+  matched across each install. Readback after launch found the original
+  TikTok drink once. Physical acceptance of the edit remains open.
+- This test uses a paired Mac and local processing. No new API charge,
+  hosted deployment, production app update or TestFlight handoff.
+
 ## 2026-12-23 — Reading three approved posts from a URL
 
 - Added a [paired Mac experiment](SOCIAL_IMPORT_PILOT.md#paired-mac-test)

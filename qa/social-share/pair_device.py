@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deliver one short-lived pairing through Mugshot's development app sandbox."""
 import argparse
+import base64
 from pathlib import Path
 import json
 import os
@@ -20,6 +21,19 @@ def destination(identifier):
     return f"Library/Caches/MugshotReader-{str(identifier).upper()}.pair"
 
 
+def minimum_build(data):
+    fields = {"session", "posts", "expires"}
+    if set(data) == fields and isinstance(data["posts"], list) and 1 <= len(data["posts"]) <= 24:
+        return 42
+    if set(data) == fields | {"shared"} and data["posts"] == []:
+        shared = data["shared"]
+        if isinstance(shared, dict) and set(shared) == {"key", "lookupKey"}:
+            keys = {base64.b64decode(encoded, validate=True) for encoded in shared.values()}
+            if len(keys) == 2 and all(len(key) == 32 for key in keys):
+                return 43
+    raise ValueError("Unsupported development pairing.")
+
+
 def install(device, pair, resume=None):
     if not re.fullmatch(r"[a-fA-F0-9-]{20,42}", device):
         raise ValueError("Pass the paired device identifier from devicectl.")
@@ -28,8 +42,8 @@ def install(device, pair, resume=None):
         raise ValueError("Use the private pairing created by the running reader.")
     content = pair.read_bytes()
     data = json.loads(content)
-    if (set(data) != {"session", "posts", "expires"}
-            or not 0 < data["expires"] - time.time() <= 21600 or not 1 <= len(data["posts"]) <= 24):
+    minimum = minimum_build(data)
+    if not 0 < data["expires"] - time.time() <= 21600:
         raise ValueError("Start a new development reader first.")
     UUID(data["session"])
     with tempfile.TemporaryDirectory() as folder:
@@ -50,7 +64,7 @@ def install(device, pair, resume=None):
 
         apps = run("info", "apps", "--bundle-id", DEV)["apps"]
         if (len(apps) != 1 or apps[0]["bundleIdentifier"] != DEV or not apps[0]["builtByDeveloper"]
-                or int(apps[0]["bundleVersion"]) < 42):
+                or int(apps[0]["bundleVersion"]) < minimum):
             raise ValueError("Install the paired development build first.")
         # CoreDevice only exposes Library, Documents and tmp. The Mac never
         # selects an app-group owner or needs their account identifier.

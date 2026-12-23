@@ -13,6 +13,35 @@ private struct Reply: Decodable {
     let body: Data
 }
 
+private struct SharedPacket: Decodable {
+    let session: UUID
+    let name: String
+    let key: Data
+    let body: Data
+}
+
+if CommandLine.arguments.count == 2, let mode = CommandLine.arguments.last,
+   mode == "--open-request" || mode == "--seal-shared" {
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard input.count <= 180_000,
+          let packet = try? JSONDecoder().decode(SharedPacket.self, from: input),
+          packet.key.count == 32, packet.name.utf8.count <= 128 else { exit(2) }
+    let key = SymmetricKey(data: packet.key)
+    let context = Data("MugshotReader-v2/\(packet.session.uuidString)/\(packet.name)".utf8)
+    if mode == "--open-request" {
+        guard packet.name.hasSuffix(".ask"), (29...540).contains(packet.body.count),
+              let bytes = try? AES.GCM.open(AES.GCM.SealedBox(combined: packet.body), using: key,
+                                            authenticating: context) else { exit(2) }
+        FileHandle.standardOutput.write(bytes)
+    } else {
+        guard packet.name.hasSuffix(".box") || packet.name.hasSuffix(".failed"),
+              (1...131_072).contains(packet.body.count),
+              let sealed = try? AES.GCM.seal(packet.body, using: key, authenticating: context).combined else { exit(2) }
+        FileHandle.standardOutput.write(sealed)
+    }
+    exit(0)
+}
+
 if CommandLine.arguments.dropFirst() == ["--seal"] {
     let input = FileHandle.standardInput.readDataToEndOfFile()
     guard input.count <= 180_000,

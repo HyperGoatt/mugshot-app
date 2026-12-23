@@ -5,6 +5,7 @@ import Foundation
 /// relationships. Never join a handle to a drink from another frame.
 enum SocialVisualEvidence {
     static func isInterfaceLabel(_ line: String) -> Bool {
+        line.recipeContains(#"^(?:(?:full |see )?recipe in (?:the )?(?:caption|description|comments)|follow (?:me |us )?for\b|subscribe\b|link in bio\b)"#) ||
         line.recipeContains(#"^\d{1,2}:\d{2}(?:\s?[ap]m)?$"#) ||
         line.recipeContains(#"^\d+(?:[.,]\d+)?[km]?(?:\s+(?:likes?|comments?|shares?|views?|saves?|followers?))?$"#)
     }
@@ -54,6 +55,96 @@ enum SocialVisualEvidence {
         }
         guard section.ingredients.count >= 2, !section.steps.isEmpty else { return nil }
         return section.lines
+    }
+
+    /// A mobile caption can flatten a titled ingredient list and a numbered
+    /// method into one paragraph. Parse the two regions separately so decimals,
+    /// second units and video subtitles cannot become extra steps or ingredients.
+    static func numberedRecipe(_ input: String) -> RecipePart? {
+        guard input.utf8.count <= 8192 else { return nil }
+        let body = input.prefix { $0 != "#" }.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard let numbers = try? NSRegularExpression(pattern: #"(?i)\s+(?:step\s+)?([0-9]{1,2})[.)]\s+"#) else { return nil }
+        let matches = numbers.matches(in: body, range: NSRange(body.startIndex..., in: body))
+        guard (1...24).contains(matches.count), let first = matches.first,
+              let start = Range(first.range, in: body)?.lowerBound else { return nil }
+        let list = String(body[..<start])
+            .replacingOccurrences(of: #"(?i)\s+(?:method|steps|directions|instructions)\s*:?$"#,
+                                  with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*[*•]\s*|\s+[-–—]\s+"#, with: "\n", options: .regularExpression)
+            .components(separatedBy: "\n")
+        guard (3...33).contains(list.count), let intro = list.first, intro.count <= 460,
+              let name = drinkTitle(in: intro) else { return nil }
+        var section = RecipePart(name: name)
+        var names = Set<String>()
+        for line in list.dropFirst() {
+            guard let item = listedPortion(line), names.insert(item.name.ingredientKey).inserted else { return nil }
+            section.items.append(item)
+        }
+        guard section.items.filter({ $0.amount != nil }).count >= 2 else { return nil }
+        for (index, match) in matches.enumerated() {
+            guard let number = Range(match.range(at: 1), in: body), Int(body[number]) == index + 1,
+                  let marker = Range(match.range, in: body) else { return nil }
+            let end = index + 1 < matches.count ? Range(matches[index + 1].range, in: body)?.lowerBound : body.endIndex
+            guard let end else { return nil }
+            var step = String(body[marker.upperBound..<end]).recipeTrim
+            if index == matches.count - 1 {
+                step = step.replacingOccurrences(of: #"(?i)\s+(?:follow (?:me |us )?for|save this (?:post|recipe)|tag (?:someone|a friend)|link in bio)\b.*$"#,
+                                                 with: "", options: .regularExpression)
+            }
+            guard (3...512).contains(step.count), !isInterfaceLabel(step),
+                  !step.recipeContains(#"(?:https?://|www\.|@|[•*]|\s[-–—]\s|\b(?:ingredients|method|recipe)\s*:)"#),
+                  step.recipeContains(#"^(?:(?:then|next|now|finally),?\s+)?(?:mix|whisk|stir|add|combine|brew|pull|pour|steam|froth|blend|shake|serve|chill|top|garnish|finish|heat|simmer|boil|fill|hold|spoon|strain|sweeten|let|cool|drizzle|melt|dissolve|steep|bring|enjoy)\b"#)
+            else { return nil }
+            section.steps.append(step)
+        }
+        return section
+    }
+
+    private static func drinkTitle(in intro: String) -> String? {
+        let lead = intro.recipeTrim.replacingOccurrences(
+            of: #"(?i)^(?:recipe for |recipe:\s*|how to make )?(?:(?:a|an|the|my|this) )?(?:(?:cozy|easy|delicious|favorite|simple) )?"#,
+            with: "", options: .regularExpression)
+        let pattern = #"^((?:[\p{L}0-9'’&-]{1,24}\s+){0,5}?(?:latte|mocha|cold brew|coffee|tea|chai|matcha|cappuccino|espresso tonic|macchiato|syrup|foam|sauce))(?=\s*(?:$|[!?.:,\p{So}]|\b(?:that|for|is|recipe|ingredients|serves|makes)\b))"#
+        guard let name = lead.recipeGroups(pattern).first, name.count <= 76,
+              !name.recipeContains(#"\b(?:follow|link|save|try|make|best|and|or|vs|shop|shops)\b"#) else { return nil }
+        return name == name.lowercased() || name == name.uppercased() ? name.capitalized : name
+    }
+
+    private static func listedPortion(_ raw: String) -> RecipePortion? {
+        guard raw.count <= 220 else { return nil }
+        var line = raw.recipeTrim
+        // An approximate equivalent is not another serving. Keep the primary
+        // measure exactly as listed. Never infer an amount from the name.
+        line = line.replacingOccurrences(of: #"(?i),\s*(?:about|around|approx(?:imately)?\.?)\s*\d+(?:[.,]\d+)?\s*(?:g|grams?|ml|fl\.?\s*oz|oz|ounces?|tsp|tbsp)\.?$"#,
+                                         with: "", options: .regularExpression)
+        line = line.replacingOccurrences(of: #"(?i)\s*,\s*optional\.?$"#, with: " (optional)", options: .regularExpression)
+        // Leave unrelated sentences out of a measured ingredient. A second
+        // dose or an alternative in that sentence needs the fuller review.
+        if let boundary = line.range(of: #"[.!?]\s+"#, options: .regularExpression) {
+            let rest = String(line[boundary.upperBound...])
+            guard !rest.recipeContains(#"\d|\b(?:or|instead|use|add|extra|more|less|optional|tsp|tbsp|ml|teaspoons?|tablespoons?)\b"#)
+            else { return nil }
+            line = String(line[..<boundary.lowerBound])
+        }
+        line = line.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        guard !isInterfaceLabel(line),
+              !line.recipeContains(#"(?:https?://|@|[:!?;]|\b(?:follow|promo|caption|subscribe|recipe|instructions|instead)\b)"#)
+        else { return nil }
+        let unit = line.recipeGroups(#"^(?:a )?(splash|pinch|dash|drizzle|handful)\s+(?:of\s+)?(.+)$"#)
+        var item: RecipePortion
+        if unit.count == 2 {
+            item = RecipePortion(name: unit[1], unit: unit[0].lowercased())
+        } else if line.recipeContains(#"^(?:a )?(?:single|double) shot (?:of )?espresso$"#) {
+            let double = line.recipeContains(#"\bdouble\b"#)
+            item = RecipePortion(name: "espresso", amount: double ? 2 : 1, unit: double ? "shots" : "shot")
+        } else {
+            item = RecipePortion.parse(line)
+            guard (item.amount != nil && !item.unit.isEmpty) ||
+                    line.recipeContains(#"(?:^ice(?: to fill)?$| \(optional\)$)"#) else { return nil }
+        }
+        guard item.name.count <= 80, item.name.recipeContains(#"^[\p{L}][\p{L} '\-’]*(?: \(optional\))?$"#),
+              !item.name.recipeContains(#"\b(?:and|or|then|until|mix in)\b"#) else { return nil }
+        return item
     }
 
     /// Some senders flatten bullet lists into one line. Only recover an

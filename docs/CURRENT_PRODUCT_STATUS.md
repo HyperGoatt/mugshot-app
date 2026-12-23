@@ -4,21 +4,26 @@ status: current
 last_verified: 2026-12-23
 ---
 
-## Private post imports — development only, 2026-12-22
+## Private post imports — development only, 2026-12-23
 
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 Two TikTok shares and one Instagram Reel delivered links alone in the
 [build 36 iPhone checks](SOCIAL_IMPORT_PILOT.md#iphone-share-checks).
-With owner-confirmed permission for those posts, the
-[paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all
-three movies. Development build 42 passed the URL-only Simulator flow
-through private library saves, early confirmation, review and a repeat.
-An earlier recovery test completed an interrupted save once. Build 42
-launched in place on the paired iPhone and received replies for both
-TikToks. Native screen and save acceptance, the controlled device matrix,
-general video access and production activation remain open.
+The [paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all
+three movies. On build 42 the iPhone received replies for both TikToks.
+The owner saw a checked six-ingredient, two-step component after sharing
+the Instagram Reel. A visible review does not establish a library save.
+Development build 43 added a separate test for public Reels and TikTok
+videos the owner actively shares. The Mac starts with no post list.
+The owner shared a new TikTok. Its first recipe included promotional
+lines. After build 44 launched in place, readback found one copy of
+that earlier drink. Build 44 can offer a corrected version for review.
+All four URL-only Simulator shares passed. The new drink had nine
+ingredients and six steps. Physical acceptance of the correction,
+the controlled device matrix, reliability on other posts and production
+activation remain open.
 Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21

@@ -28,20 +28,40 @@ under the inbox lock, the app writes the pairing into its development
 App Group with complete protection and backup exclusion. It removes
 the consumed staging file even on a rejected claim. The
 file is absent from account export and is deleted with its owner folder.
-The Mac and the development app hold a separate key per approved post.
-A new short code may require an Apple preview before matching.
+The operator chooses one of two modes. Apple developer tools check a
+session folder in the App Group's `Library/Caches`. Marking the folder
+ready cannot start an import.
 
-Apple developer tools read request names from a session folder in
-the App Group's `Library/Caches`. The app marks the folder ready before
-any request. A request names an approved index and a new random ID.
-No account identifier or new URL goes to the Mac. There is no incoming
-server or local network permission. CryptoKit seals each response with
-AES-GCM for the session and index. On each read the app or extension
-checks the owner, expiry and post identity before accepting the result.
+- Fixed list mode uses a key for each approved post. A request names an
+  index and a random ID. A new short code can require an Apple preview to
+  match the list. No new URL goes to the Mac.
+- Public video mode requires development build 43 or later. When the tester chooses
+  Mugshot in Share, a single supported link without useful details can
+  send its normalized HTTPS address to the paired Mac. The request omits
+  query strings, fragments, cookies, account IDs and the rest of the share.
+  A session-specific HMAC-SHA256 value groups repeats without putting the
+  address in the filename. Each request has a new random ID. CryptoKit
+  uses a separate AES-GCM key for the payloads and authenticates the session
+  and full filename for requests and replies. The Mac opens only named
+  requests, validates the link again and accepts a short link only after
+  a direct same-platform redirect to a supported video. A deferred check
+  retains a session UUID on that ticket until resolution. Previously saved
+  links cannot initiate public reads when pairing or changing accounts.
+
+There is no incoming server or local network permission. On each read the
+app or extension checks owner, expiry and post identity before accepting a
+result. Only the fixed list mode uses a session and index for reply binding.
 Replacing a pairing or reading an expired one attempts to remove the
 old cache. Owner deletion removes the key even if encrypted files remain
 in the cache. The foreground reader removes the Mac pairing on normal
 exit. After a forced stop the operator should check for residual files.
+
+The public video session identifier is omitted from exported tickets.
+The build 44 correction checks the existing encrypted reply for this
+owner, link, creator and drink title. It requires a checked result with
+measured ingredients. It cannot request media, write an edit or replace
+a prior recipe version. An explicit save uses the existing editor and
+version store.
 
 The foreground reader contacts source and media hosts for authorized
 posts and returns bounded caption, screen and speech evidence. Without a

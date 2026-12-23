@@ -46,6 +46,69 @@ struct SocialVisualEvidenceTests {
     """
     let source = "https://www.tiktok.com/@example/video/12121"
 
+    @Test func longSingleLineCaptionsKeepBulletsOutOfTheNumberedMethod() throws {
+        let text = "A cozy hazelnut latte for chilly days! Save this drink for the weekend. For one cup: " +
+            "- 2 tsp cocoa powder, approximately 9 g - 1 tsp agave, about 5 g - A splash of hot water " +
+            "- 3 drops hazelnut extract. Three, and only three. Trust me! - ½ tsp vanilla paste, approx. 2.5 g " +
+            "- A pinch of salt - A double shot of espresso - 170 ml oat milk, about 6 fl oz - Cocoa nibs, optional " +
+            "1. Stir the cocoa with water and agave until smooth. 2. Add the extract, vanilla and salt. " +
+            "3. Brew over the mixture. 4. Steam the milk. 5. Hold the foam back and pour. " +
+            "6. Finish with cocoa nibs. Follow for more drinks! " + String(repeating: "#homemade ", count: 42)
+        #expect(text.utf8.count > 900)
+        let media: [SocialEvidence] = [
+            .init(kind: .frame, position: 1, text: "HAZELNUT LATTE\nFull recipe in the caption\nFollow for more drinks\nBRAND BY A"),
+            .init(kind: .frame, position: 3, text: "2 tsp (9g) Cocoa Powder"),
+            .init(kind: .speech, position: 4, text: "I make this one every winter. Add two teaspoons of cocoa powder. Stir well.")
+        ]
+        for extras in [[], media] {
+            let findings = SocialReader.read(source: source, caption: text, supplemental: extras)
+            let draft = try #require(findings.recipes.first)
+            #expect(findings.recipes.count == 1 && !findings.incomplete)
+            #expect(draft.drink.name == "Hazelnut Latte")
+            #expect(draft.drink.items.map(\.name) == ["cocoa powder", "agave", "hot water", "hazelnut extract",
+                "vanilla paste", "salt", "espresso", "oat milk", "Cocoa nibs (optional)"])
+            #expect(draft.drink.items.map(\.quantity) == ["2 tsp", "1 tsp", "splash", "3 drops", "0.5 tsp",
+                                                        "pinch", "2 shots", "170 ml", ""])
+            #expect(draft.drink.steps.count == 6)
+            #expect(draft.drink.steps.last == "Finish with cocoa nibs.")
+            #expect(draft.components.isEmpty)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: findings)
+            #expect(ticket.captionForConfirmation?.id == draft.id && ticket.selectedIDs.isEmpty)
+        }
+    }
+
+    @Test func aNumberedListNeedsOneTitleOneServingAndConsistentSteps() throws {
+        let intro = "Maple Tea • 1/2 tsp vanilla • 120 ml tea • 1 tbsp maple syrup "
+        let steps = "1) Mix the vanilla and syrup. 2) Pour the tea. 3) Serve."
+        let result = SocialReader.read(source: source, caption: intro + steps)
+        let drink = try #require(result.recipes.first?.drink)
+        #expect(drink.name == "Maple Tea" && drink.items.count == 3 && drink.steps.count == 3)
+        let different = SocialReader.read(source: source, caption: intro + steps, supplemental: [
+            .init(kind: .frame, position: 1, text: "2 tbsp maple syrup")
+        ])
+        #expect(different.captionRecipe == nil)
+        #expect(different.recipes.first?.drink.items.last?.amount == 1)
+        for bad in [
+            intro + "1. Mix. 3. Serve.", intro + "1. Stir. 1. Serve.",
+            intro + "1. Follow for updates. 2. Visit our shop.", intro + steps + " Berry Tea: - 1 tsp honey - 1 cup tea 1. Mix.",
+            "Herbal Tea - 2 tsp sugar - 3 tsp sugar 1. Mix it. 2. Serve it.",
+            "Try this! - 2 tsp cocoa - 100 ml milk 1. Stir. 2. Pour.",
+            "1. Cafe on the corner. 2. Cafe near the station."
+        ] {
+            let match = SocialReader.read(source: source, caption: bad)
+            #expect(match.captionRecipe == nil)
+        }
+    }
+
+    @Test func overlaysAndSmallTalkAloneCannotSupplyIngredients() {
+        let content = [
+            SocialEvidence(kind: .frame, position: 1, text: "Orange Mocha\nFull recipe in the caption\nFollow for more coffee\nLogo on a cup"),
+            SocialEvidence(kind: .speech, position: 4, text: "It is my favorite one this year. Stir gently. Serve right away.")
+        ]
+        let result = SocialReader.read(source: source, caption: "", supplemental: content)
+        #expect(result.recipes.isEmpty)
+    }
+
     @Test func aScrolledRecipeKeepsServingBatchAndAlternativesSeparate() throws {
         let value = SocialReader.read(source: source, caption: "", supplemental: [
             .init(kind: .frame, position: 1, text: Self.top),

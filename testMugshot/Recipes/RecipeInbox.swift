@@ -88,7 +88,11 @@ struct RecipeInbox: Sendable {
                 return SocialReport()
             }
             guard try active() == owner else { throw RecipeImportError.changedAccount }
-            return try SocialFiles.report(in: directory, owner: owner, now: Date(), readOnly: true)
+            var report = try SocialFiles.report(in: directory, owner: owner, now: Date(), readOnly: true)
+            // An export carries the owner's choice, never the local developer
+            // session used to finish it. The live request remains unchanged.
+            for index in report.tickets.indices { report.tickets[index].sharedReadSession = nil }
+            return report
         }
     }
 

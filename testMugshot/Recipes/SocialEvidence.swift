@@ -133,6 +133,15 @@ enum SocialReader {
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = []) -> SocialFindings {
         let link = SocialPostLink(source)?.url.absoluteString ?? ""
         var findings = SocialFindings()
+        if let part = SocialVisualEvidence.numberedRecipe(caption) {
+            let handle = URL(string: link)?.pathComponents.first { $0.hasPrefix("@") } ?? ""
+            var draft = RecipeImport(source: link, creator: handle, drink: part)
+            draft.asComponent = part.name.recipeContains(#"\b(?:syrup|foam|sauce)$"#)
+            draft.warn("Check the amounts and steps from the post.")
+            findings.recipes = [draft]
+            findings.captionRecipe = draft.id
+            return supplemental.isEmpty ? findings : compare(findings, with: supplemental, source: source)
+        }
         var lines: [String] = []
         var context = ""
         var inRoundup = false
@@ -180,7 +189,7 @@ enum SocialReader {
             guard !lines.isEmpty else { return }
             guard findings.recipes.count < 8 else { findings.incomplete = true; return }
             guard var draft = drink(from: lines, link: link) else { return }
-            if drinkUsesMedia, !draft.drink.hasMethod,
+            if drinkUsesMedia,
                !draft.drink.items.contains(where: { $0.amount != nil && !$0.unit.isEmpty }) { return }
             if let match = findings.recipes.firstIndex(where: {
                 $0.drink.name.ingredientKey == draft.drink.name.ingredientKey
@@ -275,17 +284,46 @@ enum SocialReader {
         return findings
     }
 
+    private static func unitKey(_ unit: String) -> String {
+        switch unit.ingredientKey {
+        case "teaspoon", "teaspoons": return "tsp"
+        case "tablespoon", "tablespoons": return "tbsp"
+        case "milliliter", "milliliters", "millilitre", "millilitres": return "ml"
+        case "gram", "grams": return "g"
+        case "ounces", "ounce": return "oz"
+        case "shots", "drops", "cups": return String(unit.ingredientKey.dropLast())
+        default: return unit.ingredientKey
+        }
+    }
+
+    private static func measureName(_ name: String) -> String {
+        name.replacingOccurrences(
+            of: #"(?i)^\(\s*\d+(?:[.,]\d+)?\s*(?:g|grams?|ml|fl\.?\s*oz|oz)\s*\)\s+"#,
+            with: "", options: .regularExpression
+        ).ingredientKey
+    }
+
     private static func compare(_ written: SocialFindings, with media: [SocialEvidence], source: String) -> SocialFindings {
         var result = written
         let original = written.recipes[0]
         let portions = ([original.drink] + original.selected).flatMap(\.items)
         let byName = Dictionary(grouping: portions, by: { $0.name.ingredientKey })
+        func agrees(_ item: RecipePortion) -> Bool {
+            byName[measureName(item.name)]?.contains {
+                $0.amount == item.amount && unitKey($0.unit) == unitKey(item.unit)
+            } == true
+        }
         let separate = read(source: source, caption: "", supplemental: media)
         result.incomplete = result.incomplete || separate.incomplete
         result.cafes = separate.cafes
         for other in separate.recipes where other.hasMeasuredParts {
             if other.drink.name.ingredientKey == original.drink.name.ingredientKey {
-                result.recipes[0].warn("Check the two versions of this recipe.")
+                // Subtitles can repeat just the measured ingredients in the
+                // caption. Extra or incompatible amounts still require review.
+                let amounts = ([other.drink] + other.selected).flatMap(\.items).filter { $0.amount != nil }
+                if amounts.isEmpty || !amounts.allSatisfy(agrees) {
+                    result.recipes[0].warn("Check the two versions of this recipe.")
+                }
             } else if result.recipes.count < 8 {
                 result.recipes.append(other)
             } else { result.incomplete = true }
@@ -302,12 +340,8 @@ enum SocialReader {
             let text = item.kind == .speech ? spoken(item.text) : item.text
             for line in text.split(whereSeparator: \.isNewline) {
                 let observed = RecipePortion.parse(String(line))
-                guard let amount = observed.amount,
-                      let matches = byName[observed.name.ingredientKey],
-                      let first = matches.first,
-                      !matches.contains(where: {
-                          $0.amount == amount && $0.unit.ingredientKey == observed.unit.ingredientKey
-                      }) else { continue }
+                guard observed.amount != nil,
+                      let first = byName[measureName(observed.name)]?.first, !agrees(observed) else { continue }
                 result.recipes[0].warn("Check the amount of \(first.name) against the video.")
             }
         }
@@ -324,13 +358,6 @@ enum SocialReader {
         guard recipe.asComponent, recipe.components.isEmpty,
               let last = recipe.drink.steps.last, last.recipeContains(#"\bcool(?:ing)?\b"#),
               !last.recipeContains(#"\b(?:not|never|don't|skip)\b"#) else { return }
-        func unit(_ text: String) -> String {
-            switch text.ingredientKey {
-            case "teaspoon", "teaspoons": return "tsp"
-            case "tablespoon", "tablespoons": return "tbsp"
-            default: return text.ingredientKey
-            }
-        }
         let pattern = #"\b(?:let (?:it|this|the syrup) cool(?: down)? before (?:you )?|once (?:it is )?cool,? )(?:add|stir in|mix in|go in with) (.{1,160})$"#
         let sentences = speech.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
         for line in sentences where line.count <= 360 {
@@ -344,7 +371,7 @@ enum SocialReader {
                 let matches = recipe.drink.items.filter { $0.name.ingredientKey == measured.name.ingredientKey }
                 guard matches.count == 1, let written = matches.first,
                       let amount = measured.amount, !measured.unit.isEmpty, !names.contains(written.name) else { break }
-                guard written.amount == amount, unit(written.unit) == unit(measured.unit) else {
+                guard written.amount == amount, unitKey(written.unit) == unitKey(measured.unit) else {
                     recipe.warn("Check the amount of \(written.name) against the video.")
                     return
                 }

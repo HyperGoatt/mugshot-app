@@ -22,6 +22,7 @@ struct SocialReviewView: View {
     let inExtension: Bool
     private let cover: Data?
     private let request: SocialPostRequest?
+    @State private var correction: (prior: RecipeImport, proposed: RecipeImport)?
     @State private var reading: Bool
     @State private var stage: SocialPostReader.Reading.Stage?
     @State private var initialCaption: RecipeImport?
@@ -73,6 +74,7 @@ struct SocialReviewView: View {
         if reading { return "Reading your post" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
+        if noResult && stage != nil { return "No clear match" }
         if noResult && ticket.unavailable { return "Couldn’t read the video" }
         if noResult {
             if ticket.source.isEmpty { return "No clear match" }
@@ -120,6 +122,14 @@ struct SocialReviewView: View {
                     } else if noResult {
                         unavailable
                     } else {
+                        if let correction, ticket.findings.recipes == [correction.prior] {
+                            Button("Review corrected recipe", systemImage: "text.badge.checkmark") {
+                                ticket.previewCorrection(correction.proposed, replacing: correction.prior)
+                                self.correction = nil
+                            }
+                            .buttonStyle(RecipeActionStyle(primary: false))
+                            .accessibilityIdentifier("social.correct")
+                        }
                         if ticket.analysisUnavailable == true {
                             Label("OpenAI couldn’t check this video. These details came from your iPhone.", systemImage: "iphone")
                                 .font(.callout)
@@ -179,6 +189,9 @@ struct SocialReviewView: View {
             .background(Color.creamWhite)
             .navigationTitle("Mugshot")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
                 if receipt == nil, !reading, !ticket.isFinished, ticket.media == nil,
                    canDeferCaption ||
@@ -211,6 +224,18 @@ struct SocialReviewView: View {
             }
             .safeAreaInset(edge: .bottom) { actions }
             .task { await readPost() }
+            .task(id: ticket.id) {
+                guard ticket.action == .review, ticket.reviewed.isEmpty, ticket.completed.isEmpty,
+                      ticket.findings.cafes.isEmpty, ticket.findings.recipes.count == 1,
+                      let prior = ticket.findings.recipes.first, let inbox = RecipeInbox.shared else { return }
+                let owner = ticket.owner
+                let next = await Task.detached(priority: .utility) {
+                    inbox.cachedCorrection(for: prior, owner: owner)
+                }.value
+                if let next, !Task.isCancelled, ticket.owner == owner, !committing, receipt == nil {
+                    correction = (prior, next)
+                }
+            }
             .task(id: reading) { if !reading { await lookup() } }
             .onChange(of: ticket.findings.recipes) { old, current in
                 guard current.count > 1 else { return }
@@ -380,7 +405,12 @@ struct SocialReviewView: View {
 
     private var unavailable: some View {
         VStack(spacing: 16) {
-            if lostConnection {
+            if let stage {
+                Text(stage == .video
+                     ? "Mugshot checked this video and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
+                     : "We could only read part of this video. You can keep the link and come back to it in Saved.")
+                    .accessibilityIdentifier("social.noVideoMatch")
+            } else if lostConnection {
                 Text("The paired Mac couldn’t finish reading this post. Save it now and Mugshot will try again when you open the app.")
             } else if ticket.unavailable {
                 Text("Mugshot couldn’t get enough detail from this video to save a cafe or recipe.")
@@ -395,7 +425,7 @@ struct SocialReviewView: View {
                      ? "Open Mugshot later and we’ll check the preview for cafes and recipes. Either way, you’ll have the link."
                      : "We’ll check the preview for cafes and recipes and keep the link in Saved.")
             }
-            if ticket.canCheckLink {
+            if ticket.canCheckLink && stage == nil {
                 Label("Checking the preview connects to " + ticket.platform + ".", systemImage: "globe")
                     .font(.footnote).foregroundStyle(Color.roastBrown)
             }
@@ -430,6 +460,13 @@ struct SocialReviewView: View {
                 if reading {
                     Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
                         .accessibilityIdentifier("social.delayed")
+                } else if noResult && stage != nil {
+                    if ticket.revision == 0 {
+                        Button("Keep just the link") { submit(.linkOnly) }.buttonStyle(RecipeActionStyle())
+                            .accessibilityIdentifier("social.keep")
+                    } else {
+                        Button("Done", action: close).buttonStyle(RecipeActionStyle())
+                    }
                 } else if noResult {
                     Button(ticket.revision == 0 ? "Save when ready" : "Check preview") { submit(.whenReady) }
                         .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.checkPreview")
@@ -537,6 +574,9 @@ struct SocialReviewView: View {
             next.requestAnalysis = true
         }
         guard next.action == action else { return }
+        if let request, request.reader.shared != nil, next.media == .preview || next.checkingConfirmedRecipe {
+            next.sharedReadSession = request.reader.session
+        }
         committing = true
         write = Task { await persist(next, action: action) }
     }
