@@ -64,6 +64,11 @@ enum SocialMapLookup {
         // Require the exact venue name and leave these for manual review.
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe, .bakery, .restaurant])
         let requestedName = String(query.prefix { $0 != "," }).recipeTrim
+        return try await results(request, named: requestedName)
+    }
+
+    @MainActor
+    private static func results(_ request: MKLocalSearch.Request, named requestedName: String) async throws -> [SocialMapPlace] {
         let search = MKLocalSearch(request: request)
         let response: MKLocalSearch.Response
         do {
@@ -87,6 +92,66 @@ enum SocialMapLookup {
                                        latitude: coordinate.latitude, longitude: coordinate.longitude,
                                        coffeeCategory: item.pointOfInterestCategory == .cafe)
             return place.valid ? place : nil
+        }
+    }
+
+    /// The caption name and an existing Maps result are the only inputs.
+    /// Resolve at most three other completions serially, verifying the
+    /// actual place again before showing it. No GPS or sign text is used.
+    @MainActor
+    static func otherBranches(for clue: SocialCafe) async -> [SocialMapPlace] {
+        guard let anchor = clue.branchAnchor, !Task.isCancelled else { return [] }
+        let completer = BranchCompleter()
+        let suggestions = await completer.find(clue.name, around: anchor)
+        var places: [SocialMapPlace] = []
+        let matches = suggestions.prefix(12).filter {
+            clue.isLocalBranch($0.title, address: $0.subtitle) &&
+                !($0.title == anchor.name && $0.subtitle == anchor.address)
+        }
+        for suggestion in matches.prefix(3) {
+            guard !Task.isCancelled else { return [] }
+            let request = MKLocalSearch.Request(completion: suggestion)
+            if let place = try? await results(request, named: suggestion.title).first,
+               place.coffeeCategory, clue.isLocalBranch(place.name, address: place.address) {
+                places.append(place)
+            }
+        }
+        return places
+    }
+
+    @MainActor
+    private final class BranchCompleter: NSObject, @MainActor MKLocalSearchCompleterDelegate {
+        private let search = MKLocalSearchCompleter()
+        private let updates = AsyncStream<[MKLocalSearchCompletion]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+        func find(_ name: String, around anchor: SocialMapPlace) async -> [MKLocalSearchCompletion] {
+            search.delegate = self
+            search.region = MKCoordinateRegion(center: .init(latitude: anchor.latitude, longitude: anchor.longitude),
+                                               latitudinalMeters: 30_000, longitudinalMeters: 30_000)
+            search.regionPriority = .required
+            search.resultTypes = .pointOfInterest
+            search.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe, .bakery, .restaurant])
+            let timeout = Task { [updates] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                updates.continuation.finish()
+            }
+            defer {
+                timeout.cancel()
+                search.delegate = nil
+                search.cancel()
+                updates.continuation.finish()
+            }
+            search.queryFragment = name
+            for await choices in updates.stream { return choices }
+            return []
+        }
+
+        func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+            updates.continuation.yield(completer.results)
+        }
+
+        func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+            updates.continuation.finish()
         }
     }
 }

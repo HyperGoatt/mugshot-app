@@ -66,6 +66,51 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         if inTown.count == 1, let single = inTown.first, single.coffeeCategory { selectedID = single.id }
     }
 
+    /// A city-only roundup with a single named branch can hide the other
+    /// addresses. Use the returned venue as the center, never the device.
+    var branchAnchor: SocialMapPlace? {
+        guard requiresLocationConfirmation == true, area.isEmpty, !confirmedManually,
+              selectedID == nil, choices.count == 1, let anchor = choices.first,
+              anchor.valid, anchor.coffeeCategory, (3...68).contains(name.count),
+              name.recipeContains(#"^[\p{L}][\p{L}0-9 ’'&.-]+$"#),
+              anchor.name.placeWords != name.placeWords,
+              isLocalBranch(anchor.name, address: anchor.address) else { return nil }
+        return anchor
+    }
+
+    func isLocalBranch(_ title: String, address: String) -> Bool {
+        let base = name.placeWords, candidate = title.placeWords, town = city.placeWords
+        guard !town.isEmpty, !base.isEmpty,
+              address.split(separator: ",").dropFirst().contains(where: { String($0).placeWords == town })
+        else { return false }
+        return candidate == base || candidate.hasPrefix(base + " on ") || candidate.hasPrefix(base + " at ")
+    }
+
+    mutating func includeBranches(_ places: [SocialMapPlace], for original: Self) {
+        guard self == original, branchAnchor != nil else { return }
+        var seen = Set(choices.map(\.id))
+        for place in places where choices.count < 4 {
+            guard place.valid, place.coffeeCategory, isLocalBranch(place.name, address: place.address),
+                  seen.insert(place.id).inserted else { continue }
+            choices.append(place)
+        }
+    }
+
+    /// Compare the short sign locally. Neither the text nor the ranking
+    /// goes into the search, the selected place or a saved post.
+    func branchMatching(_ sign: String?) -> SocialMapPlace? {
+        guard let sign, let separator = sign.range(of: " · ") else { return nil }
+        let lines = sign[separator.upperBound...].components(separatedBy: " / ")
+        guard lines.count == 2, lines[0].placeWords == name.placeWords else { return nil }
+        let suffix = lines[1].placeWords
+        guard suffix.hasPrefix("on ") || suffix.hasPrefix("at ") else { return nil }
+        let matches = choices.filter {
+            $0.valid && $0.coffeeCategory && $0.name.placeWords == name.placeWords + " " + suffix
+                && isLocalBranch($0.name, address: $0.address)
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     mutating func choose(_ place: SocialMapPlace) {
         guard place.valid else { return }
         if !choices.contains(where: { $0.id == place.id }) { choices = [place] + Array(choices.prefix(11)) }

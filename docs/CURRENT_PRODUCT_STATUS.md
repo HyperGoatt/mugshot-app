@@ -10,18 +10,19 @@ last_verified: 2026-12-23
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (45) can check eligible public TikTok videos and
+in development 0.5.3 (46) can check eligible public TikTok videos and
 Instagram Reels directly from the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
-Build 45 installed and launched in place on the owner's iPhone.
+Build 46 installed and launched in place on the owner's iPhone.
 All 54 compared files matched before first launch. With the Mac reader off,
-a separate iPhone test read all three videos, including a cafe sign and
-a spoken recipe step. Sharing the links from a test host to the installed
-extension reopened the existing results. The [test record](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+an isolated share extension checked three ordinary URLs, including a cafe
+sign and a spoken recipe step. A unique branch name matching the sign can
+lead the list without being selected. The installed extension and Saved
+both offered the missing branch in the existing review. The [test record](SOCIAL_IMPORT_PILOT.md#branch-review-on-iphone)
 separates these checks from acceptance in the source apps.
 
 Two TikTok shares and one Instagram Reel delivered links alone in the

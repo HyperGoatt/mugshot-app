@@ -141,6 +141,97 @@ struct SocialEvidenceTests {
         #expect(delivered == 1)
     }
 
+    private var downtown: SocialMapPlace {
+        SocialMapPlace(id: "old", name: "Edies on Hill", address: "10 Hill St, Salem, OR",
+                       latitude: 44.9, longitude: -123, coffeeCategory: true)
+    }
+
+    private var market: SocialMapPlace {
+        SocialMapPlace(id: "market", name: "Edies On Market", address: "12 Market St, Salem, OR",
+                       latitude: 44.9, longitude: -123, coffeeCategory: true)
+    }
+
+    private var oneBranch: SocialCafe {
+        var clue = SocialCafe(name: "Edie’s", city: "Salem")
+        clue.requiresLocationConfirmation = true
+        clue.resolve([downtown])
+        return clue
+    }
+
+    @Test func aBranchSignFindsOneLocalOptionWithoutSelectingItOrChangingTheQuery() throws {
+        let original = oneBranch
+        var clue = original
+        let sign = "0:04 · edies / on market"
+        #expect(clue.branchAnchor == downtown)
+        #expect(clue.branchMatching(sign) == nil)
+        clue.includeBranches([downtown, market, market], for: original)
+        #expect(clue.choices == [downtown, market] && clue.chosen == nil)
+        #expect(clue.branchMatching(sign) == market)
+        #expect(clue.branchAnchor == nil)
+        #expect(clue.query == original.query && !clue.query.contains("Market"))
+        #expect(!String(decoding: try JSONEncoder().encode(clue), as: UTF8.self).contains("0:04"))
+        #expect(clue.branchMatching("0:04 · Elsewhere / on market") == nil)
+        #expect(clue.branchMatching("0:04 · edies / follow for more") == nil)
+        #expect(clue.branchMatching("0:04 · edies / on mark") == nil)
+        var second = market
+        second.id = "annex"
+        clue.choices.append(second)
+        #expect(clue.branchMatching(sign) == nil)
+    }
+
+    @Test func aRegionalSearchCannotTurnAnotherCityOrAnUnrelatedBusinessIntoABranch() {
+        var clue = oneBranch
+        var otherCity = market
+        otherCity.id = "town"
+        otherCity.address = "12 Market St, North Salem, OR"
+        var otherShop = market
+        otherShop.id = "shop"
+        otherShop.name = "Eddies On Market"
+        var unrelated = market
+        unrelated.id = "bakery"
+        unrelated.name = "Edies Bakery"
+        var invalid = market
+        invalid.id = "bad"
+        invalid.longitude = 222
+        var restaurant = market
+        restaurant.id = "bar"
+        restaurant.coffeeCategory = false
+        let start = clue
+        clue.includeBranches([otherCity, otherShop, unrelated, invalid, restaurant], for: start)
+        #expect(clue.choices == [downtown] && clue.chosen == nil)
+        #expect(!clue.isLocalBranch("Edies on Hill", address: "10 Salem Rd, Elsewhere, OR"))
+        #expect(clue.isLocalBranch("Edies", address: "1 High St, Salem, OR"))
+        #expect(!clue.isLocalBranch("Edies on", address: "1 High St, Salem, OR"))
+    }
+
+    @Test func aLateBranchCannotChangeASearchASelectionOrAnotherRecord() {
+        let original = oneBranch
+        var current = original
+        current.choose(downtown)
+        let selected = current
+        current.includeBranches([market], for: original)
+        #expect(current == selected && current.branchAnchor == nil)
+        current = original
+        current.choices = []
+        current.includeBranches([market], for: original)
+        #expect(current.choices.isEmpty)
+        var other = oneBranch
+        other.includeBranches([market], for: original)
+        #expect(other.choices == [downtown])
+        current = original
+        current.area = "Downtown"
+        #expect(current.branchAnchor == nil)
+        current = original
+        current.name = "Edie’s @shop"
+        #expect(current.branchAnchor == nil)
+        current = original
+        current.requiresLocationConfirmation = nil
+        #expect(current.branchAnchor == nil)
+        current = original
+        current.choices = [market, downtown]
+        #expect(current.branchAnchor == nil)
+    }
+
     @MainActor @Test func anUnrelatedLocalBakeryIsNeverPresentedAsABranch() async {
         let clue = SocialCafe(name: "Edie’s", city: "Portland")
         let unrelated = SocialMapPlace(id: "unrelated", name: "Other Bakery", address: "Main St, Portland, OR",

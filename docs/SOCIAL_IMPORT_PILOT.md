@@ -320,6 +320,48 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Branch review on iPhone
+
+Development 0.5.3 (46) addresses the mismatch observed in build 45.
+For a city-only roundup, Maps can return a single branch with a name such
+as “Roaster on Hill” for a post that says “Roaster.” Opening the card or
+reading a sign can trigger one regional check using the cafe name and the
+first Maps location. Only valid local coffee venues with a matching base
+name can be added. The check resolves up to three other suggestions.
+
+The phone compares the two lines of a sign locally. A single matching
+branch can show **Matches the sign** and lead the list on opening. If the
+card is already open, new choices appear at the end. No address is selected
+automatically. Editing, skipping or selecting a location stops a late result
+from changing it. A failed lookup leaves the original choices and **Search
+Maps** available. An older review can check for branches when expanded.
+The original frame text is transient, so a repeat does not recreate a
+sign label from the saved result.
+
+The regression reproduced with only the wrong branch in the original
+lookup. The revised check returned the branch seen at four seconds. All
+265 tests in 17 focused suites passed. In a separate Simulator run, the
+real extension left all four cafes unselected. Selecting only the matching
+address added it to Want to Try. It survived relaunch. A repeat share showed
+one saved cafe and three unresolved names. The guest library was restored.
+
+On the physical iPhone, a local sender supplied one standard URL at a
+time through the iOS share sheet. A temporary extension used the same
+entry point and activation rules. Of 25 Swift files, 24 matched exactly.
+Only the inbox was redirected to disposable guest storage. Both TikToks
+and the Reel reached **Video checked** without a Mac reader. The address
+list kept its order while open. Reopening showed the matching branch
+first. The latte and mix queued together and the syrup included the
+spoken finishing step. The temporary host and extension were removed.
+
+The installed development app replaced build 45. All 54 checked files
+matched before launch and the separate production app remained on build 8.
+The owner's original cafe review offered all four branch choices in Saved
+and in the installed extension. Existing recipe receipts remained visible.
+No address was chosen in the owner's library. These tests used an iOS
+test sender. They leave fresh shares directly from the TikTok and Instagram
+apps, the wider device matrix and distribution approval open.
+
 ### Paired Mac test
 
 This Debug experiment started with two TikToks and an Instagram Reel.

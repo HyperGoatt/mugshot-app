@@ -32,7 +32,7 @@ the system check on activation.
 details can replace the bookmark without duplicating the original.
 
 With the [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-enabled in build 45, a single public TikTok video or Instagram Reel can
+enabled since build 45, a single public TikTok video or Instagram Reel can
 open from Share with no Mac. A caption can show the drink or cafes while
 the extension checks the movie. The sheet identifies frame-only and
 caption-only results. A checked caption keeps creator credit and any linked
@@ -40,6 +40,12 @@ components. **Save when ready** hands the request to the active library.
 If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
+
+In build 46, a city-only cafe roundup that finds just one named branch
+can check other addresses near that result. A single matching name can
+show **Matches the sign**. The person still chooses a branch. Opening an
+older unresolved cafe can also show alternatives without replaying the
+post. Previously selected locations stay intact.
 
 For a separate test, a developer can [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
 for specific authorized posts or, from build 43, public Reels and TikTok

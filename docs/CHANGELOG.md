@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Review the cafe branch shown in a video
+
+- Development 0.5.3 (46) can find other local branches when a roundup
+  returns one qualified name. A unique match to the sign appears first
+  on expansion. The person chooses the address. New results never reorder
+  an open list or replace a choice.
+- All 265 focused tests passed in 17 suites. The Simulator saved the
+  indicated branch, reopened it and recognized the repeat share. An
+  [isolated extension on iPhone](SOCIAL_IMPORT_PILOT.md#branch-review-on-iphone)
+  checked all three ordinary URLs. Build 46 launched in place and all 54
+  compared files matched. Source-app acceptance and distribution remain open.
+
 ## 2026-12-23 — Check a public TikTok or Reel on the iPhone
 
 - Development 0.5.3 (45) adds an opt-in [on-device reader](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test).

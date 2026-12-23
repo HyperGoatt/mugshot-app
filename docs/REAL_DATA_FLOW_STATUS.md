@@ -133,6 +133,13 @@ with the word Coffee. The city stays the same. The reader can suggest a
 business name from a tagged recommendation within a named coffee roundup.
 These suggestions require manual address selection and the raw tag is never
 part of the Maps query. A late result cannot override a changed address.
+In the enabled phone test, the card can check a single named branch
+against other Apple Maps suggestions when the card opens or a sign
+appears. The search uses the venue name and a region around the first
+Maps result. The comparison uses the sign only in memory. Neither the
+device position nor the sign is a query input. At most three additional
+completions are resolved in sequence per check. Verified candidates can
+travel with the existing private choices. A match never selects a place.
 The 120-second local movie limit is independent of the optional service's
 0 to 90 second timestamp range.
 

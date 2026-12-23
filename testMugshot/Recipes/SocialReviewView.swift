@@ -799,12 +799,33 @@ private struct SocialCafeCard: View {
     @State private var message: String?
     @State private var request: Task<Void, Never>?
 
+    @State private var firstChoice: String?
+    @State private var checkedBranches: SocialCafe?
+
+    private var branchRequest: SocialCafe? {
+        guard SocialDeviceReader.enabled, !skipped, !editing, !looking,
+              expanded || sign != nil, cafe.branchAnchor != nil else { return nil }
+        return cafe
+    }
+
+    // Once expanded, append any later addresses without moving a button
+    // under the person's finger. The next expansion can lead with the match.
+    private var orderedChoices: [SocialMapPlace] {
+        guard let first = cafe.choices.first(where: { $0.id == firstChoice }) else { return cafe.choices }
+        return [first] + cafe.choices.filter { $0.id != first.id }
+    }
+
     private var skipped: Bool { excluded.contains(cafe.id) }
     private var selected: Bool { cafe.chosen != nil && !skipped }
     private var location: String {
         if skipped { return "Skipped" }
         if let place = cafe.chosen { return place.address }
         if searching { return "Checking location…" }
+        if let place = cafe.branchMatching(sign), let street = place.address.split(separator: ",").first {
+            return "Review \(street)"
+        }
+        if let branchRequest, checkedBranches != branchRequest { return "Checking other branches…" }
+        if sign != nil, cafe.branchAnchor != nil { return "Check the branch" }
         if cafe.choices.count > 1 { return "Choose from \(cafe.choices.count) locations" }
         if cafe.choices.count == 1 { return "Confirm location" }
         let context = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -818,6 +839,7 @@ private struct SocialCafeCard: View {
             editing = false
             expanded = false
         } else {
+            firstChoice = cafe.chosen?.id ?? cafe.branchMatching(sign)?.id
             expanded = true
             if cafe.choices.isEmpty && !searching { startEditing() }
         }
@@ -835,6 +857,8 @@ private struct SocialCafeCard: View {
     }
 
     var body: some View {
+        let snapshot = branchRequest
+        let signMatch = cafe.branchMatching(sign)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
                 Button(action: toggleDetails) {
@@ -848,7 +872,7 @@ private struct SocialCafeCard: View {
                             Text(cafe.chosen?.name ?? cafe.name).font(.headline)
                             if !cafe.tip.isEmpty && !skipped {
                                 Text(cafe.tip).font(.subheadline).foregroundStyle(Color.roastBrown)
-                                    .lineLimit(expanded ? nil : 2)
+                                    .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
                             }
                             if let sign, !skipped {
                                 Label(sign, systemImage: "film")
@@ -883,7 +907,7 @@ private struct SocialCafeCard: View {
             }
             if expanded {
                 Divider()
-                ForEach(cafe.choices) { choice in
+                ForEach(orderedChoices) { choice in
                     Button {
                         cafe.choose(choice)
                         excluded.remove(cafe.id)
@@ -892,6 +916,10 @@ private struct SocialCafeCard: View {
                         HStack(spacing: 12) {
                             Image(systemName: cafe.chosen == choice ? "checkmark.circle.fill" : "circle")
                             VStack(alignment: .leading, spacing: 3) {
+                                if choice.id == signMatch?.id {
+                                    Label("Matches the sign", systemImage: "film")
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                                }
                                 Text(choice.name).font(.callout.bold())
                                 Text(choice.address).font(.footnote).foregroundStyle(Color.roastBrown)
                             }
@@ -924,6 +952,13 @@ private struct SocialCafeCard: View {
         .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 12)
         .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
+        .task(id: snapshot) {
+            guard let snapshot, checkedBranches != snapshot else { return }
+            let places = await SocialMapLookup.otherBranches(for: snapshot)
+            guard !Task.isCancelled, branchRequest == snapshot else { return }
+            checkedBranches = snapshot
+            cafe.includeBranches(places, for: snapshot)
+        }
         .onAppear { if cafe.name == "Choose a cafe" && cafe.choices.isEmpty { expanded = true; startEditing() } }
         .onChange(of: expanded) { _, visible in
             if visible { reveal() }
