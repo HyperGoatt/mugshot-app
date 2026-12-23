@@ -16,6 +16,7 @@ struct SocialPublicPost: Sendable {
     }
     var album: Album?
     var subtitles: URL?
+    var taggedCafe: SocialCafe?
     static let pageLimit = 3 * 1024 * 1024
     static let maxSeconds: Double = 120
 
@@ -139,6 +140,8 @@ struct SocialPublicPost: Sendable {
               }),
               let credit = SocialPreviewCredit(request: requested, original: requested.url.absoluteString, resolved: page.identity)
         else { throw RecipeImportError.unsupported }
+        let description = try caption(post["desc"])
+        let cafe = SocialCafeTag.read(post["poi"] as? Object, caption: description)
         if page.url.path.contains("/photo/") {
             guard let album = post["imagePost"] as? Object, let images = album["images"] as? [Object],
                   !images.isEmpty else { throw RecipeImportError.unsupported }
@@ -148,11 +151,10 @@ struct SocialPublicPost: Sendable {
                 return options.prefix(4).compactMap(photoURL).first
             }
             let title = try caption(album["title"])
-            let body = try caption(post["desc"])
-            let text = [title, body].filter { !$0.isEmpty }.joined(separator: "\n")
+            let text = [title, description].filter { !$0.isEmpty }.joined(separator: "\n")
             guard title.count <= 240, text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
             return Self(page: page, credit: credit, caption: text, movie: nil,
-                        album: Album(pages: pages, truncated: images.count > pages.count))
+                        album: Album(pages: pages, truncated: images.count > pages.count), taggedCafe: cafe)
         }
         guard post["imagePost"] == nil, let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
@@ -180,8 +182,8 @@ struct SocialPublicPost: Sendable {
                   let raw = track["Url"] as? String else { return nil }
             return movieURL(raw, for: .tiktok)
         }.first
-        return Self(page: page, credit: credit, caption: try caption(post["desc"]),
-                    movie: movie, subtitles: english)
+        return Self(page: page, credit: credit, caption: description,
+                    movie: movie, subtitles: english, taggedCafe: cafe)
     }
 
     private static func instagramMedia(in root: Object) -> Object? {

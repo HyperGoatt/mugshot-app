@@ -50,6 +50,185 @@ struct SocialDeviceReaderTests {
         return try SocialPublicPost.parse(data, for: #require(SocialPostLink(target)), requested: #require(SocialPostLink(source)))
     }
 
+    private var taggedShop: Fields {
+        ["name": "Studio Orchard Caf\u{e9}", "city": "River City",
+         "address": "Birch Lane 27, Forest Hill, North Ward, 48800 River City, RC",
+         "ttTypeNameTiny": "Coffee Shop", "category": "Food and Drink", "id": "45559001"]
+    }
+
+    private let placeCaption = "Studia Orchard Cafe in Forest Hill is also a guesthouse 🦢 #daily #cafeorchard"
+    private let descriptionOnly = "I think I just found the prettiest cafe in River City. More than a cafe, it felt like a gallery."
+
+    @Test func opinionsAreNeverPlaceNamesAndSentenceCaptionsStopAtTheNeighborhood() throws {
+        let speech = SocialEvidence(kind: .speech, position: 0, text: descriptionOnly)
+        let noTag = SocialReader.read(source: source, caption: "#coffeetime", supplemental: [speech])
+        #expect(noTag.cafes.isEmpty)
+        let written = SocialReader.read(source: source, caption: "Orchard Cafe in Forest Hill is also a guesthouse #dayout",
+                                        supplemental: [speech])
+        #expect(written.cafes.map(\.query) == ["Orchard Cafe, Forest Hill"])
+        #expect(SocialReader.read(source: source, caption: "More than a cafe, it felt like a gallery.").cafes.isEmpty)
+    }
+
+    @Test @MainActor func theTaggedBusinessSurvivesAnUnspokenNameAndAMisspelledCaption() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let clip = try tiktok(["desc": placeCaption, "poi": taggedShop])
+        let speech = SocialEvidence(kind: .speech, position: 0, text: descriptionOnly)
+        let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+            .init(evidence: [speech], framesDecoded: 1)
+        })
+        let link = try #require(SocialPostLink(source))
+        let initial = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+        #expect(initial.stage == .caption)
+        #expect(initial.findings.cafes.map(\.name) == ["Studio Orchard Cafe"])
+        let full = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        #expect(full.stage == .video)
+        #expect(full.findings.cafes.map(\.name) == ["Studio Orchard Cafe"])
+        #expect(!full.findings.incomplete && full.findings.recipes.isEmpty)
+        var cafe = try #require(full.findings.cafes.first)
+        #expect(cafe.city == "River City" && cafe.area == "Forest Hill")
+        #expect(cafe.query.contains("Birch Lane 27"))
+        #expect(!cafe.query.contains("48800") && !cafe.query.contains("#"))
+        let good = SocialMapPlace(id: "right", name: "Cafe Orchard",
+                                  address: "Birch Lane 27, Forest Hill, 44200 North Ward, RC",
+                                  latitude: 42, longitude: -71, coffeeCategory: false)
+        var other = good
+        other.id = "other"
+        other.address = "Birch Lane 270, Forest Hill, North Ward, RC"
+        var queries: [String] = []
+        let matches = try await SocialMapLookup.matches(for: cafe) { query in
+            queries.append(query)
+            return query.hasPrefix("Cafe Orchard,") ? [other, good] : []
+        }
+        #expect(queries.count <= 2 && queries.contains { $0.hasPrefix("Cafe Orchard,") })
+        cafe.resolve(matches)
+        #expect(cafe.choices == [good])
+        #expect(cafe.chosen == nil)
+
+        var offer = SocialTicket(owner: "guest", source: source, findings: initial.findings)
+        let first = offer
+        offer.findings.cafes[0].resolve(matches)
+        offer.checkVideo(full, against: first)
+        #expect(offer.taggedPlaceToConfirm == good && offer.selectedIDs.isEmpty)
+        #expect(offer.reviewHeading == "Studio Orchard Cafe")
+        offer.confirm(.whenReady)
+        #expect(offer.readyIDs(automatic: true).isEmpty)
+        let stored = try inbox.submitSocial(offer)
+        var again = try #require(try inbox.sharedPost(owner: "guest", link: link))
+        #expect(again == stored)
+        let data = String(decoding: try JSONEncoder().encode(again), as: UTF8.self)
+        for omitted in ["45559001", "48800", "#daily", "guesthouse", "prettiest"] {
+            #expect(!data.contains(omitted))
+        }
+        again.confirmTaggedPlace(other)
+        #expect(again.readyIDs(automatic: true).isEmpty)
+        again.confirmTaggedPlace(good)
+        #expect(again.findings.cafes.first?.confirmedManually == true)
+        #expect(again.readyIDs(automatic: false) == [cafe.id])
+        let confirmed = try inbox.replaceSocial(again)
+        #expect(confirmed.action == .selection && confirmed.valid)
+        #expect(throws: RecipeImportError.self) { try inbox.replaceSocial(again) }
+    }
+
+    @Test func onlyTheVenueOfTheRequestedPublicPostCanSupplyAName() throws {
+        for (key, badValue) in [("ttTypeNameTiny", "Park"), ("ttTypeNameTiny", "Hotel"),
+                                ("name", "https://other.example/a"), ("name", "River City"),
+                                ("city", "Ask @someone"), ("city", ""), ("name", "Hello\nCafe")] {
+            var invalid = taggedShop
+            invalid[key] = badValue
+            #expect(try tiktok(["poi": invalid]).taggedCafe == nil)
+        }
+        #expect(try tiktok(["creatorLocation": taggedShop, "location": taggedShop]).taggedCafe == nil)
+        #expect(throws: RecipeImportError.self) { try tiktok(["poi": taggedShop, "id": "999"]) }
+        #expect(throws: RecipeImportError.self) { try tiktok(["poi": taggedShop, "privateItem": true]) }
+        let tag = try #require(try tiktok(["poi": taggedShop, "desc": "#cafeother #food"]).taggedCafe)
+        #expect(tag.tag?.alternateName == nil)
+        var corrupted = taggedShop
+        corrupted["address"] = "Birch Lane 27, https://other.example"
+        let limited = try #require(try tiktok(["poi": corrupted, "desc": placeCaption]).taggedCafe)
+        #expect(limited.query == "Studio Orchard Cafe, River City" && limited.tag?.alternateName == nil)
+    }
+
+    @Test func aSharedBuildingWrongTownOrDifferentStreetCannotConfirmACafe() throws {
+        var cafe = try #require(try tiktok(["poi": taggedShop, "desc": placeCaption]).taggedCafe)
+        var listing = SocialMapPlace(id: "a", name: "Cafe Orchard", address: "Birch Lane 27, River City",
+                                     latitude: 42, longitude: -71, coffeeCategory: false)
+        for street in ["Birch Lane 27, Distant Town", "Birch Lane 270, River City", "West Birch Lane 27, River City",
+                       "Main Lane 27, River City", "North Ward, Birch Lane 27, River City"] {
+            var wrong = listing
+            wrong.address = street
+            cafe.resolve([wrong])
+            #expect(cafe.choices.isEmpty, "Unexpected street match for \(street)")
+        }
+        var other = listing
+        other.name = "Orchard Hotel"
+        cafe.resolve([other])
+        #expect(cafe.choices.isEmpty)
+        var second = listing
+        second.id = "b"
+        cafe.resolve([listing, second])
+        #expect(cafe.taggedMatch == nil && cafe.chosen == nil)
+        listing.name = "Studio Orchard Cafe"
+        listing.coffeeCategory = true
+        cafe.resolve([listing])
+        #expect(cafe.taggedMatch == listing && cafe.chosen == nil)
+    }
+
+    @Test func tagsCannotReplaceARecipeAnotherCafeOrARoundup() throws {
+        let cafe = try #require(try tiktok(["poi": taggedShop]).taggedCafe)
+        var recipe = SocialReader.read(source: source, caption: text)
+        #expect(!recipe.recipes.isEmpty)
+        recipe.includeTaggedCafe(cafe)
+        #expect(recipe.cafes.isEmpty)
+        var roundup = SocialFindings(cafes: [.init(name: "Other Cafe", city: "River City"),
+                                            .init(name: "Studio Orchard Cafe", city: "River City", tip: "Try the latte")])
+        roundup.includeTaggedCafe(cafe)
+        #expect(roundup.cafes.count == 2 && roundup.cafes[0].tag == nil)
+        #expect(roundup.cafes[1].tag != nil && roundup.cafes[1].tip == "Try the latte")
+        var remote = SocialFindings(cafes: [.init(name: cafe.name, city: "Another Town")])
+        remote.includeTaggedCafe(cafe)
+        #expect(remote.cafes.first?.tag == nil)
+        for name in ["Love Coffee", "My Little Cafe", "Our House Coffee"] {
+            #expect(SocialReader.read(source: source, caption: name + " in Forest Hill").cafes.first?.name == name)
+        }
+        let speech = SocialEvidence(kind: .speech, position: 0, text: "We went to the prettiest cafe in town.")
+        #expect(SocialReader.read(source: source, caption: "", supplemental: [speech]).cafes.isEmpty)
+    }
+
+    @Test func onlyUntouchedNarrationCanBeRetriedAndOnlyByTheSamePost() throws {
+        let clip = try tiktok(["poi": taggedShop])
+        let shop = try #require(clip.taggedCafe)
+        let old = SocialFindings(cafes: [.init(name: "I think I just found the prettiest cafe", city: "River City."),
+                                         .init(name: "More than a cafe", city: "it felt like a gallery.")],
+                                 incomplete: true, credit: clip.credit)
+        var prior = SocialTicket(owner: "guest", source: source, findings: old)
+        prior.confirm(.review)
+        prior.revision = 1
+        let retry = try #require(prior.cafeRetry)
+        #expect(retry.canCheckLink && retry.valid && retry.id == prior.id)
+        #expect(prior.findings == old)
+        let result = SocialFindings(cafes: [shop], credit: clip.credit)
+        let refreshed = try #require(prior.refreshedCafeReview(result))
+        #expect(refreshed.valid && refreshed.id == prior.id && refreshed.revision == prior.revision)
+        #expect(refreshed.needsLookup && refreshed.taggedCafe == shop && refreshed.selectedIDs.isEmpty)
+        #expect(prior.refreshedCafeReview(.init(cafes: [shop])) == nil)
+        #expect(prior.refreshedCafeReview(.init(cafes: [shop, shop], credit: clip.credit)) == nil)
+        var edited = prior
+        edited.findings.cafes[0].tip = "Try the latte"
+        #expect(edited.cafeRetry == nil)
+        edited = prior
+        edited.findings.cafes[1].name = "Named Coffee"
+        #expect(edited.cafeRetry == nil)
+        edited = prior
+        edited.excluded.insert(old.cafes[0].id)
+        #expect(edited.cafeRetry == nil)
+        prior.findings.cafes[0].choose(.init(id: "abc", name: "Named Coffee", address: "Forest Hill",
+                                            latitude: 42, longitude: -71, coffeeCategory: true))
+        #expect(prior.cafeRetry == nil && prior.refreshedCafeReview(result) == nil)
+    }
+
     private let image = "https://p22-common-sign.tiktokcdn-us.com/picture/item.jpeg?token=fake"
 
     @Test func albumAccessRequiresTheOriginalCreatorIDAndPhotoPayload() throws {

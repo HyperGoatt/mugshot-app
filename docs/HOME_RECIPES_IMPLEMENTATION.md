@@ -41,6 +41,14 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+Build 48 checks [public TikTok cafe tags](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48).
+The post's name appears above the Apple Maps listing. Check the address
+and choose **Confirm & save to Want to Try**, or open the card to search
+or skip it. **Save when ready** leaves an unconfirmed tag in **To review**.
+Re-share the link to check an untouched older review made only of
+narration, or use **Check again** in Saved. A named recipe, confirmed
+choice or completed save keeps its existing review or receipt.
+
 Build 47 also supports [public TikTok photo posts](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47).
 **Checking photo** shows progress through the set. Expand a recipe to
 review ingredients and steps, then choose which drinks and components

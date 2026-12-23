@@ -33,8 +33,9 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     var selectedID: String?
     var confirmedManually = false
     var requiresLocationConfirmation: Bool?
+    var tag: SocialCafeTag?
     var chosen: SocialMapPlace? { choices.first { $0.id == selectedID && $0.valid } }
-    var query: String { [name, area, city].filter { !$0.recipeTrim.isEmpty }.joined(separator: ", ") }
+    var query: String { [name, tag?.street ?? "", area, city].filter { !$0.recipeTrim.isEmpty }.joined(separator: ", ") }
 
     init(name: String, city: String = "", area: String = "", tip: String = "") {
         self.id = UUID()
@@ -50,7 +51,9 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         var seen: Set<String> = []
         let town = city.placeWords, local = area.placeWords, expected = name.placeWords
         choices = Array(matches.filter { place in
-            guard place.valid, seen.insert(place.id).inserted else { return false }
+            guard place.valid else { return false }
+            if let tag { return tag.matches(place, for: self) && seen.insert(place.id).inserted }
+            guard seen.insert(place.id).inserted else { return false }
             // A suburb can have a different postal city. Keep exact names for
             // manual review, but discard a fuzzy name with no local evidence.
             let candidate = place.name.placeWords
@@ -63,7 +66,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         }.prefix(12))
         confirmedManually = false
         selectedID = nil
-        guard requiresLocationConfirmation != true,
+        guard tag == nil, requiresLocationConfirmation != true,
               !town.isEmpty, !local.isEmpty, local != town, !expected.isEmpty else { return }
         let inTown = choices.filter { place in
             let address = " " + place.address.placeWords + " "
@@ -126,7 +129,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     }
 }
 
-private extension String {
+extension String {
     var placeWords: String {
         folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .replacingOccurrences(of: #"['’]"#, with: "", options: .regularExpression)
@@ -478,7 +481,7 @@ enum SocialReader {
                 continue
             }
             let stop = line.recipeGroups(#"^(?:(?:our |the )?(?:first|next|second|third|last|final) stop (?:is|was)|we (?:visited|tried)|we went to)\s+(.{1,80}?\b(?:coffee|cafe|roasters|coffeehouse|tea)) in (.{1,80})$"#)
-            if stop.count == 2 {
+            if stop.count == 2, !isCafeCommentary(stop[0]) {
                 flush()
                 output.append("Cafe: " + stop[0] + " | " + stop[1])
                 continue
@@ -520,14 +523,32 @@ enum SocialReader {
         }
     }
 
+    /// Old shares could mistake commentary before a comma or "in" for a
+    /// business. Explicit stops are parsed separately from ordinary prose.
+    static func isCafeCommentary(_ label: String) -> Bool {
+        let words = label.placeWords
+        return words.recipeContains(#"^(?:i |we |you |they |it |this |that |here |more than |just |such |what a |there |have you |if |(?:one of )?the (?:most |best |cutest |dreamiest |prettiest ))"#) ||
+            words.recipeContains(#"\b(?:found|visited|discovered|feels?|felt|loved|amazing|prettiest|dreamiest|favorite|favourite)\b"#)
+    }
+
     private static func cafe(line: String, city: String, inRoundup: Bool) -> SocialCafe? {
+        let line = line.asciiCafe
         let marker = #"^(?:📍\s*|(?:cafe|coffee shop|coffee spot|location)\s*:\s*)"#
         let numbered = #"^\s*\d{1,2}[.)]\s+"#
         let explicit = line.recipeContains(marker)
         let listItem = inRoundup && line.recipeContains(numbered)
-        let namedShop = line.recipeContains(#"^.{1,70}\b(?:cafe|coffee(?: shop| house)?|roasters|coffeehouse)\s*(?:[|·—–,]| in )\s*.{2,72}$"#)
+        var clue = line
+        if !explicit && !listItem {
+            clue = String(line.prefix { $0 != "#" && $0 != "@" }).recipeTrim
+            if let end = clue.range(of: #"(?i)\s+(?:is|was|has|had|feels|felt|offers|serves|makes|opened|opens|where|which)\s+|[.!?]\s+"#,
+                                    options: .regularExpression) {
+                clue = String(clue[..<end.lowerBound])
+            }
+            clue = clue.trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+        }
+        let namedShop = clue.recipeContains(#"^.{1,70}\b(?:cafe|coffee(?: shop| house)?|roasters|coffeehouse)\s*(?:[|·—–,]| in )\s*.{2,72}$"#)
         guard explicit || listItem || namedShop, !line.recipeContains(#"^\d+\s*(?:ml|oz|g|tsp|tbsp|shots?)\b"#) else { return nil }
-        let body = line.replacingOccurrences(of: numbered, with: "", options: .regularExpression)
+        let body = clue.replacingOccurrences(of: numbered, with: "", options: .regularExpression)
             .replacingOccurrences(of: "(?i)" + marker, with: "", options: .regularExpression)
         var pieces = body.components(separatedBy: CharacterSet(charactersIn: "|·—–,"))
             .map(\.recipeTrim).filter { !$0.isEmpty }
@@ -541,6 +562,12 @@ enum SocialReader {
               explicit || listItem || pieces.count >= 2 else { return nil }
         let name = pieces.removeFirst()
         let location = city.isEmpty ? pieces.popLast() ?? "" : city
+        if !explicit && !listItem {
+            guard !isCafeCommentary(name), name.split(separator: " ").count <= 7,
+                  !location.isEmpty, location.split(separator: " ").count <= 6,
+                  !location.recipeContains(#"\b(?:it|we|i|they|you|like|my|also|went|could|would|and then)\b"#)
+            else { return nil }
+        }
         if pieces.last?.ingredientKey == location.ingredientKey { pieces.removeLast() }
         return .init(name: name, city: location, area: pieces.joined(separator: ", "))
     }

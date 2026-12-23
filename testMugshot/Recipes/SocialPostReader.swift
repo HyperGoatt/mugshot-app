@@ -472,7 +472,10 @@ struct SocialPostRequest: Sendable {
         if shared, ticket.media == nil, !ticket.checkingConfirmedRecipe,
            let canonical = result.credit?.canonical, let target = SocialPostLink(canonical),
            let prior = try inbox.sharedPost(owner: owner, link: target),
-           prior.action != .linkOnly { return (prior, nil) }
+           prior.action != .linkOnly {
+            if onDevice, let refreshed = prior.refreshedCafeReview(result) { return (refreshed, reading) }
+            return (prior, nil)
+        }
         var proposal = ticket
         if ticket.checkingConfirmedRecipe {
             proposal.finishConfirmedVideo(reading)

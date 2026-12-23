@@ -4,6 +4,22 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Check a TikTok cafe tag against Apple Maps
+
+- In the opt-in development reader, a post can identify a cafe even
+  when the creator never says its name. A supported business tag, a
+  written neighborhood and a closely matching caption can point to
+  one venue. Descriptive sentences no longer count as separate stops
+  in the reported case.
+- The sheet shows the source name and the matching Maps address together.
+  The person confirms the listing before it enters Want to Try. An
+  untouched earlier review containing only narration can be checked again.
+- [Build 48 checks](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48)
+  cover the original link, deferred review and duplicate prevention.
+  The isolated iPhone reader found the same address. Development
+  0.5.3 (48) launched in place after all 55 compared files matched.
+  No new service, database change, location permission or release rollout.
+
 ## 2026-12-23 — Recover recipes from TikTok slides, speech and captions
 
 - Development 0.5.3 (47) reads eligible public TikTok photo posts in order.

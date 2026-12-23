@@ -334,6 +334,12 @@ final class ShareImportViewModel: ObservableObject {
             // A bookmark may be upgraded by a richer share. Existing edits
             // and receipts take priority over re-reading the same media.
             if let previous, previous.action != .linkOnly {
+                if SocialDeviceReader.enabled, let retry = previous.cafeRetry,
+                   let request = SocialPostRequest(retry, inbox: inbox, directShare: true) {
+                    social = retry
+                    postRequest = request
+                    return
+                }
                 recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
                 social = previous
                 return

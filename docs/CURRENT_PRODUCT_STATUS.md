@@ -10,13 +10,22 @@ last_verified: 2026-12-23
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (47) can check eligible public TikTok videos,
+in development 0.5.3 (48) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
+
+For a [tagged TikTok cafe](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48),
+the sheet can show a business name and the Maps listing at the tagged
+address while the phone checks the movie. The listing needs confirmation.
+The Simulator saved one cafe from a link that previously returned two
+sentences, retained it after relaunch and recognized a repeat share.
+A separate iPhone reader check found the same one address. Build 48
+installed and launched in place after 55 compared files matched.
+The owner's native share and broader accuracy checks remain open.
 
 Four [additional TikToks](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47)
 had failed on the owner's iPhone. In the updated Simulator extension all

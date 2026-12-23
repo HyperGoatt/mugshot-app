@@ -36,6 +36,18 @@ The app does not persist playback URLs, frame text, speech transcripts or
 the original caption in the ticket. Recipe details, creator, source link
 and applicable place clues follow the usual private import rules.
 
+Build 48 can use a coffee business tagged in the same validated TikTok
+post. The existing private cafe record can contain the name, city and
+neighborhood. Its optional tag adds the street line, district and an
+alternate business name supported by the caption. The reader does not
+store the raw tag, its platform ID, tagged coordinates or tagged postal
+code. Maps receives only a place and geographic clues. The reader
+does not use the person's location or a creator profile location.
+Maps candidates keep their own addresses and coordinates under the
+existing review rules. The chosen Maps place follows the existing
+Want to Try path. Completing the item removes the pending tag.
+There is no new hosted field, provider, permission or analytics event.
+
 Build 47 can request the same public TikTok post's photo metadata,
 checking its ID, creator, visibility and photo list. It can request up to
 ten ordered stills from validated TikTok hosts. Each is at most 4 MiB and

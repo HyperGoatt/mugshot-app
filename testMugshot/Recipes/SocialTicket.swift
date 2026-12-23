@@ -110,6 +110,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
     var isFinished: Bool { !completed.isEmpty && pendingIDs.isEmpty && media == nil }
     var title: String {
+        if SocialDeviceReader.enabled && isNarratedCafeReview { return "Check cafe location" }
         if let first = findings.recipes.first?.reviewTitle ?? findings.cafes.first?.name {
             let more = findings.recipes.count + findings.cafes.count - 1
             return more > 0 ? "\(first) + \(more) more" : first
@@ -122,6 +123,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     var reviewHeading: String {
+        if let taggedCafe { return taggedCafe.name }
         let drinks = findings.recipes.count
         let cafes = findings.cafes.count
         if cafes == 0 {
@@ -139,6 +141,57 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let places = findings.cafes.filter { $0.chosen != nil }.map(\.id)
         let drinks = findings.recipes.filter { $0.canSave && ($0.isCompleteForSocialSave || reviewed.contains($0.id)) }.map(\.id)
         return Set(places + drinks).intersection(pendingIDs)
+    }
+
+    var taggedCafe: SocialCafe? {
+        guard findings.recipes.isEmpty, findings.cafes.count == 1, let cafe = findings.cafes.first,
+              cafe.tag != nil, SocialPostLink(source)?.platform == .tiktok,
+              findings.credit?.valid(for: source) == true else { return nil }
+        return cafe
+    }
+
+    var taggedPlaceToConfirm: SocialMapPlace? {
+        guard media == nil, completed.isEmpty, let cafe = taggedCafe,
+              pendingIDs.contains(cafe.id) else { return nil }
+        return cafe.taggedMatch
+    }
+
+    mutating func confirmTaggedPlace(_ displayed: SocialMapPlace) {
+        guard taggedPlaceToConfirm == displayed else { return }
+        findings.cafes[0].choose(displayed)
+        confirm(.selection)
+    }
+
+    // A prior reader could store an entire spoken sentence as a place.
+    // Only an untouched, unresolved review can be offered for a fresh read.
+    private var isNarratedCafeReview: Bool {
+        revision > 0 && (action == .review || action == .whenReady) && media == nil &&
+            completed.isEmpty && reviewed.isEmpty && excluded.isEmpty && confirmed.isEmpty &&
+            findings.incomplete && findings.recipes.isEmpty && !findings.cafes.isEmpty &&
+            SocialPostLink(source)?.platform == .tiktok && findings.credit?.valid(for: source) == true &&
+            findings.cafes.allSatisfy {
+                $0.tag == nil && !$0.confirmedManually && $0.selectedID == nil &&
+                $0.choices.isEmpty && $0.tip.isEmpty && SocialReader.isCafeCommentary($0.name)
+            }
+    }
+
+    var cafeRetry: SocialTicket? {
+        guard isNarratedCafeReview else { return nil }
+        var copy = self
+        copy.confirm(.linkOnly)
+        copy.findings.credit = findings.credit
+        return copy
+    }
+
+    func refreshedCafeReview(_ result: SocialFindings) -> SocialTicket? {
+        guard isNarratedCafeReview, result.credit == findings.credit,
+              result.credit?.valid(for: source) == true else { return nil }
+        var copy = self
+        copy.findings = result
+        guard copy.taggedCafe != nil else { return nil }
+        copy.needsLookup = true
+        copy.confirm(.review)
+        return copy
     }
 
     /// This button confirms only the draft currently displayed. Uncertain

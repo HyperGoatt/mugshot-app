@@ -148,6 +148,7 @@
 				Recipes/RecipeSourceLoader.swift,
 				Recipes/RecipeWebsite.swift,
 				Recipes/SocialDeviceReader.swift,
+				Recipes/SocialCafeTag.swift,
 				Recipes/SocialEvidence.swift,
 				Recipes/SocialVisualEvidence.swift,
 				Recipes/SocialMapLookup.swift,

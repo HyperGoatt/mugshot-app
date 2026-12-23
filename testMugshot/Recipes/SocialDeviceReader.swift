@@ -168,6 +168,7 @@ actor SocialDeviceReader {
 
     private static func findings(_ post: SocialPublicPost, source: String, evidence: [SocialEvidence]) -> SocialFindings {
         var result = SocialReader.read(source: source, caption: post.caption, supplemental: evidence)
+        if let tagged = post.taggedCafe { result.includeTaggedCafe(tagged) }
         result.credit = post.credit
         for index in result.recipes.indices { result.recipes[index].creator = post.credit.handle }
         return result

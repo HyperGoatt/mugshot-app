@@ -323,6 +323,65 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Tagged cafe review in build 48
+
+The owner reported a video where two phrases from the narration became
+two cafes. The creator's caption named the business with a spelling error.
+The public post carried a coffee shop tag with a name and street address.
+The earlier reader ignored that tag and took the text before a comma or
+the word “in” as a business name.
+
+The on-device reader now checks the public business category, name and
+city after validating the post and creator. It stops a written place
+at the end of the location and filters conversational phrases. A matching
+neighborhood can support a small spelling correction. An unrelated tag
+cannot replace a recipe, a different named cafe or a list of stops.
+The tag may be absent from a public response even when the platform app
+shows a location. A generic area or an unsupported category is insufficient.
+
+Mugshot asks Apple Maps for the tagged business first. If there is no
+matching result, a caption hashtag can support a second query using
+words already in the business name. The single confirmation requires
+one matching name, the street and number, and the city or district.
+The name on Maps can differ from the title on TikTok. The sheet shows
+both. Expand the card to choose another listing, search or skip.
+**Confirm & save to Want to Try** records an explicit choice.
+**Save when ready** leaves that choice for the person in **To review**.
+
+If the person kept an earlier incomplete review made entirely of
+unresolved commentary, sharing the same post can offer a fresh match.
+The prior owner, post, revision and creation time are preserved.
+The person can also open the older review and choose **Check again**.
+The reader leaves choices, order tips, skipped stops, recipes and
+completed receipts alone. Opening Saved alone cannot start a fresh read.
+
+The original public link reproduced the two incorrect suggestions with
+the previous reader. In the unpaired Simulator the URL alone yielded
+one tagged name and a matching street address before video review
+finished. Confirmation put one Maps listing in Want to Try. It survived
+relaunch and re-sharing showed **Already saved**. A deferred check
+remained in **To review** until explicit confirmation. Re-sharing with
+a reconstructed earlier review recovered one listing in the same ticket.
+**Check again** also recovered it from Saved. Skipping the suggestion
+kept it out of the queue through the end of the video. The original
+roundup, branch choice, latte and syrup checks still passed.
+
+All 283 tests across 18 focused suites passed. A separate Debug check
+without the reader flag declined four direct and four deferred requests.
+On the owner's iPhone, a temporary test app used the same 19 reader,
+lookup and inbox files with a disposable guest library and no app group.
+One link-only run returned the tagged name at 2.5 seconds, a single
+Maps match at 3.3 seconds and **Video checked** at 7.7 seconds. The test
+confirmed the suggested address and found one matching review on repeat.
+No test item entered the owner's library. These timings describe this
+one read. The share sheet and saved-list checks ran in the Simulator.
+
+The temporary app was removed and its absence verified. Development
+0.5.3 (48) replaced build 47 in place. All 55 compared files matched
+before launch, the separate app remained on build 8 and the development
+process was verified running. Native TikTok acceptance, the physical
+share matrix, distribution and TestFlight remain separate.
+
 ### TikTok recipe recovery in build 47
 
 Four fresh shares failed on the owner's phone in build 46. The reader

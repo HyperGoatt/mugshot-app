@@ -39,6 +39,15 @@ enum SocialMapLookup {
                         search: @MainActor (String) async throws -> [SocialMapPlace]) async throws -> [SocialMapPlace] {
         let results = try await search(clue.query)
         try Task.checkCancellation()
+        if let tag = clue.tag {
+            let direct = results.filter { $0.valid && tag.matches($0, for: clue) }
+            guard direct.isEmpty, !tag.street.isEmpty, let alternate = tag.alternateName else { return direct }
+            var local = clue
+            local.name = alternate
+            let listings = try await search(local.query)
+            try Task.checkCancellation()
+            return listings.filter { $0.valid && tag.matches($0, for: clue) }
+        }
         guard clue.area.isEmpty, !clue.city.isEmpty,
               !clue.name.recipeContains(#"\b(?:coffee|cafe|roasters)\b"#) else { return results }
         var probe = clue
@@ -88,7 +97,7 @@ enum SocialMapLookup {
             if item.pointOfInterestCategory == .restaurant,
                name.compare(requestedName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame { return nil }
             let coordinate = item.placemark.coordinate
-            let place = SocialMapPlace(id: identifier, name: name, address: address,
+            let place = SocialMapPlace(id: identifier, name: name.asciiCafe, address: address,
                                        latitude: coordinate.latitude, longitude: coordinate.longitude,
                                        coffeeCategory: item.pointOfInterestCategory == .cafe)
             return place.valid ? place : nil
