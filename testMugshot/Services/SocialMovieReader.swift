@@ -5,7 +5,7 @@ import ImageIO
 import Speech
 import UniformTypeIdentifiers
 
-/// Works only with a file explicitly shared into the protected owner folder.
+/// Reads only local files, including a bounded temporary copy for a new public share.
 /// No playlist, remote reference, speech service or model download.
 enum SocialMovieReader {
     private static let localDurationLimit: Double = 120
@@ -26,6 +26,8 @@ enum SocialMovieReader {
         var evidence: [SocialEvidence] = []
         var incomplete = false
         var images: [Int: Data] = [:]
+        var framesDecoded = 0
+        var speechUnavailable = false
     }
 
     static func read(_ url: URL) async throws -> Result {
@@ -33,18 +35,31 @@ enum SocialMovieReader {
     }
 
     static func read(_ url: URL, includeImages: Bool) async throws -> Result {
+        try await read(url, includeImages: includeImages, publicPost: false)
+    }
+
+    static func readPost(_ url: URL) async throws -> Result {
+        try await read(url, includeImages: false, publicPost: true)
+    }
+
+    private static func read(_ url: URL, includeImages: Bool, publicPost: Bool) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
         let asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
         ])
         let seconds = try await asset.load(.duration).seconds
-        let times = try sampleTimes(for: seconds)
+        var times = try sampleTimes(for: seconds)
+        if publicPost, times.count > 24 {
+            // Bound work and keep both ends of the video in the share sheet.
+            times = (0..<24).map { (seconds - 0.25) * Double($0) / 23 }
+        }
         guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
             throw RecipeImportError.unsupported
         }
         let frames = AVAssetImageGenerator(asset: asset)
         frames.appliesPreferredTrackTransform = true
-        frames.maximumSize = CGSize(width: 1280, height: 1280)
+        let side: CGFloat = publicPost ? 864 : 1280
+        frames.maximumSize = CGSize(width: side, height: side)
         frames.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
         frames.requestedTimeToleranceAfter = frames.requestedTimeToleranceBefore
         var result = Result()
@@ -55,6 +70,7 @@ enum SocialMovieReader {
             let time = CMTime(seconds: second, preferredTimescale: 600)
             do {
                 let (image, _) = try await frames.image(at: time)
+                result.framesDecoded += 1
                 let text = try? autoreleasepool(invoking: { try RecipeSourceLoader.recognizedText(in: image) })
                 let novel = text.map { seen.insert($0.ingredientKey).inserted } ?? false
                 if let text, novel {
@@ -77,6 +93,9 @@ enum SocialMovieReader {
         if !(try await asset.loadTracks(withMediaType: .audio)).isEmpty {
             if #available(iOS 26.0, *), let speech = try? await spokenWords(asset) {
                 result.evidence.append(contentsOf: speech)
+                if publicPost && speech.isEmpty { result.speechUnavailable = true }
+            } else if publicPost {
+                result.speechUnavailable = true
             } else {
                 result.incomplete = true
             }

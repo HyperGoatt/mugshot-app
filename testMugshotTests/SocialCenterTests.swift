@@ -125,6 +125,80 @@ struct SocialCenterTests {
         #expect(store.workspace.libraryItems.isEmpty)
     }
 
+    private func pendingVideo(_ inbox: RecipeInbox) throws -> SocialTicket {
+        var ticket = SocialTicket(owner: "guest", source: "https://www.instagram.com/reel/Orchard", findings: .init())
+        ticket.requestPreview()
+        ticket.readOnDevice = true
+        return try inbox.submitSocial(ticket)
+    }
+
+    @Test func anOfflineReadSurvivesRelaunchAndRetriesTheSameShareOnce() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let ticket = try pendingVideo(inbox)
+        var attempts = 0
+        let resolve: SocialImportCenter.ReadPost = { pending, _, _ in
+            attempts += 1
+            #expect(pending.id == ticket.id && pending.readOnDevice == true)
+            if attempts == 1 { throw URLError(.notConnectedToInternet) }
+            var completed = pending
+            completed.finishPreview(.init())
+            return completed
+        }
+        let noPreview: SocialImportCenter.ReadPreview = { _ in
+            Issue.record("A phone request should never switch to a preview provider.")
+            return .init()
+        }
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: noPreview, readPost: resolve)
+        center.activate(.guest)
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        let waiting = try #require(center.tickets.first)
+        #expect(waiting.waitingForConnection && waiting.valid && attempts == 1 && center.processing.isEmpty)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [waiting])
+        let reopened = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: noPreview, readPost: resolve)
+        reopened.activate(.guest)
+        await reopened.finishCurrentWork()
+        reopened.activate(.guest)
+        await reopened.finishCurrentWork()
+        let result = try #require(reopened.tickets.first)
+        #expect(result.id == ticket.id && result.source == ticket.source && result.action == .linkOnly)
+        #expect(result.previewStatus == .noDetails && !result.waitingForConnection && result.readOnDevice == nil)
+        #expect(result.valid && attempts == 2)
+    }
+
+    @Test func repeatedTimeoutsAndPermanentErrorsLeaveAnActionablePrivateLink() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let initial = try pendingVideo(inbox)
+        var attempts = 0
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { _ in
+            Issue.record("Unexpected preview")
+            return .init()
+        }, readPost: { _, _, _ in
+            attempts += 1
+            if attempts <= 2 { throw URLError(.timedOut) }
+            throw RecipeImportError.unsupported
+        })
+        for _ in 0..<3 {
+            center.activate(.guest)
+            await center.finishCurrentWork()
+        }
+        var retry = try #require(center.tickets.first)
+        #expect(attempts == 2 && retry.action == .linkOnly && retry.canCheckLink)
+        #expect(retry.id == initial.id && retry.source == initial.source && retry.previewStatus == .unavailable)
+        retry.requestPreview()
+        retry.readOnDevice = true
+        _ = try center.submit(retry)
+        await center.finishCurrentWork()
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        let final = try #require(center.tickets.first)
+        #expect(attempts == 3 && final.action == .linkOnly && final.canCheckLink && final.valid)
+        #expect(final.readOnDevice == nil && final.source == initial.source && center.processing.isEmpty)
+        #expect(data.appData.cafes.isEmpty && store.workspace.libraryItems.isEmpty)
+    }
+
     @Test func reactivationDuringAPreviewRetainsTheReadAndChecksNewShares() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()

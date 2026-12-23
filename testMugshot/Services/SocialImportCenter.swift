@@ -10,6 +10,7 @@ final class SocialImportCenter: ObservableObject {
     typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
     typealias ReadMovie = (URL, Bool) async throws -> SocialMovieReader.Result
     typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
+    typealias ReadPost = @MainActor (SocialTicket, RecipeInbox, TimeInterval) async throws -> SocialTicket?
 
     static let shared: SocialImportCenter = {
         let inbox = RecipeInboxCoordinator.shared.socialInbox
@@ -36,6 +37,8 @@ final class SocialImportCenter: ObservableObject {
     private let sync: Sync
     private let readMovie: ReadMovie
     private let readPreview: ReadPreview
+    private let readPost: ReadPost
+    private var interrupted: Set<UUID> = []
     private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
@@ -44,7 +47,10 @@ final class SocialImportCenter: ObservableObject {
     init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil,
          data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
          sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read,
-         readPreview: @escaping ReadPreview = SocialPreviewReader.read, analysis: SocialAnalysisClient = .configured) {
+         readPreview: @escaping ReadPreview = SocialPreviewReader.read,
+         readPost: @escaping ReadPost = { ticket, inbox, wait in
+             try await SocialPostRequest(ticket, inbox: inbox)?.resolve(ticket, wait: wait)?.ticket
+         }, analysis: SocialAnalysisClient = .configured) {
         self.inbox = inbox
         self.store = store ?? .shared
         self.data = data
@@ -52,6 +58,7 @@ final class SocialImportCenter: ObservableObject {
         self.sync = sync
         self.readMovie = readMovie
         self.readPreview = readPreview
+        self.readPost = readPost
         self.analysis = analysis
     }
 
@@ -63,6 +70,7 @@ final class SocialImportCenter: ObservableObject {
             rescanAfterWork = true
             return
         }
+        interrupted.removeAll()
         if next != owner {
             owner = next
             tickets = []
@@ -97,6 +105,14 @@ final class SocialImportCenter: ObservableObject {
     }
 
     func finishCurrentWork() async { await work?.value }
+
+    func retry(_ ticket: SocialTicket) {
+        guard ticket.waitingForConnection, tickets.contains(ticket),
+              !processing.contains(ticket.id), ticket.owner == owner?.defaultsComponent else { return }
+        interrupted.remove(ticket.id)
+        if work != nil { rescanAfterWork = true }
+        else { refresh() }
+    }
 
     @discardableResult
     func submit(_ ticket: SocialTicket) throws -> SocialTicket {
@@ -153,21 +169,32 @@ final class SocialImportCenter: ObservableObject {
                 report.tickets.filter { $0.media != nil || $0.checkingConfirmedRecipe }
             for var ticket in ordered {
                 guard current() else { return }
-                guard !ticket.isFinished, ticket.action != .linkOnly else { continue }
+                guard !ticket.isFinished, ticket.action != .linkOnly, !interrupted.contains(ticket.id) else { continue }
                 processing.insert(ticket.id)
                 defer { if generation == key { processing.remove(ticket.id) } }
                 do {
                     if ticket.checkingConfirmedRecipe {
-                        let reader = SocialPostRequest(ticket, inbox: inbox)
-                        let checked = try? await reader?.resolve(ticket, wait: 25)
+                        let checked = try? await readPost(ticket, inbox, 25)
                         guard current() else { return }
-                        if let checked { ticket = checked.ticket }
+                        if let checked { ticket = checked }
                         else { ticket.finishConfirmedVideo(nil) }
                         ticket = try inbox.replaceSocial(ticket)
                     } else if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
-                        let reader = SocialPostRequest(ticket, inbox: inbox)
-                        if let verified = try? await reader?.resolve(ticket, wait: 40) {
-                            ticket = verified.ticket
+                        if ticket.readOnDevice == true {
+                            do {
+                                guard let verified = try await readPost(ticket, inbox, 40) else {
+                                    throw RecipeImportError.unavailable
+                                }
+                                ticket = verified
+                            } catch {
+                                guard current() else { return }
+                                ticket.interruptRead(error)
+                                // A cold start can announce the same owner twice.
+                                // Never consume the retry on that immediate rescan.
+                                if ticket.waitingForConnection { interrupted.insert(ticket.id) }
+                            }
+                        } else if let verified = try? await readPost(ticket, inbox, 40) {
+                            ticket = verified
                         } else {
                             guard current() else { return }
                             let result = try? await readPreview(link)

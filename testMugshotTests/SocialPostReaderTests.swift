@@ -41,15 +41,15 @@ struct SocialPostReaderTests {
                      "www.instagram.com/share/reel/copy", "www.tiktok.com/t/otherCode",
                      "vm.tiktok.com/shared", "vt.tiktok.com/shared", "www.tiktok.com/@somebody/video/3928"] {
             var ticket = SocialTicket(owner: "guest", source: "https://" + path, findings: .init())
-            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
-            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true) != nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, allowDevice: false) == nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true, allowDevice: false) != nil)
             ticket.requestPreview()
-            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, allowDevice: false) == nil)
             ticket.sharedReadSession = UUID()
-            #expect(SocialPostRequest(ticket, inbox: inbox) == nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, allowDevice: false) == nil)
             ticket.sharedReadSession = reader.session
             let pending = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
-            #expect(pending.valid && SocialPostRequest(pending, inbox: inbox) != nil)
+            #expect(pending.valid && SocialPostRequest(pending, inbox: inbox, allowDevice: false) != nil)
             ticket.finishPreview(nil)
             #expect(ticket.sharedReadSession == nil)
         }
@@ -57,7 +57,7 @@ struct SocialPostReaderTests {
                      "instagram.com/stories/name/9", "www.tiktok.com/@tester/photo/123",
                      "instagram.com.evil.test/reel/Case", "example.org/something", "instagram.com/artist"] {
             let ticket = SocialTicket(owner: "guest", source: "https://" + path, findings: .init())
-            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true) == nil)
+            #expect(SocialPostRequest(ticket, inbox: inbox, directShare: true, allowDevice: false) == nil)
         }
     }
 
@@ -128,7 +128,7 @@ struct SocialPostReaderTests {
         _ = try inbox.acceptReader(id, owner: "guest", from: root)
         let ticket = SocialTicket(owner: "guest", source: short, findings: .init())
         let link = try #require(SocialPostLink(ticket.source))
-        let request = try #require(SocialPostRequest(ticket, inbox: inbox, directShare: true))
+        let request = try #require(SocialPostRequest(ticket, inbox: inbox, directShare: true, allowDevice: false))
         let name = access.token(for: link) + "-result.box"
         let json = try JSONSerialization.data(withJSONObject: [
             "canonical": canonical, "state": "ready", "caption": "Good morning!",

@@ -4,7 +4,7 @@ status: current
 last_verified: 2026-12-23
 ---
 
-## Social shares in Debug — 2026-12-22
+## Social shares in Debug — 2026-12-23
 
 The extension and Saved use a development-only owner folder under the
 existing recipe inbox. Source links lose tracking parameters. The protected
@@ -20,7 +20,33 @@ the requests and receipts without raw source media. An unused inbox
 exports an empty collection. A mismatched active owner cannot read an
 existing inbox. An export never changes the active owner or drains work.
 
-In the [development pairing](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+In the [on-device video test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test),
+choosing Mugshot for a supported public link starts a direct request.
+The source platform and its playback host see the device's network address
+and request. The app strips tracking parameters from the post URL. A
+signed-out, ephemeral session can use its own temporary site cookies.
+No login cookies, web view, shared credential store or disk HTTP cache
+participate. Only validated, same-platform short links can expand.
+The reader accepts inline JSON matching the public post and creator.
+It checks the playback host, response, byte count and movie signature
+before opening a protected temporary file with external references disabled.
+Movie and audio copies are removed when the operation returns or throws.
+A forced termination can leave protected files in the system temp folder.
+The app does not persist playback URLs, frame text, speech transcripts or
+the original caption in the ticket. Recipe details, creator, source link
+and applicable place clues follow the usual private import rules.
+
+Only **Save when ready**, a matching early confirmation or an explicit
+retry can schedule a new on-device read in the owning app. The temporary
+reader choice is mutually exclusive with a Mac session and is omitted from
+export. It clears on completion or final failure. A transient connection
+failure on a pending check can retry once. Removing the item, disabling
+sharing or changing accounts prevents a late result from being delivered.
+There is no server fallback or OpenAI request for a direct link. A Maps
+lookup still sends place clues to Apple. Confirmed cafe saves retain the
+existing membership sync.
+
+In the separate [development pairing](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
 the active library can hold a six-hour session outside its receipts.
 The operator stages a one-use file in the development app cache and
 launches it with the paired UUID. After checking the active library
@@ -77,7 +103,7 @@ The local cafe save and pending operation are written together. Only the
 verified place and the signed-in owner's Want to Try membership go through
 the existing cafe route. The private creator tip stays on the device.
 Source access, retention and rollout limits are in the
-[device pilot](SOCIAL_IMPORT_PILOT.md). An explicit link check uses Apple
+[device pilot](SOCIAL_IMPORT_PILOT.md). An ordinary preview check uses Apple
 Link Presentation on the device. It can contact the source platform.
 An accepted preview can add a clean canonical address and the creator
 handle from that address to the original owner-scoped request. They are

@@ -9,6 +9,21 @@ last_verified: 2026-12-23
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
+The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+in development 0.5.3 (45) can check eligible public TikTok videos and
+Instagram Reels directly from the iPhone. It needs internet access.
+No Mac or paid extraction provider is needed. All three original URL-only
+shares reached real frames in the unpaired Simulator. The library retained
+two selected cafes, a drink, its linked mix and a separate syrup. A failed
+read can leave the original link for another attempt. The direct route is
+off by default and excluded from distribution.
+Build 45 installed and launched in place on the owner's iPhone.
+All 54 compared files matched before first launch. With the Mac reader off,
+a separate iPhone test read all three videos, including a cafe sign and
+a spoken recipe step. Sharing the links from a test host to the installed
+extension reopened the existing results. The [test record](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+separates these checks from acceptance in the source apps.
+
 Two TikTok shares and one Instagram Reel delivered links alone in the
 [build 36 iPhone checks](SOCIAL_IMPORT_PILOT.md#iphone-share-checks).
 The [paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all

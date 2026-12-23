@@ -91,7 +91,10 @@ struct RecipeInbox: Sendable {
             var report = try SocialFiles.report(in: directory, owner: owner, now: Date(), readOnly: true)
             // An export carries the owner's choice, never the local developer
             // session used to finish it. The live request remains unchanged.
-            for index in report.tickets.indices { report.tickets[index].sharedReadSession = nil }
+            for index in report.tickets.indices {
+                report.tickets[index].sharedReadSession = nil
+                report.tickets[index].readOnDevice = nil
+            }
             return report
         }
     }

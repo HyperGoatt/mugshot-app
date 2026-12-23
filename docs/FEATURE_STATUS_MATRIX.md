@@ -9,6 +9,7 @@ last_verified: 2026-12-23
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
 | Device check | Three build 36 iPhone checks received only links from TikTok and Instagram | 24 distinct authorized shares on physical hardware and separate repeats |
+| On-device reader | Build 45 can check a supported public share on the phone. An isolated iPhone reader checked three videos with the Mac reader off. The installed extension reopened the results from repeat shares. Fresh library saves passed in the unpaired Simulator. An interrupted check can retry once. | Broader post coverage, speech availability across devices, end-to-end owner acceptance and distribution authorization |
 | Paired Mac | The owner saw a checked Reel and shared a new public TikTok. Build 44 launched in place on iPhone. Readback found the earlier drink once. Four URL-only Simulator shares reached private saves. A separate correction test preserved the original version. | Physical correction acceptance, controlled device matrix, production rights, reliability and cost at scale |
 | Reading posts | Supplied caption, local image and frame text, English speech verified on one iPhone with a generated clip | Approved ordinary link access, creator rights and independent accuracy on real posts |
 | Private results | Mixed review, per-item receipts, linked batches, cafe attribution, recovery in Saved | Hosted retry and owner checks, optional list audience guarantees and release acceptance |

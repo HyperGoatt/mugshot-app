@@ -76,8 +76,11 @@ retains the cafe queue and destination recovery in `MainTabView`.
 For [Debug social imports](SOCIAL_IMPORT_PILOT.md), see
 `Recipes/SocialShareInput.swift`, `SocialPostReader.swift`, `SocialEvidence.swift`, `SocialVisualEvidence.swift`,
 `SocialTicket.swift`, `SocialQueue.swift`, `SocialReviewView.swift` and `SocialMapLookup.swift`.
+For the [on-device video test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test),
+the app and extension share `Recipes/SocialDeviceReader.swift`,
+`SocialPublicPost.swift`, `SocialPostHTTP.swift` and `Services/SocialMovieReader.swift`.
 The app owns `Services/SocialImportCenter.swift`, `SocialDelivery.swift`,
-`SocialMovieReader.swift`, `SocialPreviewReader.swift` and `Views/Saved/SocialImportsView.swift`.
+`SocialPreviewReader.swift` and `Views/Saved/SocialImportsView.swift`.
 The app and extension stage local files through `Recipes/SocialMovieInput.swift`.
 `SocialReadingInput.swift`, `SocialReading.swift` and `Services/SocialAnalysisClient.swift`
 connect the opt-in pilot to `supabase/functions/read-social-post`. Its

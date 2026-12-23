@@ -12,8 +12,9 @@ measured in that exercise. The later [iPhone checks](#iphone-share-checks)
 on development build 36 measured three real shares. Each supplied a link
 alone. The owner first confirmed permission for those three posts and
 later extended this private test to public Instagram Reels and TikTok
-videos they choose to share. The [paired Mac test](#paired-mac-test)
-is separate from the controlled matrix. This scope does not establish
+videos they choose to share. The [on-device test](#on-device-public-video-test)
+and [paired Mac test](#paired-mac-test) are separate from the controlled
+matrix. This scope does not establish
 rights for other users or production deployment.
 
 A shared link, an offered preview and
@@ -29,7 +30,7 @@ coverage, accuracy, latency or vendor selection.
    An existing draft or receipt for the same owner and verified post can
    reopen before image recognition. A link by itself stays eligible for an
    upgrade. A thumbnail supplied by the host is displayed in memory only.
-   For a share missing readable details, ask the host for a thumbnail within
+   For a share missing readable details outside the video tests, ask the host for a thumbnail within
    1.2 seconds. A thumbnail never counts as a full movie. **Keep just the
    link** stores a bookmark without requesting a network preview. A later
    share with a useful caption can replace it. A verified short-link
@@ -62,13 +63,14 @@ coverage, accuracy, latency or vendor selection.
    a slow map search, for an attached movie or for a single post link.
    The extension closes after the request is on disk. Work resumes in the
    owning app on activation.
-   A paired Mac can finish an already requested read between launches.
+   The direct iPhone route resumes on activation. The separate paired
+   Mac test can finish a requested read between launches.
    Only the owning app writes the final library items. Clear private
    results can be filed then. A partial read, disputed amount or uncertain
    branch stays under **Saved → To review**. A reviewed parent and its parts
    enter Recipes together. A cafe enters Want to Try. The sheet's **Ready for
    Mugshot** confirms the handoff. A completed item has a library receipt.
-5. Outside the paired test, a link check asks [Apple Link Presentation](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
+5. Outside the video tests, a link check asks [Apple Link Presentation](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
    for a preview, which can contact TikTok or Instagram. Only the original
    post or a same-platform expansion of a supported short link qualifies.
    An Instagram creator prefix must resolve to the same kind and exact
@@ -211,6 +213,112 @@ Maps lookup returned its first suggestions in 371 ms and all four groups
 in 608 ms in one run. Two names had multiple branches. An exact restaurant
 match required confirmation. These timings exclude acquiring and reading
 the post. Do not use them as an end-to-end latency claim.
+
+### On-device public video test
+
+Development 0.5.3 (45) adds a separate, explicitly enabled iPhone route.
+Build the Debug scheme with `MUGSHOT_POST_READER=MUGSHOT_ON_DEVICE_POSTS`
+for the app and share extension. Check the active library once in Mugshot.
+The tester can close the app and disconnect the development Mac. No pairing,
+post registration, server, manual caption, media upload or additional
+subscription is required. The build setting is unset by default and has no
+effect in Release. The owner's authorization covers this private test.
+Distribution requires separate confirmation of permitted scope.
+
+1. In TikTok or Instagram, share one eligible public video or Reel to
+   Mugshot. The extension first looks for that owner's receipt. Where the
+   share supplies only a supported link, **Private · On this iPhone** indicates
+   the phone is checking it. The phone contacts the source site and its media
+   host. Ordinary network and cellular data use applies.
+2. A useful written recipe or list of places can appear during **From caption
+   · Checking video**. The editor and address choices stay usable. The
+   phone uses AVFoundation, Vision and installed English speech recognition.
+   **Video checked** requires a decoded movie. **Video frames checked** means
+   the audio could not supply speech. **From the caption** means a usable
+   caption survived a failed or unsupported movie. A partial result still
+   needs review. A branch sign can help select a location but never selects it.
+3. Confirm a measured recipe to include the selected batches, or choose
+   the right branches to add to Want to Try. A confirmation during the
+   initial read fixes the measurements. Mugshot can add a matching spoken
+   finishing instruction on activation. A conflict returns to review.
+   The extension hands off the private request. The owning app files it.
+4. **Save when ready** allows an immediate return to the feed. Reopen
+   Mugshot to resume that specific check. A transient connection failure
+   while fetching the post keeps the pending link through one more app
+   activation. **Try again** can use that retry sooner. A second failure,
+   a refused response or an expired check leaves a private link in Saved.
+   **Check post → Check again** starts a new check. **Keep just the link**
+   never queues a check. A link never counts as a saved drink or place.
+
+The reader works with the public structured data returned to a signed-out
+iPhone. A TikTok short address can expand once to a TikTok video. An Instagram
+share address can expand once to a Reel. Validate the actual post and its
+creator before using a media address. A login wall, private or deleted
+post, region restriction, unexpected redirect, site change or absent
+public data can prevent a read. Supported page bodies are at most 3 MiB.
+A media copy is limited to 48 MiB and 120 seconds. The phone samples at most
+24 frames with a maximum side of 864 pixels. Sampling can miss small text.
+Speech transcription depends on device support and installed English assets.
+The direct route uses no paid model, remote transcript service or Mac fallback.
+See the [data flow](REAL_DATA_FLOW_STATUS.md) for cleanup and disclosure.
+
+In a disposable, unpaired iOS Simulator library, a URL-only share host sent
+two authorized TikToks and a Reel through the real extension. All three
+returned creator credit and decoded frames with zero Mac requests. A
+four-cafe roundup retained two chosen addresses and left two to review.
+A drink with eight ingredients and five steps kept its linked homemade
+mix. A six-ingredient syrup appeared under Components. The results survived
+relaunch and a repeat reopened the receipt. The Simulator lacked English
+speech. A separate native macOS reader test using the same post logic
+recovered the syrup's additional spoken step. These are three specific
+examples. They do not count toward the controlled iPhone share matrix.
+
+The final Simulator pass covered 12 system and library checks. Confirming
+early kept the written method, and the serving card opened the four-spice
+batch with a link back to the drink. All 262 focused tests in 17 suites
+passed with the direct reader enabled. The ordinary Debug configuration
+passed 73 tests in six affected suites with the reader off.
+
+Build 45 replaced development build 44 on the owner's iPhone. All 54
+checked development files matched before first launch. The development
+process was verified and the separate production app remained on build 8.
+The first automated device test stopped at Apple UI automation authentication
+before exercising the reader. Do not count that launch as a physical share.
+
+With the Mac reader stopped and no pairing, a disposable iPhone app ran
+the 15 matching reader sources against the three original URLs. The local
+English speech model was available. Each read returned creator credit and
+decoded video. Reopening each result returned its original ticket. The
+temporary movies and disposable inbox were cleared. These are single
+observations from requesting the post to the first useful result and to
+the completed read. They exclude opening the sheet and saving the result.
+
+| Public post | First result | Full check | Evidence on the iPhone |
+| --- | ---: | ---: | --- |
+| TikTok cafe roundup | 1.751 s | 8.434 s | Four cafes and one sign read from a frame |
+| TikTok iced latte | 2.395 s | 10.032 s | Eight ingredients, five steps and one linked spice mix |
+| Instagram syrup | 0.909 s | 7.336 s | Six ingredients and two steps, including the finishing instruction from speech |
+
+A separate iPhone test passed each URL through the iOS share sheet from
+a local sender to the installed development extension. It reopened the
+four-cafe review and recognized the saved drink, mix and syrup. No existing
+items were overwritten.
+
+To check fresh reads under iOS extension limits, a temporary copy used
+an isolated guest inbox and a URL-only test adapter. The other 23 Swift
+files were identical. All three shares reached **Video checked** in that
+extension. The cafe sign appeared at four seconds and showed a different
+branch from the one suggested by Maps. No address was selected. A single
+confirmation queued the latte and mix together. The syrup went from one
+step to two before confirmation. Those handoffs used disposable storage.
+These checks do not establish exactly what each platform app supplies in
+a new share. They are separate from the controlled native-app matrix.
+
+Before enabling the route for other people, verify the scope for platform
+access, automated analysis and temporary media copies, including [Apple
+App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
+Keep the distribution gate closed until the controlled checks and privacy
+review are complete.
 
 ### Paired Mac test
 
@@ -643,7 +751,7 @@ Use the [Home preview checks](HOME_RECIPES_IMPLEMENTATION.md), focused
 `SocialShareTests`, `SocialEvidenceTests`, `SocialQueueTests`,
 `SocialVisualEvidenceTests`, `SocialPreviewTests`, `SocialReadingTests`,
 `SocialAnalysisTests`, `SocialDeliveryTests`, `SocialCenterTests`,
-`SocialPostReaderTests`, `SocialPostImportUITests` and
+`SocialPostReaderTests`, `SocialDeviceReaderTests`, `SocialPostImportUITests` and
 `python3 -B -m unittest discover -s qa/social-share`. Simulator checks with a
 local test app exercised the system share sheet, a bookmark upgraded
 with a caption, two linked components, a two-slide drink, a silent movie,

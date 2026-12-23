@@ -52,7 +52,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
     /// These details are transient. Neither the film text nor a transcript
     /// goes in the private bookmark, the saved cafe or the recipe.
     struct Reading: Sendable {
-        enum Stage: Sendable { case caption, video, partial }
+        enum Stage: Sendable { case caption, video, frames, captionOnly, partial }
         let findings: SocialFindings
         let stage: Stage
         var signs: [String: String] = [:]
@@ -108,7 +108,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
                 findings.incomplete = findings.incomplete || partial
                 if !partial { stage = .video }
                 for cafe in findings.cafes {
-                    signs[cafe.name] = Self.sign(for: cafe.name, in: frames)
+                    signs[cafe.name] = Self.sign(for: cafe.name, in: extra)
                 }
             default: throw RecipeImportError.unreadable
             }
@@ -121,13 +121,13 @@ struct SocialPostReader: Codable, Equatable, Sendable {
 
         // A sign can help someone spot a branch mismatch. Show at most one
         // neighboring line beside an exact name. It is never a map query.
-        private static func sign(for name: String, in frames: [Response.Frame]) -> String? {
+        static func sign(for name: String, in frames: [SocialEvidence]) -> String? {
             func normalized(_ text: String) -> String {
                 text.lowercased().filter { $0.isLetter || $0.isNumber }
             }
             let key = normalized(name)
             guard key.count >= 4 else { return nil }
-            for frame in frames {
+            for frame in frames where frame.kind == .frame {
                 let lines = frame.text.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
                 for (title, next) in zip(lines, lines.dropFirst()) {
                     guard normalized(title) == key, title.count <= 48,
@@ -362,28 +362,48 @@ private extension SocialPostLink {
     }
 }
 
-/// Only a new share can initiate a public video read. A deferred request
-/// belongs to that same owner and pairing, never a future session.
+/// A public video check starts on an explicit share or a retry in Saved.
+/// A deferred read stays with its original owner and reader.
 struct SocialPostRequest: Sendable {
     let link: SocialPostLink
-    let reader: SocialPostReader
+    private enum Route: Sendable {
+        case paired(SocialPostReader)
+        case device(SocialDeviceReader)
+    }
+    private let route: Route
+    var onDevice: Bool {
+        if case .device = route { return true }
+        return false
+    }
+    var sharedSession: UUID? {
+        if case .paired(let reader) = route, reader.shared != nil { return reader.session }
+        return nil
+    }
     let inbox: RecipeInbox
     let owner: String
 
-    init?(_ ticket: SocialTicket, inbox: RecipeInbox, directShare: Bool = false) {
+    init?(_ ticket: SocialTicket, inbox: RecipeInbox, directShare: Bool = false,
+          allowDevice: Bool = SocialDeviceReader.enabled) {
         let pending = ticket.media == .preview || ticket.checkingConfirmedRecipe
-        guard ticket.canCheckLink || pending,
-              let link = SocialPostLink(ticket.source), let reader = inbox.reader(owner: ticket.owner) else { return nil }
-        if reader.shared != nil {
-            guard link.isVideoShare, (directShare && ticket.canCheckLink) ||
-                    (pending && ticket.sharedReadSession == reader.session) else { return nil }
+        guard ticket.canCheckLink || pending, let link = SocialPostLink(ticket.source) else { return nil }
+        if allowDevice {
+            guard (directShare && ticket.canCheckLink) || (pending && ticket.readOnDevice == true),
+                  ticket.sharedReadSession == nil, SocialPublicPost.supports(link),
+                  (try? inbox.activeOwner()) == ticket.owner else { return nil }
+            route = .device(SocialDeviceReader())
         } else {
-            guard ticket.sharedReadSession == nil, reader.post(for: link) != nil || (link.isShort && reader.posts.contains {
-                SocialPostLink($0.canonical)?.platform == link.platform
-            }) else { return nil }
+            guard ticket.readOnDevice == nil, let reader = inbox.reader(owner: ticket.owner) else { return nil }
+            if reader.shared != nil {
+                guard link.isVideoShare, (directShare && ticket.canCheckLink) ||
+                        (pending && ticket.sharedReadSession == reader.session) else { return nil }
+            } else {
+                guard ticket.sharedReadSession == nil, reader.post(for: link) != nil || (link.isShort && reader.posts.contains {
+                    SocialPostLink($0.canonical)?.platform == link.platform
+                }) else { return nil }
+            }
+            route = .paired(reader)
         }
         self.link = link
-        self.reader = reader
         self.inbox = inbox
         owner = ticket.owner
     }
@@ -391,9 +411,27 @@ struct SocialPostRequest: Sendable {
     @MainActor
     func resolve(_ ticket: SocialTicket, wait: TimeInterval, finalOnly: Bool = false) async throws
         -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
-        guard ticket.owner == owner, ticket.source == link.url.absoluteString, inbox.reader(owner: owner) == reader else {
-            throw RecipeImportError.changedAccount
+        guard ticket.owner == owner, ticket.source == link.url.absoluteString,
+              try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
+        let finishing = finalOnly || ticket.media == .preview || ticket.checkingConfirmedRecipe
+        let reading: SocialPostReader.Reading
+        switch route {
+        case .device(let device):
+            guard ticket.sharedReadSession == nil,
+                  (!ticket.checkingConfirmedRecipe && ticket.media == nil) || ticket.readOnDevice == true else { return nil }
+            reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing)
+        case .paired(let reader):
+            guard ticket.readOnDevice == nil, inbox.reader(owner: owner) == reader else {
+                throw RecipeImportError.changedAccount
+            }
+            return try await paired(ticket, reader: reader, wait: wait, finishing: finishing)
         }
+        return try proposal(ticket, reading: reading, finishing: finishing, shared: true)
+    }
+
+    @MainActor
+    private func paired(_ ticket: SocialTicket, reader: SocialPostReader, wait: TimeInterval, finishing: Bool) async throws
+        -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
         var expanded: SocialPostLink?
         if reader.shared == nil {
             if reader.post(for: link) == nil {
@@ -411,17 +449,26 @@ struct SocialPostRequest: Sendable {
                let prior = try inbox.sharedPost(owner: owner, link: target),
                prior.action != .linkOnly { return (prior, nil) }
         }
-        let finishing = finalOnly || ticket.media == .preview || ticket.checkingConfirmedRecipe
         guard let reading = try await reader.read(link, resolved: expanded, owner: owner, inbox: inbox,
                                                    wait: wait, finalOnly: finishing) else { return nil }
+        return try proposal(ticket, reading: reading, finishing: finishing, shared: reader.shared != nil)
+    }
+
+    private func proposal(_ ticket: SocialTicket, reading: SocialPostReader.Reading, finishing: Bool, shared: Bool) throws
+        -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
+        guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
         let result = reading.findings
         try Task.checkCancellation()
         if result.isEmpty {
-            // The sheet can explain a completed check with no matches. Deferred
-            // checks must still leave the reading state via the preview fallback.
-            return reader.shared != nil && !finishing ? (ticket, reading) : nil
+            if onDevice && ticket.media == .preview {
+                var finished = ticket
+                finished.finishPreview(result)
+                return (finished, reading)
+            }
+            // A paired check can still use its existing preview fallback.
+            return shared && !finishing ? (ticket, reading) : nil
         }
-        if reader.shared != nil, ticket.media == nil, !ticket.checkingConfirmedRecipe,
+        if shared, ticket.media == nil, !ticket.checkingConfirmedRecipe,
            let canonical = result.credit?.canonical, let target = SocialPostLink(canonical),
            let prior = try inbox.sharedPost(owner: owner, link: target),
            prior.action != .linkOnly { return (prior, nil) }

@@ -370,7 +370,8 @@ final class ShareImportViewModel: ObservableObject {
         if findings.isEmpty, movie == nil, !input.observation.incomplete, !source.isEmpty {
             let fresh = SocialTicket(owner: owner, source: source, findings: .init())
             let offered = previous.flatMap { $0.source == source ? $0 : nil } ?? fresh
-            if let request = SocialPostRequest(offered, inbox: inbox, directShare: true), request.reader.shared != nil {
+            if let request = SocialPostRequest(offered, inbox: inbox, directShare: true),
+               request.onDevice || request.sharedSession != nil {
                 recipe = RecipeReader.read(caption, source: source)
                 postRequest = request
                 social = offered

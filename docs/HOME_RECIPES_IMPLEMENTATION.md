@@ -16,7 +16,7 @@ migration in this branch has only been exercised on disposable databases.
 An older device installation, an app launch or a Simulator pass does not
 establish physical or TestFlight acceptance for this preview.
 
-## Social imports in the development preview — 2026-12-22
+## Social imports in the development preview — 2026-12-23
 
 The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
 multi-image behavior below in Debug. One Mugshot sheet can show several
@@ -25,12 +25,23 @@ short video files locally. A spoken “finish with” direction belongs in
 the method even when the sentence ends in a component name. Only an
 explicit amount and unit can produce a measured portion from that direction.
 Media-derived amounts require review. A single link can carry a host thumbnail or a
-system preview. **Save when ready** requests the system check on activation.
+system preview. Outside the video pilots, **Save when ready** requests
+the system check on activation.
 **Keep just the link** skips that check. Unreadable previews stay in
 **Saved links** and can be checked again. A later share with readable
 details can replace the bookmark without duplicating the original.
 
-A developer can explicitly [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+With the [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+enabled in build 45, a single public TikTok video or Instagram Reel can
+open from Share with no Mac. A caption can show the drink or cafes while
+the extension checks the movie. The sheet identifies frame-only and
+caption-only results. A checked caption keeps creator credit and any linked
+components. **Save when ready** hands the request to the active library.
+If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
+A refusal or second failure keeps the source in Saved. The original
+recipe, confirmation, review and repeat protections still apply.
+
+For a separate test, a developer can [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
 for specific authorized posts or, from build 43, public Reels and TikTok
 videos the tester actively shares. An existing bookmark alone cannot start
 a public video check. The sheet shows useful caption results while the Mac

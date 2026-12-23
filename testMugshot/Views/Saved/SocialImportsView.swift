@@ -238,9 +238,12 @@ struct SocialImportsView: View {
                     }.accessibilityLabel("Options for \(label)")
                 }
             }
-            if !busy, ticket.action == .linkOnly, let status = ticket.previewStatus {
-                Text(status == .unavailable ? "Preview unavailable. Your link is saved." :
-                        "No clear cafe or recipe in the preview.")
+            if !busy, ticket.waitingForConnection {
+                Text("Your link is safe. We’ll try again the next time you open Mugshot.")
+                    .font(.callout).foregroundStyle(Color.roastBrown)
+            } else if !busy, ticket.action == .linkOnly, let status = ticket.previewStatus {
+                Text(status == .unavailable ? "Couldn’t open the post. Your link is saved." :
+                        "No clear cafe or recipe found. Your link is saved.")
                     .font(.callout).foregroundStyle(Color.roastBrown)
             }
             ForEach(ticket.cafeSources, id: \.placeID) { source in
@@ -262,7 +265,10 @@ struct SocialImportsView: View {
                         }
                     }
                     Spacer()
-                    if !ticket.isFinished, !busy {
+                    if ticket.waitingForConnection, !busy {
+                        Button("Try again") { center.retry(ticket) }
+                            .frame(minHeight: 44).accessibilityIdentifier("social.retryPost")
+                    } else if !ticket.isFinished, !busy {
                         Button(ticket.action == .linkOnly ? "Check post" : "Review") { review = ticket }
                             .frame(minHeight: 44).accessibilityIdentifier("social.reviewPost")
                     }

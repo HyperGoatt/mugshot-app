@@ -4,6 +4,24 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Check a public TikTok or Reel on the iPhone
+
+- Development 0.5.3 (45) adds an opt-in [on-device reader](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test).
+  A single link can show a written recipe or cafe candidates first.
+  Mugshot then checks the public movie, samples frames and uses installed
+  English speech recognition. The phone needs no Mac or new service.
+- A delayed request stays with the originating library. An interrupted
+  request can retry once. A blocked post leaves a private link. A measured
+  caption can still be confirmed when the movie is unavailable. The sheet
+  distinguishes captions, checked frames, complete and partial reads.
+- The unpaired Simulator exercised the system share sheet, two TikToks
+  and one Reel. All 262 focused tests passed across 17 suites. Twelve
+  Simulator flow checks passed. Build 45 launched on the owner's iPhone
+  with all 54 checked files preserved. An isolated iPhone reader checked
+  all three videos and recovered a spoken step. The installed extension
+  recognized the repeated links. The broader platform matrix, distribution
+  approval and TestFlight remain open.
+
 ## 2026-12-23 — Share a new public video and review a recipe correction
 
 - Added an opt-in public video session to the development reader in

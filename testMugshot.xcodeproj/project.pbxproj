@@ -147,16 +147,20 @@
 				Recipes/RecipeSource.swift,
 				Recipes/RecipeSourceLoader.swift,
 				Recipes/RecipeWebsite.swift,
+				Recipes/SocialDeviceReader.swift,
 				Recipes/SocialEvidence.swift,
 				Recipes/SocialVisualEvidence.swift,
 				Recipes/SocialMapLookup.swift,
 				Recipes/SocialMovieInput.swift,
+				Recipes/SocialPostHTTP.swift,
 				Recipes/SocialPostReader.swift,
+				Recipes/SocialPublicPost.swift,
 				Recipes/SocialReviewView.swift,
 				Recipes/SocialQueue.swift,
 				Recipes/SocialTicket.swift,
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,
+				Services/SocialMovieReader.swift,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
 		};
@@ -745,7 +749,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited) $(MUGSHOT_POST_READER)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
