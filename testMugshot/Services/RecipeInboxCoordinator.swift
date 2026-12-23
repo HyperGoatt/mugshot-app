@@ -25,6 +25,7 @@ final class RecipeInboxCoordinator: ObservableObject {
     private let inbox: RecipeInbox?
     #if DEBUG
     var socialInbox: RecipeInbox? { inbox }
+    private var pendingActivation: UUID?
     #endif
     private let storage: HomeRecipeWorkspaceStore
 
@@ -34,6 +35,21 @@ final class RecipeInboxCoordinator: ObservableObject {
     }
 
     func activate(_ scope: LocalAccountScope?) {
+        #if DEBUG
+        // A scene transition can arrive synchronously inside a cafe or
+        // recipe save. Finish the receipt before locking the inbox again.
+        // A newer account transition supersedes any deferred activation.
+        pendingActivation = nil
+        if inbox?.coordinatingHere == true {
+            let id = UUID()
+            pendingActivation = id
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingActivation == id else { return }
+                self.activate(scope)
+            }
+            return
+        }
+        #endif
         let next = RoadmapFeatureFlags.libraryEnabled ? scope : nil
         if owner != next {
             owner = next

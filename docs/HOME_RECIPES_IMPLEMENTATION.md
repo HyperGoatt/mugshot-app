@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 ---
 
 # Native Home and Recipes implementation
@@ -29,6 +29,17 @@ system preview. **Save when ready** requests the system check on activation.
 **Keep just the link** skips that check. Unreadable previews stay in
 **Saved links** and can be checked again. A later share with readable
 details can replace the bookmark without duplicating the original.
+
+A developer can explicitly [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+for specific authorized posts. On a matching link the sheet presents
+caption results while the video is checked. **Save when ready** continues
+that check on activation. Confirming a measured recipe in the sheet lets
+Mugshot add a verified finishing step before filing an unchanged recipe.
+Conflicting quantities go to review. A confirmed drink and its included
+parts appear together. A standalone syrup goes to Components. Confirming in
+Saved can remove the source rows while presenting a receipt, so recipe,
+component and cafe edits resolve the current row by ID. An expired pairing
+returns the user to the ordinary preview and bookmark flow.
 
 For repeat shares, Mugshot checks the current owner's saved request before
 reading images again. A verified preview can provide a creator handle and a

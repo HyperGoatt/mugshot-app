@@ -47,8 +47,21 @@ struct RecipeInbox: Sendable {
         return root.appendingPathComponent(owner, isDirectory: true)
     }
 
+    #if DEBUG
+    // flock is not recursive across separately opened descriptors. A
+    // synchronous defaults notification can re-enter on this very thread.
+    private var threadKey: String { "co.mugshot.recipe.lock." + root.standardizedFileURL.path }
+    var coordinatingHere: Bool { Thread.current.threadDictionary[threadKey] != nil }
+    #endif
+
     // A short cross-process critical section covers the account check and file move.
     private func coordinated<T>(_ operation: () throws -> T) throws -> T {
+        #if DEBUG
+        guard !coordinatingHere else { throw RecipeImportError.unavailable }
+        let key = threadKey
+        Thread.current.threadDictionary[key] = true
+        defer { Thread.current.threadDictionary.removeObject(forKey: key) }
+        #endif
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let lock = root.appendingPathComponent("queue.lock")
         let descriptor = open(lock.path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)

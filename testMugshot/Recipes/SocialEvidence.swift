@@ -142,6 +142,14 @@ enum SocialReader {
         var text: [(line: String, fromMedia: Bool)] = []
         var drinkUsesMedia = false
         let structured = SocialVisualEvidence.listedRecipe(caption) ?? SocialVisualEvidence.compactDrink(caption)
+        if structured != nil, !supplemental.isEmpty {
+            // A complete written recipe has its own end. A subtitle from the
+            // next scene must never become its last step or start a new batch.
+            let written = read(source: source, caption: caption)
+            if written.captionRecipe != nil, written.recipes.count == 1 {
+                return compare(written, with: supplemental, source: source)
+            }
+        }
         let blocks = [structured?.joined(separator: "\n") ?? caption] + supplemental.prefix(80).map { part in
             part.kind == .speech ? spoken(part.text) : part.text
         }
@@ -267,6 +275,97 @@ enum SocialReader {
         return findings
     }
 
+    private static func compare(_ written: SocialFindings, with media: [SocialEvidence], source: String) -> SocialFindings {
+        var result = written
+        let original = written.recipes[0]
+        let portions = ([original.drink] + original.selected).flatMap(\.items)
+        let byName = Dictionary(grouping: portions, by: { $0.name.ingredientKey })
+        let separate = read(source: source, caption: "", supplemental: media)
+        result.incomplete = result.incomplete || separate.incomplete
+        result.cafes = separate.cafes
+        for other in separate.recipes where other.hasMeasuredParts {
+            if other.drink.name.ingredientKey == original.drink.name.ingredientKey {
+                result.recipes[0].warn("Check the two versions of this recipe.")
+            } else if result.recipes.count < 8 {
+                result.recipes.append(other)
+            } else { result.incomplete = true }
+        }
+        // Check even a single spoken amount without a title. Preserve both
+        // the written serving and any different dose in its homemade batch.
+        var remaining = RecipeReader.limit
+        for item in media.prefix(80) {
+            guard item.text.utf8.count <= remaining else { result.incomplete = true; break }
+            remaining -= item.text.utf8.count
+            if item.kind == .speech {
+                finishBatch(&result.recipes[0], speech: item.text)
+            }
+            let text = item.kind == .speech ? spoken(item.text) : item.text
+            for line in text.split(whereSeparator: \.isNewline) {
+                let observed = RecipePortion.parse(String(line))
+                guard let amount = observed.amount,
+                      let matches = byName[observed.name.ingredientKey],
+                      let first = matches.first,
+                      !matches.contains(where: {
+                          $0.amount == amount && $0.unit.ingredientKey == observed.unit.ingredientKey
+                      }) else { continue }
+                result.recipes[0].warn("Check the amount of \(first.name) against the video.")
+            }
+        }
+        if result.incomplete || !result.cafes.isEmpty || result.recipes.count != 1 || result.recipes[0].warnings.count > 1 {
+            result.captionRecipe = nil
+        }
+        return result
+    }
+
+    /// A written batch may end at "let cool" with measured ingredients
+    /// still to use. Only carry the spoken order across when the complete
+    /// addition agrees with the existing written portions.
+    private static func finishBatch(_ recipe: inout RecipeImport, speech: String) {
+        guard recipe.asComponent, recipe.components.isEmpty,
+              let last = recipe.drink.steps.last, last.recipeContains(#"\bcool(?:ing)?\b"#),
+              !last.recipeContains(#"\b(?:not|never|don't|skip)\b"#) else { return }
+        func unit(_ text: String) -> String {
+            switch text.ingredientKey {
+            case "teaspoon", "teaspoons": return "tsp"
+            case "tablespoon", "tablespoons": return "tbsp"
+            default: return text.ingredientKey
+            }
+        }
+        let pattern = #"\b(?:let (?:it|this|the syrup) cool(?: down)? before (?:you )?|once (?:it is )?cool,? )(?:add|stir in|mix in|go in with) (.{1,160})$"#
+        let sentences = speech.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
+        for line in sentences where line.count <= 360 {
+            guard !line.recipeContains(#"\b(?:never|not|don['’]t|skip|or|without|instead|optional|if|no)\b"#),
+                  let additions = line.recipeTrim.recipeGroups(pattern).first else { continue }
+            let parts = additions.lowercased().components(separatedBy: " and ")
+            guard (1...3).contains(parts.count) else { continue }
+            var names = [String]()
+            for clause in parts {
+                let measured = RecipePortion.parse(numberWords(clause))
+                let matches = recipe.drink.items.filter { $0.name.ingredientKey == measured.name.ingredientKey }
+                guard matches.count == 1, let written = matches.first,
+                      let amount = measured.amount, !measured.unit.isEmpty, !names.contains(written.name) else { break }
+                guard written.amount == amount, unit(written.unit) == unit(measured.unit) else {
+                    recipe.warn("Check the amount of \(written.name) against the video.")
+                    return
+                }
+                if last.localizedCaseInsensitiveContains(written.name) { break }
+                names.append(written.name)
+            }
+            if names.count == parts.count {
+                recipe.drink.steps.append("Once cool, add " + names.joined(separator: " and ") + ".")
+                return
+            }
+        }
+    }
+
+    private static func numberWords(_ phrase: String) -> String {
+        var amount = phrase
+        for (word, number) in [("one", "1"), ("two", "2"), ("three", "3"), ("half a", "1/2"), ("a quarter of a", "1/4")] {
+            amount = amount.replacingOccurrences(of: "(?i)^" + word + " ", with: number + " ", options: .regularExpression)
+        }
+        return amount
+    }
+
     /// Speech results usually contain sentences, not line-separated amounts.
     /// Recognize only named drinks, explicitly measured additions and named
     /// stops. Keep the spoken instructions in order and always require review.
@@ -298,10 +397,7 @@ enum SocialReader {
             }
             let step = line.recipeGroups(#"^(?:then |next |now )?(?:start with|finish with|add|pour in|use|combine|stir in|mix in|whisk in|brew|pull)\s+(.{1,155})$"#)
             if let raw = step.first {
-                var amount = raw
-                for (word, number) in [("one", "1"), ("two", "2"), ("three", "3"), ("half a", "1/2"), ("a quarter of a", "1/4")] {
-                    amount = amount.replacingOccurrences(of: "(?i)^" + word + " ", with: number + " ", options: .regularExpression)
-                }
+                let amount = numberWords(raw)
                 let portion = RecipePortion.parse(amount)
                 if portion.amount != nil, !portion.unit.isEmpty,
                    !portion.name.recipeContains(#"(?:\b(?:and|then|or|with|into|over)\b|[,;])"#) {

@@ -13,6 +13,30 @@ struct SocialDeliveryTests {
               latitude: 30.2, longitude: -97.7, coffeeCategory: true)
     }
 
+    @Test func foregroundReentryFinishesTheSaveBeforeReopeningTheSameInbox() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("group"))
+        let store = HomeRecipeWorkspaceStore(root: root.appendingPathComponent("store"))
+        let coordinator = RecipeInboxCoordinator(inbox: inbox, store: store)
+        try inbox.activate("guest")
+        let next = LocalAccountScope.user(UUID())
+        try inbox.socialDirectory(owner: "guest") { _ in
+            try #require(inbox.coordinatingHere)
+            #expect(throws: RecipeImportError.self) { try inbox.activeOwner() }
+            coordinator.activate(next)
+            #expect(store.scope != next)
+        }
+        for _ in 0..<20 where store.scope != next { await Task.yield() }
+        #expect(!inbox.coordinatingHere)
+        #expect(try inbox.activeOwner() == next.defaultsComponent)
+        try inbox.socialDirectory(owner: next.defaultsComponent) { _ in
+            coordinator.activate(.guest)
+        }
+        coordinator.activate(nil)
+        await Task.yield()
+        #expect(throws: RecipeImportError.self) { try inbox.activeOwner() }
+    }
+
     @Test func twoDrinksSaveOneSharedBatchAndKeepExactVersions() throws {
         let store = HomeRecipeWorkspaceStore(root: root.appendingPathComponent("two"))
         defer { try? FileManager.default.removeItem(at: root) }

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 ---
 
 ## Private post imports — development only, 2026-12-22
@@ -11,8 +11,15 @@ Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 Two TikTok shares and one Instagram Reel delivered links alone in the
 [build 36 iPhone checks](SOCIAL_IMPORT_PILOT.md#iphone-share-checks).
-The authorized pilot, general video access and production activation remain
-open. Normal Maps and website entry remain.
+With owner-confirmed permission for those posts, the
+[paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all
+three movies. Development build 42 passed the URL-only Simulator flow
+through private library saves, early confirmation, review and a repeat.
+An earlier recovery test completed an interrupted save once. Build 42
+launched in place on the paired iPhone and received replies for both
+TikToks. Native screen and save acceptance, the controlled device matrix,
+general video access and production activation remain open.
+Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21
 

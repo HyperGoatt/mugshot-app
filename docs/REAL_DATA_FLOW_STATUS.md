@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 ---
 
 ## Social shares in Debug — 2026-12-22
@@ -19,6 +19,38 @@ to another account. Owner deletion removes the folder. Export includes
 the requests and receipts without raw source media. An unused inbox
 exports an empty collection. A mismatched active owner cannot read an
 existing inbox. An export never changes the active owner or drains work.
+
+In the [development pairing](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+the active library can hold a six-hour session outside its receipts.
+The operator stages a one-use file in the development app cache and
+launches it with the paired UUID. After checking the active library
+under the inbox lock, the app writes the pairing into its development
+App Group with complete protection and backup exclusion. It removes
+the consumed staging file even on a rejected claim. The
+file is absent from account export and is deleted with its owner folder.
+The Mac and the development app hold a separate key per approved post.
+A new short code may require an Apple preview before matching.
+
+Apple developer tools read request names from a session folder in
+the App Group's `Library/Caches`. The app marks the folder ready before
+any request. A request names an approved index and a new random ID.
+No account identifier or new URL goes to the Mac. There is no incoming
+server or local network permission. CryptoKit seals each response with
+AES-GCM for the session and index. On each read the app or extension
+checks the owner, expiry and post identity before accepting the result.
+Replacing a pairing or reading an expired one attempts to remove the
+old cache. Owner deletion removes the key even if encrypted files remain
+in the cache. The foreground reader removes the Mac pairing on normal
+exit. After a forced stop the operator should check for residual files.
+
+The foreground reader contacts source and media hosts for authorized
+posts and returns bounded caption, screen and speech evidence. Without a
+caption, the Mac selects explicit places or recipe excerpts and marks the
+result partial. Temporary movie, audio and frame files stay on the Mac
+and are removed at the end of each handled job. A branch sign can appear in the
+sheet without entering the map query. Committed records, exports and
+optional sync continue through the existing flows. No new Supabase,
+PostHog, push or OpenAI contract is involved.
 
 The existing workspace stores recipe versions and linked batch references.
 The local cafe save and pending operation are written together. Only the

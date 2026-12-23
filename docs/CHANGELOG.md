@@ -1,8 +1,35 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 ---
+
+## 2026-12-23 — Reading three approved posts from a URL
+
+- Added a [paired Mac experiment](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+  in development 0.5.3 (42). The Mac checks each approved creator and
+  post, returns the caption and then reads the video with FFmpeg, Vision
+  and local Whisper. Apple developer tools deliver encrypted results to
+  the active library. No account cookies, firewall change, hosted
+  deployment or additional paid API were used.
+- Shared the three approved URLs through the Simulator share sheet
+  without extra text or media. A drink and its linked batch, a standalone
+  syrup and two chosen cafes survived relaunch. Two uncertain locations
+  stayed in review. Confirming a measured recipe early still allowed a
+  verified spoken step to arrive without a second confirmation.
+- Fixed a crash during deferred confirmation, a foreground callback
+  trying to reopen a locked inbox, duplicate short links and a final
+  address obscured by the save button. Verified interrupted cafe recovery
+  and repeat receipts. Passed 241 focused iOS tests in 16 suites and
+  eight Simulator UI tests for the links and saved results.
+- Replayed the same three movies offline with the captions removed.
+  The Mac now skips unrelated screen labels and offers limited spoken
+  details for review. Passed three additional Simulator UI tests and
+  23 Mac checks. No caption-free result qualified for automatic saving.
+- Installed and launched build 42 over 40 on the paired iPhone. All
+  53 checked files matched before launch. Both TikTok requests received
+  caption and video replies on the phone. Native screen and save
+  acceptance, wider access and distribution remain open.
 
 ## 2026-12-22 — iPhone video access and spoken directions
 

@@ -34,7 +34,7 @@ extension RecipeInbox {
                   !SocialFiles.expired(ticket, now: Date()) else { throw RecipeImportError.missingDetails }
             let items = try SocialFiles.report(in: directory, owner: ticket.owner, now: Date())
             if let previous = items.tickets.first(where: {
-                $0.id == ticket.id || $0.matchesPost(ticket.source)
+                $0.id == ticket.id || !$0.postKeys.isDisjoint(with: ticket.postKeys)
             }) {
                 // A link held by choice can become a real, confirmed selection.
                 // A fresh share cannot overwrite somebody's unfinished edits.
@@ -57,6 +57,19 @@ extension RecipeInbox {
             guard current.revision == ticket.revision, current.source == ticket.source, current.created == ticket.created,
                   current.completed.allSatisfy({ ticket.completed[$0.key] == $0.value }),
                   !SocialFiles.expired(current, now: Date()) else { throw RecipeImportError.changedAccount }
+            // Two different short shares can be queued before either one
+            // resolves. Coalesce only the still-empty request under the lock.
+            // Never replace an edited draft or apply its selections again.
+            if current.media == .preview, current.findings.isEmpty, current.completed.isEmpty,
+               ticket.media == nil, ticket.findings.credit?.valid(for: current.source) == true,
+               let prior = try SocialFiles.report(in: directory, owner: ticket.owner, now: Date(), readOnly: true)
+                .tickets.first(where: {
+                    $0.id != current.id && $0.action != .linkOnly && $0.media != .preview &&
+                        !SocialFiles.expired($0, now: Date()) && !$0.postKeys.isDisjoint(with: ticket.postKeys)
+                }) {
+                try SocialFiles.remove(current.id, in: directory)
+                return prior
+            }
             // Bookmarks are retained by choice. The seven-day review clock
             // starts only when the person adds details to a kept link.
             var next = ticket

@@ -67,6 +67,13 @@ final class SocialImportCenter: ObservableObject {
             owner = next
             tickets = []
             issue = nil
+            let prefix = "--connect-social-reader="
+            if let next, let inbox,
+               let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }),
+               self === SocialImportCenter.shared,
+               let id = UUID(uuidString: String(argument.dropFirst(prefix.count))) {
+                _ = try? inbox.acceptReader(id, owner: next.defaultsComponent)
+            }
         }
         refresh()
     }
@@ -142,18 +149,38 @@ final class SocialImportCenter: ObservableObject {
             var saveRecipes = false
             let writer = SocialDelivery(inbox: inbox, recipes: store, data: data)
             // One slow movie should never hold up an already confirmed selection.
-            let ordered = report.tickets.filter { $0.media == nil } + report.tickets.filter { $0.media != nil }
+            let ordered = report.tickets.filter { $0.media == nil && !$0.checkingConfirmedRecipe } +
+                report.tickets.filter { $0.media != nil || $0.checkingConfirmedRecipe }
             for var ticket in ordered {
                 guard current() else { return }
                 guard !ticket.isFinished, ticket.action != .linkOnly else { continue }
                 processing.insert(ticket.id)
                 defer { if generation == key { processing.remove(ticket.id) } }
                 do {
-                    if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
-                        let result = try? await readPreview(link)
+                    if ticket.checkingConfirmedRecipe {
+                        let reader = SocialPostRequest(ticket, inbox: inbox)
+                        let checked = try? await reader?.resolve(ticket, wait: 25)
                         guard current() else { return }
-                        ticket.finishPreview(result)
+                        if let checked { ticket = checked.ticket }
+                        else { ticket.finishConfirmedVideo(nil) }
                         ticket = try inbox.replaceSocial(ticket)
+                    } else if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
+                        let reader = SocialPostRequest(ticket, inbox: inbox)
+                        if let verified = try? await reader?.resolve(ticket, wait: 40) {
+                            ticket = verified.ticket
+                        } else {
+                            guard current() else { return }
+                            let result = try? await readPreview(link)
+                            guard current() else { return }
+                            ticket.finishPreview(result)
+                        }
+                        guard current() else { return }
+                        let saved = try inbox.replaceSocial(ticket)
+                        if saved.id != ticket.id {
+                            tickets.removeAll { $0.id == ticket.id }
+                            continue
+                        }
+                        ticket = saved
                     } else if ticket.media == .movie {
                         do {
                             let wantsAnalysis = ticket.requestAnalysis == true

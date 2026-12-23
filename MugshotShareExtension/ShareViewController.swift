@@ -44,6 +44,7 @@ final class ShareImportViewModel: ObservableObject {
     #if DEBUG
     @Published var check: (SocialShareInput, SocialShareCheck.Session)?
     @Published var social: SocialTicket?
+    private(set) var postRequest: SocialPostRequest?
     private(set) var socialCover: Data?
     @Published var unavailable: String?
     private var movie: NSItemProvider?
@@ -383,7 +384,11 @@ final class ShareImportViewModel: ObservableObject {
         ticket.inheritBookmark(previous)
         ticket.needsLookup = !findings.cafes.isEmpty
         if movie != nil { ticket.media = .movie }
-        social = (findings.isEmpty && movie == nil) ? previous ?? ticket : ticket
+        let offered = (findings.isEmpty && movie == nil) ? previous ?? ticket : ticket
+        if offered.canCheckLink, !incomplete {
+            postRequest = SocialPostRequest(offered, inbox: inbox)
+        }
+        social = offered
     }
 
     // Keep only a small re-encoded thumbnail in the lifetime of this sheet.
@@ -456,7 +461,8 @@ private struct ShareImportView: View {
                 Button("Done", action: onFinished).buttonStyle(RecipeActionStyle())
             }.padding(20).background(Color.creamWhite)
         } else if let ticket = model.social {
-            SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, save: model.saveSocial, close: onFinished,
+            SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, request: model.postRequest,
+                             save: model.saveSocial, close: onFinished,
                              addRecipe: { model.route = .recipe; model.social = nil },
                              findCafe: { model.social = nil; model.choosePlace() })
         } else {

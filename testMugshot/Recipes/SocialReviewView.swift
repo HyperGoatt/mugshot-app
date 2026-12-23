@@ -1,11 +1,32 @@
 #if DEBUG
 import SwiftUI
 
+extension Binding {
+    /// Confirmation removes completed rows while SwiftUI can still be
+    /// rendering their outgoing views. Resolve edits by identity and let a
+    /// departing row read its final snapshot without writing to a neighbor.
+    @MainActor
+    func socialItem<Item: Identifiable & Sendable>(_ item: Item) -> Binding<Item> where Value == [Item] {
+        Binding<Item>(get: {
+            wrappedValue.first { $0.id == item.id } ?? item
+        }, set: { edited in
+            guard edited.id == item.id, let index = wrappedValue.firstIndex(where: { $0.id == item.id }) else { return }
+            wrappedValue[index] = edited
+        })
+    }
+}
+
 /// Used in the extension and when reopening the same private request in Saved.
 struct SocialReviewView: View {
     @State private var ticket: SocialTicket
     let inExtension: Bool
     private let cover: Data?
+    private let request: SocialPostRequest?
+    @State private var reading: Bool
+    @State private var stage: SocialPostReader.Reading.Stage?
+    @State private var initialCaption: RecipeImport?
+    @State private var signs: [String: String] = [:]
+    @State private var lostConnection = false
     let save: (SocialTicket) async throws -> SocialTicket
     let close: () -> Void
     var addRecipe: (() -> Void)?
@@ -27,13 +48,16 @@ struct SocialReviewView: View {
     @State private var write: Task<Void, Never>?
     @State private var assist = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil,
+    init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil, request: SocialPostRequest? = nil,
          save: @escaping (SocialTicket) async throws -> SocialTicket, close: @escaping () -> Void,
          addRecipe: (() -> Void)? = nil, findCafe: (() -> Void)? = nil) {
         _ticket = State(initialValue: ticket)
         self.inExtension = inExtension
         self.cover = cover
+        self.request = request
+        _reading = State(initialValue: request != nil)
         self.save = save
         self.close = close
         self.addRecipe = addRecipe
@@ -46,6 +70,7 @@ struct SocialReviewView: View {
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
+        if reading { return "Reading your post" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
         if noResult && ticket.unavailable { return "Couldn’t read the video" }
@@ -57,12 +82,29 @@ struct SocialReviewView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            review(scroll)
+        }
+    }
+
+    private func review(_ scroll: ScrollViewProxy) -> some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
                     if receipt != nil || ticket.isFinished {
                         confirmation
+                    } else if reading {
+                        VStack(spacing: 16) {
+                            ProgressView().accessibilityLabel("Checking the post")
+                            Text("Looking for cafes and recipes. Save when ready to keep scrolling.")
+                                .font(.body).foregroundStyle(Color.roastBrown)
+                            Label("Private · Paired Mac", systemImage: "lock")
+                                .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("social.readingPost")
                     } else if ticket.media == .preview {
                         Text("Open Mugshot to finish checking the post. You’ll find it in Saved.")
                     } else if ticket.media != nil {
@@ -105,8 +147,9 @@ struct SocialReviewView: View {
                         }
                         if !ticket.findings.recipes.isEmpty {
                             if !ticket.findings.cafes.isEmpty { section("Recipes", "book.closed") }
-                            ForEach($ticket.findings.recipes) { $recipe in
-                                SocialRecipeCard(recipe: $recipe, excluded: $ticket.excluded,
+                            ForEach(ticket.findings.recipes) { recipe in
+                                SocialRecipeCard(recipe: $ticket.findings.recipes.socialItem(recipe),
+                                                 excluded: $ticket.excluded,
                                                  reviewed: $ticket.reviewed,
                                                  confirmInFooter: ticket.captionForConfirmation?.id == recipe.id,
                                                  showName: ticket.findings.recipes.count > 1 || !ticket.findings.cafes.isEmpty)
@@ -114,9 +157,15 @@ struct SocialReviewView: View {
                         }
                         if !ticket.findings.cafes.isEmpty {
                             cafeSummary
-                            ForEach($ticket.findings.cafes) { $cafe in
-                                SocialCafeCard(cafe: $cafe, excluded: $ticket.excluded,
-                                               searching: searching && cafe.choices.isEmpty)
+                            ForEach(ticket.findings.cafes) { cafe in
+                                SocialCafeCard(cafe: $ticket.findings.cafes.socialItem(cafe),
+                                               excluded: $ticket.excluded,
+                                               sign: signs[cafe.name],
+                                               searching: searching && cafe.choices.isEmpty) {
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                                        scroll.scrollTo(cafe.id, anchor: .center)
+                                    }
+                                }.id(cafe.id)
                             }
                         }
                     }
@@ -131,7 +180,7 @@ struct SocialReviewView: View {
             .navigationTitle("Mugshot")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if receipt == nil, !ticket.isFinished, ticket.media == nil,
+                if receipt == nil, !reading, !ticket.isFinished, ticket.media == nil,
                    canDeferCaption ||
                    (addRecipe != nil && ticket.findings.recipes.isEmpty) ||
                    (findCafe != nil && ticket.findings.cafes.isEmpty) {
@@ -161,7 +210,8 @@ struct SocialReviewView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { actions }
-            .task { await lookup() }
+            .task { await readPost() }
+            .task(id: reading) { if !reading { await lookup() } }
             .onChange(of: ticket.findings.recipes) { old, current in
                 guard current.count > 1 else { return }
                 // Preserve each serving's own dose and inclusion switch. An edit
@@ -255,6 +305,22 @@ struct SocialReviewView: View {
                     }
                     heading
                     Text(sourceLabel).font(.subheadline).foregroundStyle(Color.roastBrown)
+                    if let stage {
+                        HStack(spacing: 5) {
+                            switch stage {
+                            case .caption:
+                                ProgressView().controlSize(.mini)
+                                Text("From caption · Checking video")
+                            case .video:
+                                Label("Video checked", systemImage: "film")
+                            case .partial:
+                                Label("Partial read · Check details", systemImage: "exclamationmark.circle")
+                            }
+                        }
+                        .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("social.readStatus")
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -314,7 +380,9 @@ struct SocialReviewView: View {
 
     private var unavailable: some View {
         VStack(spacing: 16) {
-            if ticket.unavailable {
+            if lostConnection {
+                Text("The paired Mac couldn’t finish reading this post. Save it now and Mugshot will try again when you open the app.")
+            } else if ticket.unavailable {
                 Text("Mugshot couldn’t get enough detail from this video to save a cafe or recipe.")
             } else if ticket.source.isEmpty {
                 Text("We couldn’t find a cafe or a drink recipe in this file.")
@@ -359,7 +427,10 @@ struct SocialReviewView: View {
             } else {
                 Label(privateDestination, systemImage: "lock").font(.caption.weight(.medium))
                     .multilineTextAlignment(.center).lineLimit(2)
-                if noResult {
+                if reading {
+                    Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.delayed")
+                } else if noResult {
                     Button(ticket.revision == 0 ? "Save when ready" : "Check preview") { submit(.whenReady) }
                         .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.checkPreview")
                     if ticket.revision == 0 {
@@ -404,8 +475,38 @@ struct SocialReviewView: View {
         return "Save \(recipes.count) recipes"
     }
 
+    private func readPost() async {
+        guard reading, let request else { return }
+        do {
+            let first = try await request.resolve(ticket, wait: 12)
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            reading = false
+            guard let first else { return }
+            ticket = first.ticket
+            stage = first.reading?.stage
+            signs = first.reading?.signs ?? [:]
+            guard stage == .caption else { return }
+            initialCaption = first.ticket.captionForConfirmation
+            // Leave the first results interactive while the Mac checks the
+            // actual film. Never replace an open editor or a branch selection.
+            let full = try await request.resolve(first.ticket, wait: 30, finalOnly: true)
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            guard let checked = full?.reading else { stage = .partial; return }
+            signs = checked.signs
+            stage = checked.stage
+            let previousCount = ticket.findings.cafes.count
+            ticket.checkVideo(checked, against: first.ticket)
+            if previousCount != ticket.findings.cafes.count { await lookup() }
+        } catch {
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            if stage == .caption { stage = .partial }
+            else { lostConnection = true }
+            reading = false
+        }
+    }
+
     private func lookup() async {
-        guard ticket.needsLookup, ticket.revision == 0, !searching else { return }
+        guard ticket.needsLookup, ticket.revision == 0, !searching, !Task.isCancelled else { return }
         searching = true
         defer { searching = false }
         let clues = ticket.findings.cafes.filter { !$0.confirmedManually && $0.choices.isEmpty }
@@ -429,9 +530,8 @@ struct SocialReviewView: View {
         var next = ticket
         if let recipe {
             guard action == .selection, next.captionForConfirmation?.id == recipe else { return }
-            next.reviewed.insert(recipe)
-        }
-        if action == .whenReady && next.canCheckLink { next.requestPreview() }
+            next.confirmCaption(recipe, checking: stage == .caption ? initialCaption : nil)
+        } else if action == .whenReady && next.canCheckLink { next.requestPreview() }
         else { next.confirm(action) }
         if SocialTicket.analysisPilot && next.mayRequestAnalysis && assist && action == .whenReady {
             next.requestAnalysis = true
@@ -580,12 +680,13 @@ private struct SocialRecipeCard: View {
                     Text("Save with this drink").font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.roastBrown).padding(.top, 4)
                 }
-                ForEach($recipe.components) { $component in
+                ForEach(recipe.components) { component in
+                    let part = $recipe.components.socialItem(component)
                     HStack(spacing: 8) {
                         SocialArtwork(cover: nil, name: "MugsyPoseTasting")
                             .frame(width: 48, height: 48)
                         NavigationLink {
-                            RecipePortionEditor(part: $component)
+                            RecipePortionEditor(part: part)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(component.name).font(.headline).multilineTextAlignment(.leading)
@@ -597,7 +698,7 @@ private struct SocialRecipeCard: View {
                                 }
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }.buttonStyle(.plain)
-                        Toggle("Save " + component.name, isOn: $component.included)
+                        Toggle("Save " + component.name, isOn: part.included)
                             .labelsHidden().frame(minHeight: 44)
                     }
                     .padding(10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 14))
@@ -627,7 +728,9 @@ private struct SocialRecipeCard: View {
 private struct SocialCafeCard: View {
     @Binding var cafe: SocialCafe
     @Binding var excluded: Set<UUID>
+    let sign: String?
     let searching: Bool
+    let reveal: () -> Void
     @State private var expanded = false
     @State private var editing = false
     @State private var search = ""
@@ -685,6 +788,11 @@ private struct SocialCafeCard: View {
                             if !cafe.tip.isEmpty && !skipped {
                                 Text(cafe.tip).font(.subheadline).foregroundStyle(Color.roastBrown)
                                     .lineLimit(expanded ? nil : 2)
+                            }
+                            if let sign, !skipped {
+                                Label(sign, systemImage: "film")
+                                    .accessibilityLabel("From the video, " + sign)
+                                    .font(.footnote).foregroundStyle(Color.roastBrown)
                             }
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Text(location).font(.footnote.weight(.medium))
@@ -756,6 +864,9 @@ private struct SocialCafeCard: View {
         .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
         .onAppear { if cafe.name == "Choose a cafe" && cafe.choices.isEmpty { expanded = true; startEditing() } }
+        .onChange(of: expanded) { _, visible in
+            if visible { reveal() }
+        }
         .onDisappear { request?.cancel() }
     }
 

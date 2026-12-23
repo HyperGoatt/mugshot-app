@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 ---
 
 # Saving a cafe or recipe from a social post
@@ -10,8 +10,10 @@ last_verified: 2026-12-22
 results from TikTok and Instagram on build 33. No native payload was
 measured in that exercise. The later [iPhone checks](#iphone-share-checks)
 on development build 36 measured three real shares. Each supplied a link
-alone. Native share acceptance remains open. No approved source agreement
-or authorized pilot corpus was available for this check.
+alone. The owner subsequently confirmed permission for those **three
+posts only**. The [paired Mac test](#paired-mac-test) is separate from
+the controlled matrix and from general access. Native share acceptance
+remains open.
 A shared link, an offered preview and
 readable media are three different things. Simulator results describe only
 Mugshot's behavior for the specified inputs. Do not use them for platform
@@ -58,12 +60,13 @@ coverage, accuracy, latency or vendor selection.
    a slow map search, for an attached movie or for a single post link.
    The extension closes after the request is on disk. Work resumes in the
    owning app on activation.
-   There is no server worker running while Mugshot is closed. Clear private
+   A paired Mac can finish an already requested read between launches.
+   Only the owning app writes the final library items. Clear private
    results can be filed then. A partial read, disputed amount or uncertain
    branch stays under **Saved → To review**. A reviewed parent and its parts
    enter Recipes together. A cafe enters Want to Try. The sheet's **Ready for
    Mugshot** confirms the handoff. A completed item has a library receipt.
-5. A link check asks [Apple Link Presentation](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
+5. Outside the paired test, a link check asks [Apple Link Presentation](https://developer.apple.com/documentation/linkpresentation/lpmetadataprovider)
    for a preview, which can contact TikTok or Instagram. Only the original
    post or a same-platform expansion of a supported short link qualifies.
    An Instagram creator prefix must resolve to the same kind and exact
@@ -206,6 +209,183 @@ Maps lookup returned its first suggestions in 371 ms and all four groups
 in 608 ms in one run. Two names had multiple branches. An exact restaurant
 match required confirmation. These timings exclude acquiring and reading
 the post. Do not use them as an end-to-end latency claim.
+
+### Paired Mac test
+
+This Debug experiment covers two owner-approved TikToks and an Instagram
+Reel. No post IDs, original media, creator text or pairing files belong
+in the repository. This is separate from the 24 required physical shares.
+
+The trial used [SousVid's downloader](https://github.com/leshicodes/SousVid/blob/5d1d07813a966a914722d951a527a453b96a8c60/app/downloader.py)
+and [frame sampler](https://github.com/leshicodes/SousVid/blob/5d1d07813a966a914722d951a527a453b96a8c60/app/frame_extractor.py)
+and [Reel2Trip's local speech service](https://github.com/sonalidudhia/reel2trip/blob/3926ef80095c7efac552ab2bb99e1adcc59ee060/app/Services/WhisperTranscriber.php)
+in an isolated checkout. Mugshot implements a small independent reader
+using the same tools. It does not ship either project, import a logged-in
+browser session or call the upstream services. This establishes a possible
+route for authorized posts. Mio's acquisition method remains unknown.
+
+1. The operator supplies an allowlist on the Mac. Each entry pairs a
+   source with the expected platform, creator and post ID in its canonical
+   address. The phone can request only an approved post number. A
+   different short code requires a matching expansion from Apple's preview.
+   A mismatched destination cannot start a job. The Mac accepts no URL or
+   media in the request.
+2. For an eligible link with no usable details and no previous result,
+   the sheet asks the Mac to check the post. The Mac contacts the platform
+   and its media hosts using yt-dlp. The creator and ID must match before
+   a caption can appear. A measured recipe can be confirmed immediately.
+   **Save when ready** lets the person leave before the first result.
+3. FFmpeg samples at most 36 frames from a movie up to 120 seconds and
+   48 MiB. Apple Vision reads text while whisper.cpp transcribes English
+   locally. The audio pass uses Reel2Trip's mono 16 kHz, 64 kbps MP3
+   settings. A second pass tests the written recipe against the film.
+   Explicit conflicting amounts need review. For a written batch ending
+   in a cooling step, a spoken instruction can clarify what to add after
+   cooling when the names, units and amounts match the ingredients.
+   The measured recipe still needs confirmation. A short line next to an
+   exact sign name can appear with its frame time. The sign is transient
+   and cannot select a map address. Existing choices and edits stay intact.
+4. On activation the owning app checks a deferred request again, waiting
+   for media when possible. Partial readings, uncertain locations and
+   reconstructed measurements remain reviewable. A completed private
+   receipt, an outstanding review and a queued request are distinct.
+   Two short codes that resolve to one post cannot duplicate a confirmed
+   save. A failed movie can still yield a verified caption for review.
+   If the reader cannot help, the existing preview and bookmark path remains.
+
+Using an empty guest library, a local iOS test sender supplied only a URL
+through the system share sheet. All three movies decoded with sound.
+The two TikToks produced 16 and 36 sampled frames and the Reel produced 36.
+The roundup returned four names. Two locations were confirmed and two
+remained open. The other posts produced a drink and linked spice mix, and
+a standalone syrup. The posts all contained useful captions. Screen text
+and speech alone have not established reliable extraction. No paid model,
+subscription, hosted worker or production data write was needed for this
+test. This sender cannot establish the payload of a fresh native share.
+
+#### Build 42 results
+
+A test sender on iOS 27 supplied one URL per share, with no attached
+caption or media. The Mac started with no cached results. Both times run
+from the Mac's first request. They exclude opening the sheet, transfer
+back to iOS and resolving locations. They are observations from one run.
+
+| Post | Caption | Movie checked | Private library after relaunch |
+| --- | ---: | ---: | --- |
+| TikTok cafe roundup | 4.69 s | 9.51 s | Two chosen cafes saved, two locations in review |
+| TikTok drink | 2.78 s | 10.45 s | One drink, eight ingredients, five steps and a linked four-ingredient batch |
+| Instagram component | 1.16 s | 6.00 s | One six-ingredient syrup with two steps |
+
+The frame at four seconds gave a location clue missing from the written
+list. It differed from a Maps suggestion. Speech supplied the syrup's
+second step after cooling. The drink test used **Save when ready**, then
+confirmed both items in Saved. A repeat opened the existing receipt.
+
+A separate test confirmed the component while only the caption was visible.
+The app checks the rest of the video on activation before filing the confirmed
+version. It can append a supported step for an unchanged batch. Changed
+amounts go back to review. A failed connection preserves the confirmed
+caption. An edit is always the person's own. A foreground callback now
+waits for the current receipt before opening the inbox again. Reopening
+an interrupted two-cafe save completed the outstanding item once.
+
+Signed development build 0.5.3 (42) and all three extensions passed signing
+and configuration checks. The in-place iPhone update from build 40 left all
+53 files checked in this installation unchanged before launch. The production
+app remained on build 8. The development app launched and its Mac pairing
+was acknowledged. The automated TikTok test reached the share menu before
+Apple reported canceled authentication. Separately, the paired iPhone
+requested both TikToks. The Mac returned captions in 3.35 and 4.60 seconds
+and finished the videos in 6.91 and 11.07 seconds from the start of each
+read. The phone cache contained both sets of encrypted replies. A cache
+entry cannot verify the sending app, visible result or library save.
+The Reel had no device request at this check. Neither native app has
+passed the complete build 42 flow on physical hardware.
+
+#### How much came from the video
+
+In a separate offline check the test reader withheld the creator
+caption and ran the original movie through FFmpeg, Vision and Whisper
+again. The first pass missed the list and the drink and treated
+unrelated text, including appliance controls, as ingredients. The paired
+Mac now filters unlabelled screen text when there is no caption. It can
+retain explicit place labels or measured recipe cards. For speech it
+can isolate named stops and quantities from one named recipe. It converts
+spoken numbers to digits and skips ambiguous amounts. These are selected
+excerpts in the media evidence. They never become a creator caption.
+
+| Original movie with caption withheld | Partial result in the Simulator share sheet |
+| --- | --- |
+| TikTok roundup | One named cafe with two possible locations. Three names missed. |
+| TikTok drink | The drink title and two quantities. No directions or linked mix. |
+| Instagram component | Six ingredients including optional salt. No directions. |
+
+All three screens showed **Partial read**. No draft was automatically
+filed. This measures the behavior of a limited English parser on the
+same examples used to develop it. It does not establish accuracy on
+unseen posts. The normal, caption-present path still returned the
+original results on all three videos.
+
+#### Running a bounded session
+
+Use a private directory outside the checkout, Xcode, Python 3.11 or later,
+FFmpeg, ffprobe, whisper-cli and an installed English-capable whisper.cpp
+model. The development app must already have an active library. Only include
+approved sources. The private JSON file is an array of one to 24 objects,
+each with only `source` and `canonical` HTTPS strings. For TikTok use the
+creator-qualified video URL as canonical. For Instagram use the creator-qualified
+singular Reel URL. The test accepts neither captions nor media as inputs.
+
+Set `PRIVATE` to a new private directory, `MODEL` to the model path and
+`DEVICE` to the paired iPhone identifier. Use the active developer tools
+matching the iPhone. Run this command from the app checkout.
+
+```sh
+umask 077
+mkdir -p "$PRIVATE/home" "$PRIVATE/temp"
+python3 -m venv "$PRIVATE/venv"
+"$PRIVATE/venv/bin/python" -m pip install 'yt-dlp==2026.12.12'
+xcrun --sdk macosx swiftc -O qa/social-share/ReadFrames.swift -o "$PRIVATE/vision"
+python3 -B -m unittest discover -s qa/social-share
+env -i PATH="$PATH" HOME="$PRIVATE/home" TMPDIR="$PRIVATE/temp" \
+  DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}" \
+  "$PRIVATE/venv/bin/python" -I -B -u qa/social-share/reader.py \
+  --approved "$PRIVATE/approved.json" --pair "$PRIVATE/session.pair" \
+  --device "$DEVICE" --vision "$PRIVATE/vision" --model "$MODEL"
+```
+
+Keep the Mac session open. In a second terminal, run the following
+with the same private directory and an unlocked paired iPhone on
+development build 42 or later. This restarts only the development app.
+
+```sh
+python3 -B qa/social-share/pair_device.py --device "$DEVICE" --pair "$PRIVATE/session.pair"
+```
+
+The helper verifies a one-use file in the development app cache.
+The launch argument is a random handle. Only the app can bind the
+pairing to its active owner. If launch fails after staging, retry with
+the printed resume option during that session. The helper verifies the
+staged file before retrying. Wait for **Mugshot connected** on the Mac.
+The app's acknowledgment establishes the connection only.
+
+For a disposable Simulator library, replace `--device "$DEVICE"` in the
+reader command with `--simulator "$SIMULATOR_ID"`. Copy the pairing file
+to the Simulator app's `Library/Caches/MugshotReader-<UUID>.pair` and
+launch with `--connect-social-reader=<UUID>` using the same uppercase UUID.
+
+Apple developer tools check a session-specific App Group cache. A request
+file carries only an approved index and a new request ID. The reader
+returns encrypted replies, first a caption when available and then the
+movie findings. No incoming server, phone network permission or firewall
+change is needed. The private [data flow](REAL_DATA_FLOW_STATUS.md)
+explains the handoff. This is a development test. It requires a paired Mac.
+
+The reader stops after delivering every approved result, on Control-C
+or after six hours. Temporary job files are removed on success or handled
+failure. After an abrupt kill inspect the private temp directory for
+residual media. The phone can reuse a checked result only for the session.
+Treat pairing files as secrets. There is no automatic restart.
 
 ### Access options without a new subscription
 
@@ -396,7 +576,7 @@ Use the [Home preview checks](HOME_RECIPES_IMPLEMENTATION.md), focused
 `SocialShareTests`, `SocialEvidenceTests`, `SocialQueueTests`,
 `SocialVisualEvidenceTests`, `SocialPreviewTests`, `SocialReadingTests`,
 `SocialAnalysisTests`, `SocialDeliveryTests`, `SocialCenterTests`,
-`SocialPostImportUITests` and
+`SocialPostReaderTests`, `SocialPostImportUITests` and
 `python3 -B -m unittest discover -s qa/social-share`. Simulator checks with a
 local test app exercised the system share sheet, a bookmark upgraded
 with a caption, two linked components, a two-slide drink, a silent movie,
