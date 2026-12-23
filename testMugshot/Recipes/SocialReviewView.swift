@@ -26,7 +26,8 @@ struct SocialReviewView: View {
     @State private var reading: Bool
     @State private var stage: SocialPostReader.Reading.Stage?
     @State private var initialCaption: RecipeImport?
-    @State private var photoProgress: (done: Int, total: Int)?
+    @State private var activity: SocialDeviceReader.Activity = .opening
+    @State private var feedback = SocialShareFeedback()
     @State private var signs: [String: String] = [:]
     @State private var lostConnection = false
     let save: (SocialTicket) async throws -> SocialTicket
@@ -51,6 +52,12 @@ struct SocialReviewView: View {
     @State private var assist = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.socialHostActive) private var hostActive
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    private var active: Bool { SocialShareFeedback.isActive(host: hostActive, scene: scene) }
 
     init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil, request: SocialPostRequest? = nil,
          save: @escaping (SocialTicket) async throws -> SocialTicket, close: @escaping () -> Void,
@@ -78,7 +85,14 @@ struct SocialReviewView: View {
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
-        if reading { return "Reading your post" }
+        if reading {
+            switch activity {
+            case .opening: return ticket.platform == "Instagram" ? "Reading your Reel" : "Reading your post"
+            case .location: return "Checking the location"
+            case .video: return "Checking the video"
+            case .photos: return "Looking through photos"
+            }
+        }
         if ticket.waitingForConnection { return "Waiting for connection" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
@@ -106,19 +120,15 @@ struct SocialReviewView: View {
                         confirmation
                     } else if reading {
                         VStack(spacing: 16) {
-                            if let photoProgress {
-                                ProgressView(value: Double(photoProgress.done), total: Double(photoProgress.total)) {
-                                    Text("Checking photo \(min(photoProgress.total, photoProgress.done + 1)) of \(photoProgress.total)")
+                            if case let .photos(done, total) = activity {
+                                ProgressView(value: Double(done), total: Double(total)) {
+                                    Text("Checking photo \(min(total, done + 1)) of \(total)")
                                 }
                                 .tint(Color.mugshotSageText)
                                 .frame(maxWidth: 260)
-                            } else {
-                                ProgressView().accessibilityLabel("Checking the post")
                             }
-                            Text("Looking for cafes and recipes. Save when ready to keep scrolling.")
+                            Text("Mugsy is looking for cafes and recipes. You can save now and keep scrolling.")
                                 .font(.body).foregroundStyle(Color.roastBrown)
-                            Label(canReadHere ? "Private · On this iPhone" : "Private · Paired Mac", systemImage: "lock")
-                                .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
                         }
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -340,29 +350,50 @@ struct SocialReviewView: View {
         }
     }
 
+    private var moment: SocialMugsy.Moment {
+        if receipt == .queued || receipt == .saved { return .saved }
+        if receipt != nil || ticket.isFinished { return .waiting }
+        if reading { return .reading(activity) }
+        if ticket.media != nil || ticket.findings.isEmpty { return .review }
+        if searching { return .locating }
+        if stage == .caption { return .watching }
+        if request == nil { return .review }
+        return ticket.findings.recipes.isEmpty ? .cafe : .recipe
+    }
+
     @ViewBuilder private var header: some View {
         let image = cover ?? ticket.findings.recipes.first?.cover
         let artwork = ticket.findings.recipes.isEmpty ? "MugsyPoseGuide" : "MugsyPoseTasting"
         if receipt != nil || ticket.isFinished || ticket.findings.isEmpty || ticket.media != nil {
             VStack(spacing: 8) {
-                SocialArtwork(cover: image, name: image == nil && noResult ? "MugsyPoseCamera" : artwork)
-                    .frame(width: 158, height: 158)
+                if let image, !reading, receipt == nil {
+                    SocialArtwork(cover: image, name: artwork).frame(width: 158, height: 158)
+                } else {
+                    SocialMugsy(moment: moment).frame(width: 190, height: 190)
+                }
                 Text(sourceLabel).font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
                 heading
             }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         } else {
             let cities = Set(ticket.findings.cafes.map(\.city))
-            HStack(spacing: 12) {
-                SocialArtwork(cover: image, name: artwork)
-                    .frame(width: 62, height: 62)
-                VStack(alignment: .leading, spacing: 3) {
+            let featureCafe = ticket.taggedCafe != nil && !textSize.isAccessibilitySize && heightClass != .compact
+            let layout = featureCafe ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                if let image {
+                    SocialArtwork(cover: image, name: artwork).frame(width: 62, height: 62)
+                } else {
+                    let size: CGFloat = featureCafe ? 144 : 76
+                    SocialMugsy(moment: moment).frame(width: size, height: size)
+                }
+                VStack(alignment: featureCafe ? .center : .leading, spacing: 4) {
                     if cities.count == 1, let city = cities.first, !city.isEmpty {
                         Text(city).font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
                     }
                     heading
                     Text(sourceLabel).font(.subheadline).foregroundStyle(Color.roastBrown)
-                    if ticket.taggedCafe != nil {
-                        Label("Tagged on TikTok", systemImage: "mappin.and.ellipse")
+                    if let cafe = ticket.taggedCafe {
+                        Label(cafe.tag?.cityOnly == true ? "City tagged on \(ticket.platform)" : "Tagged on \(ticket.platform)",
+                              systemImage: "mappin.and.ellipse")
                             .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
                             .accessibilityIdentifier("social.taggedLocation")
                     }
@@ -392,8 +423,10 @@ struct SocialReviewView: View {
                         .accessibilityIdentifier("social.readStatus")
                     }
                 }
-                Spacer(minLength: 0)
+                if !featureCafe { Spacer(minLength: 0) }
             }
+            .multilineTextAlignment(featureCafe ? .center : .leading)
+            .frame(maxWidth: .infinity)
             if !inExtension { original }
         }
     }
@@ -425,7 +458,7 @@ struct SocialReviewView: View {
                         .font(.caption.weight(.medium)).foregroundStyle(Color.mugshotSageText)
                 }
             } else if inExtension && receipt == .queued {
-                Text("When you open Mugshot, it will save these privately.").font(.callout)
+                Text(queuedMessage).font(.callout)
                 ForEach(ticket.findings.recipes.filter { ticket.selectedIDs.contains($0.id) }) { recipe in
                     Label(recipe.drink.name, systemImage: "book.closed").font(.headline)
                     ForEach(recipe.selected) { component in
@@ -446,6 +479,16 @@ struct SocialReviewView: View {
         .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("social.receipt")
+    }
+
+    private var queuedMessage: String {
+        if ticket.findings.recipes.isEmpty && count == 1 {
+            return "Open Mugshot to add this cafe to Want to Try."
+        }
+        if ticket.findings.cafes.isEmpty && count == 1 {
+            return "Open Mugshot to save this recipe to your private library."
+        }
+        return "Open Mugshot to finish saving your picks privately."
     }
 
     private var unavailable: some View {
@@ -497,6 +540,7 @@ struct SocialReviewView: View {
     }
 
     private var privateDestination: String {
+        if reading { return canReadHere ? "Private · On this iPhone" : "Private · Paired Mac" }
         if choosingRecipes {
             return ticket.findings.recipes.allSatisfy(\.asComponent) ? "Private · Components" : "Private · Recipes"
         }
@@ -590,12 +634,13 @@ struct SocialReviewView: View {
     }
 
     private func readPost() async {
-        guard reading, let request else { return }
+        guard reading, let request, !Task.isCancelled else { return }
+        feedback.begin()?.play(isEnabled: active)
         do {
             let original = ticket
-            let first = try await request.resolve(original, wait: 12) { done, total in
+            let first = try await request.resolve(original, wait: 12) { step in
                 guard reading, !committing, receipt == nil, !Task.isCancelled else { return }
-                photoProgress = (done, total)
+                activity = step
             }
             guard !Task.isCancelled, !committing, receipt == nil else { return }
             reading = false
@@ -603,6 +648,7 @@ struct SocialReviewView: View {
             ticket = first.ticket
             stage = first.reading?.stage
             signs = first.reading?.signs ?? [:]
+            feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
             guard stage == .caption else { return }
             initialCaption = first.ticket.captionForConfirmation
             // Leave the first results interactive while the reader checks the
@@ -614,6 +660,7 @@ struct SocialReviewView: View {
             stage = checked.stage
             let previousCount = ticket.findings.cafes.count
             ticket.checkVideo(checked, against: first.ticket)
+            feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
             if previousCount != ticket.findings.cafes.count { await lookup() }
         } catch {
             guard !Task.isCancelled, !committing, receipt == nil else { return }
@@ -676,6 +723,8 @@ struct SocialReviewView: View {
         do {
             try Task.checkCancellation()
             let accepted = try await save(next)
+            guard !Task.isCancelled else { return }
+            SocialShareFeedback.accepted(action, current: accepted.id == next.id)?.play(isEnabled: active)
             if action == .whenReady && accepted.id == next.id {
                 close()
                 return
@@ -699,6 +748,8 @@ struct SocialReviewView: View {
                 if !Task.isCancelled { close() }
             }
         } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            MugshotHaptic.warning.play(isEnabled: active)
             problem = "Couldn’t keep this import. Your changes are still here. Try again."
         }
     }
@@ -728,6 +779,7 @@ private struct SocialSelection: View {
 
     var body: some View {
         Button {
+            MugshotHaptic.selection.play()
             if excluded.contains(id) { excluded.remove(id) } else { excluded.insert(id) }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -767,6 +819,7 @@ private struct SocialRecipeCard: View {
         HStack(spacing: 6) {
             let selected = reviewed.contains(recipe.id)
             Button {
+                MugshotHaptic.selection.play()
                 if selected { reviewed.remove(recipe.id) } else { reviewed.insert(recipe.id) }
             } label: {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -879,6 +932,7 @@ private struct SocialRecipeCard: View {
                         Text(warning).font(.callout).foregroundStyle(Color.roastBrown)
                     }
                     Button {
+                        MugshotHaptic.selection.play()
                         if reviewed.contains(recipe.id) { reviewed.remove(recipe.id) }
                         else { reviewed.insert(recipe.id) }
                     } label: {
@@ -966,6 +1020,7 @@ private struct SocialCafeCard: View {
     }
 
     private func toggleSelection() {
+        MugshotHaptic.selection.play()
         if skipped { excluded.remove(cafe.id) } else { excluded.insert(cafe.id) }
         if expanded { toggleDetails() }
     }
@@ -985,7 +1040,7 @@ private struct SocialCafeCard: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(cafe.chosen?.name ?? cafe.taggedMatch?.name ?? cafe.name).font(.headline)
                             if !skipped, cafe.taggedMatch != nil {
-                                Text("Apple Maps · Matches the tagged address")
+                                Text(cafe.tag?.cityOnly == true ? "Apple Maps · Matches the caption" : "Apple Maps · Matches the tagged address")
                                     .font(.footnote).foregroundStyle(Color.roastBrown)
                             }
                             if !cafe.tip.isEmpty && !skipped {
@@ -1027,6 +1082,7 @@ private struct SocialCafeCard: View {
                 Divider()
                 ForEach(orderedChoices) { choice in
                     Button {
+                        MugshotHaptic.selection.play()
                         cafe.choose(choice)
                         excluded.remove(cafe.id)
                         toggleDetails()

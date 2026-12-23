@@ -18,7 +18,9 @@ enum SocialMovieReader {
         }
         let count = min(45, Int(ceil(seconds)))
         guard count > 1 else { return [0] }
-        let last = max(Double(count - 1), seconds - 0.25)
+        // Audio can extend just past a whole second while the last frame
+        // ends earlier. Leave a quarter-second margin for every duration.
+        let last = seconds - 0.25
         return (0..<count).map { Double($0) * last / Double(count - 1) }
     }
 

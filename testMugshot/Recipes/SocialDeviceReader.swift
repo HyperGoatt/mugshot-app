@@ -15,11 +15,17 @@ actor SocialDeviceReader {
     typealias Inspect = @Sendable (SocialPublicPost) async throws -> SocialMovieReader.Result
     typealias Photo = @Sendable (URL, SocialPostLink) async throws -> Data
     typealias Subtitles = @Sendable (SocialPublicPost) async -> String?
-    typealias Progress = @MainActor @Sendable (Int, Int) -> Void
+    typealias VenueSearch = @MainActor @Sendable (String) async throws -> [SocialMapPlace]
+    enum Activity: Equatable, Sendable {
+        case opening, location, video
+        case photos(done: Int, total: Int)
+    }
+    typealias Progress = @MainActor @Sendable (Activity) -> Void
     private let load: Load
     private let inspect: Inspect
     private let photo: Photo
     private let subtitles: Subtitles
+    private let searchVenue: VenueSearch
     private var cached: SocialPublicPost?
 
     init() {
@@ -27,6 +33,7 @@ actor SocialDeviceReader {
         load = { try await http.post($0) }
         photo = { try await http.photo($0, from: $1) }
         subtitles = { await http.subtitles($0) }
+        searchVenue = { try await SocialMapLookup.search($0) }
         inspect = { post in
             let file = FileManager.default.temporaryDirectory
                 .appendingPathComponent("MugshotRead-" + UUID().uuidString + ".mp4")
@@ -40,10 +47,12 @@ actor SocialDeviceReader {
 
     init(load: @escaping Load, photo: @escaping Photo = { _, _ in throw RecipeImportError.unsupported },
          subtitles: @escaping Subtitles = { _ in nil },
+         searchVenue: @escaping VenueSearch = { _ in [] },
          inspect: @escaping Inspect) {
         self.load = load
         self.photo = photo
         self.subtitles = subtitles
+        self.searchVenue = searchVenue
         self.inspect = inspect
     }
 
@@ -55,15 +64,31 @@ actor SocialDeviceReader {
         }
         try check()
         guard SocialPublicPost.supports(link) else { throw RecipeImportError.unsupported }
-        let post: SocialPublicPost
-        if let cached { post = cached }
-        else { post = try await load(link) }
+        var loaded: SocialPublicPost
+        if let cached { loaded = cached }
+        else { loaded = try await load(link) }
         cached = nil
         try check()
         let source = link.url.absoluteString
-        guard post.credit.valid(for: source), post.credit.canonical == post.page.identity else {
+        guard loaded.credit.valid(for: source), loaded.credit.canonical == loaded.page.identity else {
             throw RecipeImportError.unsupported
         }
+        // A place tag can refer to a district or a non-coffee business.
+        // A failed supplemental lookup must never prevent reading the movie.
+        if var venue = loaded.venueToCheck {
+            loaded.venueToCheck = nil
+            if Self.findings(loaded, source: source, evidence: []).isEmpty {
+                await progress?(.location)
+                try check()
+                let results = try? await searchVenue(venue.query)
+                try check()
+                venue.resolve((results ?? []).filter {
+                    $0.coffeeCategory && $0.name.placeWords == venue.name.placeWords
+                })
+                if !venue.choices.isEmpty { loaded.taggedCafe = venue }
+            }
+        }
+        let post = loaded
         if let album = post.album {
             let result = try await readPhotos(album, post: post, source: source, progress: progress, check: check)
             try check()
@@ -80,6 +105,7 @@ actor SocialDeviceReader {
         }
         do {
             guard post.movie != nil else { throw RecipeImportError.unavailable }
+            await progress?(.video)
             try check()
             async let track = !useful && post.subtitles != nil ? subtitles(post) : nil
             let result = try await inspect(post)
@@ -134,7 +160,7 @@ actor SocialDeviceReader {
         for first in stride(from: 0, to: pages.count, by: 2) {
             try check()
             if ContinuousClock.now >= deadline { break }
-            await progress?(first, pages.count)
+            await progress?(.photos(done: first, total: pages.count))
             async let second = loadPage(first + 1)
             for offset in 0...1 {
                 let index = first + offset
@@ -151,7 +177,7 @@ actor SocialDeviceReader {
                     try check()
                     failure = error
                 }
-                if offset == 0 { await progress?(index + 1, pages.count) }
+                if offset == 0 { await progress?(.photos(done: index + 1, total: pages.count)) }
             }
         }
         try check()

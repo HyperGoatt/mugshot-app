@@ -36,6 +36,18 @@ The app does not persist playback URLs, frame text, speech transcripts or
 the original caption in the ticket. Recipe details, creator, source link
 and applicable place clues follow the usual private import rules.
 
+Build 49 reads the location on the validated, publicly accessible
+Instagram Reel. A recognizable coffee business can supply its name
+directly. With no category or coffee term, a bounded place name can go
+to Apple Maps for an exact coffee shop check if the post has no other
+findings. A failed lookup leaves the movie available to the reader.
+The app checks the active library again after the lookup. A city tag
+can accompany a single caption pin with an adjacent numbered street.
+An optional flag on the existing private tag distinguishes that case
+from a business tag. Only the business name and limited address fields
+are used for search. The raw Instagram location, ID, coordinates and
+caption stay out of the queue. The lookup never selects a branch.
+
 Build 48 can use a coffee business tagged in the same validated TikTok
 post. The existing private cafe record can contain the name, city and
 neighborhood. Its optional tag adds the street line, district and an

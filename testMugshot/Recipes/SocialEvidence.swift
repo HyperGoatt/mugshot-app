@@ -632,7 +632,7 @@ enum SocialReader {
     }
 }
 
-private extension String {
+extension String {
     var hasRecipeAction: Bool {
         recipeContains(#"^(?:mix|add|pour|stir|heat|simmer|steep|whisk|brew|combine|fill|blend|melt|serve|shake)\b"#)
     }

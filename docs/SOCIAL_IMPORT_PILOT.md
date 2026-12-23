@@ -323,6 +323,74 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Instagram locations and share feedback in build 49
+
+The development reader uses only the location attached to the public
+Reel whose identity and creator passed validation. A cafe name or
+category can stand on its own. For an unclassified place with no
+other findings, Apple Maps must return the same name as a coffee shop.
+A name without a full address still needs a choice. A failed lookup
+does not block video review. A location can be absent from the public
+response even when visible on Instagram.
+
+For the new Reel, Instagram supplied a city. The caption had a single
+pin, then a line with the street, number and neighborhood. Mugshot can
+combine these clues, check the named cafe against Maps and identify
+the city tag separately from the written address. A second pin or an
+unrelated stop cannot borrow that address. The person must accept the
+listing before Mugshot puts it in Want to Try.
+
+One video lasted barely longer than a whole second boundary. The
+previous last sample could land past the last video frame. Sampling
+now ends a quarter second before the end for clips longer than one
+second, preserving the frame budget. Failed samples still count.
+
+Mugsy uses the existing phone, map and camera poses during a check,
+then reacts to the cafe, recipe or accepted request. Movement stops
+at rest and under Reduce Motion. The share extension tracks its host's
+activity separately from the app scene. Feedback accompanies the start,
+first result, explicit choices and accepted writes. Review and deferred
+requests have a softer cue. A failed write gets a warning. Background
+processing, individual frames and repeated results stay quiet.
+
+All 293 tests across 19 focused suites passed. Synthetic inputs include
+a business tag without a caption or spoken name, an unclassified name,
+a different street number, a private Reel, a failed lookup and an owner
+change. A separate Debug check without the flag refused four direct
+and four deferred requests.
+
+The unpaired Simulator sent the new public Reel URL through the iOS
+share sheet with no supplied text or media. It showed one cafe and a
+matching Maps address before the video check finished. The sheet
+reported **Video frames checked**. Confirmation, relaunch and repeat
+sharing left one saved place. **Save when ready** left the address in
+**To review** until confirmation. A screen recording verified the
+moving eyes, blinking, posture, dots and short celebration. A Simulator
+cannot establish how the feedback feels. The live Reel carried a city
+tag. A business-only location on a live Reel remains a separate test.
+
+Skipping the cafe prevented a save even after the video finished.
+At the medium accessibility text size, the tester could scroll the
+address into view, expand it and reach the confirmation button.
+The prior tagged TikTok still showed one address. The untagged syrup
+Reel yielded six measured ingredients and the written step. The
+Simulator did not return speech for this run, so the additional spoken
+step was absent. One confirmed component appeared in the test library.
+
+A separate iPhone helper used 19 unchanged reader, Maps and inbox
+source files, a disposable guest library and no app group. One URL-only
+run returned the cafe name at 0.99 seconds, one Apple Maps address at
+1.55 seconds and a frame check at 4.76 seconds. The helper verified
+that an explicit choice was required, confirmed it in the test library
+and found the same record on repeat. These times describe one read
+after the reader started. They exclude opening the system share sheet.
+
+The helper was removed and its absence verified. Development 0.5.3 (49)
+replaced build 48 in place. All 55 compared files matched before launch.
+The development process was verified running. The separate store app
+remained on build 8. Native Instagram and TikTok acceptance, physical
+haptic feedback, broader distribution and TestFlight remain separate.
+
 ### Tagged cafe review in build 48
 
 The owner reported a video where two phrases from the narration became

@@ -4,6 +4,23 @@ status: current
 last_verified: 2026-12-23
 ---
 
+## 2026-12-23 — Find a cafe from a Reel and show Mugsy at work
+
+- The opt-in [build 49 reader](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
+  can use a public Reel's location even without a spoken name. A city
+  tag can narrow down one cafe pinned above a numbered street in the
+  caption. The sheet distinguishes the source of each clue and leaves
+  the Maps choice to the person saving it.
+- Frame sampling leaves room for the end of the video track when
+  audio runs slightly longer. The reader still reports missing frames.
+- Mugsy checks the post, looks at the map and reacts to a result.
+  Reduce Motion keeps the poses still. Haptics mark key actions,
+  including successful confirmation, without repeating as the video runs.
+- The isolated iPhone reader found the same single address as the
+  Simulator. All 293 focused tests passed. Development 0.5.3 (49)
+  replaced build 48 in place. All 55 compared files matched before
+  launch. No service, subscription, backend or distribution change.
+
 ## 2026-12-23 — Check a TikTok cafe tag against Apple Maps
 
 - In the opt-in development reader, a post can identify a cafe even

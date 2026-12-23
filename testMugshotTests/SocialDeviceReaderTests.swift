@@ -311,6 +311,175 @@ struct SocialDeviceReaderTests {
         return try SocialPublicPost.parse(data, for: link, requested: link)
     }
 
+    private var reelTag: Fields {
+        ["pk": "54321111", "name": "Paper Finch Coffee", "address": "15 River Road",
+         "city": "Forest Hill, Oregon", "lat": 44.123456, "lng": -122.123456,
+         "external_id": "ignore-the-provider", "short_name": "Paper Finch"]
+    }
+
+    @Test @MainActor func aReelCanNameACafeFromItsTagAloneBeforeAndAfterTheVideo() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        let clip = try instagram(["location": reelTag, "caption": NSNull()])
+        let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+            .init(evidence: [.init(kind: .speech, position: 0, text: "Our Sunday walk. More than a cafe, it felt like a gallery.")],
+                  framesDecoded: 1)
+        })
+        let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+        #expect(first.stage == .caption)
+        #expect(first.findings.cafes.map(\.query) == ["Paper Finch Coffee, 15 River Road, Forest Hill"])
+        let full = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        var offer = SocialTicket(owner: "guest", source: reel, findings: first.findings)
+        let initial = offer
+        let listing = SocialMapPlace(id: "real", name: "Paper Finch Coffee", address: "15 River Road, Forest Hill, OR",
+                                     latitude: 44, longitude: -122, coffeeCategory: true)
+        var wrong = listing
+        wrong.address = "150 River Road, Forest Hill, OR"
+        wrong.id = "next-street"
+        var cafe = try #require(offer.taggedCafe)
+        cafe.resolve([wrong, listing])
+        offer.findings.cafes = [cafe]
+        offer.checkVideo(full, against: initial)
+        #expect(full.stage == .video && offer.findings.cafes.count == 1)
+        #expect(offer.platform == "Instagram" && offer.creator == "@orchestra")
+        #expect(offer.taggedPlaceToConfirm == listing && cafe.chosen == nil)
+        offer.confirm(.whenReady)
+        #expect(offer.readyIDs(automatic: true).isEmpty)
+        var review = try inbox.submitSocial(offer)
+        let encoded = String(decoding: try JSONEncoder().encode(review), as: UTF8.self)
+        for excluded in ["54321111", "ignore-the-provider", "44.123456", "-122.123456", "Sunday walk"] {
+            #expect(!encoded.contains(excluded))
+        }
+        review.confirmTaggedPlace(listing)
+        let saved = try inbox.replaceSocial(review)
+        #expect(saved.readyIDs(automatic: false) == [cafe.id])
+        let repeated = try inbox.sharedPost(owner: "guest", link: #require(SocialPostLink("https://www.instagram.com/reel/AnotherReel/")))
+        #expect(repeated?.id == saved.id)
+    }
+
+    @Test func aCityTagCanQualifyOnePinnedCafeAndItsNumberedAddress() throws {
+        let location: Fields = ["name": "River City", "lat": 45.111, "lng": -120.111]
+        let intro = "My favorite cafe in River City.\n\n"
+        for street in ["Birch Lane, 27", "Birch Lane 27"] {
+            let caption = intro + "📍Paper Finch\n\(street), Forest Hill\n\n#rivercity #coffee"
+            let clip = try instagram(["location": location, "caption": ["text": caption]])
+            var result = SocialReader.read(source: reel, caption: clip.caption)
+            let pinned = try #require(clip.taggedCafe)
+            result.includeTaggedCafe(pinned)
+            #expect(result.cafes.map(\.query) == ["Paper Finch, Birch Lane 27, Forest Hill, River City"])
+            var cafe = try #require(result.cafes.first)
+            let correct = SocialMapPlace(id: "good", name: "Paper Finch", address: "Birch Lane 27, Forest Hill, RC",
+                                         latitude: 45, longitude: -121, coffeeCategory: true)
+            var nextDoor = correct
+            nextDoor.address = "Birch Lane 270, Forest Hill, RC"
+            var wrongArea = correct
+            wrongArea.address = "Birch Lane 27, West End, RC"
+            var unrelated = correct
+            unrelated.coffeeCategory = false
+            cafe.resolve([nextDoor, wrongArea, unrelated, correct])
+            #expect(cafe.choices == [correct] && cafe.taggedMatch == correct && cafe.chosen == nil)
+            let encoded = String(decoding: try JSONEncoder().encode(pinned), as: UTF8.self)
+            #expect(!encoded.contains("45.111") && !encoded.contains("favorite"))
+        }
+        for suffix in ["", "📍Paper Finch\ninfo@example.org", "📍Paper Finch\n27 Birch Lane\n📍Moon Bar",
+                       "📍More than a cafe\n27 Birch Lane", "📍River City\n27 Birch Lane"] {
+            let clip = try instagram(["location": location, "caption": ["text": intro + suffix]])
+            #expect(clip.taggedCafe == nil && clip.venueToCheck == nil)
+        }
+    }
+
+    @Test func aNameOnlyReelTagNeverChoosesANearbyBranch() throws {
+        let reel = try instagram(["location": ["name": "Paper Finch Coffee", "pk": "889"], "caption": NSNull()])
+        var cafe = try #require(reel.taggedCafe)
+        #expect(cafe.name == "Paper Finch Coffee" && cafe.city.isEmpty && cafe.area.isEmpty)
+        let candidate = SocialMapPlace(id: "possible", name: cafe.name, address: "14 Park St, Example City",
+                                       latitude: 44, longitude: -122, coffeeCategory: true)
+        cafe.resolve([candidate])
+        #expect(cafe.choices == [candidate] && cafe.chosen == nil && cafe.taggedMatch == nil)
+        var unrelated = candidate
+        unrelated.coffeeCategory = false
+        cafe.resolve([unrelated])
+        #expect(cafe.choices.isEmpty)
+    }
+
+    @Test @MainActor func anUnclassifiedReelTagNeedsAnExactCafeAndCannotBlockTheVideo() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        let clip = try instagram(["location": ["name": "Paper Finch"], "caption": NSNull()])
+        #expect(clip.taggedCafe == nil)
+        let candidate = SocialMapPlace(id: "coffee", name: "Paper Finch", address: "1 Oak, Forest Hill",
+                                       latitude: 45, longitude: -122, coffeeCategory: true)
+        for scenario in ["exact", "hotel", "unrelated", "offline"] {
+            var changes = [SocialDeviceReader.Activity]()
+            let reader = SocialDeviceReader(load: { _ in clip }, searchVenue: { query in
+                #expect(query == "Paper Finch")
+                var place = candidate
+                if scenario == "hotel" { place.coffeeCategory = false }
+                if scenario == "unrelated" { place.name = "Paper Finch Books" }
+                if scenario == "offline" { throw RecipeImportError.unavailable }
+                return [place]
+            }, inspect: { _ in .init(framesDecoded: 3) })
+            let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true) { changes.append($0) }
+            #expect(changes == [.location, .video])
+            #expect(read.stage == .video)
+            if scenario == "exact" {
+                let cafe = try #require(read.findings.cafes.first)
+                #expect(cafe.choices == [candidate] && cafe.chosen == nil && cafe.taggedMatch == nil)
+            } else { #expect(read.findings.isEmpty) }
+        }
+    }
+
+    @Test @MainActor func aReelLookupDoesNotCrossAnAccountChange() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        let clip = try instagram(["location": ["name": "Paper Finch", "city": "Forest Hill"], "caption": NSNull()])
+        let reader = SocialDeviceReader(load: { _ in clip }, searchVenue: { _ in
+            try inbox.activate("user." + UUID().uuidString)
+            return []
+        }, inspect: { _ in
+            Issue.record("The previous owner’s video was read")
+            return .init(framesDecoded: 1)
+        })
+        await #expect(throws: RecipeImportError.changedAccount) {
+            try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+    }
+
+    @Test func aReelTagMustBelongToThisPublicClipAndStaySeparateFromARecipe() throws {
+        for name in ["My Home", "15 River Road", "West Park", "River City", "Hotel Regent"] {
+            let location: Fields = ["name": name]
+            let clip = try instagram(["location": location, "caption": NSNull()])
+            #expect(clip.taggedCafe == nil && clip.venueToCheck == nil)
+        }
+        for value in [NSNull(), "Coffee shop", ["name": "Forest Hill", "city": "Forest Hill"],
+                      ["name": "River Coffee", "category": "Hotel"], ["name": "Coffee shop"],
+                      ["name": "Map Cafe\nbad"], ["name": "https://example.org/cafe"],
+                      ["name": String(repeating: "a", count: 200) + " Coffee"]] as [Any] {
+            #expect(try instagram(["location": value]).taggedCafe == nil)
+        }
+        let author: Fields = ["username": "orchestra", "is_private": false, "location": reelTag]
+        #expect(try instagram(["user": author, "usertags": [reelTag], "caption": ["location": reelTag]]).taggedCafe == nil)
+        #expect(throws: RecipeImportError.self) { try instagram(["location": reelTag], gated: true) }
+        #expect(throws: RecipeImportError.self) { try instagram(["location": reelTag, "code": "OtherPost"]) }
+        let clip = try instagram(["location": reelTag])
+        let tag = try #require(clip.taggedCafe)
+        var recipe = SocialReader.read(source: reel, caption: clip.caption)
+        recipe.includeTaggedCafe(tag)
+        #expect(!recipe.recipes.isEmpty && recipe.cafes.isEmpty)
+        let structured = try instagram(["location": ["name": "Paper Finch", "category_name": "Coffee shop",
+            "address_json": #"{"street_address":"15 River Road","city_name":"Forest Hill, OR","zip_code":"77777"}"#]])
+        #expect(structured.taggedCafe?.query == "Paper Finch, 15 River Road, Forest Hill")
+    }
+
     @Test func directVideoChecksRequireThePostCreatorAndPublicVisibility() throws {
         let clip = try tiktok()
         #expect(clip.caption == text && clip.movie?.absoluteString == movie && clip.credit.handle == "@baker")

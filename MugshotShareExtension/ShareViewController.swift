@@ -462,6 +462,9 @@ private struct ShareImportView: View {
     @AccessibilityFocusState private var readingError: Bool
     @State private var incompletePlace = false
     @State private var editingLargeQuery = false
+    #if DEBUG
+    @State private var hostActive = true
+    #endif
 
     private enum Field { case search, note }
     private enum Anchor { case searchError, save }
@@ -473,6 +476,17 @@ private struct ShareImportView: View {
 
     var body: some View {
         #if DEBUG
+        shareContent
+            .environment(\.socialHostActive, hostActive)
+            .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive)) { _ in hostActive = false }
+            .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)) { _ in hostActive = true }
+        #else
+        content
+        #endif
+    }
+
+    #if DEBUG
+    @ViewBuilder private var shareContent: some View {
         if let (input, session) = model.check {
             SocialShareCheckView(input: input, session: session, close: onFinished)
         } else if let message = model.unavailable {
@@ -488,10 +502,8 @@ private struct ShareImportView: View {
         } else {
             content
         }
-        #else
-        content
-        #endif
     }
+    #endif
 
     @ViewBuilder
     private var content: some View {
@@ -499,13 +511,9 @@ private struct ShareImportView: View {
         case .none:
             VStack(spacing: 14) {
                 #if DEBUG
-                if let path = Bundle.main.path(forResource: "MugsyPoseGuide", ofType: "png"),
-                   let guide = UIImage(contentsOfFile: path) {
-                    Image(uiImage: guide).resizable().scaledToFit().frame(width: 154, height: 154)
-                        .accessibilityHidden(true)
-                }
+                SocialMugsy(moment: .opening).frame(width: 190, height: 190)
                 Text("Mugshot").font(.system(.title2, design: .serif, weight: .bold))
-                ProgressView("Finding the details…")
+                Text("Finding the details…")
                 #else
                 ProgressView("Opening in Mugshot…")
                 #endif

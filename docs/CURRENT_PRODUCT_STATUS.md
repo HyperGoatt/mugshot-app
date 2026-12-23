@@ -10,13 +10,24 @@ last_verified: 2026-12-23
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (48) can check eligible public TikTok videos,
+in development 0.5.3 (49) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
+
+[Reel locations and feedback](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
+use the public business or a tagged city with a pinned caption address.
+The Simulator found one cafe from a Reel URL, matched the street, kept
+the confirmed listing after relaunch and recognized a repeat share.
+**Save when ready** waited for a location choice in Saved. A synthetic
+Reel test found a cafe from the business tag alone. The isolated iPhone
+reader matched the same address. Build 49 installed and launched in place
+after 55 compared files matched. Mugsy moves during reading and reacts
+to confirmation. Haptic choices passed logic checks.
+The owner still needs to assess the physical feedback and native handoff.
 
 For a [tagged TikTok cafe](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48),
 the sheet can show a business name and the Maps listing at the tagged

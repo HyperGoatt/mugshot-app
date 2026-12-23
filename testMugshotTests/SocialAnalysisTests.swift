@@ -5,7 +5,7 @@ import Testing
 
 struct SocialAnalysisTests {
     @Test func localReadingIncludesTheEndOfALongerRecipeWithoutGrowingTheRequest() throws {
-        for duration in [0.15, 8.0, 30.1, 91.17, 120.0] {
+        for duration in [0.15, 1.001, 8.0, 10.007, 30.1, 91.17, 120.0] {
             let times = try SocialMovieReader.sampleTimes(for: duration)
             #expect(times.first == 0)
             #expect(times.count <= 45)
@@ -13,6 +13,7 @@ struct SocialAnalysisTests {
             #expect(times.allSatisfy { $0 >= 0 && $0 < duration })
             let last = try #require(times.last)
             #expect(duration - last <= 1)
+            if duration > 1 { #expect(duration - last >= 0.249) }
         }
         for invalid in [Double.nan, .infinity, -.infinity, -1, 0, 120.001] {
             #expect(throws: RecipeImportError.self) { try SocialMovieReader.sampleTimes(for: invalid) }

@@ -41,6 +41,16 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 49](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49),
+share a public Instagram Reel to Mugshot. If Instagram supplies a cafe
+tag, the name can appear before the movie finishes, even without speech.
+**City tagged on Instagram** means the creator named the business in
+the caption. Check the Maps address or open the card to change it.
+A name without enough address information requires a location choice.
+Mugsy switches props as the work changes. A tap accompanies the first
+result. A success pulse follows confirmation. **Ready for Mugshot**
+means the private request will finish when the app opens.
+
 Build 48 checks [public TikTok cafe tags](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48).
 The post's name appears above the Apple Maps listing. Check the address
 and choose **Confirm & save to Want to Try**, or open the card to search

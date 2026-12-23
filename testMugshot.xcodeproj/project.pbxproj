@@ -141,7 +141,10 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Design/BrandColors.swift,
+				Design/MugshotMotionSystem.swift,
 				Design/MugshotToolbarAction.swift,
+				Design/MugsyDesignSystem.swift,
+				Design/MugsyPoseCatalog.swift,
 				Recipes/RecipeInbox.swift,
 				Recipes/RecipeImportReview.swift,
 				Recipes/RecipeSource.swift,
@@ -153,6 +156,7 @@
 				Recipes/SocialVisualEvidence.swift,
 				Recipes/SocialMapLookup.swift,
 				Recipes/SocialMovieInput.swift,
+				Recipes/SocialMugsy.swift,
 				Recipes/SocialPostHTTP.swift,
 				Recipes/SocialPostReader.swift,
 				Recipes/SocialPublicPost.swift,
@@ -164,6 +168,8 @@
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,
 				Services/SocialMovieReader.swift,
+				Views/Components/MugsyExpandedAccessoryView.swift,
+				Views/Components/MugsyModelView.swift,
 			);
 			target = 73D700062F00000000000006 /* MugshotShareExtension */;
 		};

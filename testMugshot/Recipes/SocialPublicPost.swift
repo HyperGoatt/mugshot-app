@@ -17,6 +17,7 @@ struct SocialPublicPost: Sendable {
     var album: Album?
     var subtitles: URL?
     var taggedCafe: SocialCafe?
+    var venueToCheck: SocialCafe?
     static let pageLimit = 3 * 1024 * 1024
     static let maxSeconds: Double = 120
 
@@ -221,8 +222,13 @@ struct SocialPublicPost: Sendable {
             guard let address = version["url"] as? String else { return nil }
             return movieURL(address, for: .instagram)
         }.first
-        let description = (post["caption"] as? Object)?["text"]
-        return Self(page: page, credit: credit, caption: try caption(description), movie: movie)
+        let description = try caption((post["caption"] as? Object)?["text"])
+        var result = Self(page: page, credit: credit, caption: description, movie: movie)
+        if let venue = SocialCafeTag.instagram(post["location"] as? Object, caption: description) {
+            if venue.needsCheck { result.venueToCheck = venue.cafe }
+            else { result.taggedCafe = venue.cafe }
+        }
+        return result
     }
 }
 #endif

@@ -145,7 +145,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var taggedCafe: SocialCafe? {
         guard findings.recipes.isEmpty, findings.cafes.count == 1, let cafe = findings.cafes.first,
-              cafe.tag != nil, SocialPostLink(source)?.platform == .tiktok,
+              cafe.tag != nil, SocialPostLink(source).map(SocialPublicPost.supports) == true,
               findings.credit?.valid(for: source) == true else { return nil }
         return cafe
     }
@@ -168,7 +168,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         revision > 0 && (action == .review || action == .whenReady) && media == nil &&
             completed.isEmpty && reviewed.isEmpty && excluded.isEmpty && confirmed.isEmpty &&
             findings.incomplete && findings.recipes.isEmpty && !findings.cafes.isEmpty &&
-            SocialPostLink(source)?.platform == .tiktok && findings.credit?.valid(for: source) == true &&
+            SocialPostLink(source).map(SocialPublicPost.supports) == true && findings.credit?.valid(for: source) == true &&
             findings.cafes.allSatisfy {
                 $0.tag == nil && !$0.confirmedManually && $0.selectedID == nil &&
                 $0.choices.isEmpty && $0.tip.isEmpty && SocialReader.isCafeCommentary($0.name)

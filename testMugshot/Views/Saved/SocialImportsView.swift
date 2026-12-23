@@ -214,7 +214,7 @@ struct SocialImportsView: View {
         let label = ticket.isFinished && !names.isEmpty ? names.joined(separator: " · ") : ticket.title
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                if busy { ProgressView().frame(width: 34) }
+                if busy { SocialMugsy(moment: .opening).frame(width: 48, height: 48) }
                 else {
                     Image(systemName: ticket.isFinished ? "checkmark.circle" : (ticket.action == .linkOnly ? "link" : "tray"))
                         .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 34)
