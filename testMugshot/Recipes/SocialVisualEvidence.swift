@@ -61,7 +61,11 @@ enum SocialVisualEvidence {
         for row in rows.dropFirst() where !row.isEmpty && !row.hasPrefix("#") {
             guard row.count <= 512, !row.recipeContains(#"https?:|www\.|@"#) else { return nil }
             let value = row.replacingOccurrences(of: #"^[*•–-]\s*"#, with: "", options: .regularExpression)
-            if row != value, RecipePortion.parse(value).amount != nil {
+            // A line break can separate portions just as clearly as a
+            // bullet. Require a measured ingredient for an unmarked row
+            // so a numbered direction cannot become a portion.
+            let listed = row == value ? listedPortion(value) : RecipePortion.parse(value)
+            if listed?.amount != nil {
                 section.ingredients.append(value)
             } else if value.recipeContains(#"^(?:simmer|heat|whisk|combine|stir|mix|cool|bring|pour|brew|add|blend|store)\b"#) {
                 section.steps.append(value)

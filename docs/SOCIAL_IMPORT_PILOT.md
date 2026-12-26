@@ -328,6 +328,51 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Separating recipes in build 52
+
+When the caption describes a batch and the narration describes how to
+serve it, the same measured list can appear twice. A later name alone
+does not establish a second recipe. Compare the ingredients, amounts,
+units, instruction order and preparation before offering a new card.
+Keep an independent method, new dose or new ingredient available for
+review. An appliance panel alone cannot supply the method for a second
+preparation made from the same measures. A written list can keep its
+own boundary with or without bullets.
+
+The first iPhone check on build 51 surfaced an extra card. In a local
+test of 90 fictional combinations the earlier reader offered two cards
+60 times. The revised reader kept the one original recipe with its
+three amounts and two steps in all 90. Separate controls check actual
+second recipes with similar ingredients, uppercase cards and titles at
+the end. These are regression checks with supplied text.
+
+The signed development sources passed 732 iOS tests in 21 suites
+and 31 companion checks. In a separate Simulator run all ten share
+and recovery checks passed. Nine public links yielded suggestions.
+The sender supplied only URLs. One cafe and one component survived
+relaunch and repeat sharing in a guest library. The tour grew from
+two suggestions to 16 in private review. No Mac reader was paired
+or contacted. No temporary movie remained. The Simulator found
+one method step in the component. A fresh speech-enabled iPhone
+check is needed to verify the second step and the card count.
+
+A first run with 48 previously unseen fictional posts used the same
+scoring as [the earlier sets](#how-to-read-the-build-51-results).
+Of 40 relevant posts, 30 had some useful detail. Independent review
+judged 16 complete and 14 useful with corrections. Two more had clues
+in the wrong fields and eight had no suggestion. One of eight
+unrelated posts produced a drink for review. None was eligible to
+save automatically.
+
+The scoring script matched 21 of 30 names, three of four complete
+tours, 18 of 24 drinks, 60 of 91 quantities with their units and
+66 of 89 actions. Five of eight mixed posts had both kinds of result.
+None of three homemade preparations was linked correctly. A stricter
+review found only 52 of the 91 measures correctly structured. These
+tests supplied text, timestamps and example listings. They cannot
+establish live success rates, sound or image quality, or performance
+across devices. No source examples are bundled with the reader.
+
 ### Reading the whole post in build 51
 
 The private on-device route uses one flow for every supported URL.

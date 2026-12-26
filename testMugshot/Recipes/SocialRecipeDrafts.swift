@@ -187,6 +187,105 @@ enum SocialRecipeDrafts {
         for warning in comparison.conflicts { draft.warn(warning) }
     }
 
+    /// The media reader can find a name *after* an otherwise untitled
+    /// list. If a complete written recipe already owns those portions,
+    /// a serving suggestion at the end is not a second preparation.
+    /// This never runs on an isolated clip or a linked batch.
+    static func reusesWrittenList(_ other: RecipeImport, from written: RecipeImport,
+                                  in evidence: [SocialEvidence]) -> Bool {
+        guard written.hasMeasuredParts, written.components.isEmpty, other.components.isEmpty,
+              evidence.count <= SocialEvidence.blockLimit,
+              evidence.reduce(0, { $0 + $1.text.utf8.count }) <= RecipeReader.limit else { return false }
+        let portions = other.drink.items
+        guard portions.count >= 2, portions.allSatisfy({ $0.amount != nil && !$0.unit.isEmpty }) else { return false }
+        var available = written.drink.items
+        var shared = [String]()
+        var remaining = [RecipePortion]()
+        for item in portions {
+            let key = ingredientIdentity(item.name)
+            if let index = available.firstIndex(where: { ingredientIdentity($0.name) == key && doseKey($0) == doseKey(item) }) {
+                available.remove(at: index)
+                shared.append(key)
+            } else { remaining.append(item) }
+        }
+        // Never identify a recipe by the numbers alone. Each occurrence
+        // may be counted only once, including repeated equal-sized portions.
+        guard shared.count >= 2 else { return false }
+        let name = other.drink.name.placeWords
+        if shared.count * 2 >= portions.count, onlyPanelLabels(other.drink.steps, title: name, in: evidence) { return true }
+        // A new dose or a new ingredient can distinguish two drinks with
+        // the same base. Only allow a spoken abbreviation of a longer name
+        // after the other portions agree. Keep the written name intact.
+        guard remaining.isEmpty || (remaining.count == 1 && evidence.contains(where: { $0.kind == .speech }) &&
+            available.contains(where: {
+                doseKey($0) == doseKey(remaining[0]) &&
+                ingredientIdentity($0.name).hasSuffix(" " + ingredientIdentity(remaining[0].name))
+            })) else { return false }
+        let words = " " + evidence.sorted { $0.position < $1.position }.map(\.text).joined(separator: " ").placeWords + " "
+        guard !name.isEmpty, let title = words.range(of: " " + name + " ") else { return false }
+        let before = words[...title.lowerBound]
+        let after = words[words.index(before: title.upperBound)...]
+        let earlier = shared.filter {
+            let ingredient = " " + $0.placeWords + " "
+            return before.contains(ingredient) && !after.contains(ingredient)
+        }
+        let late = earlier.count >= 2 && earlier.count == shared.count
+        guard written.asComponent || late else { return false }
+        return repeatsBatchMethod(other.drink.steps, written: written.drink.steps, lateTitle: late)
+    }
+
+    /// A frame of short uppercase controls can supply apparent action
+    /// verbs. Do not let those labels alone turn already listed portions
+    /// into a second recipe. An isolated command or narration still counts.
+    private static func onlyPanelLabels(_ steps: [String], title: String, in evidence: [SocialEvidence]) -> Bool {
+        let terms = Set(steps.map(\.placeWords))
+        guard !terms.isEmpty, terms.allSatisfy({ $0.split(separator: " ").count <= 2 }) else { return false }
+        var controls = Set<String>()
+        for item in evidence {
+            let rows = item.text.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
+            let hits = terms.intersection(rows.map(\.placeWords))
+            guard !hits.isEmpty else { continue }
+            guard item.kind == .frame, rows.count >= 3, !item.text.placeWords.contains(title),
+                  !item.text.recipeContains(#"\d|[½¼¾]"#), !item.text.recipeContains(number),
+                  item.text.recipeContains(#"\b(?:auto|mode|settings?|speed|power|on/off|program|reset|timer|start|stop)\b"#),
+                  rows.allSatisfy({
+                $0 == $0.uppercased() && $0.count <= 32 && $0.placeWords.split(separator: " ").count <= 4
+            }) else { return false }
+            controls.formUnion(hits)
+        }
+        return controls == terms
+    }
+
+    /// The opening can name the finished drink while the entire method
+    /// demonstrates the written batch. Require the same operation and
+    /// time (or an identical step), in addition to matching portions.
+    /// An independent preparation step keeps the second recipe intact.
+    private static func repeatsBatchMethod(_ steps: [String], written: [String], lateTitle: Bool) -> Bool {
+        let originals = Set(written.map(\.placeWords))
+        let time = #"\b(\d+(?:\.\d+)?\s+(?:seconds?|minutes?|hours?))\b"#
+        var repeated = false
+        for step in steps {
+            if originals.contains(step.placeWords) {
+                repeated = true
+                continue
+            }
+            if step.recipeContains(#"^\p{L}+\s+(?:for\s+)?"# + time + #"[.!]?$"#),
+               let verb = step.placeWords.split(separator: " ").first,
+               let duration = step.recipeGroups(time).first,
+               written.contains(where: {
+                   $0.placeWords.split(separator: " ").first == verb && $0.recipeGroups(time).first == duration
+               }) {
+                repeated = true
+                continue
+            }
+            if step.recipeContains(#"^(?:add|stir in|mix in|combine)\b"#),
+               step.recipeContains(number), !step.recipeContains(#"\b(?:then|until|before|after)\b"#) { continue }
+            if step.recipeContains(#"^(?:serve|finish)\s+with\b"#) && !step.recipeContains(number) { continue }
+            return false
+        }
+        return repeated || lateTitle
+    }
+
     /// Repeated photos may show an identical card in alternate units.
     /// A new ingredient or method under the same title needs a decision.
     static func compareCard(_ card: RecipePart, to draft: inout RecipeImport) {

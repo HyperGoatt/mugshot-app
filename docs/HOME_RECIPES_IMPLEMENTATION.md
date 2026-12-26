@@ -41,6 +41,12 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52),
+check each proposed title against its measurements and steps. A
+creator can show a drink and describe only how to make its syrup.
+Repeating the written amounts while naming the drink should not
+create a second card. A separately measured drink can still appear.
+
 In [build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51),
 the same post can yield a drink and cafe suggestions. The reader can
 join an amount on a recipe card to its ingredient, use available

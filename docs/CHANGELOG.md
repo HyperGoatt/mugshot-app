@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Keep each preparation with its own ingredient list
+
+- [Build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52)
+  compares repeated measures and methods before offering another
+  recipe. A serving suggestion or equipment labels can no longer
+  supply a second recipe in the tested cases. Keep independent
+  methods and new ingredients available for review.
+- The iOS checks passed across 21 suites. The Simulator checked nine
+  public links through Share and reopened the two confirmed items.
+  The second iPhone check is pending. The first independent
+  48-post check found useful details in 30 of 40 relevant posts.
+  Only 16 were complete. Ingredient placement, mixed posts, place
+  addresses and homemade batch links still need care.
+
 ## 2026-12-26 — Read more of a shared post in development
 
 - [Build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51)

@@ -925,6 +925,10 @@ enum SocialReader {
                 if amounts.isEmpty || !amounts.allSatisfy(agrees) {
                     result.recipes[0].warn("Check the two versions of this recipe.")
                 }
+            } else if SocialRecipeDrafts.reusesWrittenList(other, from: original, in: media) {
+                // Compare the measurements and spoken instructions below.
+                // A closing serving idea doesn't own the earlier portions.
+                result.recipes[0].warn("Check the serving suggestion against the original post.")
             } else if result.recipes.count < 8 {
                 result.recipes.append(other)
             } else { result.incomplete = true }
