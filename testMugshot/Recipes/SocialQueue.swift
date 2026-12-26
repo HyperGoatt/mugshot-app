@@ -36,12 +36,25 @@ extension RecipeInbox {
             if let previous = items.tickets.first(where: {
                 $0.id == ticket.id || !$0.postKeys.isDisjoint(with: ticket.postKeys)
             }) {
+                if let original = previous.findings.credit, let resolved = ticket.findings.credit,
+                   resolved != original { throw RecipeImportError.unreadable }
+                if previous.media == .preview, ticket.media == .preview {
+                    return try SocialFiles.coalescePreview(previous, with: ticket, in: directory)
+                }
+                if previous.action == .linkOnly, ticket.action == .linkOnly, previous.findings.credit == nil,
+                   let binding = ticket.findings.credit, binding.valid(for: previous.source) {
+                    var bound = previous
+                    bound.findings.credit = binding
+                    return try SocialFiles.write(bound, in: directory)
+                }
                 // A link held by choice can become a real, confirmed selection.
                 // A fresh share cannot overwrite somebody's unfinished edits.
                 guard previous.action == .linkOnly, ticket.action != .linkOnly,
                       previous.completed.isEmpty, previous.id != ticket.id,
                       previous.findings.isEmpty, previous.media == nil else { return previous }
                 ticket.inheritBookmark(previous)
+                guard previous.findings.credit == nil || (ticket.findings.credit == previous.findings.credit &&
+                    ticket.source == previous.source) else { throw RecipeImportError.unreadable }
                 let written = try SocialFiles.create(ticket, directory: directory, movie: movie)
                 try SocialFiles.remove(previous.id, in: directory)
                 return written
@@ -57,18 +70,35 @@ extension RecipeInbox {
             guard current.revision == ticket.revision, current.source == ticket.source, current.created == ticket.created,
                   current.completed.allSatisfy({ ticket.completed[$0.key] == $0.value }),
                   !SocialFiles.expired(current, now: Date()) else { throw RecipeImportError.changedAccount }
+            if let original = current.findings.credit, ticket.findings.credit != original {
+                throw RecipeImportError.unreadable
+            }
+            guard current.permitsReadResult(ticket) else { throw RecipeImportError.unreadable }
             // Two different short shares can be queued before either one
             // resolves. Coalesce only the still-empty request under the lock.
             // Never replace an edited draft or apply its selections again.
             if current.media == .preview, current.findings.isEmpty, current.completed.isEmpty,
-               ticket.media == nil, ticket.findings.credit?.valid(for: current.source) == true,
-               let prior = try SocialFiles.report(in: directory, owner: ticket.owner, now: Date(), readOnly: true)
-                .tickets.first(where: {
-                    $0.id != current.id && $0.action != .linkOnly && $0.media != .preview &&
-                        !SocialFiles.expired($0, now: Date()) && !$0.postKeys.isDisjoint(with: ticket.postKeys)
+               ticket.media == nil, let credit = ticket.findings.credit, credit.valid(for: current.source) {
+                let now = Date()
+                let keys = ticket.postKeys
+                let matches = try SocialFiles.report(in: directory, owner: ticket.owner, now: now, readOnly: true)
+                    .tickets.filter {
+                        $0.id != current.id && !SocialFiles.expired($0, now: now) && !$0.postKeys.isDisjoint(with: keys)
+                    }
+                // A Reel code alone cannot override a verified creator.
+                // Keep the original short link without claiming that receipt.
+                if matches.contains(where: { $0.findings.credit != nil && $0.findings.credit != credit }) {
+                    var held = current
+                    held.finishPreview(nil)
+                    return try SocialFiles.write(held, in: directory)
+                }
+                if let prior = matches.first(where: {
+                    $0.action != .linkOnly && ($0.media != .preview || (!$0.findings.isEmpty && $0.findings.credit == credit))
                 }) {
-                try SocialFiles.remove(current.id, in: directory)
-                return prior
+                    let retained = try SocialFiles.coalescePreview(prior, with: current, in: directory)
+                    try SocialFiles.remove(current.id, in: directory)
+                    return retained
+                }
             }
             // Bookmarks are retained by choice. The seven-day review clock
             // starts only when the person adds details to a kept link.
@@ -111,6 +141,17 @@ enum SocialFiles {
     static let movieLimit = 48 * 1024 * 1024
     private static let ticketLimit = 2_500_000
     private static let protection: Data.WritingOptions = [.atomic, .completeFileProtection]
+
+    /// Only pending direct reads may share verdicts. A stronger negative
+    /// from an alias must survive even when the richer caption owns the job.
+    static func coalescePreview(_ prior: SocialTicket, with other: SocialTicket, in directory: URL) throws -> SocialTicket {
+        guard prior.media == .preview, other.media == .preview,
+              prior.readOnDevice == true, other.readOnDevice == true,
+              prior.owner == other.owner else { return prior }
+        var retained = prior
+        retained.retainSenderChecks(other.senderRejections, incomplete: other.findings.incomplete)
+        return retained == prior ? prior : try write(retained, in: directory)
+    }
 
     static func movie(_ id: UUID, in directory: URL) -> URL {
         directory.appendingPathComponent(id.uuidString + ".mov")

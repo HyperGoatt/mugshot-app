@@ -1,10 +1,10 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
 
-## Social shares in Debug — 2026-12-25
+## Social shares in Debug — 2026-12-26
 
 The extension and Saved use a development-only owner folder under the
 existing recipe inbox. Source links lose tracking parameters. The protected
@@ -35,6 +35,35 @@ A forced termination can leave protected files in the system temp folder.
 The app does not persist playback URLs, frame text, speech transcripts or
 the original caption in the ticket. Recipe details, creator, source link
 and applicable place clues follow the usual private import rules.
+
+In [build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51),
+the extension can read related text or a picture from the same share
+provider. The platform can supply a cover, descriptions, captions,
+location, subtitle tracks and more than one media URL. These contribute
+to a single post. A known post ID or creator mismatch stops reuse.
+A temporary transfer failure before any bytes arrive can use an
+alternate address from the same post. Refusal stops the transfer.
+When a sender offers a URL but no usable link arrives, the Debug
+extension asks for a retry. It does not search Maps with a neighboring
+note or image. Closing the extension cancels intake and place searches.
+The device reads embedded text and uses installed speech assets.
+The direct route sends no movie, images or transcript to an AI service.
+
+Apple Maps can receive a business name and available street, neighborhood
+and city clues. A follow-up can use a returned place as its search center.
+The reader requires no device location. The ticket can retain a pending
+media check, partial findings, address candidates and a separately marked
+district conflict. These are optional fields on the existing private
+record. A delayed read fetches the post again under the active owner.
+The ticket can retain a warning that the sender's material was
+incomplete or ruled out a drink or a place. It does not queue the
+original sender text or picture for another read. A failed media
+check cannot turn a provisional recipe into an automatic save.
+The reader checks for contact information before sending a place
+query. A conflicting creator prevents reuse of an existing receipt.
+The check stops on an owner change. A subsequent confirmation uses
+the existing library and sync paths. There is no new server table,
+analytics event or background service.
 
 In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
 a city on the validated post can scope a search for one named cafe.

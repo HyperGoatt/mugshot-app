@@ -134,6 +134,249 @@ struct SocialShareTests {
         #expect(intake.caption.isEmpty)
     }
 
+    @MainActor @Test func aMissingURLDoesNotTurnASiblingIntoAStandalonePlace() async throws {
+        let note = "Personal note for next week"
+        let text = NSItemProvider(object: note as NSString)
+        let missing = NSItemProvider()
+        missing.suggestedName = "Private document"
+        missing.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { reply in
+            reply(nil, URLError(.cannotDecodeContentData))
+            return nil
+        }
+        let picture = NSItemProvider(item: NSData(), typeIdentifier: UTType.png.identifier)
+        let item = NSExtensionItem()
+        for attachments in [[text, missing], [missing, text, picture]] {
+            item.attachments = attachments
+            item.attributedTitle = NSAttributedString(string: "Private title")
+            let input = await SocialShareInput.read([item])
+            #expect(input.observation.incomplete && input.observation.urlOffered && !input.observation.url)
+            #expect(input.needsURLRetry)
+            #expect(input.link == nil && input.firstURL == nil)
+            #expect(input.texts.isEmpty && input.caption.isEmpty && input.title.isEmpty)
+            #expect(input.images.isEmpty && input.suggestedName == nil)
+            #expect(input.observation.imageCount == attachments.count - 2)
+        }
+        let stalled = NSItemProvider()
+        stalled.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { _ in nil }
+        item.attributedContentText = NSAttributedString(string: note)
+        item.attachments = [stalled]
+        let timeout = await SocialShareInput.read([item], timeout: 0.05)
+        #expect(timeout.needsURLRetry && timeout.observation.incomplete && timeout.texts.isEmpty && timeout.caption.isEmpty)
+
+        item.attributedTitle = nil
+        item.attributedContentText = nil
+        item.attachments = [text]
+        let standalone = await SocialShareInput.read([item])
+        #expect(!standalone.needsURLRetry && standalone.texts == [note] && standalone.caption == note)
+        item.attachments = [picture]
+        let screenshot = await SocialShareInput.read([item])
+        #expect(!screenshot.needsURLRetry && screenshot.images.count == 1)
+        let place = try #require(NSURL(string: "https://maps.apple.com/?q=Corner"))
+        item.attachments = [NSItemProvider(object: place), text]
+        let resolved = await SocialShareInput.read([item])
+        #expect(!resolved.needsURLRetry && resolved.firstURL == place as URL && resolved.texts.contains(note))
+    }
+
+    @MainActor @Test func aCancelledShareCannotLeaveStandaloneInputsForSearch() async {
+        let task = Task { @MainActor in
+            let item = NSExtensionItem()
+            item.attributedContentText = NSAttributedString(string: "Personal note")
+            item.attachments = [NSItemProvider(object: "Any text" as NSString)]
+            return await SocialShareInput.read([item])
+        }
+        task.cancel()
+        let input = await task.value
+        #expect(input.texts.isEmpty && input.caption.isEmpty && input.images.isEmpty)
+    }
+
+    @MainActor @Test func aShareCanEnrichTheHostsPartialCaptionWithoutPersistingIt() async throws {
+        let item = NSExtensionItem()
+        item.attributedContentText = NSAttributedString(string: "📍 Elm Coffee, North Bay\n" + short)
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: short)))]
+        let input = await SocialShareInput.read([item])
+        let fresh = try #require(input.freshPost())
+        #expect(fresh.link == SocialPostLink(short))
+        #expect(fresh.host?.caption == "📍 Elm Coffee, North Bay")
+        #expect(fresh.host?.incomplete == false && fresh.host?.evidence.isEmpty == true)
+        let report = String(decoding: try JSONEncoder().encode(input.observation), as: UTF8.self)
+        #expect(!report.contains("Elm") && !report.contains("private"))
+        #expect(SocialShareInput.pasted(short).freshPost() == nil)
+    }
+
+    @MainActor @Test func onlyAnOptionalTextFailureOnTheVerifiedURLProviderCanBeIgnored() async throws {
+        let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { reply in
+            reply(nil, URLError(.cannotDecodeContentData))
+            return nil
+        }
+        let item = NSExtensionItem()
+        item.attributedContentText = NSAttributedString(string: caption)
+        item.attachments = [provider]
+        let input = await SocialShareInput.read([item])
+        #expect(input.observation.incomplete)
+        let fresh = try #require(input.freshPost())
+        #expect(fresh.link == SocialPostLink(reel))
+        #expect(fresh.host?.caption == caption && fresh.host?.incomplete == true)
+
+        let missing = NSItemProvider()
+        missing.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { reply in
+            reply(nil, URLError(.cannotDecodeContentData))
+            return nil
+        }
+        item.attachments = [provider, missing]
+        let unresolved = await SocialShareInput.read([item])
+        #expect(unresolved.freshPost() == nil)
+    }
+
+    @MainActor @Test func aTextlessThumbnailOnTheVerifiedURLCannotPreventReadingThatPost() async throws {
+        let item = NSExtensionItem()
+        let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { reply in
+            reply(nil, URLError(.cannotDecodeContentData))
+            return nil
+        }
+        item.attachments = [provider]
+        let input = await SocialShareInput.read([item])
+        #expect(input.images.count == 1)
+        // An existing review can be retried before OCR. A failed thumbnail
+        // read adds no evidence to the first share either.
+        #expect(input.freshPost()?.link == SocialPostLink(reel))
+        let fresh = try #require(input.freshPost(incomplete: true))
+        #expect(fresh.link == SocialPostLink(reel) && fresh.host == nil)
+
+        item.attributedContentText = NSAttributedString(string: caption)
+        let withText = await SocialShareInput.read([item])
+        #expect(withText.freshPost()?.host?.incomplete == true)
+        let host = try #require(withText.freshPost(incomplete: true)?.host)
+        #expect(host.caption == caption && host.incomplete && host.evidence.isEmpty)
+        let thumbnail = SocialEvidence(kind: .slide, position: 1, text: "Sift the cocoa.")
+        #expect(withText.freshPost(evidence: [thumbnail])?.host?.evidence.count == 1)
+        #expect(withText.freshPost(evidence: [thumbnail, thumbnail]) == nil)
+
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let textOnly = await SocialShareInput.read([item])
+        #expect(textOnly.freshPost(evidence: [thumbnail]) == nil)
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel))),
+                            NSItemProvider(item: NSData(), typeIdentifier: UTType.jpeg.identifier)]
+        let otherProvider = await SocialShareInput.read([item])
+        #expect(otherProvider.freshPost(evidence: [thumbnail]) == nil)
+        item.attachments = [provider, NSItemProvider(item: NSData(), typeIdentifier: UTType.jpeg.identifier)]
+        let independentImage = await SocialShareInput.read([item])
+        #expect(independentImage.freshPost(incomplete: true) == nil)
+    }
+
+    @MainActor @Test func plainTextMustBelongToTheSharedPostBeforeItCanSupplyEvidence() async throws {
+        let item = NSExtensionItem()
+        let unrelated = "📍 River Coffee | Lake Town"
+        let note = NSItemProvider(object: unrelated as NSString)
+        let url = NSItemProvider(object: try #require(NSURL(string: reel)))
+        for providers in [[note, url], [url, note]] {
+            item.attachments = providers
+            let input = await SocialShareInput.read([item])
+            let fresh = try #require(input.freshPost())
+            #expect(fresh.link == SocialPostLink(reel) && fresh.host == nil)
+            #expect(input.caption.isEmpty)
+        }
+
+        // The item caption, a representation of the URL itself, and text
+        // containing the same post are all still useful for this share.
+        item.attributedContentText = NSAttributedString(string: caption)
+        let attributed = await SocialShareInput.read([item])
+        #expect(attributed.freshPost()?.host?.caption == caption)
+        item.attributedContentText = nil
+        let embedded = NSItemProvider(object: (caption + "\n" + reel) as NSString)
+        item.attachments = [note, embedded]
+        let inText = await SocialShareInput.read([item])
+        #expect(inText.freshPost()?.host?.caption == caption)
+        let bytes = Data(caption.utf8)
+        url.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { reply in
+            reply(bytes, nil)
+            return nil
+        }
+        item.attachments = [note, url]
+        let sameProvider = await SocialShareInput.read([item])
+        #expect(sameProvider.freshPost()?.host?.caption == caption)
+        item.attachments = [note]
+        let standalone = await SocialShareInput.read([item])
+        #expect(standalone.link == nil && standalone.caption == unrelated)
+    }
+
+    @MainActor @Test func aSecondOrUnresolvedAttachmentCannotAuthorizeAPublicRead() async throws {
+        let source = NSItemProvider(object: try #require(NSURL(string: short)))
+        let missing = NSItemProvider()
+        missing.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { reply in
+            reply(nil, URLError(.cannotDecodeContentData))
+            return nil
+        }
+        let item = NSExtensionItem()
+        for other in [missing, NSItemProvider(object: try #require(NSURL(string: reel))),
+                      NSItemProvider(object: try #require(NSURL(string: "https://example.org/other"))),
+                      NSItemProvider(item: NSData(), typeIdentifier: UTType.pdf.identifier),
+                      NSItemProvider(item: NSData(), typeIdentifier: UTType.png.identifier),
+                      NSItemProvider(item: NSData(), typeIdentifier: UTType.mpeg4Movie.identifier)] {
+            item.attachments = [source, other]
+            let input = await SocialShareInput.read([item], timeout: 0.35)
+            #expect(input.freshPost() == nil)
+        }
+        item.attachments = [source]
+        item.attributedContentText = NSAttributedString(string: "More at https://example.org")
+        let secondAddress = await SocialShareInput.read([item])
+        #expect(secondAddress.freshPost() == nil)
+        item.attributedContentText = NSAttributedString(string: String(repeating: "x", count: 8193))
+        let tooMuch = await SocialShareInput.read([item])
+        #expect(tooMuch.freshPost() == nil)
+    }
+
+    @MainActor @Test func anUnrelatedShareItemCannotSupplyPostMediaOrATitle() async throws {
+        let note = NSExtensionItem()
+        note.attributedTitle = NSAttributedString(string: "Cafe: Harbor, West Bay")
+        note.attributedContentText = NSAttributedString(string: caption)
+        let photo = NSItemProvider(item: NSData(), typeIdentifier: UTType.jpeg.identifier)
+        let movie = NSItemProvider(item: NSData(), typeIdentifier: UTType.mpeg4Movie.identifier)
+        note.attachments = [photo, movie]
+        let target = NSExtensionItem()
+        let url = NSItemProvider(object: try #require(NSURL(string: reel)))
+        target.attachments = [url]
+        for items in [[target, note], [note, target]] {
+            let value = await SocialShareInput.read(items)
+            #expect(value.link == SocialPostLink(reel))
+            #expect(value.caption.isEmpty && value.title.isEmpty)
+            #expect(value.images.isEmpty && value.movies.isEmpty)
+            #expect(value.observation.imageCount == 1 && value.observation.movieCount == 1)
+            #expect(value.observation.incomplete && value.freshPost() == nil)
+        }
+        for other in [photo, movie] {
+            target.attachments = [other, url]
+            let value = await SocialShareInput.read([target])
+            #expect(value.images.isEmpty && value.movies.isEmpty)
+            #expect(value.observation.incomplete && value.freshPost() == nil)
+        }
+        let second = NSExtensionItem()
+        second.attachments = [photo]
+        note.attachments = [photo]
+        let album = await SocialShareInput.read([note, second])
+        #expect(album.link == nil && album.images.count == 2 && album.caption == caption)
+    }
+
+    @MainActor @Test func aHostTitleMustReferToTheSameSharedPost() async throws {
+        let item = NSExtensionItem()
+        let title = "Cafe: Juniper, North Bay"
+        item.attributedTitle = NSAttributedString(string: title)
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: short)))]
+        let input = await SocialShareInput.read([item])
+        let titleText = SocialEvidence(kind: .slide, position: 0, text: title)
+        #expect(input.freshPost(evidence: [titleText])?.host?.evidence.first?.text == title)
+        let unrelated = SocialEvidence(kind: .slide, position: 0, text: "Cafe: Another, South Bay")
+        #expect(input.freshPost(evidence: [unrelated]) == nil)
+        item.attributedTitle = NSAttributedString(string: title + "\n" + short)
+        let repeated = await SocialShareInput.read([item])
+        #expect(repeated.title == title)
+        #expect(repeated.freshPost(evidence: [titleText])?.host?.evidence.first?.text == title)
+        item.attributedTitle = NSAttributedString(string: title + " " + reel)
+        let mixed = await SocialShareInput.read([item])
+        #expect(mixed.title.isEmpty && mixed.freshPost() == nil)
+    }
+
     @Test func finishTheCheckRestoresNormalSharingAndRetainsOnlyTemporaryCounts() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

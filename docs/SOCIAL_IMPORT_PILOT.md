@@ -230,12 +230,13 @@ Distribution requires separate confirmation of permitted scope.
    share supplies only a supported link, **Private · On this iPhone** indicates
    the phone is checking it. The phone contacts the source site and its media
    host. Ordinary network and cellular data use applies.
-2. A useful written recipe or list of places can appear during **From caption
-   · Checking video**. The editor and address choices stay usable. The
-   phone uses AVFoundation, Vision and installed English speech recognition.
+2. A useful recipe or list of places can appear while Mugshot checks the
+   video. The editor and address choices stay usable. The phone uses
+   AVFoundation, Vision and installed local speech recognition.
    **Video checked** requires a decoded movie. **Video frames checked** means
-   the audio could not supply speech. **From the caption** means a usable
-   caption survived a failed or unsupported movie. A partial result still
+   no speech or subtitle text was available for the audio. **From the
+   caption** and **Post details · Video unavailable** identify usable
+   evidence without a decoded movie. A partial result still
    needs review. A branch sign can help select a location but never selects it.
    For a TikTok photo post, **Checking photo** shows progress. **Photos
    checked** means the supported set was decoded. A skipped image or
@@ -259,9 +260,13 @@ share address can expand once to a Reel. Validate the actual post and its
 creator before using a media address. A login wall, private or deleted
 post, region restriction, unexpected redirect, site change or absent
 public data can prevent a read. Supported page bodies are at most 3 MiB.
-A media copy is limited to 48 MiB and 120 seconds. The phone samples at most
-24 frames with a maximum side of 864 pixels. Sampling can miss small text.
-Speech transcription depends on device support and installed English assets.
+A public movie is limited to 48 MiB and ten minutes in build 51. The
+phone reads up to 192 frames with a maximum side of 1,080 pixels. Local
+file imports retain their two-minute limit. A TikTok album can supply up
+to ten pictures of 4 MiB each. A subtitle file can be up to 64 KiB.
+Sampling can miss small or brief text. Speech transcription depends
+on device support and installed assets for the language. The reader
+tries English when the post supplies no usable language hint.
 The direct route uses no paid model, remote transcript service or Mac fallback.
 See the [data flow](REAL_DATA_FLOW_STATUS.md) for cleanup and disclosure.
 
@@ -322,6 +327,145 @@ access, automated analysis and temporary media copies, including [Apple
 App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
+
+### Reading the whole post in build 51
+
+The private on-device route uses one flow for every supported URL.
+There is no table of known posts, creators, venues or expected answers.
+
+1. Read the link and related material from the share. Check the active
+   library and any prior receipt. Follow a supported short link to
+   the same platform. Verify the post and creator before reading its
+   public details or following media addresses.
+2. Check the caption, tagged place, image descriptions, cover, supplied
+   text and available subtitle cues. Show useful details early. Some
+   hosts expose only a subset. A city alone cannot identify a shop.
+3. Check the images or scan the movie. Sample the opening and ending
+   closely. Use small intermediate frames to prioritize visual changes
+   while keeping coverage across the movie. Keep each sign with its
+   time and each slide with its own text. Where possible, compare
+   subtitle cues and on-device speech. Show how many images have
+   been read and when the audio check begins.
+4. Read drinks and places independently. Use nearby text, headings
+   and repeated column alignment to associate names, amounts and steps.
+   Keep separate preparations linked to their drink when supported.
+   A correction, two different doses or a missing step can require
+   review. Clear evidence that a mixture is for another use can remove
+   an early drink suggestion.
+5. Group place clues by stop, then check Apple Maps. A street can
+   distinguish branches in the same city. A matching district can
+   refine a broad clue. A different district stays visible for a
+   decision. A roundup may grow and change order as the reader
+   reaches more signs. A single post can suggest up to 24 stops
+   and eight recipes.
+6. Keep the sheet open or choose **Save when ready**. A provisional
+   draft alone cannot file itself. On activation the owning app can
+   finish the request using the same post identity, reconcile additions
+   and send unresolved details to **Saved → To review**. Confirmed
+   addresses and personal edits take priority. If a read stops after
+   the preview, an unresolved address or recipe stays in review.
+   A retry or a different link form for a recognized post can reopen
+   the existing record when the owner and attribution agree.
+
+For movies up to three minutes, the regular samples are at most a
+second apart. Longer clips have wider gaps. The reader takes at most
+182 regular samples and checks up to ten additional moments where
+the picture changes. A new frame cannot displace a regular sample.
+Repeated lettering alone cannot establish a business. A persistent
+sign that also appears as a proper name nearby can support an exact
+directory lookup in a known city. An explicit name without a city
+can stay in review without a search around the reader.
+
+The public reader limits combined text to 32 KiB and 384 evidence
+blocks. It can miss a fast sign, difficult audio, an unfamiliar format
+or a location hidden from a signed-out viewer. Reading pictures uses
+visible text and available descriptions. It cannot infer a measured
+amount from a pour or reliably name an unlabelled storefront. Keep
+the original for verification. The [data flow](REAL_DATA_FLOW_STATUS.md)
+describes temporary material and the account boundary.
+
+#### How to read the build 51 results
+
+The signed development sources passed 725 iOS tests across 21 suites
+and 31 companion checks. In a separate Simulator run a sender supplied
+one URL at a time through the iOS share sheet. All five new TikToks,
+two Reels and two TikTok photo posts returned suggestions. No Mac
+reader was paired or contacted. The checks found no temporary movies
+left behind. These observations measure what came back from those
+links at the time of testing. A second Simulator run confirmed a cafe
+and a component in a guest library. Both survived relaunch. A repeated
+share opened the existing record without creating another copy.
+
+One long tour expanded from two early suggestions to 16 possible
+stops after **Save when ready**. It stayed in **Saved → To review**.
+Some names and addresses still needed attention. One photo post gave
+four separate recipes. A Reel produced a six-ingredient component.
+The Simulator found one instruction and a separate speech-enabled
+check recovered a second. A matched listing and a correct ingredient
+count alone cannot establish that a result is complete.
+
+Nine generated movies exercised local recognition on macOS with the
+same media reader. Seven offered a relevant suggestion and two
+unrelated clips offered none when each result went through both
+platforms' test routes. Recognition misheard a spoken action. The reader
+flagged different doses in speech and on screen for review. A separate
+test of 140 disagreements and 140 consistent controls found both amounts
+in all 140 warnings and kept each disagreement out of automatic saves.
+
+An isolated build 51 reader on the paired iPhone checked five public
+TikTok links and two Reel links. All seven produced suggestions and
+reopened the same private review record. First suggestions from the
+five TikToks took 1.2 to 2.4 seconds in the reader. Finishing took
+4.4 to 41.6 seconds including map checks. One video was only partly
+read. Two neighborhood conflicts required a choice. A Reel produced
+a correct six-ingredient component and an extra card named after a
+spoken serving suggestion. The Simulator had missed the extra card.
+
+The helper was removed. Development 0.5.3 (51) installed and launched
+over build 50 after all 51 compared files matched. The separate app
+was unchanged. The isolated reader does not test the two social apps'
+own sharing interfaces, owner acceptance or physical feedback.
+
+The tests change post contents independently of the URL. One test
+keeps the same two links and creators while changing the name, town
+and measurements. The only useful information moves among the caption,
+on-device transcript, timed subtitles, frame text, description and
+cover. With all six removed, neither a cafe nor a drink should appear.
+The test uses local fixtures with artificial directory records.
+It does not contact either platform.
+
+Two independent sets tested the reader at different points in development.
+Each first run used previously unseen synthetic posts. Replays below
+used the same inputs and scoring after investigating failures. The sets
+differ in difficulty. They exercise interpretation with supplied text
+and a local directory, bypassing public access, pixel recognition,
+audio recognition and live Maps coverage.
+
+| Measure | First set, first run | First set, replay | Second set, first run | Second set, replay |
+| --- | --- | --- | --- | --- |
+| Relevant posts with some useful detail | 79/100 | 100/100 | 79/84 | 83/84 |
+| Cafe names recovered | 53/77 | 74/77 | 53/60 | 56/60 |
+| Tours with every name | 7/13 | 11/13 | 5/9 | 5/9 |
+| Drinks identified | 52/62 | 62/62 | 45/48 | 46/48 |
+| Correct amount and unit | 190/253 | 227/253 | 146/164 | 153/164 |
+| Method actions retained | 138/184 | 161/184 | 116/133 | 121/133 |
+| Correct batch links | 4/13 | 5/13 | 2/4 | 3/4 |
+| Both kinds found in a mixed post | 15/20 | 19/20 | 11/12 | 11/12 |
+| Unrelated posts with a suggestion | 4/20 | 0/20 | 0/12 | 0/12 |
+
+Some useful detail means one correct cafe or a drink with two matching
+ingredients, or a matching title and one ingredient. A partial tour can
+pass that measure. An exact title, a complete method and the correct
+branch each need their own check. A drink with incomplete measurements
+can be reviewed without any numeric guesses.
+
+Each first run found one questionable automatic save. The final replays
+had one eligible post in the first set and none in the second. None of
+those raised an automatic-save exception. These checks favor review.
+They do not establish a general success rate or safety at scale.
+One replay still suggested a preparation separately from the intended
+drink. Full tours, nested batches, names and unmeasured narration remain
+important checks before expanding access.
 
 ### City tags and cafe filters in build 50
 

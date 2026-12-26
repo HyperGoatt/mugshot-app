@@ -279,6 +279,13 @@ struct SocialPostReaderTests {
         #expect(!offline.checkingConfirmedRecipe && offline.readyIDs(automatic: true) == [recipe.id])
         #expect(offline.findings.recipes.first?.drink.steps.count == 1)
 
+        let nonDrink = try read("This mixture is for external use only. Do not ingest it.")
+        #expect(nonDrink.rejected.recipes && nonDrink.findings.isEmpty)
+        var withdrawn = tapped
+        withdrawn.finishConfirmedVideo(nonDrink)
+        #expect(withdrawn.valid && withdrawn.action == .review)
+        #expect(withdrawn.readyIDs(automatic: true).isEmpty && withdrawn.selectedIDs.isEmpty)
+
         var conflict = tapped
         conflict.finishConfirmedVideo(try read("Let it cool before you add two teaspoons of pear extract."))
         #expect(conflict.readyIDs(automatic: true).isEmpty && conflict.action == .review)
@@ -547,6 +554,587 @@ struct SocialPostReaderTests {
         let repeatShare = try submit("https://vm.tiktok.com/reshared")
         #expect(first.id == repeatShare.id)
         #expect(try inbox.socialReport(owner: "guest").tickets.count == 1)
+    }
+}
+
+/// Only inline metadata belonging to a verified public post can contribute
+/// evidence. Keep the fixtures independent of the names and URLs in live QA.
+struct SocialPublicPostEvidenceTests {
+    private typealias Fields = [String: Any]
+    private let playback = "https://v8-web.tiktokcdn.com/clip.mp4"
+    private let track = "https://v22.tiktokcdn.com/spoken.vtt"
+    private let reelMovie = "https://scontent-node.cdninstagram.com/video.mp4"
+
+    private func read(_ payload: Fields, host: String, attributes: String, request: SocialPostLink? = nil) throws -> SocialPublicPost {
+        let body = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        let html = Data("<script \(attributes)>\(body)</script>".utf8)
+        let page = try #require(SocialPostLink(host))
+        return try SocialPublicPost.parse(html, for: page, requested: request ?? page)
+    }
+
+    private func clip(_ fields: Fields, attributes: String = #"type="application/json" id="__UNIVERSAL_DATA_FOR_REHYDRATION__""#) throws -> SocialPublicPost {
+        var item: Fields = ["id": "234", "author": ["uniqueId": "test", "privateAccount": false],
+                            "privateItem": false, "video": ["duration": 72, "playAddr": playback]]
+        item.merge(fields) { _, new in new }
+        let detail: Fields = ["statusCode": 0, "itemInfo": ["itemStruct": item]]
+        return try read(["__DEFAULT_SCOPE__": ["webapp.video-detail": detail]],
+                        host: "https://www.tiktok.com/@test/video/234", attributes: attributes)
+    }
+
+    private func reel(_ posts: [Fields], request: SocialPostLink? = nil) throws -> SocialPublicPost {
+        let streams: [[Any]] = posts.map { media in
+            let result: Fields = ["__bbox": ["result": ["data": ["xig_polaris_media": media]]]]
+            return ["RelayPrefetchedStreamCache", [], "", ["key", result]]
+        }
+        let box: Fields = ["__bbox": ["require": streams]]
+        return try read(["require": [["root", [], "", [box]]]],
+                        host: "https://www.instagram.com/reel/TargetClip", attributes: #"type="application/json""#, request: request)
+    }
+
+    private var publicClip: Fields {
+        ["code": "TargetClip", "media_type": 2, "product_type": "clips",
+         "user": ["username": "bistro", "is_private": false],
+         "video_versions": [NSNull(), ["url": reelMovie]], "caption": ["text": "From this post"]]
+    }
+
+    private func album(_ images: [Any], changing extra: Fields = [:]) throws -> SocialPublicPost {
+        var item: Fields = ["id": "541", "author": ["uniqueId": "pages", "privateAccount": false],
+                            "privateItem": false, "desc": "Drink collection",
+                            "imagePost": ["title": "Kitchen notes", "images": images, "altText": "No index"]]
+        item.merge(extra) { _, new in new }
+        let detail: Fields = ["statusCode": 0, "itemInfo": ["itemStruct": item]]
+        return try read(["__DEFAULT_SCOPE__": ["webapp.video-detail": detail]],
+                        host: "https://www.tiktok.com/@pages/photo/541",
+                        attributes: #"type="application/json" id="__UNIVERSAL_DATA_FOR_REHYDRATION__""#)
+    }
+
+    @Test func descriptionsStayWithTheSameSlideAcrossMissingOrRejectedImages() throws {
+        let good = "https://p11-origin.tiktokcdn.com/slides/cover.jpg"
+        let images: [Any] = [
+            ["imageURL": ["urlList": [good]], "altText": "  Almond Tea\n2 tsp honey  "],
+            NSNull(),
+            ["imageURL": ["urlList": ["https://other.test/file"]], "alt_text": "Steep for 4 minutes."],
+            ["imageURL": ["urlList": [good], "altText": "Nested link metadata"]],
+            ["altText": "Serve cold.", "alt_text": "Serve cold."],
+            ["altText": "4 g tea", "alt_text": "40 g tea"]
+        ]
+        let post = try album(images, changing: ["altText": "Unnumbered description",
+                                             "suggested": [["altText": "Other post"]]])
+        let gallery = try #require(post.album)
+        #expect(gallery.pages.map { $0?.absoluteString } == [good, nil, nil, good, nil, nil])
+        #expect(gallery.altTexts == ["Almond Tea\n2 tsp honey", nil, "Steep for 4 minutes.", nil, "Serve cold.", nil])
+        #expect(gallery.altText(at: 2) == "Steep for 4 minutes.")
+        #expect(gallery.altText(at: -1) == nil && gallery.altText(at: 6) == nil)
+        #expect(post.movie == nil && post.accessibilityText == nil && !gallery.truncated)
+        for changed: Fields in [["id": "999"], ["privateItem": true],
+                                ["author": ["uniqueId": "other", "privateAccount": false]],
+                                ["author": ["uniqueId": "pages", "privateAccount": true]]] {
+            #expect(throws: RecipeImportError.self) { try album(images, changing: changed) }
+        }
+    }
+
+    @Test func descriptionsRejectMetadataAndHonorPerSlideAndAggregateBudgets() throws {
+        let unsafe: [Any] = ["https://other.test/private", "Site WWW.example.org/abc", "4 g\u{202e} vanilla",
+                             "Kitchen notes", "Drink collection", "<script>x</script>", 1234,
+                             String(repeating: "⚑", count: 683)]
+        let rejected = try #require(try album(unsafe.map { ["altText": $0] }).album)
+        #expect(rejected.altTexts.count == unsafe.count && rejected.altTexts.allSatisfy { $0 == nil })
+        let big = String(repeating: "A", count: 2048)
+        let valid = try #require(try album(Array(repeating: ["altText": big], count: 12)).album)
+        #expect(valid.truncated && valid.altTexts.count == 10)
+        #expect(valid.altText(at: 3) == big && valid.altText(at: 4) == nil && valid.altText(at: 10) == nil)
+    }
+
+    @Test func aBlankVideoDescriptionDoesNotHideThePostLevelDescription() throws {
+        for empty: Any in ["", "  ", NSNull()] {
+            let result = try clip(["video": ["duration": 5, "altText": empty],
+                                   "altText": "List of three brewing steps"])
+            #expect(result.accessibilityText == "List of three brewing steps")
+        }
+        let rejected = try clip(["video": ["duration": 5, "altText": "Unsafe\u{2067} text"]])
+        #expect(rejected.accessibilityText == nil)
+    }
+
+    @Test func rootedShortLinkRedirectsStayOnTheOriginalHostAndEndAtAPost() throws {
+        let service = "https://www.instagram.com"
+        let share = try #require(SocialPostLink(service + "/share/reel/AbC"))
+        let target = try SocialPublicPost.destination("/Maker/reel/TargetClip/?igsh=tracking", for: share)
+        #expect(target.identity == service + "/reel/TargetClip")
+        let short = try #require(SocialPostLink("https://www.tiktok.com/t/Small"))
+        let photo = try SocialPublicPost.destination("/@pages/photo/541?ref=drop", for: short)
+        #expect(photo.url.absoluteString == "https://www.tiktok.com/@pages/photo/541")
+        for invalid in ["//www.instagram.com/reel/Other", "//other.test/reel/Other", "relative/reel/Bad",
+                        "/../reel/Other", "/p/Still", "/share/reel/Second", "/@pages/video/541"] {
+            #expect(throws: RecipeImportError.self) { try SocialPublicPost.destination(invalid, for: share) }
+        }
+        #expect(throws: RecipeImportError.self) { try SocialPublicPost.destination("/reel/Other", for: target) }
+    }
+
+    @Test func captureTheCompleteCaptionOnceWithoutCombiningIncompatibleText() throws {
+        let full = "Rose tea\n2 tsp syrup\n200 ml tea\nStir. #rosedrinks"
+        let duplicate = [["desc": full], ["desc": full]]
+        #expect(try clip(["contents": duplicate]).caption == full)
+        #expect(try clip(["desc": "Rose tea…", "contents": duplicate]).caption == full)
+        #expect(try clip(["desc": full, "contents": duplicate]).caption == full)
+        #expect(try clip(["desc": "4 tsp syrup", "contents": duplicate]).caption == "4 tsp syrup")
+        #expect(try clip(["contents": [["desc": full], ["desc": "4 tsp syrup"]]]).caption.isEmpty)
+        #expect(try clip(["comments": duplicate, "suggested": duplicate, "desc": ""]).caption.isEmpty)
+        #expect(throws: RecipeImportError.self) { try clip(["privateItem": true, "contents": duplicate]) }
+    }
+
+    @Test func onlyMatchingUngatedReelMetadataCanSupplyAPlaybackAndCaption() throws {
+        let neighbor: Fields = ["code": "Other", "if_not_gated_logged_out": ["caption": ["text": "Not this post"]]]
+        let target: Fields = ["code": "TargetClip", "if_not_gated_logged_out": publicClip]
+        let found = try reel([neighbor, target])
+        #expect(found.movie?.absoluteString == reelMovie)
+        #expect(found.caption == "From this post")
+        var blocked = target
+        blocked["gating_ruling"] = ["message": "Unavailable"]
+        #expect(throws: RecipeImportError.self) { try reel([neighbor, blocked, target]) }
+        #expect(throws: RecipeImportError.self) { try reel([neighbor]) }
+    }
+
+    @Test func publicMoviesCanBeLongerThanAttachmentsWithinTheSameByteBudget() throws {
+        let original: Fields = ["Format": "WEBVTT", "LanguageCodeName": "spa-MX", "Url": track, "Size": 880]
+        let medium: Fields = ["CodecType": "h265", "PlayAddr": ["Width": 720, "Height": 1280,
+                             "UrlList": [NSNull(), playback], "DataSize": 14_000_000]]
+        let large: Fields = ["CodecType": "h264", "PlayAddr": ["Width": 1080, "Height": 1920,
+                            "UrlList": [playback + "?hd"], "DataSize": 44_000_000]]
+        var video: Fields = ["duration": 423, "bitrateInfo": [NSNull(), large, medium],
+                             "subtitleInfos": [NSNull(), original]]
+        let movie = try clip(["video": video])
+        #expect(movie.movie?.absoluteString == playback)
+        #expect(movie.subtitles?.absoluteString == track)
+        #expect(movie.duration == 423 && movie.languageHint == "es-MX")
+        #expect(movie.movieAlternate?.absoluteString == playback + "?hd")
+        for invalid in [0, -1, 601, true, "423"] as [Any] {
+            video["duration"] = invalid
+            let invalidMovie = try clip(["video": video])
+            #expect(invalidMovie.movie == nil && invalidMovie.subtitles == nil)
+        }
+    }
+
+    @Test func ordinaryWebVTTFormattingKeepsOnlyTheSpokenText() {
+        let document = """
+        WEBVTT
+        Kind: captions
+        Language: fr
+
+        NOTE editor text
+        Ignore this block.
+
+        segment-1
+        00:02.000 --> 00:04.000 align:start position:20%
+        <b>1 cuillère</b> de miel.
+
+        03:24.200 --> 03:27.750 line:90%
+        Mélanger <c.blue>avec</c> le thé.
+        """
+        let result = "1 cuillère de miel. Mélanger avec le thé."
+        #expect(SocialPostHTTP.cueText(Data(document.utf8)) == result)
+        #expect(SocialPostHTTP.cueText(Data(document.replacingOccurrences(of: "\n", with: "\r").utf8)) == result)
+        for bad in ["<img src=x>", "<script>alert(1)</script>", "https://bad.test", "a\u{0000}b"] {
+            let poisoned = document.replacingOccurrences(of: "de miel.", with: bad)
+            #expect(SocialPostHTTP.cueText(Data(poisoned.utf8)) == nil)
+        }
+    }
+
+    @Test func wrappedCreatorCuesKeepTheirTimestampsAndTextLimits() throws {
+        func read(_ middle: String) throws -> [SocialEvidence] {
+            let utterances: [Fields] = [
+                ["start_time": 300, "end_time": 1300, "text": "To finish,"],
+                ["start_time": 2600, "end_time": 4000, "text": middle],
+                ["start_time": 4200, "end_time": 6200, "text": "Serve cold."]
+            ]
+            let data = try JSONSerialization.data(withJSONObject: ["utterances": utterances])
+            return SocialPostHTTP.cues(data, duration: 7)
+        }
+        for separator in ["\r\n", "\n", "\r", "\t"] {
+            let cues = try read("add 1.5 tsp" + separator + "of vanilla.")
+            #expect(cues.map(\.position) == [0, 2, 4])
+            #expect(cues.map(\.text) == ["To finish,", "add 1.5 tsp of vanilla.", "Serve cold."])
+        }
+        for invalid in ["one\u{0b}shot", "\t\n", "read https:\n//example.test", "left\u{202e}right",
+                        "A" + String(repeating: "\t", count: 640) + "B"] {
+            #expect(try read(invalid).isEmpty)
+        }
+    }
+
+    @Test func creatorCaptionsPreferTheOriginalAndDoNotReadWordMetadata() throws {
+        let native: Fields = ["Format": "creator_caption", "LanguageCodeName": "por-BR",
+                              "Source": "LC", "Url": track, "Size": 24_891]
+        let translation: Fields = ["Format": "webvtt", "LanguageCodeName": "eng-US",
+                                   "Source": "MT", "Url": track + "?en", "Size": 19_800]
+        let video: Fields = ["playAddr": playback, "duration": 181, "subtitleInfos": [translation, native]]
+        let post = try clip(["textLanguage": "pt", "video": video])
+        #expect(post.subtitles?.absoluteString == track)
+        #expect(post.languageHint == "pt-BR" && post.subtitleAlternate == nil)
+        let translated: Fields = ["playAddr": playback, "duration": 181, "subtitleInfos": [translation]]
+        let noOriginal = try clip(["textLanguage": "pt", "video": translated])
+        #expect(noOriginal.subtitles?.absoluteString == track + "?en" && noOriginal.languageHint == "pt")
+        #expect(try clip(["video": translated]).languageHint == nil)
+        let data = try JSONSerialization.data(withJSONObject: ["utterances": [
+            ["text": "Duas colheres", "start_time": 40, "end_time": 2100, "words": [["text": "no"]]],
+            ["text": "de mel.", "start_time": 2100, "end_time": 4320, "words": NSNull()]
+        ]])
+        #expect(SocialPostHTTP.cueText(data) == "Duas colheres de mel.")
+        let cues = SocialPostHTTP.cues(data, duration: 20)
+        #expect(cues.map(\.position) == [0, 2] && cues.allSatisfy { $0.kind == .speech })
+        #expect(SocialPostHTTP.cues(data, duration: 2).isEmpty)
+        for time in [true, -1, 700_000, "1200", 0.25] as [Any] {
+            let invalid: Fields = ["text": "Ignored", "start_time": 0, "end_time": time]
+            #expect(try SocialPostHTTP.cueText(JSONSerialization.data(withJSONObject: ["utterances": [invalid]])) == nil)
+        }
+    }
+
+    @Test func dataScriptsRequireTheirActualTypeAndIdentityAttributes() throws {
+        let id = "__UNIVERSAL_DATA_FOR_REHYDRATION__"
+        let valid = "nonce='somevalue' id='\(id)' type='application/json'"
+        #expect(try clip(["desc": "Cafe visit"], attributes: valid).caption == "Cafe visit")
+        for attrs in ["data-id=\"\(id)\" type=\"application/json\"", "id=\"\(id)\" data-type=\"application/json\"",
+                      "id=\"\(id)\" type=\"application/json\" src=\"elsewhere\""] {
+            #expect(throws: RecipeImportError.self) { try clip([:], attributes: attrs) }
+        }
+    }
+
+    @Test func coverAndAltTextBelongToTheClipOnlyAndNeverCountAsVideo() throws {
+        let photo = "https://p3-origin.tiktokcdn.com/post.jpg"
+        let image = "https://scontent-node.cdninstagram.com/title.jpg"
+        let clip = try clip(["video": ["duration": 602, "originCover": image, "cover": photo,
+                                       "altText": "Handwritten drink card"], "desc": "Spring drinks"])
+        #expect(clip.cover?.absoluteString == photo && clip.accessibilityText == "Handwritten drink card")
+        #expect(clip.caption == "Spring drinks" && clip.movie == nil)
+        var post = publicClip
+        post["video_duration"] = 700
+        post["image_versions2"] = ["candidates": [["url": photo], ["url": image]]]
+        post["accessibility_caption"] = "Cafe sign on an awning"
+        post["video_subtitles_uri"] = track
+        let reelCover = try reel([["code": "TargetClip", "if_not_gated_logged_out": post]])
+        #expect(reelCover.cover?.absoluteString == image && reelCover.accessibilityText == "Cafe sign on an awning")
+        #expect(reelCover.movie == nil && reelCover.subtitles == nil)
+        post["accessibility_caption"] = "Follow https://unknown.test"
+        post["image_versions2"] = ["candidates": [["url": "https://scontent.cdninstagram.com.example.test/im"]]]
+        post["user"] = ["username": "bistro", "is_private": false, "accessibility_caption": "Other", "cover": image]
+        let irrelevant = try reel([["code": "TargetClip", "if_not_gated_logged_out": post]])
+        #expect(irrelevant.cover == nil && irrelevant.accessibilityText == nil)
+    }
+
+    @Test func onlyAnEmptyTransientMediaTransferCanUseAnAlternateURL() throws {
+        let variant: Fields = ["CodecType": "h264", "PlayAddr": ["DataSize": 3_400_000,
+                              "UrlList": [playback, playback, reelMovie, "https://v12.tiktokcdn.com/clip.mp4"]]]
+        let result = try clip(["video": ["duration": 140, "bitrateInfo": [variant]]])
+        #expect(result.movie?.absoluteString == playback && result.movieAlternate?.host == "v12.tiktokcdn.com")
+        for part in [SocialPostHTTP.Part.movie, .subtitles] {
+            #expect(part.canRetry(bytes: 0, status: 503))
+            #expect(part.canRetry(bytes: 0, error: .cannotFindHost))
+            #expect(!part.canRetry(bytes: 1, error: .networkConnectionLost))
+            #expect(!part.canRetry(bytes: 0, error: .cancelled))
+            for code in [200, 302, 401, 403, 404, 429] { #expect(!part.canRetry(bytes: 0, status: code)) }
+        }
+        #expect(!SocialPostHTTP.Part.page.canRetry(bytes: 0, status: 503))
+    }
+
+    @Test func denseTimedTracksStayBoundedAndChronological() throws {
+        func track(_ count: Int) throws -> Data {
+            let lines: [Fields] = (0..<count).map {
+                ["text": String(repeating: "tea ", count: 100), "start_time": $0 * 1000, "end_time": $0 * 1000 + 800]
+            }
+            return try JSONSerialization.data(withJSONObject: ["utterances": lines])
+        }
+        #expect(try SocialPostHTTP.cues(track(48)).count == 48)
+        #expect(try SocialPostHTTP.cues(track(63)).isEmpty)
+        let start = "WEBVTT\n\n02:21.200 --> 02:24.000\nStir.\n\n"
+        #expect(SocialPostHTTP.cues(Data(start.utf8)).map(\.position) == [141])
+        for other in ["02:15.000 --> 02:19.000", "10:10.000 --> 10:11.000",
+                      "02:23.000 --> 02:22.000", "02:22.000 --> 02:23.000 onclick:a"] {
+            #expect(SocialPostHTTP.cues(Data((start + other + "\nOops.").utf8)).isEmpty)
+        }
+    }
+
+    @Test func anEligiblePublicTrackCanRemainAvailableWithoutAMovie() throws {
+        let cue: Fields = ["Format": "webvtt", "LanguageCodeName": "deu-DE", "Url": track, "Size": 1400]
+        let blocked: Fields = ["CodecType": "h264", "PlayAddr": ["DataSize": SocialFiles.movieLimit + 1, "UrlList": [playback]]]
+        let video: Fields = ["duration": 150, "subtitleInfos": [cue], "bitrateInfo": [blocked]]
+        let post = try clip(["video": video])
+        #expect(post.movie == nil && post.movieAlternate == nil)
+        #expect(post.subtitles?.absoluteString == track && post.languageHint == "de-DE")
+        #expect(throws: RecipeImportError.self) { try clip(["secret": true, "video": video]) }
+        var fields = publicClip
+        fields["video_versions"] = []
+        fields["video_subtitles_uri"] = reelMovie + "?track"
+        let media: Fields = ["code": "TargetClip", "if_not_gated_logged_out": fields]
+        let parsed = try reel([media])
+        #expect(parsed.movie == nil && parsed.subtitles?.absoluteString == reelMovie + "?track")
+        #expect(throws: RecipeImportError.self) { try reel([media.merging(["gating_ruling": true]) { first, _ in first }]) }
+    }
+
+    @Test func aSharedPostRedirectCanOnlyOpenAVerifiedReel() throws {
+        let root = "https://www.instagram.com"
+        let share = try #require(SocialPostLink(root + "/share/p/ShortCode"))
+        let origin = try SocialPublicPost.destination(root + "/reels/TargetClip/?tracking=discard", for: share)
+        #expect(origin.identity == root + "/reel/TargetClip")
+        let parsed = try reel([["code": "TargetClip", "if_not_gated_logged_out": publicClip]], request: share)
+        #expect(parsed.credit.valid(for: share.url.absoluteString) && parsed.credit.canonical == origin.identity)
+        for path in ["/p/TargetClip", "/share/reel/TargetClip", "/share/p/Another", "/tv/TargetClip"] {
+            #expect(throws: RecipeImportError.self) { try SocialPublicPost.destination(root + path, for: share) }
+        }
+        for change: Fields in [["media_type": 8], ["product_type": "feed"], ["is_private": true],
+                               ["user": ["username": "bistro", "is_private": true]], ["code": "Other"]] {
+            let post = publicClip.merging(change) { _, replacement in replacement }
+            let item: Fields = ["code": "TargetClip", "if_not_gated_logged_out": post]
+            #expect(throws: RecipeImportError.self) { try reel([item], request: share) }
+        }
+    }
+
+    @Test func aMediaRetryChecksThatSharingIsStillAuthorized() async throws {
+        final class Access: @unchecked Sendable {
+            private let lock = NSLock()
+            private var first = true
+            func check() throws {
+                try lock.withLock {
+                    guard first else { throw RecipeImportError.changedAccount }
+                    first = false
+                }
+            }
+        }
+        let access = Access()
+        let http = SocialPostHTTP(testProtocol: SimulatedPostCDN.self) { try access.check() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: file, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let urls = ["unavailable", "timeout"].map { "https://v8-web.tiktokcdn.com/" + $0 }
+        let variant: Fields = ["CodecType": "h264", "PlayAddr": ["DataSize": 20, "UrlList": urls]]
+        let post = try clip(["video": ["duration": 90, "bitrateInfo": [variant]]])
+        do {
+            try await http.download(post, to: file)
+            Issue.record("Ownership must be verified again before sending another request.")
+        } catch RecipeImportError.changedAccount {}
+        #expect(try Data(contentsOf: file).isEmpty)
+    }
+
+    @Test func anExhaustedTransferKeepsTheNetworkErrorForSaveWhenReady() async throws {
+        let http = SocialPostHTTP(testProtocol: SimulatedPostCDN.self)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: file, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for (routes, expected) in [
+            (["timeout"], URLError.Code.timedOut),
+            (["dns", "timeout"], .timedOut),
+            (["unavailable", "timeout"], .timedOut),
+            (["timeout", "unavailable"], .timedOut),
+            (["broken", "timeout"], .networkConnectionLost),
+            (["untrusted", "timeout"], .serverCertificateUntrusted)
+        ] {
+            let urls = routes.map { "https://v8-web.tiktokcdn.com/" + $0 }
+            let variant: Fields = ["CodecType": "h264", "PlayAddr": ["DataSize": 20, "UrlList": urls]]
+            let post = try clip(["video": ["duration": 90, "bitrateInfo": [variant]]])
+            do {
+                try await http.download(post, to: file)
+                Issue.record("An interrupted download cannot complete.")
+            } catch {
+                #expect((error as? URLError)?.code == expected)
+            }
+        }
+        for pair in [["slow", "timeout"], ["timeout", "slow"]] {
+            let urls = pair.map { "https://v8-web.tiktokcdn.com/" + $0 }
+            let variant: Fields = ["CodecType": "h264", "PlayAddr": ["DataSize": 20, "UrlList": urls]]
+            let postponed = try clip(["video": ["duration": 90, "bitrateInfo": [variant]]])
+            await #expect(throws: RecipeImportError.self) { try await http.download(postponed, to: file) }
+        }
+    }
+}
+
+/// Exercise URLSession's real response and completion delegates without
+/// contacting a platform or using a signed media URL.
+private final class SimulatedPostCDN: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, request.value(forHTTPHeaderField: "Accept") == "video/mp4",
+              request.value(forHTTPHeaderField: "Referer") == "https://www.tiktok.com/@test/video/234" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let code: URLError.Code
+        switch url.lastPathComponent {
+        case "dns": code = .cannotFindHost
+        case "timeout": code = .timedOut
+        case "untrusted": code = .serverCertificateUntrusted
+        default:
+            let broken = url.lastPathComponent == "broken"
+            var headers = ["Content-Type": "video/mp4"]
+            if url.lastPathComponent == "slow" { headers["Retry-After"] = "15" }
+            guard let response = HTTPURLResponse(url: url, statusCode: broken ? 200 : 503, httpVersion: nil,
+                                                headerFields: headers) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if !broken {
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
+            client?.urlProtocol(self, didLoad: Data([0, 0, 0, 20]))
+            code = .networkConnectionLost
+        }
+        client?.urlProtocol(self, didFailWithError: URLError(code))
+    }
+}
+
+struct SocialPostBindingTests {
+    @Test func aSavedShortLinkCannotRequestAnotherPostsPage() async throws {
+        let http = SocialPostHTTP(testProtocol: BoundShareRedirect.self)
+        let link = try #require(SocialPostLink("https://www.tiktok.com/t/ReturnLater"))
+        let first = try #require(SocialPreviewCredit(request: link, original: link.identity,
+                                                     resolved: "https://www.tiktok.com/@other/photo/278"))
+        do {
+            _ = try await http.post(link, matching: first)
+            Issue.record("The short link no longer resolves to the original post.")
+        } catch RecipeImportError.unreadable {}
+        let stable = try #require(SocialPostLink("https://www.tiktok.com/t/Unchanged"))
+        let current = try #require(SocialPreviewCredit(request: stable, original: stable.identity,
+                                                       resolved: "https://www.tiktok.com/@maker/video/544"))
+        let accepted = try await http.post(stable, matching: current)
+        #expect(accepted.credit == current && accepted.caption == "The same post")
+    }
+
+    @Test func anotherCreatorCannotTriggerLookupsOrMediaEvenFromCache() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let service = "https://www.instagram.com"
+        let short = try #require(SocialPostLink(service + "/share/reel/Local"))
+        let page = try #require(SocialPostLink(service + "/reel/Shared"))
+        let first = try #require(SocialPreviewCredit(request: short, original: short.identity,
+                                                     resolved: service + "/previous/reel/Shared"))
+        let later = try #require(SocialPreviewCredit(request: short, original: short.identity,
+                                                     resolved: service + "/replacement/reel/Shared"))
+        #expect(first.canonical == later.canonical && first.handle != later.handle)
+        for cached in [false, true] {
+            let post = SocialPublicPost(page: page, credit: later, caption: cached ? "📍Garden Cafe, Tucson" : "",
+                                        movie: page.url, subtitles: page.url, cover: page.url,
+                                        venueToCheck: cached ? nil : SocialCafe(name: "Gallery", city: "Tucson"))
+            let reader = SocialDeviceReader(load: { _ in post },
+                subtitles: { _ in Issue.record("Requested a mismatched track."); return [] },
+                cover: { _ in Issue.record("Requested a mismatched cover."); return nil },
+                searchVenue: { _ in Issue.record("Queried Maps for a different creator."); return [] },
+                inspect: { _ in Issue.record("Read a different creator’s movie."); return .init(framesDecoded: 1) })
+            if cached {
+                let initial = try await reader.read(short, owner: "guest", inbox: inbox, finalOnly: false)
+                #expect(initial.stage == .caption)
+            }
+            do {
+                _ = try await reader.read(short, owner: "guest", inbox: inbox, finalOnly: true, matching: first)
+                Issue.record("Cross-creator read unexpectedly succeeded.")
+            } catch RecipeImportError.unreadable {}
+        }
+    }
+}
+
+/// A disallowed GET fails with a transport error, distinct from the reader's
+/// own identity rejection. No live request can escape this test protocol.
+private final class BoundShareRedirect: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let path = "/@maker/video/544"
+        let redirect = request.httpMethod == "HEAD"
+        let destination = url.lastPathComponent == "ReturnLater" ? "/@maker/video/401" : path
+        let headers = redirect ? ["Location": destination + "?ref=drop"] : ["Content-Type": "text/html"]
+        guard redirect || (url.path == path && url.query == nil),
+              let response = HTTPURLResponse(url: url, statusCode: redirect ? 302 : 200, httpVersion: nil,
+                                             headerFields: headers) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !redirect {
+            let body = """
+            <script type="application/json" id="__UNIVERSAL_DATA_FOR_REHYDRATION__">
+            {"__DEFAULT_SCOPE__":{"webapp.video-detail":{"statusCode":0,"itemInfo":{"itemStruct":{
+            "author":{"uniqueId":"maker","privateAccount":false},"id":"544","privateItem":false,
+            "desc":"The same post","video":{}}}}}}
+            </script>
+            """
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+extension SocialPostBindingTests {
+    @Test func changingOwnersOrPausingDuringExpansionStopsBeforeTheDetailRequest() async throws {
+        for mode in ["switch", "pause"] {
+            let key = mode + UUID().uuidString
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let inbox = RecipeInbox(root: root)
+            try inbox.activate("guest")
+            let short = try #require(SocialPostLink("https://www.tiktok.com/t/" + key))
+            let host = SocialHostEvidence(caption: "📍 Garden Cafe, Tucson", evidence: [], incomplete: false)
+            let reader = SocialDeviceReader(host: host, http: SocialPostHTTP(testProtocol: OwnerChangeRedirect.self))
+            do {
+                _ = try await reader.read(short, owner: "guest", inbox: inbox, finalOnly: true)
+                Issue.record("A previous owner's host clues cannot rescue the request.")
+            } catch RecipeImportError.changedAccount where mode == "switch" {
+                #expect(try inbox.activeOwner() != "guest")
+            } catch RecipeImportError.unavailable where mode == "pause" {
+                #expect(inbox.sharesPaused)
+            }
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("requested").path))
+        }
+    }
+
+    @Test func aFailedOwnerCheckNeverBecomesHostEvidenceAfterReactivation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root)
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink("https://www.tiktok.com/t/OnlyOne"))
+        let host = SocialHostEvidence(caption: "📍 Garden Cafe, Tucson", evidence: [], incomplete: false)
+        let reader = SocialDeviceReader(load: { _ in
+            // The guest is active again by the time the caller catches the error.
+            throw RecipeImportError.changedAccount
+        }, host: host, inspect: { _ in Issue.record("Read a movie across accounts."); return .init() })
+        do {
+            _ = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            Issue.record("An owner check failure was lost.")
+        } catch RecipeImportError.changedAccount {}
+    }
+}
+
+/// Modify only the ephemeral test inbox before delivering the HEAD response.
+/// A GET records its attempt even if a later account check rejects the read.
+private final class OwnerChangeRedirect: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        do {
+            guard let url = request.url, url.pathComponents.count >= 3 else { throw URLError(.badURL) }
+            let redirect = request.httpMethod == "HEAD"
+            let key = redirect ? url.lastPathComponent : String(url.pathComponents[1].dropFirst())
+            guard UUID(uuidString: String(key.suffix(36))) != nil else { throw URLError(.badURL) }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+            guard redirect else {
+                try Data().write(to: root.appendingPathComponent("requested"))
+                throw URLError(.badURL)
+            }
+            let inbox = RecipeInbox(root: root)
+            if key.hasPrefix("switch") { try inbox.activate("user." + UUID().uuidString) }
+            else { try inbox.activate("guest", sharesEnabled: false) }
+            let headers = ["Location": "/@" + key + "/video/289"]
+            guard let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: headers)
+            else { throw URLError(.badServerResponse) }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
     }
 }
 #endif

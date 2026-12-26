@@ -4,6 +4,25 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Read more of a shared post in development
+
+- [Build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51)
+  checks the post's caption, tagged place, available subtitles, speech,
+  images and text across the movie. A single post can include a drink,
+  its ingredients and batches, and several places in visiting order.
+- Early results can finish in the sheet or in Saved. Conflicting
+  directions, quantities and addresses need review. A repeat share
+  can find the same private request even if the link changes form.
+- An unreadable URL in the Debug extension cannot turn accompanying
+  text into a Maps search. Closing the sheet cancels intake and search.
+  Direct public reads remain a private Debug test. Backend and paid
+  analysis settings are unchanged.
+- Build 51 installed and launched over build 50. All 51 compared files
+  matched. The isolated iPhone check found suggestions for five TikToks
+  and two Reels. It also surfaced an extra recipe card for a spoken
+  serving suggestion. These reads do not establish accuracy for every
+  post or direct sharing from the two social apps.
+
 ## 2026-12-26 — Verify the city match on iPhone
 
 - Development 0.5.3 (50) installed over build 49. All 51 compared files

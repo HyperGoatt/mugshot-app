@@ -6,6 +6,360 @@ import Testing
 /// Synthetic facts, no platform requests or actual shared links.
 struct SocialEvidenceTests {
     private let source = "https://www.tiktok.com/@example/video/000123"
+
+    @Test func strayProseAndUnmeasuredSectionHeadingsCannotBecomeAutomaticIngredients() throws {
+        let base = RecipeImport(source: source, drink: .init(name: "Cherry Spritz",
+            items: [.parse("30 ml cherry juice"), .parse("140 ml soda water")], steps: ["Shake gently."]))
+        #expect(base.isCompleteForSocialSave)
+        for label in ["How I make this every Sunday morning", "PEACH SYRUP", "For one serving",
+                      "My uncle sent me this. Share with a friend.", "ice and whatever else you have", "almond milk",
+                      "A pinch of inspiration", "A splash of whatever was on the menu", "Ice @example",
+                      "A dash of salt. Follow for more", "A pinch of salt and sugar"] {
+            // Check a decoded or previously queued draft independently of how
+            // the new parser handles the very same source material.
+            var stored = base
+            stored.drink.items.append(.init(name: label))
+            var ticket = SocialTicket(owner: "guest", source: source, findings: .init(recipes: [stored]))
+            ticket.confirm(.whenReady)
+            let reopened = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
+            #expect(!stored.isCompleteForSocialSave, "\(label)")
+            #expect(reopened.readyIDs(automatic: true).isEmpty, "\(label)")
+        }
+        for portion in [RecipePortion(name: "Ice"), .parse("Ice to fill"), .parse("A pinch of sea salt"),
+                        .init(name: "oat milk", unit: "splash"), .parse("Double espresso")] {
+            var qualified = base
+            qualified.drink.items.append(portion)
+            #expect(qualified.isCompleteForSocialSave, "\(portion)")
+        }
+    }
+
+    @Test func aDisputedServingAlwaysStopsForReviewAcrossReadingPaths() throws {
+        let card = "Ginger Tonic\n1 shot espresso\n90 ml tonic water\n2 tsp ginger syrup\nMix gently and serve over ice."
+        let alternate = [
+            SocialEvidence(kind: .speech, position: 23, text: "Then stir in three teaspoons of ginger syrup."),
+            .init(kind: .frame, position: 8, text: "90 ml tonic water\n3 tsp ginger syrup"),
+            .init(kind: .slide, position: 1, text: "3 tsp ginger syrup\nMix and serve over ice.")
+        ]
+        for lead in ["", "📍 Capstan Coffee, Stillwater\nOur method\n", "Before the train\n\n"] {
+            for clue in alternate {
+                let result = SocialReader.read(source: source, caption: lead + card, supplemental: [clue])
+                let draft = try #require(result.recipes.first)
+                #expect(draft.drink.items.contains { $0.name == "ginger syrup" && $0.amount == 2 })
+                #expect(draft.warnings.contains { $0.contains("ginger syrup") && $0.contains("2") && $0.contains("3") })
+                var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                ticket.confirm(.whenReady)
+                #expect(!ticket.readyIDs(automatic: true).contains(draft.id))
+            }
+        }
+    }
+
+    @Test func aChoiceOfToolsOrAnAbstractRecipeIsNotADrink() {
+        for rows in [
+            ["Espresso cabinet tour", "2 coffee grinders", "1 espresso machine", "6 espresso cups", "2 kettles"],
+            ["Recipe for a perfect week", "3 cups laughter", "2 tbsp optimism", "Whisk with some hope."]
+        ] {
+            let media = rows.enumerated().map { SocialEvidence(kind: .frame, position: $0.offset, text: $0.element) }
+            #expect(SocialReader.read(source: source, caption: "About my desk", supplemental: media).recipes.isEmpty, "\(rows)")
+        }
+        let card = "Foggy Monday\n2 shots espresso\n80 ml oat milk\n1 tsp maple syrup\nWhisk and serve."
+        let drink = SocialReader.read(source: source, caption: card)
+        #expect(drink.recipes.first?.drink.name == "Foggy Monday")
+    }
+
+    @Test func repeatingTheDrinkHeadingMustNotSplitOffTheContradictingIngredient() throws {
+        for heading in ["Orchid Tea", "Glacier Latte", "Meadow Matcha"] {
+            let caption = "📍 Portside Coffee, Ashford\nHow we tested it\n\n\(heading)\n80 ml water\n1 tbsp dried flowers\n8 ml rice syrup\n½ tsp ginger\nHeat, strain and chill."
+            for lead in ["", "our ", "my "] {
+                let media = [SocialEvidence(kind: .frame, position: 1, text: lead + heading.lowercased()),
+                             .init(kind: .frame, position: 6, text: "80 ml water\n1 tbsp dried flowers"),
+                             .init(kind: .frame, position: 9, text: "18 ml rice syrup\n½ tsp ginger")]
+                let result = SocialReader.read(source: source, caption: caption, supplemental: media)
+                #expect(result.recipes.count == 1)
+                let draft = try #require(result.recipes.first)
+                #expect(draft.warnings.contains { $0.contains("rice syrup") && $0.contains("8 ml") && $0.contains("18 ml") })
+                #expect(!draft.isCompleteForSocialSave)
+            }
+        }
+    }
+
+    @Test func aPartialOverlayWithItsOwnCommandCannotHideADispute() throws {
+        let card = "Frost Latte\n1 shot espresso\n5 ml pear nectar\n85 ml milk\nStir and serve over ice."
+        for repeatTitle in ["my frost latte", "OUR FROST LATTE", "Frost Latte"] {
+            let rows = [repeatTitle, "1 shot espresso", "15 ml pear nectar", "85 ml milk", "Stir gently."]
+            for cards in [rows, [rows.joined(separator: "\n")]] {
+                let entry = cards.enumerated().map { SocialEvidence(kind: .frame, position: $0.offset, text: $0.element) }
+                let read = SocialReader.read(source: source, caption: card, supplemental: entry)
+                #expect(read.recipes.count == 1)
+                let draft = try #require(read.recipes.first)
+                #expect(draft.warnings.contains { $0.contains("pear nectar") && $0.contains("15 ml") })
+                var share = SocialTicket(owner: "guest", source: source, findings: read)
+                share.confirm(.whenReady)
+                #expect(share.selectedIDs.isEmpty && share.readyIDs(automatic: true).isEmpty)
+                #expect(share.captionForConfirmation == nil && share.draftForConfirmation == nil)
+            }
+        }
+    }
+
+    @Test func variableIntroductionsAndLayoutHaveNoEffectOnIngredientIdentity() throws {
+        let text = "Plum tea cooler"
+        let rows = ["80 ml mint tea", "2 tsp plum jam", "50 ml soda water"]
+        let line = "Stir tea and jam. Top with soda water."
+        for (lead, parts) in [
+            ("Studio diary", [text] + rows + [line]),
+            ("", ["A quick update from this week.", text, "Getting through the fruit bowl today."] + rows + [line]),
+            ("", ["This week's tea", text + "\n" + rows.joined(separator: "\n"), line]),
+            ("Back in the kitchen", [text, "mint tea\n80 ml", "plum jam\n2 tsp", "soda water\n50 ml", line]),
+            ("New glasses", ["On the card it says “\(text)”. Ingredients: 80 ml mint tea, 2 tsp plum jam and 50 ml soda water. \(line)"])
+        ] {
+            let media = lead.isEmpty ? [] : parts.enumerated().map {
+                SocialEvidence(kind: .frame, position: $0.offset * 3, text: $0.element)
+            }
+            let caption = lead.isEmpty ? parts.joined(separator: "\n") : lead
+            let found = SocialReader.read(source: source, caption: caption, supplemental: media)
+            #expect(found.recipes.count == 1, "Missing \(parts)")
+            guard let draft = found.recipes.first else { continue }
+            #expect(draft.drink.name.ingredientKey == text.ingredientKey, "\(parts)")
+            #expect(draft.drink.items.map { $0.quantity + " " + $0.name } == rows, "\(parts)")
+            #expect(draft.drink.steps.joined(separator: " ").contains(line), "\(parts)")
+        }
+    }
+
+    @Test func informalNarrationCanDescribeAWholeServingWithoutARecipeCaption() throws {
+        let speech = ["We make a cranberry espresso spritz when the sun comes out.",
+                      "You'll need two shots of espresso and three ounces of cranberry juice.",
+                      "Shake the two together.",
+                      "Pour four ounces of soda water on top."]
+        let audio = speech.enumerated().map { SocialEvidence(kind: .speech, position: $0.offset * 8, text: $0.element) }
+        let found = SocialReader.read(source: source, caption: "Rain again!", supplemental: audio)
+        let drink = try #require(found.recipes.first)
+        #expect(drink.drink.name.ingredientKey == "cranberry espresso spritz")
+        #expect(drink.drink.items.map(\.name) == ["espresso", "cranberry juice", "soda water"])
+        #expect(drink.drink.steps == Array(speech.suffix(2)))
+        #expect(!drink.isCompleteForSocialSave)
+    }
+
+    @Test func packagingServingSizeAndTastingNotesAreNotRecipes() {
+        for phrase in ["Our redesigned pouch has finally arrived!", "Beans in the shop today", "Back in stock"] {
+            let text = SocialEvidence(kind: .frame, position: 1,
+                                      text: "Roasted beans\n340 g coffee\nTasting notes of cherry and chocolate\nNet weight")
+            #expect(SocialReader.read(source: source, caption: phrase, supplemental: [text]).recipes.isEmpty)
+        }
+        let card = ["New roast", "340 g whole beans", "Tasting notes of plum and pear", "Recyclable bag"]
+            .enumerated().map { SocialEvidence(kind: .frame, position: $0.offset, text: $0.element) }
+        #expect(SocialReader.read(source: source, caption: "Our new coffee bags are here!", supplemental: card).recipes.isEmpty)
+        let recipe = "Apricot Iced Tea\n1 cup tea\n2 tbsp apricot juice\nStir and serve over ice."
+        let label = SocialEvidence(kind: .frame, position: 2, text: "New packaging\nNet weight 70 g")
+        let found = SocialReader.read(source: source, caption: recipe, supplemental: [label])
+        #expect(found.recipes.map(\.drink.name) == ["Apricot Iced Tea"])
+    }
+
+    @Test func aDrinkMentionInAnIntroCannotTurnBakingInstructionsIntoADrink() {
+        for title in ["Cooking with espresso", "Baking with tea", "Recipe for coffee"] {
+            let post = title + "\nBreakfast rolls\n50 ml espresso\n350 g flour\nMix the dough. Bake for 20 minutes."
+            #expect(SocialReader.read(source: source, caption: post).recipes.isEmpty)
+        }
+        let drink = "Banana Bread Latte\n2 shots espresso\n150 ml milk\n15 ml banana syrup\nMix and serve over ice."
+        #expect(SocialReader.read(source: source, caption: drink).recipes.first?.drink.name == "Banana Bread Latte")
+    }
+
+    @Test func measuredRecipesKeepTheirOriginalWordsAcrossLanguages() throws {
+        let cases: [(String, String, [String], [Double], [String])] = [
+            ("Chocolate caliente con especias",
+             "180 ml de leche\n12 g de chocolate\n2 pizcas de nuez moscada\nCalienta la leche. Mezcla y sirve.",
+             ["leche", "chocolate", "nuez moscada"], [180, 12, 2], ["Calienta la leche.", "Mezcla y sirve."]),
+            ("Thé glacé au citron",
+             "Mélange 8 g de thé avec 200 ml d’eau. Ajoute 12 ml de jus de citron.",
+             ["thé", "eau", "jus de citron"], [8, 200, 12],
+             ["Mélange 8 g de thé avec 200 ml d’eau.", "Ajoute 12 ml de jus de citron."]),
+            ("Cappuccino freddo",
+             "Mescola 60 ml di espresso e 100 ml di latte. Aggiungi 1 cucchiaino di miele.",
+             ["espresso", "latte", "miele"], [60, 100, 1],
+             ["Mescola 60 ml di espresso e 100 ml di latte.", "Aggiungi 1 cucchiaino di miele."])
+        ]
+        for (title, text, names, amounts, steps) in cases {
+            let recipe = SocialReader.read(source: source, caption: title + "\n" + text).recipes.first
+            #expect(recipe?.drink.name == title)
+            #expect(recipe?.drink.items.map(\.name) == names)
+            #expect(recipe?.drink.items.compactMap(\.amount) == amounts)
+            #expect(recipe?.drink.steps == steps)
+            #expect(recipe?.isCompleteForSocialSave != true)
+        }
+    }
+
+    @Test func aTranslatedInstructionCannotChangeTheScaleOfAnAmbiguousMeasurement() throws {
+        for amount in ["1,000", "2.500", "0,625"] {
+            let text = "Thé glacé\nMélangez \(amount) ml de lait avec 10 g de thé. Servez froid."
+            let recipe = try #require(SocialReader.read(source: source, caption: text).recipes.first)
+            let milk = try #require(recipe.drink.items.first { $0.name == "lait" })
+            if amount == "0,625" {
+                #expect(milk.amount == 0.625 && milk.unit == "ml")
+            } else {
+                #expect(milk.amount == nil && milk.quantity == amount + " ml")
+                #expect(recipe.warnings.contains { $0.contains("thousands") })
+            }
+            #expect(!recipe.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func nearbyCuesPreserveANamedBatchAndTheBoundaryBetweenItsAmounts() {
+        func read(_ rows: [String]) -> [String] {
+            let cues = rows.enumerated().map { SocialEvidence(kind: .speech, position: $0.offset, text: $0.element) }
+            return SocialPostEvidence(caption: "", media: [], cues: cues).blocks.map(\.text)
+        }
+        for title in ["Citrus cordial", "Nutmeg cream", "Chamomile concentrate"] {
+            #expect(read([title, "50 g grapefruit", "10 ml water", "Heat together."]) ==
+                    [title, "50 g grapefruit", "10 ml water", "Heat together."])
+        }
+        #expect(read(["Mix the coffee with", "25 ml of milk and", "1 tsp sugar."]) ==
+                ["Mix the coffee with 25 ml of milk and 1 tsp sugar."])
+        #expect(read(["15 g", "maple syrup", "2 tsp", "espresso"]) == ["15 g maple syrup", "2 tsp espresso"])
+        #expect(read(["Pear Cream", "Warm the milk until steaming."]) ==
+                ["Pear Cream", "Warm the milk until steaming."])
+        #expect(read(["Honey syrup", "two tablespoons of honey", "1 tbsp water"]) ==
+                ["Honey syrup", "two tablespoons of honey", "1 tbsp water"])
+        #expect(read(["Stir in the syrup", "and a splash of milk."]) ==
+                ["Stir in the syrup and a splash of milk."])
+        #expect(read(["Simmer for", "12 minutes.", "Strain the pulp."]) == ["Simmer for 12 minutes.", "Strain the pulp."])
+        #expect(read(["For the topping, add", "2 tbsp honey."]) == ["For the topping, add 2 tbsp honey."])
+    }
+
+    @Test func countedFoodsKeepThePrintedUnitAndASingleTitleAcrossCaptionsAndCards() throws {
+        let examples = [
+            ("Agua de limón", "110 ml de agua", "2 rodajas de lima", "4 cubos de hielo", "Mezcla todo."),
+            ("Limonada rosa", "50 ml de suco", "5 folhas de hortelã", "2 cubos de gelo", "Sirva gelado."),
+            ("Thé vert", "250 ml de thé", "3 tranches de citron", "2 feuilles de menthe", "Mélangez bien."),
+            ("Latte di mandorle", "130 ml di latte", "2 cubetti di ghiaccio", "3 foglie di menta", "Mescola bene.")
+        ]
+        for (title, base, fruit, garnish, step) in examples {
+            let card = [base, fruit, garnish, step]
+            let frames = ([title] + card).enumerated().map { SocialEvidence(kind: .frame, position: $0.offset, text: $0.element) }
+            for (caption, evidence) in [(title + " ☀️\n" + card.joined(separator: "\n"), [frames[0]]),
+                                        (title + " 🌇", frames)] {
+                let read = SocialReader.read(source: source, caption: caption, supplemental: evidence)
+                #expect(read.recipes.count == 1)
+                let draft = try #require(read.recipes.first)
+                #expect(draft.drink.name == title)
+                #expect(draft.drink.items.map(\.quantity) == card.dropLast().map { $0.split(separator: " ").prefix(2).joined(separator: " ") })
+                #expect(!draft.isCompleteForSocialSave && read.captionRecipe == nil)
+            }
+        }
+    }
+
+    @Test func aMeasuredCardCanUseSpokenDirectionsInTheSameLanguage() throws {
+        let evidence: [SocialEvidence] = [
+            .init(kind: .frame, position: 2, text: "90 ml de espresso\n140 ml de leite\n8 g de açúcar"),
+            .init(kind: .speech, position: 5, text: "Aqueça o leite. Misture tudo."),
+            .init(kind: .frame, position: 8, text: "8 g de açúcar")
+        ]
+        let row = try #require(SocialReader.read(source: source, caption: "Latte de baunilha", supplemental: evidence).recipes.first)
+        #expect(row.drink.items.map(\.name) == ["espresso", "leite", "açúcar"])
+        #expect(row.drink.steps == ["Aqueça o leite.", "Misture tudo."])
+        #expect(!row.isCompleteForSocialSave)
+    }
+
+    @Test func aCafeAnecdoteCanIntroduceACompleteRecipeWithoutBecomingItsTitle() throws {
+        let intro = [
+            "After work at the coffee shop I make a Mint Iced Tea at home.",
+            "Mint Iced Tea after my visit to the coffee shop today.",
+            "Back home making a Mint Iced Tea like the one at Harbor Roasters.",
+            "We visited the new cafe today. Here's how to make our Mint Iced Tea."
+        ]
+        for heading in intro {
+            let body = "100 ml black tea\n20 ml mint syrup\nStir the syrup into the tea. Pour over ice."
+            let read = SocialReader.read(source: source, caption: heading + "\n" + body)
+            let draft = try #require(read.recipes.first)
+            #expect(draft.drink.name == "Mint Iced Tea")
+            #expect(draft.drink.items.map(\.amount) == [100, 20])
+            #expect(draft.drink.steps.count == 2)
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func aBeverageNameCanContainAWordThatAlsoIntroducesARecipe() throws {
+        for title in ["Orange Cold Brew", "Garden Tea", "Lemon Fizz"] {
+            for heading in ["\(title) from today's stop at a new cafe.",
+                            "Making \(title) like the one at our coffee shop.",
+                            "Our version of their \(title). We loved the coffee shop!"] {
+                let caption = heading + "\nMix 1 cup tonic and 1 tbsp orange syrup. Serve over ice."
+                let found = SocialReader.read(source: source, caption: caption)
+                #expect(found.recipes.map(\.drink.name) == [title])
+                #expect(found.recipes.first?.drink.items.map(\.amount) == [1, 1])
+            }
+        }
+    }
+
+    @Test func aMenuIntroductionCanPrecedeAnIndependentMeasuredMethod() throws {
+        let amounts = [SocialEvidence(kind: .speech, position: 1, text: "Citrus Soda! Fill a glass with 120 ml soda."),
+                       SocialEvidence(kind: .speech, position: 3, text: "Stir in 25 ml orange juice and pour over ice.")]
+        let recipe = "Our new menu favorite. Here's how to make it yourself!"
+        let read = SocialReader.read(source: source, caption: recipe, supplemental: amounts)
+        let item = try #require(read.recipes.first)
+        #expect(item.drink.name == "Citrus Soda")
+        #expect(item.drink.items.map(\.amount) == [120, 25])
+        #expect(!item.isCompleteForSocialSave)
+        for ad in ["Drink menu\n15 oz citrus soda $4.99", "Our new price list. Order now."] {
+            let menu = [SocialEvidence(kind: .frame, position: 0, text: "Orange Soda\n12 oz small\n24 oz large"),
+                        SocialEvidence(kind: .speech, position: 3, text: "Add a flavor for two dollars!")]
+            #expect(SocialReader.read(source: source, caption: ad, supplemental: menu).recipes.isEmpty)
+        }
+    }
+
+    @Test func anAdCannotSupplyIngredientsOrEraseASeparateRecipeCardWithIndependentSpeech() throws {
+        let caption = "Green Tea Cooler\n#ad Use coupon HELLO for 20% off our new blender"
+        let method = SocialEvidence(kind: .speech, position: 1, text: "Blend the tea with the lime juice. Pour over ice.")
+        let card = [SocialEvidence(kind: .frame, position: 1, text: "200 ml green tea"),
+                    SocialEvidence(kind: .frame, position: 2, text: "30 ml lime juice")]
+        let found = SocialReader.read(source: source, caption: caption, supplemental: card + [method])
+        let item = try #require(found.recipes.first)
+        #expect(item.drink.name == "Green Tea Cooler")
+        #expect(item.drink.items.map(\.amount) == [200, 30])
+        #expect(!item.isCompleteForSocialSave && found.captionRecipe == nil)
+        for extra in [card, [method], [card[1], method],
+                      card + [.init(kind: .speech, position: 3, text: "Blend up something special!")]] {
+            #expect(SocialReader.read(source: source, caption: caption, supplemental: extra).recipes.isEmpty)
+        }
+    }
+
+    @Test func aMeasuredLabelOrMealCannotBecomeADrinkInAnotherLanguage() {
+        for title in ["Tarta de chocolate", "Soupe de légumes", "Crema per il viso", "Pan de cafe"] {
+            let caption = title + "\n125 ml de leche\n2 g de cafe\n300 g de harina\nMezcla todos los ingredientes."
+            #expect(SocialReader.read(source: source, caption: caption).recipes.isEmpty)
+        }
+        let drink = "Iced Honey Latte\n2 shots espresso\n20 ml honey\nStir well."
+        for notice in ["Não ingerir.", "Usage externe uniquement", "Non bere.", "No apto para consumo"] {
+            let warning = SocialEvidence(kind: .frame, position: 5, text: notice)
+            #expect(SocialReader.read(source: source, caption: drink, supplemental: [warning]).recipes.isEmpty)
+            #expect(SocialReader.rejections(drink, [warning]).recipes)
+        }
+    }
+
+    @Test func anIngredientHeadingNeedsBothItsNamedIngredientsAndADrinkPreparation() throws {
+        let method = "Licua todo y sirve."
+        let measured = "\n130 ml de leche de almendra\n1 taza de cereza\n1 cucharada de miel\n" + method
+        let title = "almendra y cereza"
+        let drink = SocialReader.read(source: source, caption: "Notas del fin de semana\n\n" + title + measured)
+        let draft = try #require(drink.recipes.first)
+        #expect(draft.drink.name == title)
+        #expect(draft.drink.items.map(\.name) == ["leche de almendra", "cereza", "miel"])
+        #expect(draft.drink.steps == [method] && !draft.isCompleteForSocialSave)
+        for unrelated in ["dos y tres", "mi desayuno", "almendra y tomate"] {
+            #expect(SocialReader.read(source: source, caption: unrelated + measured).recipes.isEmpty)
+        }
+        #expect(SocialReader.read(source: source, caption: title + "\n1 taza de almendra\n1 taza de cereza\nMezcla todo.").recipes.isEmpty)
+    }
+
+    @Test func anInformalDrinkIntroCanLeaveAnAmountUnspecified() throws {
+        let text = ["We've got a new green tea smoothie.", "There is half a cup of frozen melon and a quarter cup of milk,",
+                    "some green tea and a spoonful of flourless almond butter.", "I blend until smooth."]
+        let parts = text.enumerated().map { SocialEvidence(kind: .speech, position: 7 * $0.offset, text: $0.element) }
+        let proposed = SocialReader.read(source: source, caption: "Late lunch", supplemental: parts)
+        let draft = try #require(proposed.recipes.first)
+        #expect(draft.drink.name.ingredientKey == "green tea smoothie")
+        #expect(draft.drink.items.compactMap(\.amount) == [0.5, 0.25])
+        #expect(draft.drink.items.contains { $0.name == "green tea" && $0.amount == nil })
+        #expect(!draft.isCompleteForSocialSave)
+    }
     static let spice = """
     Gingerbread Iced Latte
     Double espresso
@@ -283,6 +637,387 @@ struct SocialEvidenceTests {
         #expect(menu.cafes.first?.tip == "Try their oat latte.")
     }
 
+    @Test func aNamedCoffeeStopNeedsNoShopKeywordInItsName() throws {
+        for (shop, town) in [("The Paper Crane", "Eastport"), ("Fern & Finch", "Lake Willow"), ("Trébol", "San Luis")] {
+            let speech = "I stopped by \(shop) in \(town) for an iced latte. My favorite drink there!"
+            let match = try #require(SocialCafeTag.cityClue(town, caption: "Today's coffee stop", evidence: [
+                .init(kind: .speech, position: 0, text: speech)
+            ], introductionOnly: true))
+            #expect(match.query == shop + ", " + town)
+            #expect(match.tag?.cityOnly == true && match.requiresLocationConfirmation == true && match.chosen == nil)
+        }
+    }
+
+    @Test func independentTextCanCorroborateASplitSignWithoutSendingTheHandleToMaps() throws {
+        let frame = SocialEvidence(kind: .frame, position: 1, text: "OPEN\nCOPPER\nKITE\nEspresso • 4.50")
+        let caption = "Today's coffee stop ☕️ @copper.kite #morning"
+        let candidate = try #require(SocialCafeTag.cityClue("Newhaven", caption: caption, evidence: [frame]))
+        #expect(candidate.query == "COPPER KITE, Newhaven")
+        #expect(!candidate.query.contains("@") && !candidate.query.contains("morning"))
+        #expect(SocialCafeTag.cityClue("Newhaven", caption: caption, evidence: []) == nil)
+        #expect(SocialCafeTag.cityClue("Newhaven", caption: caption, evidence: [
+            .init(kind: .frame, position: 1, text: "COPPER"), .init(kind: .frame, position: 7, text: "KITE")
+        ]) == nil)
+    }
+
+    @Test func repeatedFramesCannotOutvoteAnExplicitStopOrResolveATie() throws {
+        let noise = Array(repeating: SocialEvidence(kind: .frame, position: 3, text: "Evergreen Coffee"), count: 12)
+        let speech = SocialEvidence(kind: .speech, position: 0, text: "We went to Olive Grove in North Bay for coffee.")
+        let picked = try #require(SocialCafeTag.cityClue("North Bay", caption: "", evidence: noise + [speech]))
+        #expect(picked.query == "Olive Grove, North Bay")
+        #expect(SocialCafeTag.cityClue("North Bay", caption: "Cafe Lighthouse", evidence: noise) == nil)
+        #expect(SocialCafeTag.cityClue("South Bay", caption: "", evidence: [speech]) == nil)
+    }
+
+    @Test func onlySpecificBusinessesCanBecomeMapQueries() {
+        for text in ["My iced coffee in the kitchen", "The best coffee in town", "Fresh coffee in a mug",
+                     "📍More than a cafe, it felt like a gallery", "Cafe: follow @a_user for more",
+                     "📍15 Birch Lane", "📍 contact@example.org", "📍North Bay",
+                     "📍 Download this guide! #ads", "Cafe: https://example.org/place",
+                     "Cafe: 555-555-1234", "1 cup coffee in a jar"] {
+            #expect(SocialReader.read(source: source, caption: text).cafes.isEmpty, "Unexpected stop for \(text)")
+        }
+        for text in ["AT HOME\nLATTE", "ORDER HERE\nOPEN DAILY", "12 oz espresso", "My coffee recipe",
+                     "Cafe: coupon code", "📍 Eastport", "Great coffee", "Try our new cafe",
+                     "Our coffee is ready", "Blue Finch Coffee\nuser@example.org\nphone 555-4321"] {
+            let frame = SocialEvidence(kind: .frame, position: 2, text: text)
+            let result = SocialCafeTag.cityClue("Eastport", caption: "Coffee time", evidence: [frame])
+            if text.hasPrefix("Blue Finch") {
+                #expect(result?.query == "Blue Finch Coffee, Eastport")
+            } else {
+                #expect(result == nil, "Expected no venue for \(text)")
+            }
+        }
+    }
+
+    @Test func bulletRoundupsPreserveTheirOwnTipsAndIgnoreNonShops() {
+        let caption = """
+        My favorite coffee shops in Lakeview:
+        • The Fold — Arts District
+        Try the cortado.
+        • Sully’s – West End
+        Order the chai.
+        • Follow me for more
+        """
+        let result = SocialReader.read(source: source, caption: caption)
+        #expect(result.cafes.map(\.query) == ["The Fold, Arts District, Lakeview", "Sully’s, West End, Lakeview"])
+        #expect(result.cafes.map(\.tip) == ["Try the cortado.", "Order the chai."])
+        #expect(result.cafes.allSatisfy { $0.requiresLocationConfirmation == true })
+    }
+
+    @Test func aStreetNamedForTheCityIsNotTheCityEvenWithAMatchingNeighborhood() {
+        let wrong = SocialMapPlace(id: "other", name: "Pinwheel", address: "10 Harbor Street, Old Town, East Harbor, OR",
+                                   latitude: 45, longitude: -122, coffeeCategory: true)
+        var place = SocialCafe(name: "Pinwheel", city: "Harbor", area: "Old Town")
+        place.resolve([wrong])
+        #expect(place.chosen == nil)
+        place.tag = SocialCafeTag(street: "10 Harbor Street", district: "", alternateName: nil)
+        place.resolve([wrong])
+        #expect(place.choices.isEmpty && place.taggedMatch == nil)
+    }
+
+    @Test func anInlineLocationAndItsNeighborhoodStaySeparateFromCommentary() {
+        for marker in ["Location:", "📍", "Coffee shop:"] {
+            let caption = "A coffee worth walking for! \(marker) Moon & Moss, Portside ☕️ #coffee #travel"
+            let shops = SocialReader.read(source: source, caption: caption).cafes
+            #expect(shops.map(\.query) == ["Moon & Moss, Portside"])
+            #expect(shops.first?.requiresLocationConfirmation == true)
+        }
+    }
+
+    @Test func carouselRoundupGroundsEachBusinessOnItsOwnSlide() {
+        let caption = "3 cafes to try in Lakewood"
+        let slides: [SocialEvidence] = [
+            .init(kind: .slide, position: 1, text: "SAVE FOR LATER\n3 CAFES TO TRY IN LAKEWOOD"),
+            .init(kind: .slide, position: 2, text: "1. Pine & Linen\nOrder the vanilla latte."),
+            .init(kind: .slide, position: 3, text: "2. $4.50 iced coffee\n3. Tap to follow"),
+            .init(kind: .slide, position: 4, text: "2. DUNE ROASTERS\nTry their cream cold brew."),
+            .init(kind: .slide, position: 5, text: "3. Indigo\nOrder the chai.")
+        ]
+        let result = SocialReader.read(source: source, caption: caption, supplemental: slides)
+        #expect(result.cafes.map(\.name) == ["Pine & Linen", "DUNE ROASTERS", "Indigo"])
+        #expect(result.cafes.map(\.city) == ["Lakewood", "Lakewood", "Lakewood"])
+        #expect(result.cafes.map(\.tip) == ["Order the vanilla latte.", "Try their cream cold brew.", "Order the chai."])
+        #expect(result.cafes.allSatisfy { $0.requiresLocationConfirmation == true })
+        #expect(result.recipes.isEmpty)
+    }
+
+    @Test func broadPlaceTagsContributeOnlyWhatTheyIdentify() throws {
+        let district = ["name": "Canal Quarter", "address": "State, Country", "city": ""]
+        #expect(SocialCafeTag.town(district, type: "Place and Address") == "Canal Quarter")
+        #expect(SocialCafeTag.town(["name": "34 Bay Road"], type: "Place and Address") == nil)
+        #expect(SocialCafeTag.town(["name": "Hillside Coffee"], type: "Place and Address") == nil)
+        let poi = ["name": "Mint, Sugar & Cream", "city": "South Shore", "ttTypeNameTiny": "Food and Drink"]
+        let caption = "Morning coffee at Mint Sugar & Cream!"
+        #expect(SocialCafeTag.read(poi, caption: caption) == nil)
+        let venue = try #require(SocialCafeTag.venueToCheck(poi, caption: caption))
+        #expect(venue.name == "Mint, Sugar & Cream" && venue.city == "South Shore" && venue.chosen == nil)
+        for invalid in ["My Home", "Someone's Apartment", "15 Main St", "Phone 555-867-5309", "@someone", "Unrelated Hotel"] {
+            var unsafe = poi
+            unsafe["name"] = invalid
+            #expect(SocialCafeTag.venueToCheck(unsafe, caption: caption) == nil)
+        }
+    }
+
+    @Test func aWrittenLocalityCanQualifyAnIntroducedBusinessWithoutATag() throws {
+        let caption = "Seven Palms is my new favorite coffee shop in Maple Ridge! #food"
+        var candidate = try #require(SocialCafeTag.locationClue(nil, caption: caption, evidence: []))
+        #expect(candidate.query == "Seven Palms, Maple Ridge")
+        let place = SocialMapPlace(id: "local", name: "Seven Palms", address: "23 Elm Rd, Maple Ridge, OR",
+                                    latitude: 45, longitude: -122, coffeeCategory: true)
+        var distant = place
+        distant.id = "other"
+        distant.address = "23 Elm Rd, North Maple Ridge, OR"
+        candidate.resolve([distant, place])
+        #expect(candidate.choices == [place] && candidate.taggedMatch == place && candidate.chosen == nil)
+        #expect(SocialCafeTag.locationClue("Sunset", caption: caption, evidence: []) == nil)
+        #expect(SocialCafeTag.locationClue(nil, caption: "Seven Palms is my favorite restaurant in Maple Ridge", evidence: []) == nil)
+        let clue = SocialCafeTag.locationClue(nil, caption: "Coffee shops in Maple Ridge", evidence: [
+            .init(kind: .frame, position: 1, text: "Leaflet Coffee")
+        ])
+        #expect(clue?.query == "Leaflet Coffee, Maple Ridge")
+    }
+
+    @Test func screenTitlesCanUseAnAdjacentLocalityOrASeparateShopDescriptor() {
+        let examples = [
+            ("Fox & Elm\nNorth Bay", "Fox & Elm"),
+            ("CAFE\nLARKSPUR", "CAFE LARKSPUR"),
+            ("RIVERSONG\nCOFFEE ROASTERS", "RIVERSONG COFFEE ROASTERS"),
+            ("DAILY GRIND COFFEE", "DAILY GRIND COFFEE"),
+            ("BREW HOUSE\nNorth Bay", "BREW HOUSE")
+        ]
+        for (text, expected) in examples {
+            let shop = SocialCafeTag.cityClue("North Bay", caption: "A cafe for your next visit", evidence: [
+                .init(kind: .frame, position: 0, text: text)
+            ])
+            #expect(shop?.query == expected + ", North Bay", "Unrecognized title \(text)")
+        }
+        let ambiguous = [SocialEvidence(kind: .slide, position: 1, text: "FOX & ELM\nNorth Bay"),
+                         SocialEvidence(kind: .slide, position: 2, text: "Corner Mill\nNorth Bay")]
+        #expect(SocialCafeTag.cityClue("North Bay", caption: "Coffee stops", evidence: ambiguous) == nil)
+    }
+
+    @Test func titlesAndIntroductionsRejectAccountsPromotionsAndHomeInstructions() {
+        for caption in ["Coffee at @someaccount", "Order coffee at example.org", "My latte is a great coffee",
+                        "Try this coffee at my friend's house", "Coffee at 15 Loft Road", "Coffee at the beach",
+                        "Order at https://example.org for coffee", "Coffee at @some.account in Hill Bay",
+                        "I make coffee at room temperature", "I mix the coffee at high speed"] {
+            #expect(SocialCafeTag.cityClue("Hill Bay", caption: caption, evidence: []) == nil,
+                    "Unverified mention became a Maps query in \(caption)")
+        }
+        let display = SocialCafeTag.cityClue("Hill Bay", caption: "Coffee at @The Wild Fig in Hill Bay", evidence: [])
+        #expect(display?.query == "The Wild Fig, Hill Bay")
+    }
+
+    @Test func localityAliasesAreForGeographyAloneAndDoNotChangeTheListing() throws {
+        let poi = ["name": "St. Anselm", "ttTypeNameTiny": "County", "category": "Place and Address",
+                   "address": "Region, Country", "city": ""]
+        let area = try #require(SocialCafeTag.town(poi, type: poi["ttTypeNameTiny"]))
+        #expect(SocialCafeTag.town(poi, type: "Other Places") == area)
+        #expect(SocialCafeTag.town(poi, type: "Hotel") == nil)
+        for label in ["Other Places", "Cafe Guide", "Best Morning Ever", "Located near you"] {
+            var untrusted = poi
+            untrusted["name"] = label
+            #expect(SocialCafeTag.town(untrusted, type: "Other Places") == nil)
+        }
+        var cafe = try #require(SocialCafeTag.cityClue(area, caption: "St. Charles Coffee", evidence: []))
+        let place = SocialMapPlace(id: "correct", name: "St. Charles Coffee", address: "10 Pine Road, River City, OR",
+                                   latitude: 45, longitude: -120, coffeeCategory: true,
+                                   locality: "River City", district: "Saint Anselm")
+        var wrong = place
+        wrong.id = "north"
+        wrong.district = "North Saint Anselm"
+        var other = place
+        other.id = "different"
+        other.name = "Saint Charles Coffee"
+        cafe.resolve([wrong, other, place])
+        #expect(cafe.choices == [place] && cafe.taggedMatch == place && cafe.chosen == nil)
+        let restored = try JSONDecoder().decode(SocialCafe.self, from: JSONEncoder().encode(cafe))
+        #expect(restored == cafe && restored.taggedMatch?.address == "10 Pine Road, River City, OR")
+        var invalid = place
+        invalid.district = "unknown@example.org"
+        #expect(!invalid.valid)
+        invalid.district = String(repeating: "Z", count: 600)
+        #expect(!invalid.valid)
+    }
+
+    @Test func introductoryPhrasesAndPromotionsAreNeverTheBusiness() {
+        for name in ["Cafe located", "Presented by River Coffee", "Cafe located near here",
+                     "Today's Coffee Review", "Cafe located inside", "Presented by Birch Lane"] {
+            #expect(SocialCafeTag.businessLabel(name) == nil)
+            #expect(SocialCafeTag.cityClue("Harbor", caption: name, evidence: []) == nil)
+        }
+    }
+
+    @Test func coffeeContextCanComeFromSpeechWhileTheCaptionSuppliesTheWholeVenue() {
+        let caption = "Another walk along the water. Location: Violet Winds, Seaport. Follow @example for updates"
+        let voice = SocialEvidence(kind: .speech, position: 1, text: "I ordered an espresso and a cookie.")
+        #expect(SocialReader.read(source: source, caption: caption).cafes.isEmpty)
+        let result = SocialReader.read(source: source, caption: caption, supplemental: [voice])
+        #expect(result.cafes.map(\.query) == ["Violet Winds, Seaport"])
+        #expect(result.cafes.first?.requiresLocationConfirmation == true)
+        #expect(result.recipes.isEmpty)
+    }
+
+    @Test func twoSpellingsOfOneLocalityAreNotIndependentAddressClues() {
+        let candidate = SocialMapPlace(id: "only", name: "Pinwheel", address: "10 Pine St, Saint Francis, OR",
+                                       latitude: 45, longitude: -122, coffeeCategory: true)
+        var place = SocialCafe(name: "Pinwheel", city: "St. Francis", area: "Saint Francis")
+        place.resolve([candidate])
+        #expect(place.choices == [candidate] && place.chosen == nil)
+    }
+
+    @Test func anUntaggedTwoLineTitleRequiresIndependentCoffeeContextAndAnExactMapResult() throws {
+        for (name, town) in [("Velvet Pine", "Southport"), ("REED & LANTERN", "Riverview"),
+                             ("Casa del Mar", "Vista Hermosa"), ("Saltair", "Lake View")] {
+            let caption = "Morning coffee on the road."
+            let title = SocialEvidence(kind: .frame, position: 1, text: name + "\n" + town)
+            #expect(SocialReader.read(source: source, caption: caption, supplemental: [title]).cafes.isEmpty)
+            var shop = try #require(SocialCafeTag.locationClue(nil, caption: caption, evidence: [title]))
+            #expect(shop.query == name + ", " + town && shop.requiresLocationConfirmation == true)
+            let match = SocialMapPlace(id: "right", name: name, address: "10 Pine Road, " + town + ", TX",
+                                       latitude: 33, longitude: -98, coffeeCategory: true)
+            var otherTown = match
+            otherTown.id = "wrong"
+            otherTown.address = "10 Pine Road, West " + town + ", TX"
+            var restaurant = match
+            restaurant.id = "food"
+            restaurant.coffeeCategory = false
+            shop.resolve([otherTown, restaurant])
+            #expect(shop.choices.isEmpty && shop.chosen == nil)
+            shop.resolve([otherTown, restaurant, match])
+            #expect(shop.choices == [match] && shop.taggedMatch == match && shop.chosen == nil)
+            #expect(SocialCafeTag.locationClue(nil, caption: "Travel diary", evidence: [title]) == nil)
+        }
+    }
+
+    @Test func twoLinesCannotTurnAnAdMenuOrSloganIntoAnAddress() {
+        for title in ["Velvet Pine\nOpen Daily", "Velvet Pine\nSpecialty Coffee", "Velvet Pine\n10 Pine Road",
+                      "Velvet Pine\nSouthport\nHill Bay", "Morning Coffee\nSave For Later",
+                      "My Favorite\nSouthport", "Presented By\nSouthport", "Short Break\nThis Is Amazing",
+                      "Sand & Stone\nSold Out", "Upper Station\n@somebody", "Caption Here\n01:02",
+                      "Travel Guide\nFree Delivery", "My Breakfast\nAt The Beach", "Velvet Pine\nVelvet Pine"] {
+            let frame = SocialEvidence(kind: .frame, position: 1, text: title)
+            #expect(SocialCafeTag.locationClue(nil, caption: "Morning coffee", evidence: [frame]) == nil,
+                    "Unexpected two-line candidate for \(title)")
+        }
+        let first = SocialEvidence(kind: .frame, position: 1, text: "Dune & Feather\nBayton")
+        let second = SocialEvidence(kind: .frame, position: 2, text: "Dune & Feather\nMilton")
+        #expect(SocialCafeTag.locationClue(nil, caption: "My coffee stop", evidence: [first, second]) == nil)
+        #expect(SocialCafeTag.locationClue("Milton", caption: "My coffee stop", evidence: [first]) == nil)
+        #expect(SocialCafeTag.locationClue(nil, caption: "My coffee stop", evidence: [
+            .init(kind: .frame, position: 1, text: "Dune & Feather"),
+            .init(kind: .frame, position: 2, text: "Bayton")
+        ]) == nil)
+    }
+
+    @Test func aSpanishIntroductionPreservesNamesAndLocalitiesForReview() {
+        for (caption, name, town) in [
+            ("Hoy visitamos Casa del Faro en Puerto Azul para tomar un cafe.", "Casa del Faro", "Puerto Azul"),
+            ("Fuimos a Borde Norte en Santa Cruz por un espresso.", "Borde Norte", "Santa Cruz"),
+            ("Bienvenidos a Loma Verde en San Luis. ¡Me encanta su cafe!", "Loma Verde", "San Luis"),
+            ("La cafetería se llama Tres Nubes y está en Valle Alto.", "Tres Nubes", "Valle Alto"),
+            ("Mi cafetería favorita en Río Claro es La Estrella.", "La Estrella", "Río Claro"),
+            ("Tomamos cafe en El Pinar en Costa Dorada.", "El Pinar", "Costa Dorada"),
+            ("Cafe Horizonte en Villa Nueva ☕️ #cafes", "Cafe Horizonte", "Villa Nueva")
+        ] {
+            let cafe = SocialCafeTag.locationClue(nil, caption: caption, evidence: [])
+            #expect(cafe?.query == name + ", " + town, "Lost a Spanish introduction in \(caption)")
+            #expect(cafe?.tag?.cityOnly == true && cafe?.requiresLocationConfirmation == true)
+            #expect(SocialCafeTag.locationClue("Unrelated", caption: caption, evidence: []) == nil)
+        }
+    }
+
+    @Test func spanishOpinionsAndHomeDirectionsCannotSupplyAPlace() {
+        for caption in ["Hago el mejor cafe en casa.", "El mejor cafe en San Pedro.",
+                        "Esta cafetería en San Pedro es increíble.", "Cafe en una taza.",
+                        "Fuimos a una cafetería en Villa Nueva para tomar un cafe.",
+                        "Mi cafe en casa es una delicia.", "Tomamos cafe en la playa en Puerto Azul.",
+                        "Prepara un cafe en Casa Verde con leche.", "Publicidad de una marca de cafe en Madrid.",
+                        "Visita nuestra tienda en línea para comprar cafe."] {
+            #expect(SocialCafeTag.locationClue(nil, caption: caption, evidence: []) == nil)
+            #expect(SocialCafeTag.locationClue("San Pedro", caption: caption, evidence: []) == nil)
+            #expect(SocialReader.read(source: source, caption: caption).cafes.isEmpty)
+        }
+    }
+
+    @Test func corroborationCanQualifyADistinctiveBrandButNeverAnAddressOrAHouseholdInstruction() {
+        for name in ["After Hours", "Copper Cup", "Home & Harvest", "Old Mill Drip", "The Blue Cup"] {
+            #expect(SocialCafeTag.businessLabel(name) == nil)
+            #expect(SocialCafeTag.businessLabel(name, corroborated: true) == name)
+        }
+        for name in ["Open Hours", "Business Hours", "Hours Of Operation", "Home", "Home Coffee",
+                     "My Home", "Lena’s Home", "Our Private Home", "Home Sweet Home", "Going Home",
+                     "At Home", "One Cup", "Cup Of Coffee", "Kitchen Cup", "Takeaway Cup", "Oat Milk",
+                     "Add Milk", "Stir Well", "Iced Latte", "Scan QR Code", "Follow @me", "Open Menu",
+                     "Please Subscribe", "Kitchen Counter", "House 205", "30 Pine Street", "Text 555 345 6789",
+                     "campaign@somewhere.org", "Link In Bio", "Presented By Sample", "Add A Pinch",
+                     "private apartment", "Get Directions", "Morning Routine", "Free Delivery"] {
+            #expect(SocialCafeTag.businessLabel(name, corroborated: true) == nil,
+                    "Unsafe label after corroboration \(name)")
+        }
+    }
+
+    @Test func anUnlabeledTeaserHasNeitherABusinessNorAPostalLocality() {
+        for teaser in ["Surprise coffee in Meadow Lane coming right up!", "Hidden cafe in East Ridge later this week.",
+                       "Delicious coffee in North Bay just around the corner.", "Specialty coffee in Seaport stay tuned!",
+                       "Another coffee in Summer Hill before the movie.", "Our new cafe in Eastgate opens tomorrow.",
+                       "A coffee in town before lunch", "Free coffee in The Main Hall this Friday",
+                       "Secret coffee in Sand Port coming soon!", "Fresh coffee in City Center after dark"] {
+            let photo = SocialEvidence(kind: .frame, position: 1, text: teaser)
+            #expect(SocialReader.read(source: source, caption: teaser).cafes.isEmpty, "Teaser caption \(teaser)")
+            #expect(SocialReader.read(source: source, caption: "", supplemental: [photo]).cafes.isEmpty,
+                    "Teaser on screen \(teaser)")
+            #expect(SocialCafeTag.locationClue(nil, caption: teaser, evidence: []) == nil)
+        }
+        let sign = SocialEvidence(kind: .frame, position: 0, text: "Tinted Glass Coffee")
+        #expect(SocialCafeTag.locationClue(nil, caption: "Coffee in Benton come back soon", evidence: [sign]) == nil)
+    }
+
+    @Test func advertisingAndLifestyleDescriptionsCannotSupplyTheStop() {
+        for phrase in ["Thanks to Northern Finance for sponsoring this coffee tour.",
+                       "Coffee delivered by a paid partnership with Orange Sun.",
+                       "Shop at Silver Wing for new coffee equipment.",
+                       "Order your coffee at Paper Shell online.",
+                       "Today's coffee is brought to you by Sunrise Health.",
+                       "Coffee with my friend named Summer Day.",
+                       "We met at Summer Camp for a coffee picnic.",
+                       "I make my coffee at Room Temperature."] {
+            #expect(SocialCafeTag.cityClue("Tidewater", caption: phrase, evidence: []) == nil,
+                    "Lifestyle caption produced a stop \(phrase)")
+        }
+        let trusted = "We stopped by Golden Pearl in Tidewater for an espresso. Paid partnership with Moonrise."
+        #expect(SocialCafeTag.cityClue("Tidewater", caption: trusted, evidence: [])?.query == "Golden Pearl, Tidewater")
+    }
+
+    @Test func literalNamesAndMultilingualTownSpellingSurviveTeaserFiltering() {
+        for (name, town) in [("Harvest Moon Coffee", "West Cove"), ("Esquina Cafe", "Santa Rosa de Lima"),
+                             ("Cafe Vista", "San José"), ("Birch Coffee", "St. Andrews"), ("Our House Coffee", "Bellport")] {
+            let post = SocialReader.read(source: source, caption: name + " in " + town + ".")
+            #expect(post.cafes.map(\.query) == [name + ", " + town])
+        }
+        let candidate = SocialCafeTag.locationClue("Linwood", caption: "bluebell coffee", evidence: [])
+        #expect(candidate?.query == "bluebell coffee, Linwood")
+    }
+
+    @Test func conflictingMapsLocalityCannotBeOverruledByAStateOrCountryName() {
+        var clue = SocialCafe(name: "Harbor Roast", city: "Springvale")
+        clue.tag = SocialCafeTag(street: "", district: "", alternateName: nil, cityOnly: true)
+        var match = SocialMapPlace(id: "a", name: clue.name, address: "3 King Rd, Elm City, Springvale, USA",
+                                   latitude: 39, longitude: -79, coffeeCategory: true, locality: "Elm City")
+        for address in ["3 King Rd, Elm City, Springvale, USA", "3 King Rd, Elm City, AM, Springvale",
+                        "3 King Rd, Springvale, USA"] {
+            match.address = address
+            clue.resolve([match])
+            #expect(clue.choices.isEmpty && clue.taggedMatch == nil)
+        }
+        // A district may still be written before the city when the
+        // structured Maps address omitted its neighborhood field.
+        match.address = "3 King Rd, Springvale, 18542 Elm City, USA"
+        clue.resolve([match])
+        #expect(clue.taggedMatch == match && clue.chosen == nil)
+    }
+
     @Test func separateDrinksAndStandaloneComponentsRemainIndependent() {
         let cards = """
         Recipe: Iced matcha
@@ -405,5 +1140,133 @@ struct SocialEvidenceTests {
         let partial = SocialReader.read(source: source, caption: "Iced latte\n15 ml syrup\n1 shot espresso")
         #expect(!partial.recipes.contains { $0.isCompleteForSocialSave })
     }
+
+    @Test func aSpokenVisitCanIntroduceTheTownInAnAttachedClause() throws {
+        for relation in [", right here in", ", located in", ", which is in", " over in", " here in"] {
+            let speech = [
+                SocialEvidence(kind: .speech, position: 0, text: "Time for an espresso."),
+                .init(kind: .speech, position: 3, text: "We went to North Vale."),
+                .init(kind: .speech, position: 7, text: "Come visit Willow Arch Roasters" + relation + " North Vale.")
+            ]
+            let name = SocialCafeTag.locationClue(nil, caption: "", evidence: speech, introductionOnly: true)
+            #expect(name?.query == "Willow Arch Roasters, North Vale", "Missed relation \(relation)")
+            #expect(name?.requiresLocationConfirmation == true && name?.chosen == nil)
+            #expect(SocialCafeTag.locationClue("West Vale", caption: "", evidence: speech) == nil)
+        }
+    }
+
+    @Test func aSpokenDiscoveryUsesTheRealPrintedNameAndRequiresAValidLocalListing() throws {
+        for lead in ["found", "discovered", "came across", "stumbled upon"] {
+            let clues = [
+                SocialEvidence(kind: .frame, position: 0, text: "VELVET ANCHOR"),
+                .init(kind: .speech, position: 8, text: "We " + lead + " Velvet Anchor in Fox Hill.")
+            ]
+            let place = SocialCafeTag.locationClue("Fox Hill", caption: "The espresso bar was upstairs.",
+                                                   evidence: clues, introductionOnly: true)
+            #expect(place?.query == "Velvet Anchor, Fox Hill", "Missed lead \(lead)")
+            guard var place else { continue }
+            let local = SocialMapPlace(id: "local", name: "Velvet Anchor", address: "43 Mill St, Fox Hill",
+                                       latitude: 41, longitude: -73, coffeeCategory: true)
+            var nearby = local
+            nearby.id = "nearby"
+            nearby.address = "8 Fox Hill St, South Fox Hill"
+            var wrong = local
+            wrong.id = "another"
+            wrong.coffeeCategory = false
+            place.resolve([nearby, wrong, local])
+            #expect(place.choices == [local] && place.taggedMatch == local && place.chosen == nil)
+        }
+    }
+
+    @Test func conversationalConnectorsDoNotPromoteTravelNarrationSponsorsOrGuesses() {
+        for text in ["I found my favorite coffee, here in Camden.",
+                     "We found Good Coffee, right here in Camden.",
+                     "We discovered Orange County in Camden.",
+                     "We came across Lakeside Park, located in Camden.",
+                     "We found a coffee bar, which is in Camden.",
+                     "I found Marina Coffee in Camden online using a coupon.",
+                     "We found High Ridge Roasters, right here in Camden, through a sponsored promotion.",
+                     "I found Marina Coffee outside Camden.",
+                     "We went to Camden. You have to visit this coffee shop."] {
+            let observations = [SocialEvidence(kind: .speech, position: 5, text: text)]
+            #expect(SocialCafeTag.locationClue(nil, caption: "Coffee run", evidence: observations) == nil,
+                    "Narration became a location in \(text)")
+        }
+        let competing = "Visit West End Coffee, here in Fairmont. We went to Birch Cafe, located in Grovehill."
+        #expect(SocialCafeTag.locationClue(nil, caption: competing, evidence: []) == nil)
+    }
+
+    @Test func anAutomaticBranchCannotReverseOrOverrideDirectoryGeography() throws {
+        let name = "Cobalt Seed Cafe"
+        let caption = "📍 \(name), East Quay, Oak Harbour"
+        let complete = "54 Windy Road, East Quay, Oak Harbour"
+        for (city, area, postal, mayChoose) in [
+            ("Oak Harbour", "East Quay", complete, true),
+            ("Oak Harbour", nil, complete, true),
+            (nil, "East Quay", complete, true),
+            (nil, nil, complete, true),
+            ("East Quay", "Oak Harbour", "54 Windy Road, Oak Harbour, East Quay", false),
+            ("East Quay", nil, "54 Windy Road, Oak Harbour, East Quay", false),
+            ("Oak Harbour", "Green Point", complete, false),
+            (nil, "Green Point", complete, false)
+        ] {
+            var found = SocialReader.read(source: source, caption: caption)
+            let original = try #require(found.cafes.first)
+            let listing = SocialMapPlace(id: "post", name: name, address: postal, latitude: 45, longitude: -110,
+                                         coffeeCategory: true, locality: city, district: area)
+            found.cafes[0].resolve([listing])
+            #expect(found.cafes[0].choices == [listing])
+            #expect((found.cafes[0].chosen != nil) == mayChoose)
+            var ticket = SocialTicket(owner: "qa", source: source, findings: found)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).contains(original.id) == mayChoose)
+            // A pending selection from an older reader must satisfy the
+            // same rule after reopening. A person's explicit choice wins.
+            ticket.findings.cafes[0].selectedID = listing.id
+            let data = try JSONEncoder().encode(ticket)
+            var reopened = try JSONDecoder().decode(SocialTicket.self, from: data)
+            #expect(reopened.valid && reopened.readyIDs(automatic: true).contains(original.id) == mayChoose)
+            reopened.findings.cafes[0].choose(listing)
+            #expect(reopened.findings.cafes[0].chosen == listing && reopened.findings.cafes[0].confirmedManually)
+        }
+    }
+
+    @Test func contactDetailsAreNotGeographicCluesOnEitherPlatform() throws {
+        let clean = ["name": "Daybreak Coffee", "city": "Raven Harbour", "category_name": "Coffee Shop",
+                     "ttTypeNameTiny": "Coffee Shop"]
+        let expected = "Daybreak Coffee, Raven Harbour"
+        for address in ["28 Lake Road Call (555) 012-0102", "28 Lake Road 555.013.0199",
+                        "Rue de la Mer 07 55 01 23 99", "42 Palm Lane phone 1234",
+                        "42 Paper Street coffee.example", "70 Lane ５５５‐０１２‐０１２３"] {
+            var input = clean
+            input["address"] = address
+            #expect(SocialCafeTag.read(input, caption: "")?.query == expected, "\(address)")
+            #expect(SocialCafeTag.instagram(input, caption: "")?.cafe.query == expected, "\(address)")
+            input["address"] = "19 Bay Road, " + address
+            #expect(SocialCafeTag.read(input, caption: "")?.query == "Daybreak Coffee, 19 Bay Road, Raven Harbour")
+        }
+        for address in ["34 River Road", "7B Grant St.", "Calle del Sol 42", "1034 122nd Avenue",
+                        "45 12th Street", "26-27 Market Road 8"] {
+            var input = clean
+            input["address"] = address
+            let listing = try #require(SocialCafeTag.read(input, caption: ""))
+            #expect(listing.tag?.street == address, "\(address)")
+        }
+    }
+
+    @MainActor @Test func aCachedContactCannotReachAPlaceSearchOrItsFallback() async {
+        var sent = [String]()
+        for text in ["Everest Roasters, message me (555) 023-0123", "Phone 015 123 4567", "West House contact.example"] {
+            var stored = SocialCafe(name: "Snowcap", city: "Lime Bay")
+            stored.tag = .init(street: text, district: "", alternateName: "Everest Roasters")
+            _ = try? await SocialMapLookup.matches(for: stored) { sent.append($0); return [] }
+        }
+        #expect(sent.isEmpty)
+        var backup = SocialCafe(name: "Snowcap", city: "Lime Bay")
+        backup.tag = .init(street: "440 Willow Road", district: "", alternateName: "Text (555) 023-0192")
+        _ = try? await SocialMapLookup.matches(for: backup) { sent.append($0); return [] }
+        #expect(sent == ["Snowcap, 440 Willow Road, Lime Bay"])
+    }
+
 }
 #endif

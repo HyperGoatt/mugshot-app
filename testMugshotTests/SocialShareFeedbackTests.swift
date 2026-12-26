@@ -4,6 +4,24 @@ import Testing
 
 @MainActor
 struct SocialShareFeedbackTests {
+    @Test func aCompletedReadWaitsForTheWriteAndSurvivesOnlyAFailedSave() async {
+        let original = SocialTicket(owner: "guest", source: "https://www.tiktok.com/t/Reading", findings: .init())
+        for succeeded in [false, true] {
+            var visible: SocialTicket?
+            let write = Task { @MainActor in
+                await Task.yield()
+                if !succeeded { visible = original }
+            }
+            let deliver = await SocialReviewView.mayApplyRead(original, after: write) { visible }
+            #expect(deliver == !succeeded)
+            await write.value
+        }
+        let replacement = SocialTicket(owner: "guest", source: original.source, findings: .init())
+        #expect(await !SocialReviewView.mayApplyRead(original, after: nil) { replacement })
+        let switched = SocialTicket(owner: "other", source: original.source, findings: .init(), id: original.id)
+        #expect(await !SocialReviewView.mayApplyRead(original, after: nil) { switched })
+    }
+
     @Test func theShareHostSuppliesVisibilityWithoutAnAppScene() {
         #expect(SocialShareFeedback.isActive(host: true, scene: .background))
         #expect(!SocialShareFeedback.isActive(host: false, scene: .active))
@@ -31,6 +49,9 @@ struct SocialShareFeedbackTests {
         #expect(SocialMugsy.Moment.reading(.opening).pose == .friendsHello)
         #expect(SocialMugsy.Moment.reading(.location).pose == .mapExplorer)
         #expect(SocialMugsy.Moment.reading(.video).pose == .cameraCompanion)
+        #expect(SocialMugsy.Moment.reading(.scanning(done: 2, total: 6)).pose == .cameraCompanion)
+        #expect(SocialMugsy.Moment.reading(.frames(done: 3, total: 12)).pose == .cameraCompanion)
+        #expect(SocialMugsy.Moment.reading(.speech).pose == .cameraCompanion)
         #expect(SocialMugsy.Moment.reading(.photos(done: 1, total: 4)).pose == .cameraCompanion)
         for moment in [SocialMugsy.Moment.opening, .watching, .locating, .saved, .cafe, .recipe, .waiting, .review] {
             let still = SocialMugsy.Frame(moment, elapsed: 0.32, still: true)

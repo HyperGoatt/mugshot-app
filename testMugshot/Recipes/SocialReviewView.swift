@@ -18,6 +18,16 @@ extension Binding {
 
 /// Used in the extension and when reopening the same private request in Saved.
 struct SocialReviewView: View {
+    /// Resolve only against the same visible, uncommitted draft.
+    static func mayApplyRead(_ original: SocialTicket, after write: Task<Void, Never>?,
+                             current: () -> SocialTicket?) async -> Bool {
+        // A save can fail while the final evidence is in flight. Wait
+        // for its disposition before throwing away the reader's result.
+        await write?.value
+        guard !Task.isCancelled, let live = current() else { return false }
+        return live.id == original.id && live.owner == original.owner && live.source == original.source
+    }
+
     @State private var ticket: SocialTicket
     let inExtension: Bool
     private let cover: Data?
@@ -25,15 +35,16 @@ struct SocialReviewView: View {
     @State private var correction: (prior: RecipeImport, proposed: RecipeImport)?
     @State private var reading: Bool
     @State private var stage: SocialPostReader.Reading.Stage?
-    @State private var initialCaption: RecipeImport?
+    @State private var initialCaption: SocialTicket?
+    @State private var inspectedLocation = false
     @State private var activity: SocialDeviceReader.Activity = .opening
     @State private var feedback = SocialShareFeedback()
     @State private var signs: [String: String] = [:]
     @State private var lostConnection = false
     let save: (SocialTicket) async throws -> SocialTicket
     let close: () -> Void
-    var addRecipe: (() -> Void)?
-    var findCafe: (() -> Void)?
+    var addRecipe: ((SocialTicket) -> Void)?
+    var findCafe: ((SocialTicket) -> Void)?
     @State private var searching = false
     @State private var mayLeave = false
     private enum Receipt: String {
@@ -61,7 +72,7 @@ struct SocialReviewView: View {
 
     init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil, request: SocialPostRequest? = nil,
          save: @escaping (SocialTicket) async throws -> SocialTicket, close: @escaping () -> Void,
-         addRecipe: (() -> Void)? = nil, findCafe: (() -> Void)? = nil) {
+         addRecipe: ((SocialTicket) -> Void)? = nil, findCafe: ((SocialTicket) -> Void)? = nil) {
         let retry = !inExtension && SocialDeviceReader.enabled ? ticket.cafeRetry : nil
         _ticket = State(initialValue: retry ?? ticket)
         self.inExtension = inExtension
@@ -82,17 +93,19 @@ struct SocialReviewView: View {
     }
     private var noResult: Bool { ticket.findings.isEmpty && ticket.media == nil }
     private var delayed: Bool { ticket.media != nil || (searching && mayLeave && ticket.revision == 0) }
+    private var canFinishLater: Bool {
+        stage == .caption && request?.onDevice == true && ticket.canContinueReading(initialCaption)
+    }
+    private var singleCafe: SocialCafe? {
+        guard ticket.findings.cafes.count == 1, ticket.findings.recipes.isEmpty,
+              let cafe = ticket.findings.cafes.first, !ticket.excluded.contains(cafe.id),
+              ticket.findings.credit?.valid(for: ticket.source) == true else { return nil }
+        return cafe
+    }
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
-        if reading {
-            switch activity {
-            case .opening: return ticket.platform == "Instagram" ? "Reading your Reel" : "Reading your post"
-            case .location: return "Checking the location"
-            case .video: return "Checking the video"
-            case .photos: return "Looking through photos"
-            }
-        }
+        if reading { return activity.title(for: ticket.platform) }
         if ticket.waitingForConnection { return "Waiting for connection" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
@@ -102,7 +115,7 @@ struct SocialReviewView: View {
             if ticket.source.isEmpty { return "No clear match" }
             return ticket.revision > 0 ? "Link saved" : "Save this post"
         }
-        return ticket.reviewHeading
+        return singleCafe?.displayName ?? ticket.reviewHeading
     }
 
     var body: some View {
@@ -120,7 +133,12 @@ struct SocialReviewView: View {
                         confirmation
                     } else if reading {
                         VStack(spacing: 16) {
-                            if case let .photos(done, total) = activity {
+                            if case let .frames(done, total) = activity {
+                                ProgressView(value: Double(done), total: Double(total))
+                                    .accessibilityLabel("Checking video frames")
+                                    .tint(Color.mugshotSageText)
+                                    .frame(maxWidth: 220)
+                            } else if case let .photos(done, total) = activity {
                                 ProgressView(value: Double(done), total: Double(total)) {
                                     Text("Checking photo \(min(total, done + 1)) of \(total)")
                                 }
@@ -164,8 +182,8 @@ struct SocialReviewView: View {
                         } else if ticket.previewStatus == .found {
                             Label("We found these details in the preview. Check them against the original.", systemImage: "eye")
                                 .font(.callout)
-                        } else if ticket.findings.incomplete &&
-                                    !ticket.findings.cafes.contains(where: { $0.requiresLocationConfirmation == true }) {
+                        } else if ticket.findings.incomplete && (!ticket.findings.recipes.isEmpty ||
+                                    !ticket.findings.cafes.contains(where: { $0.requiresLocationConfirmation == true })) {
                             Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
                                 .font(.callout)
                         }
@@ -210,7 +228,16 @@ struct SocialReviewView: View {
                                 SocialCafeCard(cafe: $ticket.findings.cafes.socialItem(cafe),
                                                excluded: $ticket.excluded,
                                                sign: signs[cafe.name],
-                                               searching: searching && cafe.choices.isEmpty) {
+                                               single: singleCafe != nil,
+                                               searching: searching && cafe.awaitsLookup,
+                                               canLookup: { [id = ticket.id, revision = ticket.revision,
+                                                             owner = request?.owner ?? ticket.owner] in
+                                    guard !committing, receipt == nil, ticket.id == id, ticket.revision == revision,
+                                          ticket.owner == owner, ticket.findings.cafes.contains(where: { $0.id == cafe.id }),
+                                          let inbox = request?.inbox ?? RecipeInbox.shared else { return false }
+                                    return (try? inbox.activeOwner()) == owner
+                                }) {
+                                    inspectedLocation = true
                                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                                         scroll.scrollTo(cafe.id, anchor: .center)
                                     }
@@ -243,11 +270,11 @@ struct SocialReviewView: View {
                                     .accessibilityIdentifier("social.review")
                             }
                             if let addRecipe, ticket.findings.recipes.isEmpty {
-                                Button(action: addRecipe) { Label("Add recipe details", systemImage: "book.closed") }
+                                Button { addRecipe(ticket) } label: { Label("Add recipe details", systemImage: "book.closed") }
                                     .accessibilityIdentifier("social.addRecipe")
                             }
                             if let findCafe, ticket.findings.cafes.isEmpty {
-                                Button(action: findCafe) { Label("Find a cafe", systemImage: "magnifyingglass") }
+                                Button { findCafe(ticket) } label: { Label("Find a cafe", systemImage: "magnifyingglass") }
                                     .accessibilityIdentifier("social.findCafe")
                             }
                         } label: { Image(systemName: "ellipsis") }
@@ -275,7 +302,9 @@ struct SocialReviewView: View {
                     correction = (prior, next)
                 }
             }
-            .task(id: reading) { if !reading { await lookup() } }
+            .task(id: !reading && !committing && receipt == nil) {
+                if !reading && !committing && receipt == nil { await lookup() }
+            }
             .onChange(of: ticket.findings.recipes) { old, current in
                 guard current.count > 1 else { return }
                 // Preserve each serving's own dose and inclusion switch. An edit
@@ -320,8 +349,11 @@ struct SocialReviewView: View {
                 ProgressView().controlSize(.small).accessibilityLabel("Checking locations")
             } else if ticket.taggedPlaceToConfirm != nil {
                 Text("Check the address").font(.footnote).foregroundStyle(Color.roastBrown)
-            } else if pending > 0 {
-                Text(pending == 1 ? "1 needs a location" : "\(pending) need locations")
+            } else if pending > 0 && included.count > 1 {
+                Text("\(included.count - pending) of \(included.count) selected")
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Color.roastBrown)
+            } else if let place = included.first, pending == 1 {
+                Text(place.hasAddressToReview ? "Check the address" : "Find the address")
                     .font(.footnote).foregroundStyle(Color.roastBrown)
             } else {
                 Text("\(included.count) selected").font(.footnote).foregroundStyle(Color.roastBrown)
@@ -376,7 +408,7 @@ struct SocialReviewView: View {
             }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         } else {
             let cities = Set(ticket.findings.cafes.map(\.city))
-            let featureCafe = ticket.taggedCafe != nil && !textSize.isAccessibilitySize && heightClass != .compact
+            let featureCafe = singleCafe != nil && !textSize.isAccessibilitySize && heightClass != .compact
             let layout = featureCafe ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 if let image {
@@ -392,7 +424,7 @@ struct SocialReviewView: View {
                     heading
                     Text(sourceLabel).font(.subheadline).foregroundStyle(Color.roastBrown)
                     if let cafe = ticket.taggedCafe {
-                        Label(cafe.tag?.cityOnly == true ? "City tagged on \(ticket.platform)" : "Tagged on \(ticket.platform)",
+                        Label(cafe.tag?.cityOnly == true ? "Location from \(ticket.platform)" : "Tagged on \(ticket.platform)",
                               systemImage: "mappin.and.ellipse")
                             .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
                             .accessibilityIdentifier("social.taggedLocation")
@@ -402,7 +434,19 @@ struct SocialReviewView: View {
                             switch stage {
                             case .caption:
                                 ProgressView().controlSize(.mini)
-                                Text(ticket.taggedCafe == nil ? "From caption · Checking video" : "Checking video")
+                                switch activity {
+                                case .scanning:
+                                    Text("Scanning the video")
+                                case .frames(let done, let total):
+                                    Text("Reading on-screen text · \((100 * done) / max(1, total))%")
+                                        .monospacedDigit()
+                                case .speech:
+                                    Text("Checking the audio")
+                                case .location:
+                                    Text("Checking places")
+                                default:
+                                    Text("Checking video")
+                                }
                             case .video:
                                 Label("Video checked", systemImage: "film")
                             case .photos:
@@ -415,6 +459,12 @@ struct SocialReviewView: View {
                                     Label("From the caption", systemImage: "text.alignleft")
                                 } else if ticket.taggedCafe?.tag?.cityOnly == true {
                                     Label("From the post · Video unavailable", systemImage: "text.alignleft")
+                                }
+                            case .details:
+                                if ticket.findings.credit?.canonical.contains("/photo/") == true {
+                                    Label("From photo descriptions", systemImage: "text.viewfinder")
+                                } else {
+                                    Label("Post details · Video unavailable", systemImage: "text.viewfinder")
                                 }
                             case .partial:
                                 Label("Partial read · Check details", systemImage: "exclamationmark.circle")
@@ -588,19 +638,28 @@ struct SocialReviewView: View {
                     Button("Confirm & save to Want to Try") {
                         submit(.selection, confirmingPlace: place)
                     }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.confirmPlace")
-                    if ticket.revision == 0 {
+                    if canFinishLater {
+                        Button("Save when ready") { submit(.whenReady) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.delayed")
+                    } else if ticket.revision == 0 {
                         Button("Keep for review") { submit(.review) }.frame(minHeight: 44)
                             .accessibilityIdentifier("social.review")
                     }
-                } else if let recipe = ticket.captionForConfirmation ?? ticket.draftForConfirmation {
+                } else if let recipe = ticket.captionForConfirmation ?? (canFinishLater ? nil : ticket.draftForConfirmation) {
                     Button(recipe.selected.isEmpty ? "Confirm & save" :
                            (recipe.selected.count == 1 ? "Confirm & save both" : "Confirm & save all")) {
                         submit(.selection, confirming: recipe.id)
                     }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.confirmRecipe")
-                    if ticket.draftForConfirmation != nil && ticket.revision == 0 {
+                    if canFinishLater {
+                        Button("Save when ready") { submit(.whenReady) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.delayed")
+                    } else if ticket.draftForConfirmation != nil && ticket.revision == 0 {
                         Button("Keep for review") { submit(.review) }.frame(minHeight: 44)
                             .accessibilityIdentifier("social.review")
                     }
+                } else if canFinishLater {
+                    Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.delayed")
                 } else if count > 0 {
                     Button(saveLabel) { submit(.selection) }.buttonStyle(RecipeActionStyle())
                         .accessibilityIdentifier("social.save")
@@ -635,16 +694,27 @@ struct SocialReviewView: View {
         return "Save \(recipes.count) recipes"
     }
 
+    private func mayDeliver(_ original: SocialTicket, from request: SocialPostRequest) async -> Bool {
+        guard await Self.mayApplyRead(original, after: committing ? write : nil, current: {
+            !committing && receipt == nil ? ticket : nil
+        }) else { return false }
+        guard (try? request.inbox.activeOwner()) == original.owner else {
+            close()
+            return false
+        }
+        return true
+    }
+
     private func readPost() async {
         guard reading, let request, !Task.isCancelled else { return }
         feedback.begin()?.play(isEnabled: active)
+        var activeRead = ticket
         do {
-            let original = ticket
-            let first = try await request.resolve(original, wait: 12) { step in
+            let first = try await request.resolve(activeRead, wait: 12) { step in
                 guard reading, !committing, receipt == nil, !Task.isCancelled else { return }
                 activity = step
             }
-            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            guard await mayDeliver(activeRead, from: request) else { return }
             reading = false
             guard let first else { return }
             ticket = first.ticket
@@ -652,22 +722,32 @@ struct SocialReviewView: View {
             signs = first.reading?.signs ?? [:]
             feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
             guard stage == .caption else { return }
-            initialCaption = first.ticket.captionForConfirmation
+            initialCaption = first.ticket
+            activeRead = first.ticket
             // Leave the first results interactive while the reader checks the
             // actual film. Never replace an open editor or a branch selection.
-            let full = try await request.resolve(original, wait: 30, finalOnly: true)
-            guard !Task.isCancelled, !committing, receipt == nil else { return }
-            guard let checked = full?.reading else { stage = .partial; return }
+            let full = try await request.resolve(first.ticket, wait: 30, finalOnly: true) { step in
+                guard stage == .caption, !committing, receipt == nil, !Task.isCancelled else { return }
+                activity = step
+            }
+            guard await mayDeliver(activeRead, from: request) else { return }
+            guard let checked = full?.reading else {
+                ticket.finalReadUnavailable()
+                stage = .partial
+                return
+            }
             signs = checked.signs
             stage = checked.stage
             let previousCount = ticket.findings.cafes.count
-            ticket.checkVideo(checked, against: first.ticket)
+            ticket.checkVideo(checked, against: first.ticket, keepOrder: inspectedLocation)
             feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
-            if previousCount != ticket.findings.cafes.count { await lookup() }
+            if previousCount != ticket.findings.cafes.count || ticket.needsLookup { await lookup() }
         } catch {
-            guard !Task.isCancelled, !committing, receipt == nil else { return }
-            if stage == .caption { stage = .partial }
-            else { lostConnection = true }
+            guard await mayDeliver(activeRead, from: request) else { return }
+            if stage == .caption {
+                ticket.finalReadUnavailable()
+                stage = .partial
+            } else { lostConnection = true }
             reading = false
         }
     }
@@ -677,10 +757,22 @@ struct SocialReviewView: View {
               !searching, !Task.isCancelled else { return }
         searching = true
         defer { searching = false }
-        let clues = ticket.findings.cafes.filter { !$0.confirmedManually && $0.choices.isEmpty }
+        let ticketID = ticket.id
+        // A caption already supplied by the sender may have no remote
+        // request. Its directory queries still belong to the active owner.
+        let owner = request?.owner ?? ticket.owner
+        guard let inbox = request?.inbox ?? RecipeInbox.shared else { return }
+        func ownerActive() -> Bool {
+            ticket.owner == owner && (try? inbox.activeOwner()) == owner
+        }
         var failed = false
-        await SocialMapLookup.lookup(clues, search: { try await SocialMapLookup.search($0) }) { clue, hits in
-            guard !committing, receipt == nil else { return false }
+        await SocialMapLookup.lookupPending(current: {
+            ticket.id == ticketID && !committing && receipt == nil && ownerActive() ? ticket.findings.cafes : []
+        }, search: { query in
+            guard ownerActive() else { throw RecipeImportError.changedAccount }
+            return try await SocialMapLookup.search(query)
+        }) { clue, hits in
+            guard ticket.id == ticketID, !committing, receipt == nil, ownerActive() else { return false }
             guard let index = ticket.findings.cafes.firstIndex(of: clue) else { return true }
             if let hits {
                 ticket.findings.cafes[index].resolve(hits)
@@ -690,7 +782,7 @@ struct SocialReviewView: View {
             }
             return true
         }
-        if !Task.isCancelled, !committing, receipt == nil { ticket.needsLookup = failed }
+        if ticket.id == ticketID, !Task.isCancelled, !committing, receipt == nil, ownerActive() { ticket.needsLookup = failed }
     }
 
     private func submit(_ action: SocialTicket.Action, confirming recipe: UUID? = nil,
@@ -704,9 +796,12 @@ struct SocialReviewView: View {
             guard action == .selection else { return }
             if next.draftForConfirmation?.id == recipe { next.confirmDraft(recipe) }
             else if next.captionForConfirmation?.id == recipe {
-                next.confirmCaption(recipe, checking: stage == .caption ? initialCaption : nil)
+                next.confirmCaption(recipe, checking: stage == .caption ? initialCaption?.captionForConfirmation : nil)
             } else { return }
         } else if action == .whenReady && next.canCheckLink { next.requestPreview() }
+        else if action == .whenReady && stage == .caption && request?.onDevice == true {
+            next.saveWhenReady(continuing: initialCaption)
+        }
         else { next.confirm(action) }
         if SocialTicket.analysisPilot && next.mayRequestAnalysis && assist && action == .whenReady {
             next.requestAnalysis = true
@@ -728,6 +823,7 @@ struct SocialReviewView: View {
             guard !Task.isCancelled else { return }
             SocialShareFeedback.accepted(action, current: accepted.id == next.id)?.play(isEnabled: active)
             if action == .whenReady && accepted.id == next.id {
+                receipt = .queued
                 close()
                 return
             }
@@ -952,24 +1048,46 @@ private struct SocialRecipeCard: View {
     }
 }
 
+private extension SocialCafe {
+    var displayName: String {
+        if let chosen { return chosen.name }
+        if let taggedMatch { return taggedMatch.name }
+        if choices.count == 1, let first = choices.first, first.name.placeWords == name.placeWords {
+            return first.name
+        }
+        return name
+    }
+}
+
 private struct SocialCafeCard: View {
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var cafe: SocialCafe
     @Binding var excluded: Set<UUID>
     let sign: String?
+    let single: Bool
     let searching: Bool
+    let canLookup: @MainActor () -> Bool
     let reveal: () -> Void
     @State private var expanded = false
+    @State private var sawChoices = false
     @State private var editing = false
     @State private var search = ""
-    @State private var looking = false
+    private struct ManualSearch: Equatable {
+        let query: String
+        let snapshot: SocialCafe
+    }
+
+    @State private var pendingSearch: ManualSearch?
+    private var looking: Bool { pendingSearch != nil }
     @State private var message: String?
-    @State private var request: Task<Void, Never>?
 
     @State private var firstChoice: String?
     @State private var checkedBranches: SocialCafe?
 
     private var branchRequest: SocialCafe? {
-        guard SocialDeviceReader.enabled, !skipped, !editing, !looking,
+        // A save disables the sheet. If persistence fails, re-enabling it
+        // restarts any branch check interrupted by that save.
+        guard isEnabled, SocialDeviceReader.enabled, !skipped, !editing, !looking,
               expanded || sign != nil, cafe.branchAnchor != nil else { return nil }
         return cafe
     }
@@ -977,6 +1095,7 @@ private struct SocialCafeCard: View {
     // Once expanded, append any later addresses without moving a button
     // under the person's finger. The next expansion can lead with the match.
     private var orderedChoices: [SocialMapPlace] {
+        if let alternative = cafe.differentDistrict, cafe.choices.isEmpty { return [alternative] }
         guard let first = cafe.choices.first(where: { $0.id == firstChoice }) else { return cafe.choices }
         return [first] + cafe.choices.filter { $0.id != first.id }
     }
@@ -986,6 +1105,7 @@ private struct SocialCafeCard: View {
     private var location: String {
         if skipped { return "Skipped" }
         if let place = cafe.chosen { return place.address }
+        if cafe.differentDistrict != nil { return "Check the neighborhood" }
         if searching { return "Checking location…" }
         if let place = cafe.taggedMatch { return place.address }
         if let place = cafe.branchMatching(sign), let street = place.address.split(separator: ",").first {
@@ -994,7 +1114,7 @@ private struct SocialCafeCard: View {
         if let branchRequest, checkedBranches != branchRequest { return "Checking other branches…" }
         if sign != nil, cafe.branchAnchor != nil { return "Check the branch" }
         if cafe.choices.count > 1 { return "Choose from \(cafe.choices.count) locations" }
-        if cafe.choices.count == 1 { return "Confirm location" }
+        if cafe.choices.count == 1 { return expanded ? "Check the address below" : "Confirm location" }
         if let tag = cafe.tag, !tag.street.isEmpty {
             return [tag.street, cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
         }
@@ -1004,14 +1124,13 @@ private struct SocialCafeCard: View {
 
     private func toggleDetails() {
         if expanded {
-            request?.cancel()
-            looking = false
+            pendingSearch = nil
             editing = false
             expanded = false
         } else {
             firstChoice = cafe.chosen?.id ?? cafe.branchMatching(sign)?.id
             expanded = true
-            if cafe.choices.isEmpty && !searching { startEditing() }
+            if !cafe.hasAddressToReview && !searching { startEditing() }
         }
     }
 
@@ -1040,7 +1159,7 @@ private struct SocialCafeCard: View {
                             .background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 12))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(cafe.chosen?.name ?? cafe.taggedMatch?.name ?? cafe.name).font(.headline)
+                            Text(cafe.displayName).font(.headline)
                             if !skipped, cafe.taggedMatch != nil {
                                 Text(cafe.tag?.cityOnly == true
                                      ? (cafe.tag?.street.isEmpty == true ? "Apple Maps · Name and city match" : "Apple Maps · Matches the caption")
@@ -1070,7 +1189,20 @@ private struct SocialCafeCard: View {
                 .multilineTextAlignment(.leading)
                 .accessibilityIdentifier("social.placeDetails")
                 .accessibilityHint(expanded ? "Hide locations" : "Show locations and search")
-                if cafe.chosen != nil || skipped {
+                if !single, !skipped, let offered = cafe.taggedMatch {
+                    Button {
+                        MugshotHaptic.selection.play()
+                        cafe.choose(offered)
+                        if expanded { toggleDetails() }
+                    } label: {
+                        Image(systemName: "circle")
+                            .font(.title2).foregroundStyle(Color.mugshotSageText)
+                            .frame(width: 44, height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Select \(offered.name), \(offered.address)")
+                    .accessibilityIdentifier("social.acceptPlace")
+                } else if cafe.chosen != nil || skipped {
                     Button(action: toggleSelection) {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .font(.title2).foregroundStyle(Color.mugshotSageText)
@@ -1084,6 +1216,12 @@ private struct SocialCafeCard: View {
             }
             if expanded {
                 Divider()
+                if let area = cafe.differentDistrict?.district, !cafe.area.isEmpty {
+                    Label("The post says \(cafe.area). Apple Maps lists \(area).", systemImage: "map")
+                        .font(.footnote).foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 ForEach(orderedChoices) { choice in
                     Button {
                         MugshotHaptic.selection.play()
@@ -1132,38 +1270,66 @@ private struct SocialCafeCard: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
         .task(id: snapshot) {
             guard let snapshot, checkedBranches != snapshot else { return }
-            let places = await SocialMapLookup.otherBranches(for: snapshot)
-            guard !Task.isCancelled, branchRequest == snapshot else { return }
+            let places = await SocialMapLookup.otherBranches(for: snapshot) {
+                branchRequest == snapshot && canLookup()
+            }
+            guard !Task.isCancelled, branchRequest == snapshot, canLookup() else { return }
             checkedBranches = snapshot
             cafe.includeBranches(places, for: snapshot)
         }
         .onAppear { if cafe.name == "Choose a cafe" && cafe.choices.isEmpty { expanded = true; startEditing() } }
+        .onChange(of: cafe.hasAddressToReview, initial: true) { _, available in
+            guard single, available, !sawChoices else { return }
+            sawChoices = true
+            if !editing, !skipped, cafe.chosen == nil, cafe.taggedMatch == nil, cafe.choices.count <= 3 {
+                expanded = true
+            }
+        }
         .onChange(of: expanded) { _, visible in
             if visible { reveal() }
         }
-        .onDisappear { request?.cancel() }
+        .task(id: isEnabled ? pendingSearch : nil) {
+            if isEnabled, let pendingSearch { await perform(pendingSearch) }
+        }
+        .onChange(of: search) { _, text in
+            if pendingSearch?.query != text {
+                pendingSearch = nil
+                message = nil
+            }
+        }
+        .onChange(of: cafe) { _, row in
+            if let pendingSearch, pendingSearch.snapshot != row { self.pendingSearch = nil }
+        }
+        .onDisappear { pendingSearch = nil }
     }
 
     private func find() {
-        let clue = search
-        guard !clue.recipeTrim.isEmpty else { return }
-        looking = true
-        request?.cancel()
-        request = Task {
-            do {
-                let places = try await SocialMapLookup.search(clue)
-                try Task.checkCancellation()
-                if let selected = cafe.chosen, !places.contains(selected) {
-                    cafe.choices = [selected] + Array(places.prefix(11))
-                } else {
-                    cafe.choices = places
-                }
-                message = places.isEmpty ? "No match yet. Try a street or neighborhood." : nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                message = "Apple Maps couldn’t check that location. Try again."
+        guard !search.recipeTrim.isEmpty, !looking else { return }
+        message = nil
+        pendingSearch = ManualSearch(query: search, snapshot: cafe)
+    }
+
+    private func perform(_ lookup: ManualSearch) async {
+        func current() -> Bool {
+            editing && expanded && pendingSearch == lookup && search == lookup.query &&
+                cafe == lookup.snapshot && canLookup()
+        }
+        defer {
+            if !Task.isCancelled, pendingSearch == lookup { pendingSearch = nil }
+        }
+        do {
+            let places = try await SocialMapLookup.searchIfCurrent(lookup.query, current: current)
+            guard !Task.isCancelled, current() else { return }
+            if !places.isEmpty { cafe.differentDistrict = nil }
+            if let selected = cafe.chosen, !places.contains(selected) {
+                cafe.choices = [selected] + Array(places.prefix(11))
+            } else {
+                cafe.choices = places
             }
-            looking = false
+            message = places.isEmpty ? "No match yet. Try a street or neighborhood." : nil
+        } catch {
+            guard !Task.isCancelled, current() else { return }
+            message = "Apple Maps couldn’t check that location. Try again."
         }
     }
 }

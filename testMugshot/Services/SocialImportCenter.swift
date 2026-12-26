@@ -10,7 +10,7 @@ final class SocialImportCenter: ObservableObject {
     typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
     typealias ReadMovie = (URL, Bool) async throws -> SocialMovieReader.Result
     typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
-    typealias ReadPost = @MainActor (SocialTicket, RecipeInbox, TimeInterval) async throws -> SocialTicket?
+    typealias ReadPost = @MainActor (SocialTicket, RecipeInbox, TimeInterval, SocialDeviceReader.Progress?) async throws -> SocialTicket?
 
     static let shared: SocialImportCenter = {
         let inbox = RecipeInboxCoordinator.shared.socialInbox
@@ -29,6 +29,7 @@ final class SocialImportCenter: ObservableObject {
     @Published private(set) var issue: String?
     @Published private(set) var owner: LocalAccountScope?
     @Published private(set) var processing: Set<UUID> = []
+    @Published private(set) var activity: [UUID: SocialDeviceReader.Activity] = [:]
 
     private let inbox: RecipeInbox?
     private let store: HomeRecipeWorkspaceStore
@@ -48,8 +49,8 @@ final class SocialImportCenter: ObservableObject {
          data: DataManager = .shared, search: @escaping Search = SocialMapLookup.search,
          sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read,
          readPreview: @escaping ReadPreview = SocialPreviewReader.read,
-         readPost: @escaping ReadPost = { ticket, inbox, wait in
-             try await SocialPostRequest(ticket, inbox: inbox)?.resolve(ticket, wait: wait)?.ticket
+         readPost: @escaping ReadPost = { ticket, inbox, wait, progress in
+             try await SocialPostRequest(ticket, inbox: inbox)?.resolve(ticket, wait: wait, progress: progress)?.ticket
          }, analysis: SocialAnalysisClient = .configured) {
         self.inbox = inbox
         self.store = store ?? .shared
@@ -92,6 +93,7 @@ final class SocialImportCenter: ObservableObject {
         rescanAfterWork = false
         generation = UUID()
         processing = []
+        activity = [:]
         guard let owner, let inbox, store.scope == owner else { return }
         let key = generation
         work = Task { [weak self] in
@@ -167,14 +169,27 @@ final class SocialImportCenter: ObservableObject {
             // One slow movie should never hold up an already confirmed selection.
             let ordered = report.tickets.filter { $0.media == nil && !$0.checkingConfirmedRecipe } +
                 report.tickets.filter { $0.media != nil || $0.checkingConfirmedRecipe }
+            var mergedPreviews = [UUID: SocialTicket]()
             for var ticket in ordered {
                 guard current() else { return }
+                if let merged = mergedPreviews.removeValue(forKey: ticket.id) { ticket = merged }
                 guard !ticket.isFinished, ticket.action != .linkOnly, !interrupted.contains(ticket.id) else { continue }
-                processing.insert(ticket.id)
-                defer { if generation == key { processing.remove(ticket.id) } }
+                let id = ticket.id
+                processing.insert(id)
+                defer {
+                    if generation == key {
+                        processing.remove(id)
+                        activity[id] = nil
+                    }
+                }
+                let progress: SocialDeviceReader.Progress = { [weak self] step in
+                    guard let self, self.active(owner, key, inbox), self.processing.contains(id),
+                          self.activity[id] != step else { return }
+                    self.activity[id] = step
+                }
                 do {
                     if ticket.checkingConfirmedRecipe {
-                        let checked = try? await readPost(ticket, inbox, 25)
+                        let checked = try? await readPost(ticket, inbox, 25, progress)
                         guard current() else { return }
                         if let checked { ticket = checked }
                         else { ticket.finishConfirmedVideo(nil) }
@@ -182,7 +197,7 @@ final class SocialImportCenter: ObservableObject {
                     } else if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
                         if ticket.readOnDevice == true {
                             do {
-                                guard let verified = try await readPost(ticket, inbox, 40) else {
+                                guard let verified = try await readPost(ticket, inbox, 40, progress) else {
                                     throw RecipeImportError.unavailable
                                 }
                                 ticket = verified
@@ -193,7 +208,7 @@ final class SocialImportCenter: ObservableObject {
                                 // Never consume the retry on that immediate rescan.
                                 if ticket.waitingForConnection { interrupted.insert(ticket.id) }
                             }
-                        } else if let verified = try? await readPost(ticket, inbox, 40) {
+                        } else if let verified = try? await readPost(ticket, inbox, 40, nil) {
                             ticket = verified
                         } else {
                             guard current() else { return }
@@ -205,6 +220,12 @@ final class SocialImportCenter: ObservableObject {
                         let saved = try inbox.replaceSocial(ticket)
                         if saved.id != ticket.id {
                             tickets.removeAll { $0.id == ticket.id }
+                            // Joining a short link may strengthen the verdict
+                            // on a caption still waiting in this same scan.
+                            if saved.media == .preview, let index = tickets.firstIndex(where: { $0.id == saved.id }) {
+                                tickets[index] = saved
+                                mergedPreviews[saved.id] = saved
+                            }
                             continue
                         }
                         ticket = saved
@@ -246,10 +267,12 @@ final class SocialImportCenter: ObservableObject {
                         var failed = false
                         for index in ticket.findings.cafes.indices {
                             let clue = ticket.findings.cafes[index]
-                            guard !clue.confirmedManually, clue.choices.isEmpty,
-                                  ticket.pendingIDs.contains(clue.id) else { continue }
+                            guard clue.awaitsLookup, ticket.pendingIDs.contains(clue.id) else { continue }
+                            progress(.location)
                             do {
-                                let matches = try await SocialMapLookup.matches(for: clue, search: search)
+                                let matches = try await SocialMapLookup.matches(for: clue) { query in
+                                    try await SocialMapLookup.searchIfCurrent(query, current: current, search: self.search)
+                                }
                                 guard current() else { return }
                                 ticket.findings.cafes[index].resolve(matches)
                             } catch {

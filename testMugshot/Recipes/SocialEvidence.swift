@@ -4,7 +4,14 @@ import Foundation
 extension RecipePortion {
     /// A vessel's advertised capacity is not a drink ingredient.
     var isMeasuredVessel: Bool {
-        amount != nil && name.recipeContains(#"\b(?:mugs?|tumblers?|pitchers?|glass(?:es)?|bottles?)\.?$"#)
+        guard amount != nil else { return false }
+        let type = #"(?:mugs?|tumblers?|pitchers?|glass(?:es)?|bottles?|flasks?|thermos(?:es)?|carafes?|decanters?|jugs?|steins?)"#
+        let end = #"(?:\s+(?:with|and|includes?)\s+.*|[.!,]?)$"#
+        if name.recipeContains(#"\b"# + type + end) { return true }
+        // A unit like "1 cup" is consumed by RecipePortion.parse. In a
+        // listing like "350 ml ceramic cup" the remaining noun is the item.
+        let capacity = unit.recipeContains(#"^(?:fl\.?\s*oz|oz|ounces?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?)$"#)
+        return name.recipeContains((capacity ? #"\b"# : "^") + "cups?" + end)
     }
 }
 
@@ -15,11 +22,44 @@ struct SocialMapPlace: Identifiable, Equatable, Sendable, Codable {
     var latitude: Double
     var longitude: Double
     var coffeeCategory: Bool
+    /// Optional Maps locality fields. A listing's formatted postal address
+    /// can omit its district. Older saved reviews have neither value.
+    var locality: String?
+    var district: String?
 
     var valid: Bool {
         !id.recipeTrim.isEmpty && !name.recipeTrim.isEmpty && !address.recipeTrim.isEmpty &&
             id.utf8.count <= 1024 && name.utf8.count <= 512 && address.utf8.count <= 1200 &&
-            (-90...90).contains(latitude) && (-180...180).contains(longitude)
+            (-90...90).contains(latitude) && (-180...180).contains(longitude) &&
+            [locality, district].compactMap { $0 }.allSatisfy {
+                $0.utf8.count <= 240 && !$0.recipeTrim.isEmpty && !$0.recipeContains(#"[\p{C}@<>#]|://|www\."#)
+            }
+    }
+
+    /// A street may be named for a neighboring town. Compare complete
+    /// locality fields after the street, never substrings of an address.
+    func hasLocality(_ key: String) -> Bool {
+        let expected = key.townKey
+        guard !expected.isEmpty else { return false }
+        if locality?.townKey == expected || district?.townKey == expected { return true }
+        let fields = address.split(separator: ",").dropFirst().map { part in
+            // International addresses can put a postal code on either
+            // side of the locality, including on a separate district row.
+            var words = String(part).placeWords.split(separator: " ")
+            func postal(_ word: Substring) -> Bool {
+                (4...6).contains(word.count) && word.allSatisfy(\.isNumber)
+            }
+            if let first = words.first, postal(first) { words.removeFirst() }
+            if let last = words.last, postal(last) { words.removeLast() }
+            return words.joined(separator: " ").townKey
+        }
+        // If Maps identifies a different city, a district may still appear
+        // before it. Later fields describe postal regions or countries.
+        if let locality {
+            guard let city = fields.firstIndex(of: locality.townKey) else { return false }
+            return fields[..<city].contains(expected)
+        }
+        return fields.contains(expected)
     }
 }
 
@@ -33,8 +73,20 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     var selectedID: String?
     var confirmedManually = false
     var requiresLocationConfirmation: Bool?
+    /// A completed, locality-constrained search must not be followed by
+    /// a less specific automatic search. Manual search is always available.
+    var directoryChecked: Bool?
+    /// A single exact name and city can cross a neighborhood boundary.
+    /// Keep a conflicting address apart from all matched choices.
+    var differentDistrict: SocialMapPlace?
+    var hasAddressToReview: Bool { !choices.isEmpty || differentDistrict != nil }
+    var awaitsLookup: Bool { directoryChecked != true && !confirmedManually && !hasAddressToReview }
     var tag: SocialCafeTag?
-    var chosen: SocialMapPlace? { choices.first { $0.id == selectedID && $0.valid } }
+    var chosen: SocialMapPlace? {
+        // Pending reviews can contain a choice inferred by an older
+        // reader. Recheck its geography, preserving explicit decisions.
+        choices.first { $0.id == selectedID && $0.valid && (confirmedManually || agreesWithGeography($0)) }
+    }
     var query: String { [name, tag?.street ?? "", area, city].filter { !$0.recipeTrim.isEmpty }.joined(separator: ", ") }
 
     init(name: String, city: String = "", area: String = "", tip: String = "") {
@@ -45,9 +97,34 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         self.tip = tip
     }
 
+    /// A city name in a district field (or vice versa) can help a person
+    /// recognize an address. It cannot override what Maps explicitly
+    /// reports for the two roles when choosing a branch automatically.
+    private func agreesWithGeography(_ place: SocialMapPlace) -> Bool {
+        (city.isEmpty || place.locality == nil || place.locality?.townKey == city.townKey) &&
+            (area.isEmpty || place.district == nil || place.district?.townKey == area.townKey)
+    }
+
+    /// Neighborhood boundaries vary. Keep an otherwise verified address
+    /// apart from the matching choices, never as a one-tap confirmation.
+    func canReviewDistrict(of place: SocialMapPlace) -> Bool {
+        guard place.valid, !area.isEmpty, let district = place.district,
+              district.townKey != area.townKey, place.hasLocality(city) else { return false }
+        guard let tag else { return place.name.placeWords == name.placeWords }
+        // Only a numbered storefront in the tagged city can overcome a
+        // neighborhood disagreement. Reuse strict street and business
+        // matching. No fallback by name, vicinity or category alone.
+        guard place.coffeeCategory, tag.street.contains(where: \.isNumber),
+              place.locality == nil || place.locality?.townKey == city.townKey else { return false }
+        var numbered = self
+        numbered.area = ""
+        return tag.matches(place, for: numbered) && !tag.matches(place, for: self)
+    }
+
     /// Text from a post is only a search clue. A nearby point of interest,
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
+        differentDistrict = nil
         var seen: Set<String> = []
         let town = city.placeWords, local = area.placeWords, expected = name.placeWords
         choices = Array(matches.filter { place in
@@ -61,19 +138,26 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             let named = " " + candidate + " "
             guard !expected.isEmpty, named.contains(" " + expected + " ") else { return false }
             if town.isEmpty { return true }
-            let address = " " + place.address.placeWords + " "
-            return address.contains(" " + town + " ") || (!local.isEmpty && address.contains(" " + local + " "))
+            return place.hasLocality(town) || place.hasLocality(local)
         }.prefix(12))
         confirmedManually = false
         selectedID = nil
-        guard tag == nil, requiresLocationConfirmation != true,
-              !town.isEmpty, !local.isEmpty, local != town, !expected.isEmpty else { return }
-        let inTown = choices.filter { place in
-            let address = " " + place.address.placeWords + " "
-            return place.name.placeWords == expected && address.contains(" " + town + " ") &&
-                address.contains(" " + local + " ")
+        if tag != nil, choices.isEmpty {
+            let alternatives = matches.filter { canReviewDistrict(of: $0) }
+            if alternatives.count == 1 {
+                differentDistrict = alternatives.first
+                requiresLocationConfirmation = true
+                directoryChecked = true
+            }
         }
-        if inTown.count == 1, let single = inTown.first, single.coffeeCategory { selectedID = single.id }
+        guard tag == nil, requiresLocationConfirmation != true,
+              !town.isEmpty, !local.isEmpty, local.townKey != town.townKey, !expected.isEmpty else { return }
+        let inTown = choices.filter { place in
+            place.name.placeWords == expected && place.hasLocality(town) && place.hasLocality(local)
+        }
+        if inTown.count == 1, let single = inTown.first, single.coffeeCategory, agreesWithGeography(single) {
+            selectedID = single.id
+        }
     }
 
     /// A city-only roundup with a single named branch can hide the other
@@ -123,6 +207,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
 
     mutating func choose(_ place: SocialMapPlace) {
         guard place.valid else { return }
+        differentDistrict = nil
         if !choices.contains(where: { $0.id == place.id }) { choices = [place] + Array(choices.prefix(11)) }
         selectedID = place.id
         confirmedManually = true
@@ -140,10 +225,15 @@ extension String {
 
 struct SocialEvidence: Sendable {
     enum Kind: String, Sendable { case slide, speech, frame }
+    enum Channel: Sendable { case spoken, timed }
+    // The public reader can yield 192 frames plus two independent text
+    // tracks. Keep a separate total byte limit for untrusted observations.
+    static let blockLimit = 384
     let kind: Kind
     /// 1-based slide number, or elapsed whole seconds for speech and frames.
     let position: Int
     let text: String
+    var channel: Channel?
 }
 
 struct SocialFindings: Equatable, Codable, Sendable {
@@ -154,12 +244,15 @@ struct SocialFindings: Equatable, Codable, Sendable {
     var credit: SocialPreviewCredit?
     var captionRecipe: UUID?
     var draftSource: DraftSource?
+    /// A preview may be fully measured before media or a correction
+    /// arrives. Keep this distinction across an interruption or relaunch.
+    var awaitingMedia: Bool?
     var isEmpty: Bool { recipes.isEmpty && cafes.isEmpty }
 }
 
 extension RecipeImport {
     var isCompleteForSocialSave: Bool {
-        warnings.isEmpty && hasMeasuredParts
+        warnings.isEmpty && hasMeasuredParts && SocialReader.supportsAutomaticSave(self)
     }
 
     var hasMeasuredParts: Bool {
@@ -177,6 +270,137 @@ extension RecipeImport {
 /// Conservative extraction for material actually supplied to Mugshot. Never
 /// invokes a resolver. A mention or an attractive photo is not a recipe.
 enum SocialReader {
+    // Require the output of a preparation, not just an ingredient that
+    // happens to have a drink name. Unfamiliar names still allow review.
+    private static let beverage = #"\b(?:latte|mocha|cappuccino|espresso|cortado|americano|macchiato|flat white|frapp(?:e|uccino)|affogato|cold brew|pour[- ]over|filter coffee|coffee|chai|matcha|hojicha|tea|cocoa|hot chocolate|smoothie|shake|milkshake|soda|lemonade|tonic|steamer|fizz|juice|spritz|milk|drink|syrup|sauce|spice mix|foam|cream|concentrate|topping)s?\s*(?:recipe)?\s*[:.!]?$"#
+
+    static func supportsAutomaticSave(_ recipe: RecipeImport) -> Bool {
+        let title = recipe.drink.name.recipeTrim
+        guard title.count <= 72, title.recipeContains(beverage),
+              !title.recipeContains(#"[.!?]\s|\b(?:tips?|directions|shop|tutorial|benefits|review|diy|how to|for sale|sale|clean(?:er|ing)?|scrub|edible|calories|body|soap|wax|mould|disinfect|shampoo|nutrition)\b"#) else { return false }
+        return ([recipe.drink] + recipe.selected).allSatisfy { part in
+            // A measured pair cannot vouch for the rest of a list.
+            // An explicit but nonnumeric instruction can supplement two
+            // measured ingredients. Never invent a number for a pinch.
+            let measured = part.items.filter { $0.amount != nil && !$0.unit.isEmpty }
+            return measured.count >= 2 && part.items.allSatisfy { item in
+                if item.amount == nil {
+                    return SocialRecipeDrafts.isServingMeasure(item)
+                }
+                return !item.name.recipeContains(#"(?::\s*$|^for (?:the |your )?(?:syrup|batch|drink|base|foam|serving)\b|[#$@]|://|\b(?:nutrition facts|per serving|directions|equipment|instructions|step \d|serves \d)\b)"#)
+            }
+        }
+    }
+
+    /// Exclude an explicit different product or meal at the level of a
+    /// single recipe. A drink named after a dessert is still a drink.
+    private static func unrelatedProduct(_ draft: RecipeImport) -> Bool {
+        let name = draft.drink.name.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        if SocialMeasuredRecipe.otherUse(name) { return true }
+        if name.recipeContains(#"\b(?:cleaning (?:spray|solution)|detergent|descaler|polish|scrub|skin care|hair (?:mask|rinse)|face (?:wash|mask)|facial|masks?|soap|balm|moisturi[sz]er|bath (?:salts?|bombs?)|body (?:wash|butter)|candles?|wax melts?|resin|play ?dough|paint|slime|fertili[sz]er|plant food|pet food|dog treats?|shampoo|potpourri|room spray|air freshener|deodorant)\b"#) { return true }
+        if name.recipeContains(#"\b(?:biscuits?|cookies?|muffins?|cakes?|pancakes?|waffles?|cupcakes?|cheesecakes?|brownies?|doughnuts?|donuts?|scones?|pastries|tarts?|bread|dough|frosting|icing|pudding|oatmeal|overnight oats|granola|tiramisu|pies?|fudge|gelato|ice cream|popsicles?|marinade|dressing|salad|soup|supper|breakfast|sandwich(?:es)?|chicken|steak|ribs|tofu|pasta|rice|noodles|meatballs|burgers?|glaze|gravy|stew|porridge|rub)\s*(?:recipe)?\s*[:.!]?$"#) {
+            return true
+        }
+        // Older/numbered formats can leave a method sentence among the
+        // unmeasured lines. It can still describe the intended use.
+        let unmeasured = draft.drink.items.filter { $0.amount == nil && $0.name.split(separator: " ").count > 3 }
+        let method = (draft.drink.steps + unmeasured.map(\.name)).joined(separator: "\n")
+        let supplies = draft.drink.items.map(\.name).joined(separator: "\n")
+        // Counters on an equipment tour can look like serving sizes,
+        // even when a tool name starts with the name of a drink.
+        if !draft.drink.hasMethod && SocialRecipeDrafts.listsEquipmentOnly(draft.drink.items) { return true }
+        let offersDrink = method.recipeContains(#"\b(?:serve (?:over|with) ice|(?:pour|serve|strain) into (?:a |your )?(?:glass|cup|mug)|drink|sip|steam (?:the )?milk|froth|extract (?:the )?espresso)\b"#)
+        let namedDrink = name.recipeContains(beverage)
+        // A recipe can introduce coffee as an ingredient in a baked
+        // dish. Require both supplies and method before rejecting it.
+        if !offersDrink, supplies.recipeContains(#"\b(?:flour|yeast|baking powder|sourdough)\b"#),
+           (name + "\n" + method + "\n" + supplies).recipeContains(#"\b(?:bak(?:e|ing)|knead|dough|oven|batter|proof the)\b"#) {
+            return true
+        }
+        // Text on packaging and nutrition panels can look remarkably
+        // like quantities. A recipe can still follow either in the post.
+        if !offersDrink && name.recipeContains(#"\b(?:nutrition|calories|supplement|intake|portions?|fees|serving size|tablets?|capsules?|gummies|for sale|bundle|price|kcal)\b"#)
+            && !method.recipeContains(#"\b(?:brew|steep|shake|stir|mix|combine|blend|whisk|pour)\b"#) { return true }
+        if !namedDrink && !offersDrink {
+            // A label such as "recipe for ..." is not evidence of a drink
+            // by itself. In particular inspirational cards use cooking
+            // verbs and units for abstract nouns. A signature name can be
+            // supported by a liquid, a brewing action or a serving vessel.
+            if !draft.asComponent && draft.components.isEmpty && !SocialMeasuredRecipe.hasDrinkHeading(name) &&
+                !name.recipeContains(SocialRecipeDrafts.drinkHeading) &&
+                !supplies.recipeContains(#"\b(?:"# + SocialRecipeDrafts.preparation + #"|water|milk|cream|juice|soda|sparkling|yogurt|kefir|kombucha|ice|lemon|lime|sugar|honey|liqueur|vodka|gin|rum|wine|agua|leche|eau|lait|leite|acqua|suco|zumo)\b"#) &&
+                !method.recipeContains(#"\b(?:brew|infuse|steep|froth|steam|glass|pitcher|cup|mug|ice|shaker)\b"#) {
+                return true
+            }
+            // An unfamiliar name may be a perfectly good signature drink.
+            // Require independent evidence of a different intended use.
+            if method.recipeContains(#"\b(?:bak(?:e|ing)|knead|preheat (?:the |your )?oven|marinate|pan[- ]fry|sear|saut[eé]|toss with (?:the )?(?:salad|pasta)|cook (?:the )?(?:chicken|steak|meat)|brush (?:it )?onto|chill and cut|slice|scrape into|roll in|soak (?:the )?bread)\b"#) ||
+                supplies.recipeContains(#"\b(?:flour|yeast|bread|sourdough|baking powder|chicken|fish|beef|glue|paint|perlite|soil|soap)\b"#) ||
+                name.recipeContains(#"\b(?:clean(?:er|ing)|washing|resetting|rinse|stain remover|craft|potting|cosmetic|eye pads|face|pet|paper)\b"#) {
+                return true
+            }
+        }
+        // Do not turn nutrient amounts, package sizes or prices into a
+        // recipe, even when the label names an actual beverage.
+        return !draft.drink.items.isEmpty && draft.drink.items.allSatisfy {
+            $0.name.recipeContains(#"\b(?:calories|kcal|carbs?|carbohydrates?|protein|sodium|fiber|fat|caffeine|servings?|price|off|sale|discount|shipping)\b"#)
+        }
+    }
+
+    /// A preparation method and precise units can describe many kinds of
+    /// products. Respect explicit intended use across all available channels
+    /// before any format-specific parser can propose a drink.
+    private static func nonfoodInstructions(_ text: String) -> Bool {
+        // These warnings can appear on a container even when the
+        // narration and the rest of the recipe are in English.
+        if text.recipeContains(#"\b(?:n[aã]o (?:beber|ingerir)|ne pas (?:boire|ing[eé]rer)|non (?:bere|ingerire)|uso (?:externo|esterno)|usage externe|nicht (?:trinken|verzehren))\b"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:(?:not|unsafe) (?:intended |safe )?for (?:human )?(?:consumption|ingestion|drinking)|(?:do not|don['’]t|never) (?:eat|drink|ingest|consume) (?:this|these|the mixture|it)|not (?:a drink|edible|drinkable|to be consumed)|external use only|non[- ]?edible|no (?:beber|ingerir|apto para consumo))\b"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:apply|rub|spray|massage|applying|exfoliate|dab|spread)\b[^\n.!?]{0,48}\b(?:skin|face|body|hair|hands|fabric|clothes|scalp|lips|feet|arms|legs|countertops?|floors?|tiles?|rugs?|carpets?|upholstery|bedding|linens?)\b"#) {
+            return true
+        }
+        // Require the mixture to be used for cleaning or bathing. A
+        // separate reminder to rinse tools or an ice bath is normal.
+        if text.recipeContains(#"\b(?:use|run|flush|pour|spray|apply|rub|scrub|soak) (?:it|this|that|the (?:mix(?:ture)?|solution|liquid)|over|through|onto|into)\b[^.!?;\n]{0,60}\bto (?:clean|descale|disinfect|degrease|polish|unclog|remove (?:stains?|scale|rust|residue|mou?ld))\b"#) ||
+            text.recipeContains(#"\b(?:mix|stir|add|pour|dissolve|sprinkle)\b[^.!?;\n]{0,40}\b(?:into|to|in) (?:your |my |the |a )?(?:bath(?:tub|water)?|foot bath|laundry|washing machine)\b"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:descal(?:e|ing|er)|decalcif(?:y|ying)|backflush(?:ing)?|cleaning (?:cycle|solution|spray)|disinfectant|pour (?:it |the mixture )?down (?:the )?drain|unclog|clean (?:the |your )?(?:espresso machine|coffee (?:machine|maker)|kettle|grinder))\b"#)
+            && text.recipeContains(#"\b(?:vinegar|baking soda|citric acid|cleanser|detergent|cleaning (?:cycle|solution)|bleach|descaler|soap)\b"#) {
+            return true
+        }
+        let cleaner = text.recipeContains(#"\b(?:vinegar|baking soda|citric acid|cleanser|cleaner|detergent|bleach|soap|descaler|disinfectant)\b"#)
+        if cleaner && text.recipeContains(#"\b(?:wash(?:ing)?|clean(?:er|ing)|descal(?:e|ing)|stain removal|scrub)\b"#) &&
+            text.recipeContains(#"\b(?:discard|pour (?:it )?out|pour down|wipe|rinse|spray|scrub|cloth|sponge|cleaning cycle)\b"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:dip|brush|paint|spread|apply|spray|dab)\b[^.!?\n]{0,48}\b(?:canvas|paper|book pages?|wood|cotton pads?|furniture)\b"#) { return true }
+        // Instructions to give a mixture to pets or plants describe a
+        // different intended recipient. A pet in the scene is irrelevant.
+        if text.recipeContains(#"\b(?:for (?:my |your |the )?(?:dogs?|puppies|pups?|cats?|kittens?|pets?|houseplants?|plants?)|(?:dog|puppy|cat|pet)['’]?s? (?:bowl|treats?|food)|(?:feed|water) (?:your |the )?(?:pets?|dog|cat|plants?)|(?:pour|spray|apply|mix) [^.!?\n]{0,35}\b(?:soil|houseplants?|garden bed)|plant (?:food|fertili[sz]er))\b"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:\d+(?:[.,]\d+)?\s*(?:g|ml|oz|grams?|ounces?|tsp|tbsp|drops?|cups?|pounds?)|add|mix|melt|combine)\s+(?:of\s+)?(?:soy wax|wax flakes|paraffin|lye|perfume|fragrance oil|rubbing alcohol|isopropyl alcohol|detergent|bleach|borax|glue|resin|acrylic paint|dish soap|shampoo|hydrogen peroxide|essential oil|shea butter)\b"#) {
+            return true
+        }
+        // A passing mention of decor or packaging is insufficient.
+        let object = text.recipeContains(#"\b(?:candles?|wax melts?|soap|cosmetics?|perfume|fragrance|diffuser|scrub|moisturi[sz]er|lotion|incense|air freshener|room spray|resin|slime|body butter|balm|bath bombs?|play ?dough)\b"#)
+        let material = text.recipeContains(#"\b(?:wax|wicks?|lye|fragrance|essential oils?|pigment|mou?lds?|glue|resin|perfumer['’]s|beads?|paraffin|shea butter|detergent)\b"#)
+        return object && material && text.recipeContains(#"\b(?:g|ml|oz|grams?|ounces?|tsp|tbsp|drops?|cups?|pounds?)\b"#)
+    }
+
+    static func fictionalVenue(_ text: String) -> Bool {
+        text.asciiCafe.recipeContains(#"\b(?:(?:imaginary|fictional|invented|made[- ]up|fictitious|virtual) (?:cafes?|coffee shops?|places?|restaurants?|map|town)|(?:cafes?|coffee shops?|places?) (?:that )?(?:do not|does not|don['’]t|doesn['’]t|never) (?:actually |really )?exist)\b"#)
+    }
+
+    static func describesFiction(_ caption: String, _ evidence: [SocialEvidence]) -> Bool {
+        fictionalVenue(caption) || (!evidence.isEmpty && fictionalVenue(
+            evidence.prefix(SocialEvidence.blockLimit).map(\.text).joined(separator: "\n")))
+    }
+
     static func labelledTitle(_ title: String?) -> String {
         guard let title, title.utf8.count <= 1_024 else { return "" }
         let line = title.recipeTrim
@@ -187,7 +411,295 @@ enum SocialReader {
         return ""
     }
 
+    /// An explicit contradiction is different from a network error or an
+    /// unreadable frame. Keep only the verdict until the current read ends.
+    struct Rejections: Sendable {
+        var recipes = false
+        var cafes = false
+        var isEmpty: Bool { !recipes && !cafes }
+
+        func apply(to result: inout SocialFindings) {
+            if cafes { result.cafes = [] }
+            if recipes {
+                result.recipes = []
+                result.captionRecipe = nil
+                result.draftSource = nil
+            }
+        }
+    }
+
+    static func rejections(_ caption: String, _ evidence: [SocialEvidence]) -> Rejections {
+        let text = ([caption] + evidence.prefix(SocialEvidence.blockLimit).map(\.text)).joined(separator: "\n")
+        return .init(recipes: nonfoodInstructions(text), cafes: fictionalVenue(text))
+    }
+
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = []) -> SocialFindings {
+        var result = extract(source: source, caption: caption, supplemental: supplemental)
+        if result.recipes.count <= 1 {
+            readServingAfterVisit(into: &result, source: source, caption: caption, supplemental: supplemental)
+        }
+        if result.recipes.isEmpty, caption.utf8.count <= 8192, supplemental.count <= SocialEvidence.blockLimit,
+           supplemental.reduce(caption.utf8.count, { $0 + $1.text.utf8.count }) <= RecipeReader.limit {
+            readSpokenIntroduction(into: &result, source: source, caption: caption, evidence: supplemental)
+        }
+        SocialMeasuredRecipe.refine(&result, source: source, caption: caption, evidence: supplemental)
+        if !result.isEmpty {
+            let rejected = rejections(caption, supplemental)
+            rejected.apply(to: &result)
+            result.recipes.removeAll(where: unrelatedProduct)
+            SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental)
+            // A label's net weight can be the only parseable quantity
+            // in a post. A package can also appear inside a real recipe.
+            if result.recipes.contains(where: { !$0.drink.hasMethod }) {
+                let text = ([caption] + supplemental.prefix(SocialEvidence.blockLimit).map(\.text)).joined(separator: "\n")
+                if text.recipeContains(#"\b(?:packaging|net (?:weight|wt)|tasting notes|recyclable (?:bag|pouch)|roast date|best before|nutrition facts)\b"#) {
+                    result.recipes.removeAll { !$0.drink.hasMethod && $0.components.isEmpty &&
+                        $0.drink.items.filter { $0.amount != nil }.count <= 1 }
+                }
+            }
+            if result.recipes.isEmpty {
+                result.captionRecipe = nil
+                result.draftSource = nil
+            } else {
+                if let id = result.captionRecipe, !result.recipes.contains(where: { $0.id == id }) {
+                    result.captionRecipe = nil
+                }
+                if !rejected.cafes {
+                    includeVenueClues(in: &result, caption: caption, supplemental: supplemental)
+                }
+            }
+        }
+        return result
+    }
+
+    /// A conversational opening can sound like a second recipe. Retry
+    /// once from the explicit serving when the earlier voice supplied
+    /// no instructions or measurements. Keep every other channel and
+    /// recheck the complete post for contradictions before offering it.
+    private static func readSpokenIntroduction(into result: inout SocialFindings, source: String,
+                                               caption: String, evidence: [SocialEvidence]) {
+        var preamble = Set<Int>()
+        for (index, item) in evidence.enumerated() where item.kind == .speech {
+            let words = item.text.recipeTrim
+            guard item.position <= 12, words.count <= 120,
+                  !words.recipeContains(#"[\d½¼¾]|\b(?:one|two|three|half|quarter|cup|teaspoon|tablespoon|shots?|ounce|grams?|water|instead|correction|rather|versus|second|next)\b"#),
+                  !SocialRecipeDrafts.isInstruction(words) else { return }
+            if words.recipeContains(#"^(?:this is|today (?:i['’]m|we['’]re) making|let['’]s make|here['’]s how to make) "#),
+               let name = servingName(in: words) {
+                guard !preamble.isEmpty, preamble.allSatisfy({ evidence[$0].channel == item.channel }) else { return }
+                let media = evidence.indices.compactMap { preamble.contains($0) ? nil : evidence[$0] }
+                let retry = extract(source: source, caption: caption, supplemental: media)
+                guard retry.recipes.count == 1, var draft = retry.recipes.first,
+                      draft.drink.name.ingredientKey == name.ingredientKey, draft.drink.hasMethod,
+                      draft.drink.items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count >= 2 else { return }
+                draft.warn("Check the amounts and steps from the post.")
+                result.recipes = [draft]
+                result.draftSource = .narration
+                result.incomplete = result.incomplete || retry.incomplete
+                return
+            }
+            guard words.recipeContains(#"\b(?:coffee|tea|drink|morning|day|hello|welcome)\b"#) else { return }
+            preamble.insert(index)
+        }
+    }
+
+    /// A normal heading, a first-person introduction and a narration of
+    /// a visit can describe the same serving. Keep a literal title from
+    /// the speaker. Avoid converting directions, dates and locations into
+    /// flavors, or mistaking a product mention for a recipe.
+    private static func servingName(in sentence: String) -> String? {
+        // Match the first introducing verb. The title itself may end
+        // with a shared verb and noun such as "brew" or "shake".
+        let title = sentence.socialTitleText
+            .replacingOccurrences(of: #"(?i)^.*?\b(?:makes?|making|prepares?|brews?|does|mixes|serves|recreate|recreating|it['’]s|this is|version of)\h+(?:(?:their|an?|my|our|the|your)\h+)?"#,
+                                  with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\h+(?:at|from|after|before|during|like|i (?:had|tried|ordered))\b.*$"#,
+                                  with: "", options: .regularExpression)
+            .socialTitleText
+        guard (3...66).contains(title.count), title.split(separator: " ").count <= 8,
+              title.recipeContains(beverage) || title.recipeContains(SocialRecipeDrafts.drinkHeading),
+              !SocialRecipeDrafts.isInstruction(title),
+              !title.recipeContains(#"[.!?:;#@\d]|\b(?:shop|barista|roasters|visited|order|in|was|the|i|we|you|they|and then|for|menu|price|promo|paid|sponsored|buy|new|sale)\b"#)
+        else { return nil }
+        return title
+    }
+
+    /// Ignore a sales line only when the *other* channels independently
+    /// describe a recipe. Neither a package size nor a menu price is a
+    /// measurement, and the words "add" or "mix" alone prove very little.
+    private static func hasSeparateCard(_ media: [SocialEvidence]) -> Bool {
+        let cards = media.filter { $0.kind != .speech }.flatMap { $0.text.split(whereSeparator: \.isNewline) }
+        guard !cards.contains(where: { String($0).recipeContains(#"[\p{Sc}%]|\b(?:prices?|menu|add[- ]ons?|sample size|off|sale|shipping|small|medium|large)\b"#) })
+        else { return false }
+        let names = Set(cards.compactMap { text -> String? in
+            let portion = RecipePortion.parse(String(text))
+            guard portion.amount != nil, !portion.unit.isEmpty, !portion.name.isEmpty else { return nil }
+            return portion.name.ingredientKey
+        })
+        guard names.count >= 2 else { return false }
+        let actions = media.filter { $0.kind == .speech }.flatMap {
+            $0.text.split(whereSeparator: { ".!?\n".contains($0) }).map { String($0).recipeTrim }
+        }.filter { SocialRecipeDrafts.isInstruction($0) }
+        let words = " " + actions.joined(separator: " ").placeWords + " "
+        return !actions.isEmpty && names.contains { name in
+            name.placeWords.split(separator: " ").contains { $0.count >= 3 && words.contains(" " + $0 + " ") }
+        }
+    }
+
+    /// A creator often introduces a shop, then gives its recipe in the
+    /// remainder of the same sentence. Keep the original words and block
+    /// positions for the venue pass. Only isolate an explicit serving when
+    /// the ordinary reader found no usable title. Never synthesize a name,
+    /// ingredient, method or quantity from the shop or from the directory.
+    private static func readServingAfterVisit(into result: inout SocialFindings, source: String, caption: String,
+                                               supplemental: [SocialEvidence]) {
+        guard !caption.isEmpty, caption.utf8.count <= 8192, supplemental.count <= SocialEvidence.blockLimit,
+              result.recipes.first?.components.isEmpty != false,
+              supplemental.reduce(caption.utf8.count, { $0 + $1.text.utf8.count }) <= RecipeReader.limit
+        else { return }
+        let heading = String(caption.prefix(while: { !$0.isNewline }))
+        guard heading.count <= 300 else { return }
+        let ad = caption.recipeContains(#"\b(?:sponsor(?:ed)?|promo code|ad|paid partnership|discount|on sale|ordered online|coupon|affiliate)\b"#)
+        let tutorial = heading.recipeContains(#"\b(?:how to|how (?:we|i) (?:make|brew)|copy|recreate|try (?:it|this) at home)\b"#)
+        let visit = heading.asciiCafe.recipeContains(#"📍|\b(?:at|from|in|visited|order|shop|barista|owner|roasters)\b"#)
+        guard ad || tutorial || visit else { return }
+        let list = caption.recipeContains(#"\b(?:menu|prices?|order now|sold out)\b"#)
+        if list && !tutorial { return }
+        var input = caption
+        var changed = false
+        let titles = heading.split(whereSeparator: { ".!?".contains($0) }).compactMap { servingName(in: String($0)) }
+        if ad {
+            guard result.recipes.isEmpty, let title = servingName(in: heading), !caption.contains("://"),
+                  !caption.recipeContains(#"\d\h*(?:ml|g|oz|grams?|cups?|tsp|tbsp|shots?|doses?)\b"#),
+                  hasSeparateCard(supplemental) else { return }
+            input = title
+            changed = true
+        } else if titles.count == 1, let title = titles.first, title != heading.socialTitleText,
+                  !heading.recipeContains(#"\d|[½¼¾⅓⅔]"#) {
+            input = title + String(caption.dropFirst(heading.count))
+            changed = true
+        } else if tutorial, !caption.contains("\n"), !heading.recipeContains(#"\d|[½¼¾⅓⅔]"#) {
+            input = ""
+            changed = true
+        }
+        // Keep each step in its own timeline block. A title spoken at
+        // the start of a step is evidence in its own right.
+        let media = supplemental.map { part -> SocialEvidence in
+            guard part.kind == .speech, part.text.utf8.count <= 1600 else { return part }
+            var body = part.text.replacingOccurrences(
+                of: #"(?i)^(?:at|from|when (?:i|we) visited)\h+[^.!?\n\d]{3,140}?\h+(?:(?:i|we)\h+(?:learned|was taught|were taught)|(?:they|the barista)\h+(?:taught|showed)\h+(?:me|us))\h+(?:how\h+)?to\h+"#,
+                with: "", options: .regularExpression)
+            if input.isEmpty, let end = body.firstIndex(where: { ".!?".contains($0) }),
+               let title = servingName(in: String(body[..<end])) {
+                let directions = String(body[body.index(after: end)...]).recipeTrim
+                if SocialRecipeDrafts.isInstruction(directions) {
+                    input = title
+                    body = directions
+                }
+            }
+            body = body.replacingOccurrences(of: #"(?i)^at home[, ]+(?:(?:i|we)\h+)?"#, with: "", options: .regularExpression)
+            guard body != part.text, SocialRecipeDrafts.isInstruction(body) else { return part }
+            changed = true
+            return SocialEvidence(kind: .speech, position: part.position, text: body, channel: part.channel)
+        }
+        if !changed, !supplemental.isEmpty,
+           !result.cafes.isEmpty || caption.recipeContains(#"\b(?:order|ordered|visit(?:ed)?|barista|owner|recipe)\b.{0,44}\b(?:from|at)\b"#),
+           !caption.contains("\n"), !caption.recipeContains(#"\d|[½¼¾⅓⅔]"#),
+           supplemental.contains(where: { block in
+               block.text.split(whereSeparator: { ".!\n".contains($0) }).first
+                   .map { String($0).recipeTrim.recipeContains(beverage) } == true
+           }) {
+            input = ""
+            changed = true
+        }
+        guard changed else { return }
+        let serving = extract(source: source, caption: input, supplemental: media)
+        guard serving.recipes.count == 1, var draft = serving.recipes.first,
+              draft.drink.name.recipeContains(beverage) || draft.drink.name.recipeContains(SocialRecipeDrafts.drinkHeading),
+              draft.drink.hasMethod,
+              draft.drink.items.filter({ $0.amount != nil }).count >= 2 else { return }
+        if let previous = result.recipes.first {
+            guard previous.components.isEmpty, previous.drink.items.count == draft.drink.items.count,
+                  zip(previous.drink.items, draft.drink.items).allSatisfy({
+                      $0.name.ingredientKey == $1.name.ingredientKey && $0.unit == $1.unit && $0.amount == $1.amount
+                  }) else { return }
+            for warning in previous.warnings { draft.warn(warning) }
+        }
+        draft.warn(ad || list ? "Check the recipe separately from the offer." : "Check the recipe alongside the cafe details.")
+        result.recipes = [draft]
+        result.captionRecipe = nil
+        result.draftSource = nil
+        result.incomplete = result.incomplete || serving.incomplete
+    }
+
+    /// The formatted drink readers can finish before the line-oriented
+    /// place reader. A shop must have its own evidence. Never send a drink
+    /// title, a package label or an ingredient list to the directory.
+    private static func includeVenueClues(in findings: inout SocialFindings, caption: String,
+                                          supplemental: [SocialEvidence]) {
+        let drinks = Set(findings.recipes.map { $0.drink.name.placeWords })
+        var seen = Set(findings.cafes.map { $0.query.placeWords })
+        func include(_ shop: SocialCafe) {
+            guard !drinks.contains(shop.name.placeWords),
+                  !shop.name.hasRecipeAction, !shop.city.isEmpty,
+                  !findings.cafes.contains(where: {
+                      $0.name.placeWords == shop.name.placeWords && $0.city.townKey == shop.city.townKey &&
+                          ($0.area.isEmpty || shop.area.isEmpty || $0.area.townKey == shop.area.townKey)
+                  }),
+                  seen.insert(shop.query.placeWords).inserted else { return }
+            guard findings.cafes.count < 24 else { findings.incomplete = true; return }
+            var pin = shop
+            pin.requiresLocationConfirmation = true
+            // The line parser can already have kept the name from the
+            // first row of this same card. Complete that one empty pin.
+            let empty = findings.cafes.indices.filter {
+                let row = findings.cafes[$0]
+                // An unlocated pin suppresses implicit nearby searches
+                // until we have a town. That flag is not a user choice.
+                return row.name.placeWords == pin.name.placeWords && row.area.isEmpty &&
+                    row.city.isEmpty && row.tip.isEmpty && row.tag == nil && !row.hasAddressToReview &&
+                    !row.confirmedManually && row.selectedID == nil
+            }
+            if empty.count == 1, let index = empty.first {
+                findings.cafes[index] = pin
+                return
+            }
+            findings.cafes.append(pin)
+        }
+        var budget = RecipeReader.limit
+        var sources = [SocialEvidence]()
+        if let card = SocialCafeTag.captionAddress(caption) { include(card) }
+        func inspect(_ text: String, kind: SocialEvidence.Kind?) {
+            guard text.utf8.count <= budget else { return }
+            budget -= text.utf8.count
+            let text = text.asciiCafe
+            guard text.recipeContains(#"📍|\b(?:cafe|coffee|coffeehouse|coffeeshop|roasters|roastery|espresso|location)\b"#),
+                  !text.recipeContains(#"\b(?:sponsored by|presented by|paid partnership|promo code)\b"#) else { return }
+            let rows = text.split(whereSeparator: \.isNewline).prefix(80).map { String($0).recipeTrim }
+            if kind != .speech, let card = SocialCafeTag.addressCard(rows, city: nil, coffeeContext: false) {
+                include(card)
+                return
+            }
+            for line in rows where line.utf8.count <= 900 &&
+                line.recipeContains(#"📍|^(?:location|cafe|coffee shop)\s*:|\b(?:cafe|coffee|roasters|roastery|coffeehouse)(?:\s+in\s+|\s*[,|·—–])"#) {
+                if let place = cafe(line: line, city: "", inRoundup: false, coffeeContext: true) { include(place) }
+            }
+        }
+        inspect(caption, kind: nil)
+        for item in supplemental.prefix(SocialEvidence.blockLimit) {
+            guard budget > 0 else { break }
+            let before = budget
+            inspect(item.text, kind: item.kind)
+            if budget < before { sources.append(item) }
+        }
+        if findings.cafes.isEmpty, let introduction = SocialCafeTag.locationClue(
+            nil, caption: caption, evidence: sources, introductionOnly: true
+        ), SocialCafeTag.isShopName(introduction.name) || introduction.name.placeWords.hasSuffix(" espresso") {
+            include(introduction)
+        }
+    }
+
+    private static func extract(source: String, caption: String, supplemental: [SocialEvidence]) -> SocialFindings {
         let link = SocialPostLink(source)?.url.absoluteString ?? ""
         var findings = SocialFindings()
         if !link.isEmpty, let drafts = SocialRecipeDrafts.read(source: link, caption: caption, evidence: supplemental) {
@@ -212,7 +724,7 @@ enum SocialReader {
         var lastCafe: Int?
         var total = 0
         var seen: Set<String> = []
-        var text: [(line: String, fromMedia: Bool)] = []
+        var text: [(line: String, block: Int)] = []
         var drinkUsesMedia = false
         let structured = SocialVisualEvidence.listedRecipe(caption) ?? SocialVisualEvidence.compactDrink(caption)
         if structured != nil, !supplemental.isEmpty {
@@ -223,15 +735,16 @@ enum SocialReader {
                 return compare(written, with: supplemental, source: source)
             }
         }
-        let blocks = [structured?.joined(separator: "\n") ?? caption] + supplemental.prefix(80).map { part in
+        let blocks = [structured?.joined(separator: "\n") ?? caption] + supplemental.prefix(SocialEvidence.blockLimit).map { part in
             part.kind == .speech ? spoken(part.text) : part.text
         }
-        if supplemental.count > 80 { findings.incomplete = true }
+        if supplemental.count > SocialEvidence.blockLimit { findings.incomplete = true }
         for (blockIndex, block) in blocks.enumerated() {
+            let start = text.count
             for sourceLine in block.split(whereSeparator: \.isNewline) {
                 let line = String(sourceLine).recipeTrim
                 if line.isEmpty { continue }
-                if line.utf8.count > 900 || text.count >= 200 || total + line.utf8.count > RecipeReader.limit {
+                if line.utf8.count > 900 || text.count >= 512 || total + line.utf8.count > RecipeReader.limit {
                     findings.incomplete = true
                     continue
                 }
@@ -243,9 +756,9 @@ enum SocialReader {
                 }
                 if seen.contains(line.ingredientKey) { continue }
                 total += line.utf8.count
-                text.append((line, blockIndex != 0))
+                text.append((line, blockIndex))
             }
-            if blocks.count > 1 { seen.formUnion(text.map { $0.line.ingredientKey }) }
+            if blocks.count > 1 { seen.formUnion(text[start...].map { $0.line.ingredientKey }) }
         }
 
         func finishDrink() {
@@ -274,10 +787,21 @@ enum SocialReader {
             findings.recipes.append(draft)
         }
 
-        for (raw, fromMedia) in text {
+        // The caption may be just a venue label. The order can be spoken
+        // or visible on a slide. Never join fragments of different names.
+        let coffeeContext = text.contains { SocialCafeTag.hasCoffeeContext($0.line) }
+        var lastBlock = 0
+        for (raw, block) in text {
+            let fromMedia = block != 0
+            if block != lastBlock {
+                // A heading can describe multiple slides. An order tip
+                // belongs only to the stop on the same slide or utterance.
+                lastCafe = nil
+                lastBlock = block
+            }
             let line = raw.replacingOccurrences(of: #"(?i)https?://\S+"#, with: "", options: .regularExpression).recipeTrim
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("@") { continue }
-            if let town = line.recipeGroups(#"^(?:coffee crawl|coffee shops|cafes|coffee spots|where to get coffee|matcha spots)(?:\s+in|\s*:|\s+·)\s+(.{2,75})$"#).first {
+            if let town = roundupTown(line) {
                 finishDrink()
                 context = town
                 inRoundup = true
@@ -288,7 +812,8 @@ enum SocialReader {
                 lastCafe = nil
                 continue
             }
-            if let place = cafe(line: line, city: context, inRoundup: inRoundup) {
+            if var place = cafe(line: line, city: context, inRoundup: inRoundup, coffeeContext: coffeeContext) {
+                if fromMedia { place.requiresLocationConfirmation = true }
                 finishDrink()
                 guard findings.cafes.count < 24 else { findings.incomplete = true; continue }
                 if let old = findings.cafes.firstIndex(where: { $0.query.ingredientKey == place.query.ingredientKey }) {
@@ -329,7 +854,7 @@ enum SocialReader {
             draft.warn("Check the amounts and steps from the post.")
             findings.recipes.append(draft)
         }
-        for part in supplemental.prefix(80) where part.kind != .speech {
+        for part in supplemental.prefix(SocialEvidence.blockLimit) where part.kind != .speech {
             for place in SocialVisualEvidence.overlays(in: part.text) {
                 if let index = findings.cafes.firstIndex(where: { $0.name.ingredientKey == place.name.ingredientKey }) {
                     if findings.cafes[index].tip.isEmpty,
@@ -340,6 +865,18 @@ enum SocialReader {
                     findings.cafes.append(place)
                 }
                 findings.incomplete = true
+            }
+        }
+        SocialRecipeDrafts.reconcile(&findings, source: link, caption: caption, evidence: supplemental)
+        if findings.recipes.isEmpty, let address = SocialCafeTag.captionAddress(caption) {
+            if findings.cafes.isEmpty {
+                findings.cafes = [address]
+            } else if let index = findings.cafes.firstIndex(where: {
+                $0.tag == nil && $0.city.isEmpty && $0.area.isEmpty && $0.name.placeWords == address.name.placeWords
+            }) {
+                var detailed = address
+                detailed.tip = findings.cafes[index].tip
+                findings.cafes[index] = detailed
             }
         }
         if findings.recipes.count > 1 {
@@ -395,7 +932,7 @@ enum SocialReader {
         // Check even a single spoken amount without a title. Preserve both
         // the written serving and any different dose in its homemade batch.
         var remaining = RecipeReader.limit
-        for item in media.prefix(80) {
+        for item in media.prefix(SocialEvidence.blockLimit) {
             guard item.text.utf8.count <= remaining else { result.incomplete = true; break }
             remaining -= item.text.utf8.count
             if item.kind == .speech {
@@ -409,6 +946,7 @@ enum SocialReader {
                 result.recipes[0].warn("Check the amount of \(first.name) against the video.")
             }
         }
+        SocialRecipeDrafts.flagConflicts(in: &result.recipes[0], evidence: media)
         if result.incomplete || !result.cafes.isEmpty || result.recipes.count != 1 || result.recipes[0].warnings.count > 1 {
             result.captionRecipe = nil
         }
@@ -531,45 +1069,89 @@ enum SocialReader {
             words.recipeContains(#"\b(?:found|visited|discovered|feels?|felt|loved|amazing|prettiest|dreamiest|favorite|favourite)\b"#)
     }
 
-    private static func cafe(line: String, city: String, inRoundup: Bool) -> SocialCafe? {
+    private static func roundupTown(_ line: String) -> String? {
+        let prefix = #"^(?:(?:my |our )?(?:favorite|favourite|best|top) )?(?:\d{1,2} )?"#
+        let heading = #"(?:coffee crawl|coffee shops|cafes|coffee spots|where to get coffee|matcha spots)(?: to (?:try|visit))?"#
+        let town = #"(?:\s+in|\s*:|\s+·)\s+(.{2,60}?)[.!:]*$"#
+        return line.asciiCafe.recipeGroups(prefix + heading + town).first.flatMap(SocialCafeTag.printedTown)
+            ?? SocialVenueTimeline.guideHeading(line)
+    }
+
+    private static func cafe(line: String, city: String, inRoundup: Bool, coffeeContext: Bool) -> SocialCafe? {
         let line = line.asciiCafe
-        let marker = #"^(?:📍\s*|(?:cafe|coffee shop|coffee spot|location)\s*:\s*)"#
-        let numbered = #"^\s*\d{1,2}[.)]\s+"#
-        let explicit = line.recipeContains(marker)
-        let listItem = inRoundup && line.recipeContains(numbered)
-        var clue = line
-        if !explicit && !listItem {
-            clue = String(line.prefix { $0 != "#" && $0 != "@" }).recipeTrim
-            if let end = clue.range(of: #"(?i)\s+(?:is|was|has|had|feels|felt|offers|serves|makes|opened|opens|where|which)\s+|[.!?]\s+"#,
-                                    options: .regularExpression) {
-                clue = String(clue[..<end.lowerBound])
+        // A numbered guide can introduce the location before the shop.
+        // Bind it to this entry only. It is not a city heading for other
+        // cards, and a guide title alone cannot name a business.
+        if line.contains(where: \.isNumber), line.count <= 170 {
+            let fields = line.recipeGroups(#"^(.{2,60}?)\s+(?:cafes?|coffee)(?:\s+(?:shops?|spots?|stops?|guide|walk|tour))?\s+(?:#|no\.?\s*)?\d{1,3}\s*[|:•·–—-]\s*(.{2,72})$"#)
+            if fields.count == 2, let town = SocialCafeTag.printedTown(fields[0]),
+               city.isEmpty || city.townKey == town.townKey,
+               let name = SocialCafeTag.businessLabel(fields[1]), SocialCafeTag.displayName(name),
+               SocialCafeTag.isShopName(name), !name.hasRecipeAction {
+                var shop = SocialCafe(name: name, city: town)
+                shop.tag = .init(street: "", district: "", alternateName: nil, cityOnly: true)
+                shop.requiresLocationConfirmation = true
+                return shop
             }
-            clue = clue.trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
         }
-        let namedShop = clue.recipeContains(#"^.{1,70}\b(?:cafe|coffee(?: shop| house)?|roasters|coffeehouse)\s*(?:[|·—–,]| in )\s*.{2,72}$"#)
-        guard explicit || listItem || namedShop, !line.recipeContains(#"^\d+\s*(?:ml|oz|g|tsp|tbsp|shots?)\b"#) else { return nil }
-        let body = clue.replacingOccurrences(of: numbered, with: "", options: .regularExpression)
-            .replacingOccurrences(of: "(?i)" + marker, with: "", options: .regularExpression)
-        var pieces = body.components(separatedBy: CharacterSet(charactersIn: "|·—–,"))
+        let marker = line.range(of: #"(?i)📍\s*|\b(?:cafe|coffee shop|coffee spot|location)\s*:\s*"#,
+                                options: .regularExpression)
+        let explicit = marker != nil
+        let numbered = #"^(?:\d{1,2}[.)]|\d\uFE0F?\u20E3|[•●▪–—-])\s+"#
+        let body = line.replacingOccurrences(of: numbered, with: "", options: .regularExpression)
+        let listed = body != line
+        let listItem = inRoundup && listed
+        var clue = marker.map { String(line[$0.upperBound...]) } ?? body
+        clue = String(clue.prefix { $0 != "#" && !$0.unicodeScalars.contains { $0.properties.isEmojiPresentation } }).recipeTrim
+        if let end = clue.range(of: #"(?i)\s+(?:is|was|has|had|feels|felt|offers|serves|makes|opened|opens|where|which)\s+|(?<!\bst)(?<!\bmt)(?<!\bft)[.!?]\s+"#,
+                                options: .regularExpression) {
+            clue = String(clue[..<end.lowerBound])
+        }
+        clue = clue.trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+        guard !clue.isEmpty, !clue.contains("@"), !clue.recipeContains(#"www\.|://|\d[.,]\d"#) else { return nil }
+        if explicit, let start = clue.range(of: " ("), clue.hasSuffix(")") {
+            let locality = String(clue[start.upperBound...].dropLast())
+            guard locality.components(separatedBy: ",").allSatisfy({
+                SocialCafeTag.printedTown($0.recipeTrim) != nil
+            }) else { return nil }
+            clue = String(clue[..<start.lowerBound]) + ", " + locality
+        }
+        if !explicit && !listItem && !clue.recipeContains(#"\b(?:cafe|coffee|espresso|roasters|roastery|coffeeshop|coffeehouse|cafeter[ií]a)\b"#) {
+            return nil
+        }
+        var pieces = clue.components(separatedBy: CharacterSet(charactersIn: "|·•∙—–,"))
             .map(\.recipeTrim).filter { !$0.isEmpty }
-        if pieces.count == 1 {
-            let split = body.recipeGroups(#"^(.{1,80}?)\s+(?:in|[-])\s+(.{2,72})$"#)
-            if !split.isEmpty { pieces = split }
+        if let first = pieces.first {
+            let split = first.recipeGroups(#"^(.{1,72}?)\s+(?:in|-)\s+(.{2,60})$"#)
+            if !split.isEmpty { pieces.replaceSubrange(0...0, with: split) }
         }
-        guard !pieces.isEmpty, pieces.count <= 4, pieces.allSatisfy({ $0.count <= 90 }),
-              pieces[0].contains(where: \.isLetter), !pieces[0].hasRecipeAction,
-              !pieces[0].recipeContains(#"\b(cocktail|hotel|restaurant|nightclub|bar|pub)\b"#),
-              explicit || listItem || pieces.count >= 2 else { return nil }
-        let name = pieces.removeFirst()
-        let location = city.isEmpty ? pieces.popLast() ?? "" : city
+        guard (1...4).contains(pieces.count), let name = SocialCafeTag.businessLabel(pieces.removeFirst()) else { return nil }
+        let shopName = SocialCafeTag.isShopName(name)
+        let shopMarker = marker.map { String(line[$0]).recipeContains(#"^(?:cafe|coffee)"#) } == true
+        let pinInGuide = inRoundup && explicit && !city.isEmpty && SocialCafeTag.displayName(name)
+        guard listItem || shopMarker || pinInGuide || (shopName && (explicit || !pieces.isEmpty)) ||
+                (explicit && !pieces.isEmpty && (inRoundup || coffeeContext))
+        else { return nil }
+        // An unlabeled sentence has no pin or list structure vouching
+        // for either field. Never forward its trailing prose as a town.
         if !explicit && !listItem {
-            guard !isCafeCommentary(name), name.split(separator: " ").count <= 7,
-                  !location.isEmpty, location.split(separator: " ").count <= 6,
-                  !location.recipeContains(#"\b(?:it|we|i|they|you|like|my|also|went|could|would|and then)\b"#)
-            else { return nil }
+            // Without a city heading, every list item must stand on its
+            // own as a named shop and locality, never a numbered direction.
+            guard SocialCafeTag.displayName(name), !listed || !name.hasRecipeAction,
+                  pieces.allSatisfy({ SocialCafeTag.printedTown($0) != nil }) else { return nil }
+        } else {
+            guard pieces.allSatisfy({ SocialCafeTag.localityLabel($0) != nil }) else { return nil }
         }
-        if pieces.last?.ingredientKey == location.ingredientKey { pieces.removeLast() }
-        return .init(name: name, city: location, area: pieces.joined(separator: ", "))
+        let location = city.isEmpty ? pieces.popLast() ?? "" : city
+        if pieces.last?.placeWords == location.placeWords { pieces.removeLast() }
+        guard name.placeWords != location.placeWords else { return nil }
+        var result = SocialCafe(name: name, city: location, area: pieces.joined(separator: ", "))
+        if location.isEmpty { result.directoryChecked = true }
+        if location.isEmpty || pinInGuide || (listed && (!inRoundup || !line.recipeContains(#"^\d"#))) || (explicit && !shopMarker && !shopName) ||
+            (marker?.lowerBound ?? line.startIndex) != line.startIndex {
+            result.requiresLocationConfirmation = true
+        }
+        return result
     }
 
     private static func drink(from lines: [String], link: String) -> RecipeImport? {

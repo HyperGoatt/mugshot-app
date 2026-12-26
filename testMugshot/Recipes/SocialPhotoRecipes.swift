@@ -13,72 +13,107 @@ enum SocialPhotoRecipes {
             number = evidence.position
             rows = evidence.text.split(whereSeparator: \.isNewline).prefix(60).compactMap { line in
                 let text = String(line).recipeTrim
-                guard !text.isEmpty, text.count <= 180, !SocialVisualEvidence.isInterfaceLabel(text) else { return nil }
+                guard !text.isEmpty, text.count <= 180, !SocialVisualEvidence.isInterfaceLabel(text),
+                      !text.recipeContains(#"^(?:ingredients?|directions|steps|method|instructions|ingredientes|preparación)\s*:?$"#)
+                else { return nil }
                 return text.replacingOccurrences(of: #"^[•·–—-]\s*"#, with: "", options: .regularExpression)
-            }
+            }.flatMap(SocialVisualEvidence.measuredColumns)
         }
+    }
+
+    /// The subject of a collection is the named preparation. Drinks after
+    /// "for" are suggestions for how to use it, not competing card titles.
+    static func collectionKind(_ caption: String, cover: String) -> String? {
+        let first = caption.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let heading = cover.split(whereSeparator: \.isNewline).prefix(5).joined(separator: " ")
+        for line in [first, heading] {
+            let topic = String(line.prefix(200)).recipeTrim
+            let terms = topic.recipeGroups(#"^(.{0,60}?)\b(syrup|sauce|foam|concentrate|topping|mix)(s|es)?\b(?:\h+(?:recipes?|ideas|collection|flavou?rs?))?(?=\h+for\b|\h*[.!?#,:]|\h*$)"#)
+            guard terms.count == 3, !terms[0].recipeContains(#"\b(?:with|using|plus|instead|and|without|buy|store|shop|order|sale|discount)\b"#),
+                  !terms[2].isEmpty || topic.recipeContains(#"\b(?:recipes?|ideas|collection|flavou?rs?|for)\b"#)
+            else { continue }
+            return terms[1].capitalized
+        }
+        return nil
     }
 
     static func read(_ caption: String, slides: [SocialEvidence]) -> [RecipeImport] {
         guard !slides.isEmpty, slides.count <= 10, slides.allSatisfy({ $0.text.utf8.count <= 3200 }),
               zip(slides, slides.dropFirst()).allSatisfy({ $0.position < $1.position }) else { return [] }
         let pages = slides.map(Slide.init)
-        let intro = caption + "\n" + (pages.first?.rows.joined(separator: " ") ?? "")
-        let syrup = intro.recipeContains(#"\bsyrups?\b"#)
-        var parts: [RecipePart] = []
-        for (index, slide) in pages.enumerated() {
-            guard var part = card(slide.rows, syrup: syrup) else { continue }
-            if index + 1 < pages.count, pages[index + 1].number == slide.number + 1 {
-                let next = pages[index + 1].rows
-                if let first = next.first, isAction(first), card(next, syrup: syrup) == nil {
-                    part.steps += method(next)
-                }
+        let kind = collectionKind(caption, cover: slides.first?.text ?? "")
+        let cards = pages.flatMap { Self.cards(on: $0, kind: kind) }
+        var drafts = [RecipeImport]()
+        for index in cards.indices {
+            guard var part = cards[index].part else { continue }
+            // Only an uninterrupted sequence of method pages belongs to a
+            // card. An unrelated page ends the method, even when later
+            // pages contain perfectly good cooking instructions.
+            for next in cards.indices.dropFirst(index + 1) {
+                let page = cards[next].page
+                guard slides.first?.kind == .slide, cards[next].part == nil, page.number == cards[next - 1].page.number + 1,
+                      let first = page.rows.first, isAction(first) else { break }
+                let extra = method(page.rows)
+                guard !extra.isEmpty, part.steps.count + extra.count <= 32 else { break }
+                part.steps += extra
             }
-            if syrup, part.hasMethod, caption.recipeContains(#"\bstrain after cooling\b"#),
-               !part.steps.contains(where: { $0.recipeContains(#"\bstrain\b"#) }) {
-                let storage = part.steps.last?.recipeGroups(#"^(.*?\bcool.*?)\s+and\s+(store .*)$"#) ?? []
-                if storage.count == 2 {
-                    part.steps.removeLast()
-                    part.steps.append(sentence(storage[0]))
-                    part.steps.append(sentence("Strain and " + storage[1]))
-                } else {
-                    part.steps.append("Strain after cooling.")
-                }
+            // Caption advice has no implicit scope across a carousel. An
+            // explicit heading can attach a note to one named recipe only.
+            for step in captionSteps(caption, for: part.name) where !part.steps.contains(step) && part.steps.count < 32 {
+                part.steps.append(step)
             }
-            guard !parts.contains(where: { $0.name.ingredientKey == part.name.ingredientKey }) else { continue }
-            parts.append(part)
-            if parts.count == 8 { break }
+            guard kind != nil || SocialRecipeDrafts.supportsCardName(part) else { continue }
+            if let old = drafts.firstIndex(where: { $0.drink.name.ingredientKey == part.name.ingredientKey }) {
+                SocialRecipeDrafts.compareCard(part, to: &drafts[old])
+                continue
+            }
+            guard drafts.count < 8 else { break }
+            var item = RecipeImport(drink: part)
+            item.asComponent = part.name.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#)
+            if slides.first?.kind == .frame { item.warn("Check the amounts and steps from the video.") }
+            else { item.warn(part.hasMethod ? "Check the amounts and steps from the photos." : "The photos didn’t show clear steps. Check the ingredients.") }
+            drafts.append(item)
         }
-        if !parts.isEmpty {
-            return parts.map { part in
-                var item = RecipeImport(drink: part)
-                item.asComponent = part.name.recipeContains(#"\b(?:syrup|sauce|foam|mix)$"#)
-                item.warn(part.hasMethod ? "Check the amounts and steps from the photos." : "The photos didn’t show clear steps. Check the ingredients.")
-                return item
-            }
-        }
+        if !drafts.isEmpty { return drafts }
         if let recipe = sequence(caption, pages: pages) { return [recipe] }
         return []
     }
 
+    private static func captionSteps(_ caption: String, for title: String) -> [String] {
+        guard caption.utf8.count <= 8192, caption.contains(":") else { return [] }
+        let directions = caption.split(whereSeparator: \.isNewline).prefix(32).compactMap { row -> String? in
+            let pair = String(row).recipeTrim.recipeGroups(#"^(?:for (?:the )?)?([^:]{2,70}):\h*(.{2,240})$"#)
+            guard pair.count == 2, pair[0].ingredientKey == title.ingredientKey,
+                  isAction(pair[1]), !pair[1].contains(":") else { return nil }
+            return pair[1]
+        }
+        return method(directions)
+    }
+
     private static func portion(_ raw: String) -> RecipePortion? {
         let line = raw.trimmingCharacters(in: CharacterSet(charactersIn: " ,;™®©"))
-            .replacingOccurrences(of: #"(?i)(\d|[½¼¾⅛⅓⅔])\s*c\.?\s+"#, with: "$1 cup ", options: .regularExpression)
-        let item = RecipePortion.parse(line)
-        guard item.amount != nil, !item.isMeasuredVessel, item.name.count <= 70,
+        guard let item = SocialRecipeDrafts.listedAmount(line),
+              !item.isMeasuredVessel, !SocialRecipeDrafts.isNutrient(item), item.name.count <= 70,
               item.name.recipeContains(#"^[\p{L}][\p{L}\p{M} '’.-]{1,69}$"#),
               !item.name.recipeContains(#"^(?:minutes?|mins?|seconds?|hours?|degrees?|servings?|steps?)\b"#)
         else { return nil }
         return item
     }
 
-    private static func card(_ rows: [String], syrup: Bool) -> RecipePart? {
-        guard rows.count >= 3 else { return nil }
+    /// A creator can put multiple recipes on one picture. Only a named
+    /// heading with a measured list can open a new card. Never scan past
+    /// the next such heading while collecting preparation instructions.
+    private static func cards(on page: Slide, kind: String?) -> [(page: Slide, part: RecipePart?)] {
+        let rows = page.rows
+        var cards: [(page: Slide, part: RecipePart?)] = []
+        guard rows.count >= 3 else { return [(page, nil)] }
+        var methodStart = 0
         for start in 1..<(rows.count - 1) {
+            guard start > methodStart else { continue }
             let heading = rows[start - 1]
             guard heading.recipeContains(#"^[\p{L}][\p{L} '&’.-]{1,49}$"#),
-                  !heading.recipeContains(#"\b(?:ingredients?|method|directions|serves|www|https?)\b"#),
-                  syrup || heading.recipeContains(#"\b(?:syrup|foam|latte|sauce|mocha|coffee|tea|matcha)$"#)
+                  !heading.recipeContains(#"\b(?:ingredients?|method|directions|serves|www|https?|visit|save|store|buy|available|shop|online|sale|discount|subscribe|follow|flavou?rs?|recipes?)\b|\.[a-z]{2,8}$"#),
+                  heading.split(separator: " ").count <= 6, !isAction(heading)
             else { continue }
             var items: [RecipePortion] = []
             for line in rows.dropFirst(start).prefix(24) {
@@ -86,40 +121,46 @@ enum SocialPhotoRecipes {
                 items.append(item)
             }
             guard items.count >= 2, items.contains(where: { !$0.unit.isEmpty }) else { continue }
-            let suffix = syrup && !heading.recipeContains(#"\bsyrup$"#) ? " Syrup" : ""
-            return RecipePart(name: heading.capitalized + suffix, items: items,
-                              steps: method(Array(rows.dropFirst(start + items.count))))
+            var suffix = ""
+            if let kind, !heading.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#) {
+                suffix = " " + kind
+            }
+            if let last = cards.indices.last {
+                cards[last].part?.steps = method(Array(rows[methodStart..<(start - 1)]))
+            }
+            cards.append((page, RecipePart(name: heading.capitalized + suffix, items: items)))
+            methodStart = start + items.count
         }
-        return nil
+        guard let last = cards.indices.last else { return [(page, nil)] }
+        cards[last].part?.steps = method(Array(rows.dropFirst(methodStart)))
+        return cards
     }
 
     private static func isAction(_ line: String) -> Bool {
-        line.recipeContains(#"^(?:bring|heat|combine|stir|mix|add|simmer|boil|turn|bake|roast|toast|cook|grind|remove|mash|strain|steep|cool|let|keep|store|pour|brew|serve|blend|whisk|shake)\b"#)
-    }
-
-    private static func sentence(_ text: String) -> String {
-        let phrase = text.recipeTrim
-        guard !phrase.isEmpty else { return "" }
-        let end = phrase.last.map { ".?!".contains($0) } == true ? "" : "."
-        return phrase.prefix(1).uppercased() + phrase.dropFirst() + end
+        SocialRecipeDrafts.isInstruction(line) ||
+            line.recipeContains(#"^(?:turn|bake|roast|toast|cook|grind|remove|mash|let|keep|store|top)\b"#)
     }
 
     private static func method(_ rows: [String]) -> [String] {
         var steps = [String]()
         for line in rows.prefix(20) {
-            let phrase = line.replacingOccurrences(of: #"(\d)(mins?\b)"#, with: "$1 $2", options: .regularExpression)
+            guard let text = SocialRecipeDrafts.methodText(line) else { continue }
+            let phrase = text.replacingOccurrences(of: #"(?i)(\d)(mins?|minutes?|secs?|seconds?)\b"#,
+                                                   with: "$1 $2", options: .regularExpression)
             if isAction(phrase) {
                 steps.append(phrase)
-            } else if let previous = steps.last, previous.count + phrase.count < 320 {
-                if phrase.recipeContains(#"^(?:at \d|for \d|until |stirring |over |then |and )"#) {
-                    let prior = previous.replacingOccurrences(of: #"\s+(?:il|in|at)$"#, with: "", options: .regularExpression)
-                    steps[steps.count - 1] = prior + (phrase.recipeContains("^stirring ") ? ", " : " ") + phrase
-                } else if phrase.recipeContains(#"^preheated oven\.?$"#), previous.recipeContains(#"^bake .+ at \d"#) {
-                    steps[steps.count - 1] = previous.replacingOccurrences(of: " at ", with: " in a preheated oven at ")
-                }
+            } else if let previous = steps.last, previous.count + phrase.count < 320,
+                      !previous.recipeContains(#"[.!?]$"#),
+                      phrase.recipeContains(#"^(?:at \d|for |until |stirring |over |then |and |to |in )"#) {
+                let join = phrase.recipeContains(#"^stirring\b"#) && !previous.hasSuffix(",") ? ", " : " "
+                // Vertical separators beside an OCR line can resemble
+                // isolated bars or letters. Never alter a dose or a digit.
+                let prior = phrase.recipeContains(#"^at \d"#) ?
+                    previous.replacingOccurrences(of: #"\h+[IiLl|]{2,3}$"#, with: "", options: .regularExpression) : previous
+                steps[steps.count - 1] = prior + join + phrase
             }
         }
-        return steps.map(sentence)
+        return steps.map(SocialRecipeDrafts.sentence)
     }
 
     private static func sequence(_ caption: String, pages: [Slide]) -> RecipeImport? {
@@ -132,25 +173,28 @@ enum SocialPhotoRecipes {
         var gaps = false
         for (index, slide) in pages.dropLast().enumerated() {
             if slide.number != index + 1 { gaps = true }
-            // A brand printed on a container is often above the recipe text.
-            let rows = slide.rows.filter { !($0.count <= 10 && $0.count > 1 && $0 == $0.uppercased() && $0.recipeContains("^[A-Z]+$")) }
+            // A short uppercase line can be an ingredient or an action.
+            // Discard a leading package label only when the rest of the
+            // card independently supplies the entire ingredient.
+            var rows = slide.rows
+            if rows.count > 1, let first = rows.first, first.recipeContains(#"^[A-Z]{2,10}$"#),
+               first == first.uppercased(), !isAction(first), storyItem(first) == nil,
+               storyItem(rows.dropFirst().joined(separator: " ")) != nil {
+                rows.removeFirst()
+            }
             guard (1...5).contains(rows.count) else { gaps = true; continue }
             let actions = rows.filter { $0.recipeContains(#"^(?:blend|shake|whisk|stir|mix|froth)\.?$"#) }
-            let field = rows.filter { !actions.contains($0) }.joined(separator: " ")
-                .replacingOccurrences(of: #"(?i)^(?:if you |then )?(?:add|pour in|use|top with)\s+"#, with: "", options: .regularExpression)
+            let phrase = rows.filter { !actions.contains($0) }.joined(separator: " ")
+            let field = phrase.replacingOccurrences(of: #"(?i)^(?:if you |then )?(?:add|pour in|use|top with)\s+"#, with: "", options: .regularExpression)
             if let item = storyItem(field) {
                 part.items.append(item)
-                let verb = item.name.recipeContains(#"\bfoam$"#) && hasAction ? "Top with " : "Add "
-                let name = field.lowercased()
-                let description: String
-                switch item.unit {
-                case "pinch", "dash": description = "a " + item.unit + " of " + item.name
-                default: description = item.amount == nil && !item.unit.isEmpty ? item.name : name
-                }
-                part.steps.append(sentence(verb + description))
+                // The appearance and order of ingredients do not tell us
+                // what to do with them. Keep only an explicitly stated verb.
+                let command = phrase.replacingOccurrences(of: #"(?i)^if you "#, with: "", options: .regularExpression)
+                if isAction(command) { part.steps.append(SocialRecipeDrafts.sentence(command)) }
             } else if !field.isEmpty { gaps = true }
             if !actions.isEmpty {
-                part.steps += actions.map(sentence)
+                part.steps += actions.map(SocialRecipeDrafts.sentence)
                 hasAction = true
             }
         }

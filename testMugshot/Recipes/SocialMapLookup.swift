@@ -3,6 +3,33 @@ import Foundation
 import MapKit
 
 enum SocialMapLookup {
+    /// The full video can add more stops while the caption's first batch
+    /// is in flight. Drain the new IDs once, including after an empty or
+    /// failed lookup, without spinning on rows with no local matches.
+    @MainActor
+    static func lookupPending(current: @MainActor () -> [SocialCafe],
+                              search: @escaping @MainActor @Sendable (String) async throws -> [SocialMapPlace],
+                              receive: @MainActor (SocialCafe, [SocialMapPlace]?) -> Bool) async {
+        struct Lookup: Hashable {
+            let id: UUID
+            let query: String
+        }
+        var attempted = Set<Lookup>()
+        var active = true
+        while active && !Task.isCancelled && attempted.count < 24 {
+            var batch = [SocialCafe]()
+            for clue in current().prefix(24) where clue.awaitsLookup {
+                if attempted.count == 24 { break }
+                if attempted.insert(.init(id: clue.id, query: clue.query)).inserted { batch.append(clue) }
+            }
+            guard !batch.isEmpty else { break }
+            await lookup(batch, search: search) { clue, results in
+                active = receive(clue, results)
+                return active
+            }
+        }
+    }
+
     /// Present names in post order while independent addresses arrive.
     /// A failed search is distinct from an empty result. The sheet can
     /// stop outstanding work as soon as it takes a snapshot for saving.
@@ -37,16 +64,23 @@ enum SocialMapLookup {
     @MainActor
     static func matches(for clue: SocialCafe,
                         search: @MainActor (String) async throws -> [SocialMapPlace]) async throws -> [SocialMapPlace] {
+        // Older pending tickets and alternate names may predate the
+        // field-level privacy check. Validate even an injected lookup.
+        guard SocialCafeTag.safeDirectoryText(clue.query) else { throw RecipeImportError.missingDetails }
         let results = try await search(clue.query)
         try Task.checkCancellation()
         if let tag = clue.tag {
             let direct = results.filter { $0.valid && tag.matches($0, for: clue) }
-            guard direct.isEmpty, !tag.street.isEmpty, let alternate = tag.alternateName else { return direct }
+            guard direct.isEmpty, !tag.street.isEmpty else { return direct }
+            let conflicts = results.filter { clue.canReviewDistrict(of: $0) }
+            if !conflicts.isEmpty { return conflicts.count == 1 ? conflicts : [] }
+            guard let alternate = tag.alternateName else { return [] }
             var local = clue
             local.name = alternate
+            guard SocialCafeTag.safeDirectoryText(local.query) else { return [] }
             let listings = try await search(local.query)
             try Task.checkCancellation()
-            return listings.filter { $0.valid && tag.matches($0, for: clue) }
+            return listings.filter { $0.valid && (tag.matches($0, for: clue) || clue.canReviewDistrict(of: $0)) }
         }
         guard clue.area.isEmpty, !clue.city.isEmpty,
               !clue.name.recipeContains(#"\b(?:coffee|cafe|roasters)\b"#) else { return results }
@@ -57,13 +91,34 @@ enum SocialMapLookup {
         return try await search(probe.query)
     }
 
+    /// Both an initial query and each fallback must still belong to the
+    /// active review. A late response can outlive the account, row or query.
+    @MainActor
+    static func searchIfCurrent(_ query: String, current: @MainActor () -> Bool,
+                                search: @MainActor (String) async throws -> [SocialMapPlace] = SocialMapLookup.search)
+        async throws -> [SocialMapPlace] {
+        guard !Task.isCancelled, current() else { throw CancellationError() }
+        let places = try await search(query)
+        guard !Task.isCancelled, current() else { throw CancellationError() }
+        return places
+    }
+
     /// Send only a place name and geographical clues. Never use the device
     /// position, media, creator, source link or the rest of the post as query.
     @MainActor
     static func search(_ clue: String) async throws -> [SocialMapPlace] {
+        try await search(clue, includeHospitality: false)
+    }
+
+    @MainActor
+    static func searchMixedUse(_ clue: String) async throws -> [SocialMapPlace] {
+        try await search(clue, includeHospitality: true)
+    }
+
+    @MainActor
+    private static func search(_ clue: String, includeHospitality: Bool) async throws -> [SocialMapPlace] {
         let query = clue.recipeTrim
-        guard !query.isEmpty, query.count <= 250,
-              !query.recipeContains(#"(?:https?:|www\.|@|[\r\n]|://)"#) else {
+        guard query.count <= 250, SocialCafeTag.safeDirectoryText(clue), !query.recipeContains(#"https?:"#) else {
             throw RecipeImportError.missingDetails
         }
         let request = MKLocalSearch.Request()
@@ -71,7 +126,9 @@ enum SocialMapLookup {
         request.resultTypes = .pointOfInterest
         // A coffee counter can share a Maps listing with its restaurant.
         // Require the exact venue name and leave these for manual review.
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe, .bakery, .restaurant])
+        var categories: [MKPointOfInterestCategory] = [.cafe, .bakery, .restaurant]
+        if includeHospitality { categories += [.nightlife, .hotel] }
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: categories)
         let requestedName = String(query.prefix { $0 != "," }).recipeTrim
         return try await results(request, named: requestedName)
     }
@@ -94,12 +151,14 @@ enum SocialMapLookup {
         return response.mapItems.prefix(12).compactMap { item in
             guard let identifier = item.identifier?.rawValue, seen.insert(identifier).inserted,
                   let name = item.name, let address = item.placemark.title else { return nil }
-            if item.pointOfInterestCategory == .restaurant,
+            if let category = item.pointOfInterestCategory, [.restaurant, .nightlife, .hotel].contains(category),
                name.compare(requestedName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame { return nil }
             let coordinate = item.placemark.coordinate
             let place = SocialMapPlace(id: identifier, name: name.asciiCafe, address: address,
                                        latitude: coordinate.latitude, longitude: coordinate.longitude,
-                                       coffeeCategory: item.pointOfInterestCategory == .cafe)
+                                       coffeeCategory: item.pointOfInterestCategory == .cafe,
+                                       locality: SocialCafeTag.localityLabel(item.placemark.locality),
+                                       district: SocialCafeTag.localityLabel(item.placemark.subLocality))
             return place.valid ? place : nil
         }
     }
@@ -108,8 +167,9 @@ enum SocialMapLookup {
     /// Resolve at most three other completions serially, verifying the
     /// actual place again before showing it. No GPS or sign text is used.
     @MainActor
-    static func otherBranches(for clue: SocialCafe) async -> [SocialMapPlace] {
-        guard let anchor = clue.branchAnchor, !Task.isCancelled else { return [] }
+    static func otherBranches(for clue: SocialCafe, current: @MainActor () -> Bool) async -> [SocialMapPlace] {
+        guard let anchor = clue.branchAnchor, SocialCafeTag.safeDirectoryText(clue.name),
+              !Task.isCancelled, current() else { return [] }
         let completer = BranchCompleter()
         let suggestions = await completer.find(clue.name, around: anchor)
         var places: [SocialMapPlace] = []
@@ -118,7 +178,7 @@ enum SocialMapLookup {
                 !($0.title == anchor.name && $0.subtitle == anchor.address)
         }
         for suggestion in matches.prefix(3) {
-            guard !Task.isCancelled else { return [] }
+            guard !Task.isCancelled, current() else { return [] }
             let request = MKLocalSearch.Request(completion: suggestion)
             if let place = try? await results(request, named: suggestion.title).first,
                place.coffeeCategory, clue.isLocalBranch(place.name, address: place.address) {

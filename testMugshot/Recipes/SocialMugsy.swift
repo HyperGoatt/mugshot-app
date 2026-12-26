@@ -35,6 +35,28 @@ struct SocialShareFeedback {
     }
 }
 
+extension SocialDeviceReader.Activity {
+    func title(for platform: String) -> String {
+        switch self {
+        case .opening: platform == "Instagram" ? "Reading your Reel" : "Reading your post"
+        case .location: "Checking the location"
+        case .video: "Checking the video"
+        case .scanning: "Scanning the video"
+        case .frames: "Reading on-screen text"
+        case .speech: "Checking the audio"
+        case .photos: "Looking through photos"
+        }
+    }
+
+    var fraction: Double? {
+        switch self {
+        case let .scanning(done, total), let .frames(done, total), let .photos(done, total):
+            total > 0 ? Double(max(0, min(done, total))) / Double(total) : nil
+        default: nil
+        }
+    }
+}
+
 /// Animate the catalog rig itself. The feet stay planted while reading.
 /// For a discovery, bend, take off, follow a short arc and absorb the landing.
 struct SocialMugsy: View {
@@ -61,7 +83,7 @@ struct SocialMugsy: View {
             switch activity {
             case .opening: .opening
             case .location: .locating
-            case .video, .photos: .watching
+            case .video, .scanning, .photos, .frames, .speech: .watching
             }
         }
     }

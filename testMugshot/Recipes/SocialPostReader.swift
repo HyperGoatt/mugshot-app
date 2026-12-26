@@ -52,10 +52,11 @@ struct SocialPostReader: Codable, Equatable, Sendable {
     /// These details are transient. Neither the film text nor a transcript
     /// goes in the private bookmark, the saved cafe or the recipe.
     struct Reading: Sendable {
-        enum Stage: Sendable { case caption, video, frames, photos, captionOnly, partial }
+        enum Stage: Sendable { case caption, video, frames, photos, captionOnly, details, partial }
         let findings: SocialFindings
         let stage: Stage
         var signs: [String: String] = [:]
+        var rejected = SocialReader.Rejections()
     }
 
     struct Post: Codable, Equatable, Sendable {
@@ -84,6 +85,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
             var findings: SocialFindings
             var stage = Reading.Stage.partial
             var signs = [String: String]()
+            var rejected = SocialReader.Rejections()
             switch response.state {
             case .caption:
                 guard !finalOnly || response.partial == true else { return nil }
@@ -105,6 +107,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
                 }
                 if !speech.isEmpty { extra.append(.init(kind: .speech, position: 0, text: speech)) }
                 findings = SocialReader.read(source: source, caption: caption, supplemental: extra)
+                rejected = SocialReader.rejections(caption, extra)
                 findings.incomplete = findings.incomplete || partial
                 if !partial { stage = .video }
                 for cafe in findings.cafes {
@@ -116,7 +119,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
             for index in findings.recipes.indices {
                 findings.recipes[index].creator = credit.handle
             }
-            return Reading(findings: findings, stage: stage, signs: signs)
+            return Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
         }
 
         // A sign can help someone spot a branch mismatch. Show at most one
@@ -132,6 +135,7 @@ struct SocialPostReader: Codable, Equatable, Sendable {
                 for (title, next) in zip(lines, lines.dropFirst()) {
                     guard normalized(title) == key, title.count <= 48,
                           next.recipeContains(#"^[\p{L}][\p{L} '’.-]{3,31}$"#),
+                          next.recipeContains(#"^(?:on|at|rue|calle|avenida|via)\s+\p{L}|\b(?:street|st|avenue|ave|lane|ln|road|rd|drive|dr|boulevard|blvd|way|place|pl|plaza|square)\.?$"#),
                           !SocialVisualEvidence.isInterfaceLabel(next), normalized(next) != key else { continue }
                     return String(format: "%d:%02d", frame.position / 60, frame.position % 60) + " · " + title + " / " + next
                 }
@@ -381,8 +385,19 @@ struct SocialPostRequest: Sendable {
     }
     let inbox: RecipeInbox
     let owner: String
+    private let senderRejections: SocialReader.Rejections
+    private let senderIncomplete: Bool
 
-    init?(_ ticket: SocialTicket, inbox: RecipeInbox, directShare: Bool = false,
+    /// A person may leave before the first page loads or from a caption
+    /// containing only the surviving kind. Both carry the same checks.
+    func applyingSenderChecks(to ticket: SocialTicket) -> SocialTicket {
+        guard onDevice, ticket.owner == owner, ticket.source == link.url.absoluteString else { return ticket }
+        var checked = ticket
+        checked.retainSenderChecks(senderRejections, incomplete: senderIncomplete)
+        return checked
+    }
+
+    init?(_ ticket: SocialTicket, inbox: RecipeInbox, directShare: Bool = false, host: SocialHostEvidence? = nil,
           allowDevice: Bool = SocialDeviceReader.enabled) {
         let pending = ticket.media == .preview || ticket.checkingConfirmedRecipe
         guard ticket.canCheckLink || pending, let link = SocialPostLink(ticket.source) else { return nil }
@@ -390,8 +405,17 @@ struct SocialPostRequest: Sendable {
             guard (directShare && ticket.canCheckLink) || (pending && ticket.readOnDevice == true),
                   ticket.sharedReadSession == nil, SocialPublicPost.supports(link),
                   (try? inbox.activeOwner()) == ticket.owner else { return nil }
-            route = .device(SocialDeviceReader())
+            let expected = ticket.owner
+            let http = SocialPostHTTP {
+                guard try inbox.activeOwner() == expected else { throw RecipeImportError.changedAccount }
+            }
+            let offered = directShare && !pending ? host : nil
+            senderRejections = offered.map { SocialReader.rejections($0.caption, $0.evidence) } ?? ticket.senderRejections
+            senderIncomplete = offered?.incomplete == true
+            route = .device(SocialDeviceReader(host: offered, http: http, senderRejections: senderRejections))
         } else {
+            senderRejections = .init()
+            senderIncomplete = false
             guard ticket.readOnDevice == nil, let reader = inbox.reader(owner: ticket.owner) else { return nil }
             if reader.shared != nil {
                 guard link.isVideoShare, (directShare && ticket.canCheckLink) ||
@@ -420,7 +444,8 @@ struct SocialPostRequest: Sendable {
         case .device(let device):
             guard ticket.sharedReadSession == nil,
                   (!ticket.checkingConfirmedRecipe && ticket.media == nil) || ticket.readOnDevice == true else { return nil }
-            reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing, progress: progress)
+            reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing,
+                                            matching: ticket.findings.credit, progress: progress)
         case .paired(let reader):
             guard ticket.readOnDevice == nil, inbox.reader(owner: owner) == reader else {
                 throw RecipeImportError.changedAccount
@@ -448,42 +473,66 @@ struct SocialPostRequest: Sendable {
                   let target = SocialPostLink(post.canonical) else { return nil }
             if ticket.media == nil, !ticket.checkingConfirmedRecipe,
                let prior = try inbox.sharedPost(owner: owner, link: target),
-               prior.action != .linkOnly { return (prior, nil) }
+               prior.action != .linkOnly {
+                if let original = prior.findings.credit, original != post.credit { throw RecipeImportError.unreadable }
+                return (prior, nil)
+            }
         }
         guard let reading = try await reader.read(link, resolved: expanded, owner: owner, inbox: inbox,
                                                    wait: wait, finalOnly: finishing) else { return nil }
         return try proposal(ticket, reading: reading, finishing: finishing, shared: reader.shared != nil)
     }
 
-    private func proposal(_ ticket: SocialTicket, reading: SocialPostReader.Reading, finishing: Bool, shared: Bool) throws
+    func proposal(_ ticket: SocialTicket, reading: SocialPostReader.Reading, finishing: Bool, shared: Bool) throws
         -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
-        guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
+        guard ticket.owner == owner, ticket.source == link.url.absoluteString,
+              try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
         let result = reading.findings
         try Task.checkCancellation()
-        if result.isEmpty {
+        if let bound = ticket.findings.credit, result.credit != bound {
+            throw RecipeImportError.unreadable
+        }
+        // Reading an empty post still establishes its creator and canonical
+        // destination. A later retry must check exactly this identity.
+        var proposal = ticket
+        if let credit = result.credit {
+            guard credit.valid(for: ticket.source) else { throw RecipeImportError.unreadable }
+            proposal.findings.credit = credit
+        }
+        if result.isEmpty && reading.rejected.isEmpty {
             if onDevice && ticket.media == .preview {
                 var finished = ticket
                 finished.finishPreview(result)
                 return (finished, reading)
             }
             // A paired check can still use its existing preview fallback.
-            return shared && !finishing ? (ticket, reading) : nil
+            return shared && !finishing ? (proposal, reading) : nil
+        }
+        // A complete contradiction must reach the second pass even though
+        // there are no replacement rows. A missing read has no such veto.
+        if result.isEmpty && ticket.media == nil && !ticket.checkingConfirmedRecipe {
+            return (proposal, reading)
         }
         if shared, ticket.media == nil, !ticket.checkingConfirmedRecipe,
            let canonical = result.credit?.canonical, let target = SocialPostLink(canonical),
-           let prior = try inbox.sharedPost(owner: owner, link: target),
-           prior.action != .linkOnly {
-            if onDevice, let refreshed = prior.refreshedCafeReview(result) { return (refreshed, reading) }
-            return (prior, nil)
+           let prior = try inbox.sharedPost(owner: owner, link: target) {
+            if let original = prior.findings.credit, original != result.credit { throw RecipeImportError.unreadable }
+            if prior.action != .linkOnly {
+                if onDevice, let refreshed = prior.refreshedCafeReview(result) { return (refreshed, reading) }
+                return (prior, nil)
+            }
         }
-        var proposal = ticket
         if ticket.checkingConfirmedRecipe {
             proposal.finishConfirmedVideo(reading)
         } else if ticket.media == .preview {
-            proposal.finishPost(result)
+            proposal.finishPost(result, rejected: reading.rejected)
         } else {
             proposal = SocialTicket(owner: owner, source: ticket.source, findings: result)
             proposal.needsLookup = !result.cafes.isEmpty
+            if onDevice, reading.stage == .caption {
+                proposal = applyingSenderChecks(to: proposal)
+                proposal.retainSenderChecks(reading.rejected, incomplete: false)
+            }
         }
         return (proposal, reading)
     }

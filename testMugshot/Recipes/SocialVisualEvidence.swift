@@ -5,9 +5,23 @@ import Foundation
 /// relationships. Never join a handle to a drink from another frame.
 enum SocialVisualEvidence {
     static func isInterfaceLabel(_ line: String) -> Bool {
-        line.recipeContains(#"^(?:(?:full |see )?recipe in (?:the )?(?:caption|description|comments)|follow (?:me |us )?for\b|subscribe\b|link in bio\b)"#) ||
+        line.recipeContains(#"^(?:(?:full |see )?recipe in (?:the )?(?:caption|description|comments)|swipe (?:left |right )?(?:for|to see) (?:the )?(?:recipe|ingredients|steps|method|measurements|amounts)\b|follow (?:me |us )?for\b|subscribe\b|link in bio\b)"#) ||
         line.recipeContains(#"^\d{1,2}:\d{2}(?:\s?[ap]m)?$"#) ||
         line.recipeContains(#"^\d+(?:[.,]\d+)?[km]?(?:\s+(?:likes?|comments?|shares?|views?|saves?|followers?))?$"#)
+    }
+
+    /// A vertical divider can separate a drink from a city or a measure
+    /// from its equivalent. Only split columns that each name an ingredient.
+    static func measuredColumns(_ line: String) -> [String] {
+        guard line.contains("|") || line.contains("｜") else { return [line] }
+        let fields = line.split(maxSplits: 8, omittingEmptySubsequences: false) { $0 == "|" || $0 == "｜" }
+            .map { String($0).recipeTrim }
+        guard (2...8).contains(fields.count), fields.allSatisfy({
+            let item = RecipePortion.parse($0)
+            return item.amount != nil && !item.unit.isEmpty && !item.isMeasuredVessel &&
+                item.name.recipeContains(#"^[\p{L}][\p{L} ’'-]{0,69}[.]?$"#)
+        }) else { return [line] }
+        return fields
     }
 
     static func overlays(in text: String) -> [SocialCafe] {
@@ -38,7 +52,7 @@ enum SocialVisualEvidence {
     /// Preserve measured ingredients listed after a preparation instruction.
     /// Only restructure a single, explicitly titled list with no unknown rows.
     static func listedRecipe(_ input: String) -> [String]? {
-        guard input.utf8.count <= 8_192 else { return nil }
+        guard SocialRecipeDrafts.canUseFormattedCaption(input) else { return nil }
         let rows = input.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
         guard (4...65).contains(rows.count), let first = rows.first,
               let title = first.recipeGroups(#"^Recipe for ([\p{L}][\p{L}0-9 '&’-]{0,65}\b(?:syrup|mix|foam|sauce|concentrate|latte|mocha|coffee|tea))\s*:$"#).first
@@ -61,7 +75,7 @@ enum SocialVisualEvidence {
     /// method into one paragraph. Parse the two regions separately so decimals,
     /// second units and video subtitles cannot become extra steps or ingredients.
     static func numberedRecipe(_ input: String) -> RecipePart? {
-        guard input.utf8.count <= 8192 else { return nil }
+        guard SocialRecipeDrafts.canUseFormattedCaption(input) else { return nil }
         let body = input.prefix { $0 != "#" }.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard let numbers = try? NSRegularExpression(pattern: #"(?i)\s+(?:step\s+)?([0-9]{1,2})[.)]\s+"#) else { return nil }
         let matches = numbers.matches(in: body, range: NSRange(body.startIndex..., in: body))
@@ -150,7 +164,7 @@ enum SocialVisualEvidence {
     /// Some senders flatten bullet lists into one line. Only recover an
     /// explicitly titled drink with separate amounts and preparation steps.
     static func compactDrink(_ input: String) -> [String]? {
-        guard input.utf8.count <= 8_192 else { return nil }
+        guard SocialRecipeDrafts.canUseFormattedCaption(input) else { return nil }
         let body = input.prefix { $0 != "#" }
         let pieces = body.split(maxSplits: 65) { $0 == "*" || $0 == "•" }
         guard (4...65).contains(pieces.count), let first = pieces.first else { return nil }
@@ -178,8 +192,12 @@ enum SocialVisualEvidence {
             if !row.isEmpty { rows.append("* " + row) }
         }
         guard var result = interleaved(rows) else { return nil }
-        if String(intro.dropLast(drink.count)).recipeContains(#"\bmilk frother\b"#) {
-            result.insert("Equipment: Milk frother", at: 1)
+        // Only an explicit statement about equipment immediately before
+        // the repeated heading. A negation or a brand mention is not a tool.
+        let preface = String(intro.dropLast(drink.count)).recipeTrim
+        let tool = preface.recipeGroups(#"\b(?:(?:i|you|we)(?:['’]ll)?\s+(?:use|need)|equipment:)\s+(?:an? |the |my )?((?:[\p{L}-]{2,16}\s+){0,2}(?:frother|whisk|blender|kettle|grinder|machine|press|pitcher|strainer|sieve|wand|pot|shaker|scale))[.!]?$"#).first
+        if let tool {
+            result.insert("Equipment: " + tool.prefix(1).uppercased() + tool.dropFirst(), at: 1)
         }
         return result
     }

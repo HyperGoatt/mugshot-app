@@ -208,20 +208,26 @@ struct SocialImportsView: View {
     }
 
     private func row(_ ticket: SocialTicket, busy: Bool) -> some View {
+        let activity = busy ? center.activity[ticket.id] : nil
         let saved = Set(ticket.completed.values)
         let names = store.workspace.libraryItems.filter { saved.contains($0.id) }.map(\.displayName) +
             data.appData.cafes.filter { saved.contains($0.id) }.map(\.name)
         let label = ticket.isFinished && !names.isEmpty ? names.joined(separator: " · ") : ticket.title
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                if busy { SocialMugsy(moment: .opening).frame(width: 48, height: 48) }
+                if busy { SocialMugsy(moment: .reading(activity ?? .opening)).frame(width: 48, height: 48) }
                 else {
                     Image(systemName: ticket.isFinished ? "checkmark.circle" : (ticket.action == .linkOnly ? "link" : "tray"))
                         .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 34)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     let byline = ticket.action == .linkOnly ? ticket.creator : nil
-                    Text(busy ? "Checking this post…" : byline ?? label).font(.headline).lineLimit(3)
+                    Text(busy ? activity?.title(for: ticket.platform) ?? "Checking this post…" : byline ?? label)
+                        .font(.headline).lineLimit(3)
+                    if let activity, let fraction = activity.fraction {
+                        ProgressView(value: fraction).tint(Color.mugshotSageText)
+                            .accessibilityLabel(activity.title(for: ticket.platform))
+                    }
                     HStack {
                         if byline != nil { Text(label) }
                         else if !label.hasPrefix(ticket.platform) { Text(ticket.platform) }
@@ -301,8 +307,14 @@ private struct SocialAppReview: View {
             }, onClose: close)
         } else {
             SocialReviewView(ticket: ticket, inExtension: false, save: { try center.submit($0) }, close: close,
-                             addRecipe: { addingRecipe = true }, findCafe: {
-                ticket.findings.cafes.append(SocialCafe(name: "Choose a cafe"))
+                             addRecipe: { current in
+                ticket = current
+                addingRecipe = true
+            }, findCafe: { current in
+                ticket = current
+                var prompt = SocialCafe(name: "Choose a cafe")
+                prompt.directoryChecked = true
+                ticket.findings.cafes.append(prompt)
                 findingCafe = true
             }).id(findingCafe)
         }

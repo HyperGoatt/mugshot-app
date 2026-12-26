@@ -132,12 +132,119 @@ struct SocialCenterTests {
         return try inbox.submitSocial(ticket)
     }
 
+    @Test func aCaptionHandoffFinishesTheMovieBeforeLookingUpAllStopsExactlyOnce() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let link = try #require(SocialPostLink("https://www.tiktok.com/t/roundup"))
+        let credit = try #require(SocialPreviewCredit(request: link, original: link.url.absoluteString,
+                                                     resolved: "https://www.tiktok.com/@guide/video/12345"))
+        let names = ["Sparrow Coffee", "Vine Roasters", "Anchor House"]
+        func clue(_ name: String) -> SocialCafe { .init(name: name, city: "Tacoma", area: "North End") }
+        var first = SocialTicket(owner: "guest", source: link.url.absoluteString,
+                                 findings: .init(cafes: [clue(names[0])], credit: credit))
+        first.findings.awaitingMedia = true
+        first.needsLookup = true
+        var ticket = first
+        ticket.saveWhenReady(continuing: first)
+        let pending = try inbox.submitSocial(ticket)
+        var events = [String]()
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+            let name = String(query.prefix { $0 != "," })
+            events.append(name)
+            return [.init(id: name, name: name, address: "1 Pacific St, North End, Tacoma",
+                          latitude: 47, longitude: -122, coffeeCategory: true)]
+        }, readPreview: { _ in
+            Issue.record("A deferred movie should stay with its device reader.")
+            return .init()
+        }, readPost: { queued, _, _, progress in
+            progress?(.frames(done: 1, total: 3))
+            #expect(queued.id == pending.id && queued.readOnDevice == true)
+            events.append("movie")
+            var result = queued
+            result.finishPost(.init(cafes: names.map(clue), credit: credit))
+            return result
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(events == ["movie"] + names)
+        let saved = try #require(center.tickets.first)
+        #expect(saved.id == first.id && saved.isFinished && saved.completed.count == names.count)
+        #expect(center.tickets.count == 1 && data.appData.cafes.count == names.count)
+    }
+
+    @Test func choosingOnePlaceWhileReadingFilesOnlyThatPlaceOnTheNextLaunch() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let link = try #require(SocialPostLink("https://www.tiktok.com/@example/video/11058"))
+        let credit = try #require(SocialPreviewCredit(request: link, original: link.identity, resolved: link.identity))
+        let names = ["Copper Gate", "Pine Coffee"]
+        func place(_ name: String) -> SocialMapPlace {
+            .init(id: name, name: name, address: "22 Main Road, Tacoma",
+                  latitude: 47, longitude: -122, coffeeCategory: true)
+        }
+        var first = SocialTicket(owner: "guest", source: link.identity, findings: .init(
+            cafes: names.map { .init(name: $0, city: "Tacoma") }, credit: credit))
+        first.findings.awaitingMedia = true
+        first.needsLookup = true
+        var changed = first
+        changed.findings.cafes[0].choose(place(names[0]))
+        changed.saveWhenReady(continuing: first)
+        _ = try inbox.submitSocial(changed)
+        var lookups = [String]()
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+            lookups.append(query)
+            return [place(names[1])]
+        }, readPost: { _, _, _, _ in
+            Issue.record("A manual choice cannot silently restart the entire post.")
+            return nil
+        })
+        for _ in 0..<2 {
+            center.activate(.guest)
+            await center.finishCurrentWork()
+        }
+        let result = try #require(center.tickets.first)
+        #expect(lookups == ["Pine Coffee, Tacoma"])
+        #expect(result.savedItems.map(\.name) == [names[0]])
+        #expect(result.pendingIDs == [first.findings.cafes[1].id])
+        #expect(data.appData.cafes.count == 1 && result.readyIDs(automatic: true).isEmpty)
+    }
+
+    @Test func deferredProgressIsTransientAndBelongsToTheRunningReadOnly() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let request = try pendingVideo(inbox)
+        var report: SocialDeviceReader.Progress?
+        weak var observed: SocialImportCenter?
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: { ticket, _, _, progress in
+            report = progress
+            progress?(.frames(done: 2, total: 8))
+            #expect(observed?.activity[request.id]?.fraction == 0.25)
+            progress?(.speech)
+            #expect(observed?.activity[request.id] == .speech)
+            #expect(observed?.activity[request.id]?.fraction == nil)
+            var finished = ticket
+            finished.finishPreview(.init())
+            return finished
+        })
+        observed = center
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(report != nil && center.activity.isEmpty)
+        report?(.location)
+        #expect(center.activity.isEmpty)
+        center.activate(nil)
+        report?(.video)
+        #expect(center.activity.isEmpty && center.tickets.isEmpty)
+    }
+
     @Test func anOfflineReadSurvivesRelaunchAndRetriesTheSameShareOnce() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()
         let ticket = try pendingVideo(inbox)
         var attempts = 0
-        let resolve: SocialImportCenter.ReadPost = { pending, _, _ in
+        let resolve: SocialImportCenter.ReadPost = { pending, _, _, _ in
             attempts += 1
             #expect(pending.id == ticket.id && pending.readOnDevice == true)
             if attempts == 1 { throw URLError(.notConnectedToInternet) }
@@ -175,7 +282,7 @@ struct SocialCenterTests {
         let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { _ in
             Issue.record("Unexpected preview")
             return .init()
-        }, readPost: { _, _, _ in
+        }, readPost: { _, _, _, _ in
             attempts += 1
             if attempts <= 2 { throw URLError(.timedOut) }
             throw RecipeImportError.unsupported
@@ -448,6 +555,57 @@ struct SocialCenterTests {
         let fields = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(Set(fields.keys) == ["user_id", "cafe_id", "want_to_try"])
         #expect(fields["want_to_try"] as? Bool == true)
+    }
+
+    @Test func signOutAfterAnEmptyLocationResultStopsTheBroaderSearch() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let clue = SocialCafe(name: "Shoreline", city: "Tacoma")
+        var ticket = SocialTicket(owner: "guest", source: source, findings: .init(cafes: [clue]))
+        ticket.needsLookup = true
+        ticket.confirm(.whenReady)
+        let before = try inbox.submitSocial(ticket)
+        var queries = [String]()
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+            queries.append(query)
+            try inbox.activate(nil)
+            return []
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(queries == [clue.query])
+        #expect(data.appData.cafes.isEmpty)
+        try inbox.activate("guest")
+        #expect(try inbox.socialReport(owner: "guest").tickets.first == before)
+    }
+
+    @Test func staleManualSearchesNeverStartOrReturnChoices() async throws {
+        let original = SocialCafe(name: "Shoreline", city: "Tacoma")
+        var row = original
+        var query = original.query
+        var calls = 0
+        func current() -> Bool { row == original && query == original.query }
+        let refined = try? await SocialMapLookup.searchIfCurrent(query, current: current) { _ in
+            calls += 1
+            row.area = "North End"
+            return [san]
+        }
+        #expect(refined == nil && calls == 1)
+        let obsolete = try? await SocialMapLookup.searchIfCurrent(query, current: current) { _ in
+            calls += 1
+            return [san]
+        }
+        #expect(obsolete == nil && calls == 1)
+        row = original
+        let superseded = try? await SocialMapLookup.searchIfCurrent(query, current: current) { _ in
+            calls += 1
+            query += " Coffee"
+            return [san]
+        }
+        #expect(superseded == nil && calls == 2)
+        query = original.query
+        let accepted = try await SocialMapLookup.searchIfCurrent(query, current: current) { _ in [san] }
+        #expect(accepted == [san])
     }
 }
 #endif

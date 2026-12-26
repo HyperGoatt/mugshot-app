@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
 
 # Native Home and Recipes implementation
@@ -40,6 +40,17 @@ components. **Save when ready** hands the request to the active library.
 If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
+
+In [build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51),
+the same post can yield a drink and cafe suggestions. The reader can
+join an amount on a recipe card to its ingredient, use available
+subtitles and speech, and keep separate batches with their drink.
+Look for progress while Mugshot checks the rest of the post. Choose
+**Save when ready** to leave and continue in Mugshot. A later step or
+batch can add detail to a matching recipe. A change to a measurement,
+an incomplete read or a possible different use needs review. Personal
+edits take precedence. Confirmed drinks and components use the same
+private library and repeat protections as other imports.
 
 In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
 a tagged city can help Mugshot match a shop named in the post or the

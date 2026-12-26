@@ -27,18 +27,31 @@ struct SocialPostHTTP {
             case .page: return type == "text/html" || type == "application/xhtml+xml"
             case .movie: return type == "video/mp4" || type == "application/octet-stream"
             case .photo: return ["image/jpeg", "image/png", "image/webp"].contains(type)
-            // Some video CDNs serve the text track with the movie's MIME.
-            // Require a bounded, valid WebVTT document before using any text.
-            case .subtitles: return ["text/vtt", "text/plain", "video/mp4", "application/octet-stream"].contains(type)
+            // The CDN can serve a time-coded JSON or WebVTT track with
+            // the movie's MIME. Validate the document before using it.
+            case .subtitles: return ["text/vtt", "text/plain", "application/json", "video/mp4", "application/octet-stream"].contains(type)
             case .redirect: return false
             }
+        }
+
+        /// Only an empty transfer from a temporarily unavailable CDN can
+        /// use the post's other URL. Never retry a refusal, redirect, rate
+        /// limit, wrong MIME, size failure or partially transferred movie.
+        func canRetry(bytes: Int, status: Int? = nil, error: URLError.Code? = nil) -> Bool {
+            guard bytes == 0, self == .movie || self == .subtitles else { return false }
+            if let status { return [408, 500, 502, 503, 504].contains(status) }
+            guard let error else { return false }
+            return [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost, .timedOut].contains(error)
         }
     }
 
     private let configuration: URLSessionConfiguration
+    private let validate: @Sendable () throws -> Void
 
-    init() {
+    init(testProtocol: URLProtocol.Type? = nil, validate: @escaping @Sendable () throws -> Void = {}) {
+        self.validate = validate
         let config = URLSessionConfiguration.ephemeral
+        if let testProtocol { config.protocolClasses = [testProtocol] }
         config.urlCredentialStorage = nil
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -49,8 +62,10 @@ struct SocialPostHTTP {
         configuration = config
     }
 
-    func post(_ link: SocialPostLink) async throws -> SocialPublicPost {
+    func post(_ link: SocialPostLink, matching prior: SocialPreviewCredit? = nil,
+              check: @Sendable () throws -> Void = {}) async throws -> SocialPublicPost {
         guard SocialPublicPost.supports(link) else { throw RecipeImportError.unsupported }
+        if let prior, !prior.valid(for: link.url.absoluteString) { throw RecipeImportError.unreadable }
         let page: SocialPostLink
         if link.isShort {
             var request = URLRequest(url: link.url.appendingPathComponent("", isDirectory: true))
@@ -58,7 +73,12 @@ struct SocialPostHTTP {
             let response = try await send(request, part: .redirect)
             guard let location = response.location else { throw RecipeImportError.unsupported }
             page = try SocialPublicPost.destination(location, for: link)
+            // Sharing can pause or the active owner can change during HEAD.
+            try check()
         } else { page = link }
+        // A previously verified share can only request that exact post.
+        // Compare before converting a photo path to its detail-page form.
+        if let prior, prior.canonical != page.identity { throw RecipeImportError.unreadable }
         guard let target = SocialPublicPost.detailURL(page) else {
             throw RecipeImportError.unsupported
         }
@@ -66,52 +86,124 @@ struct SocialPostHTTP {
         request.setValue("text/html", forHTTPHeaderField: "Accept")
         let response = try await send(request, part: .page)
         try Task.checkCancellation()
-        return try SocialPublicPost.parse(response.data, for: page, requested: link)
+        let post = try SocialPublicPost.parse(response.data, for: page, requested: link)
+        // A Reel's canonical path omits its creator. Verify the public
+        // metadata against the original handle before releasing media URLs.
+        if let prior, prior != post.credit { throw RecipeImportError.unreadable }
+        return post
     }
 
     func photo(_ address: URL, from page: SocialPostLink) async throws -> Data {
         guard page.platform == .tiktok, !page.isShort, page.url.path.contains("/photo/"),
               SocialPublicPost.photoURL(address.absoluteString) == address else { throw RecipeImportError.unsupported }
+        return try await image(address, from: page)
+    }
+
+    func cover(_ post: SocialPublicPost) async throws -> Data {
+        guard !post.page.isShort, SocialPublicPost.supports(post.page), post.album == nil,
+              let url = post.cover, SocialPublicPost.coverURL(url.absoluteString, for: post.page.platform) == url else {
+            throw RecipeImportError.unsupported
+        }
+        return try await image(url, from: post.page)
+    }
+
+    private func image(_ address: URL, from page: SocialPostLink) async throws -> Data {
         var request = URLRequest(url: address, timeoutInterval: 8)
         request.setValue("image/jpeg,image/png,image/webp", forHTTPHeaderField: "Accept")
         request.setValue(page.identity, forHTTPHeaderField: "Referer")
-        return try await send(request, part: .photo).data
+        // A trickle of bytes resets an idle timeout. Bound the whole
+        // transfer too so one slow image cannot use the full album budget.
+        return try await send(request, part: .photo, timeout: request.timeoutInterval).data
     }
 
     func subtitles(_ post: SocialPublicPost) async -> String? {
-        guard post.page.platform == .tiktok, post.movie != nil, let address = post.subtitles,
-              SocialPublicPost.movieURL(address.absoluteString, for: .tiktok) == address else { return nil }
-        var request = URLRequest(url: address, timeoutInterval: 4)
-        request.setValue("text/vtt", forHTTPHeaderField: "Accept")
-        request.setValue(post.page.identity, forHTTPHeaderField: "Referer")
-        guard let reply = try? await send(request, part: .subtitles) else { return nil }
-        return Self.cueText(reply.data)
+        let result = await cues(post)
+        return result.isEmpty ? nil : result.map(\.text).joined(separator: " ")
+    }
+
+    func cues(_ post: SocialPublicPost) async -> [SocialEvidence] {
+        guard post.album == nil, let address = post.subtitles,
+              let reply = try? await media(address, alternate: post.subtitleAlternate, from: post.page, part: .subtitles)
+        else { return [] }
+        return Self.cues(reply.data, duration: post.duration ?? SocialPublicPost.maxSeconds)
     }
 
     static func cueText(_ data: Data) -> String? {
-        guard data.count <= Part.subtitles.limit, let text = String(data: data, encoding: .utf8),
-              !text.contains("\0") else { return nil }
-        let blocks = text.replacingOccurrences(of: "\r\n", with: "\n")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}\n "))
-            .components(separatedBy: "\n\n").filter { !$0.recipeTrim.isEmpty }
-        guard (2...257).contains(blocks.count), blocks.first == "WEBVTT" else { return nil }
-        var lines = [String]()
-        var previous = -1.0
-        for block in blocks.dropFirst() {
-            var rows = block.split(separator: "\n").map(String.init)[...]
-            if rows.first?.recipeContains(#"^\d{1,5}$"#) == true { rows = rows.dropFirst() }
-            guard (2...5).contains(rows.count), let times = rows.popFirst() else { return nil }
-            let groups = times.recipeGroups(#"^(?:00:)?([0-2]\d):([0-5]\d\.\d{3}) --> (?:00:)?([0-2]\d):([0-5]\d\.\d{3})$"#).compactMap(Double.init)
-            guard groups.count == 4 else { return nil }
-            let start = groups[0] * 60 + groups[1], end = groups[2] * 60 + groups[3]
-            let line = rows.joined(separator: " ").recipeTrim
-            guard previous <= start, start < end, end <= SocialPublicPost.maxSeconds + 1, !line.isEmpty,
-                  line.utf8.count <= 640, !line.recipeContains(#"[<>]|https?://|[\p{Cc}]"#) else { return nil }
-            previous = start
-            lines.append(line)
+        let result = cues(data)
+        return result.isEmpty ? nil : result.map(\.text).joined(separator: " ")
+    }
+
+    private struct CaptionTrack: Decodable {
+        struct Cue: Decodable {
+            let text: String
+            let startTime: Int
+            let endTime: Int
+            enum CodingKeys: String, CodingKey {
+                case text, startTime = "start_time", endTime = "end_time"
+            }
         }
-        let joined = lines.joined(separator: " ")
-        return joined.utf8.count <= 8192 ? joined : nil
+        let utterances: [Cue]
+    }
+
+    /// Both formats use the same timing, per-cue and total text budget.
+    /// No other text fields from the track enter the evidence.
+    static func cues(_ data: Data, duration: Double = SocialPublicPost.maxSeconds) -> [SocialEvidence] {
+        guard !Task.isCancelled, data.count <= Part.subtitles.limit, duration > 0, duration <= SocialPublicPost.maxSeconds,
+              let text = String(data: data, encoding: .utf8), !text.contains("\0") else { return [] }
+        let body = text.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}\n\r\t "))
+        let track: [CaptionTrack.Cue]
+        if body.first == "{" {
+            guard let captions = try? JSONDecoder().decode(CaptionTrack.self, from: Data(body.utf8)) else { return [] }
+            track = captions.utterances
+        } else {
+            track = webVTT(body)
+        }
+        guard (1...1024).contains(track.count) else { return [] }
+        let limit = Int((duration + 1) * 1000)
+        var result = [SocialEvidence]()
+        var previous = 0
+        var bytes = 0
+        for cue in track {
+            // Some creator captions wrap within one timed cue. Count the
+            // original bytes first, then keep each cue as one line.
+            guard !Task.isCancelled, previous <= cue.startTime, cue.startTime < cue.endTime, cue.endTime <= limit,
+                  cue.text.utf8.count <= 640 else { return [] }
+            bytes += cue.text.utf8.count + (result.isEmpty ? 0 : 1)
+            guard bytes <= 24 * 1024 else { return [] }
+            let line = cue.text.replacingOccurrences(of: #"[ \t\r\n]+"#, with: " ", options: .regularExpression)
+            guard !line.recipeTrim.isEmpty,
+                  !line.recipeContains(#"[<>]|:\s*//|[\p{Cc}\u202a-\u202e\u2066-\u2069]"#) else { return [] }
+            previous = cue.startTime
+            result.append(.init(kind: .speech, position: cue.startTime / 1000, text: line.recipeTrim))
+        }
+        return result
+    }
+
+    private static func webVTT(_ text: String) -> [CaptionTrack.Cue] {
+        let blocks = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n\n").filter { !$0.recipeTrim.isEmpty }
+        guard (2...1025).contains(blocks.count), let header = blocks.first, header.utf8.count <= 1024,
+              header.recipeContains(#"^WEBVTT(?:[ \t]|\n|$)"#), !header.contains("-->") else { return [] }
+        var result = [CaptionTrack.Cue]()
+        for block in blocks.dropFirst() {
+            guard !Task.isCancelled, block.utf8.count <= 2048 else { return [] }
+            var rows = block.split(separator: "\n").map(String.init)[...]
+            if let first = rows.first, first.recipeContains(#"^(?:NOTE(?:[ \t].*)?|STYLE|REGION)$"#),
+               !block.contains("-->") { continue }
+            if rows.first?.recipeContains(#"^[a-z0-9._-]{1,64}$"#) == true { rows = rows.dropFirst() }
+            guard (2...5).contains(rows.count), let times = rows.popFirst(), times.utf8.count <= 320 else { return [] }
+            let clock = #"(?:00:)?([0-5]\d):([0-5]\d)\.(\d{3})"#
+            let settings = #"(?:[ \t]+(?:line|position|size|align|vertical|region):[a-z0-9.,%_-]{1,40}){0,6}"#
+            let values = times.recipeTrim.recipeGroups("^" + clock + #"[ \t]+-->[ \t]+"# + clock + settings + "$").compactMap(Int.init)
+            guard values.count == 6 else { return [] }
+            let start = values[0] * 60_000 + values[1] * 1000 + values[2]
+            let end = values[3] * 60_000 + values[4] * 1000 + values[5]
+            let line = rows.joined(separator: " ")
+                .replacingOccurrences(of: #"</?(?:b|i|u|c(?:\.[\w-]+)*)>"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+            result.append(.init(text: line, startTime: start, endTime: end))
+        }
+        return result
     }
 
     /// Bound both the transfer and decoded dimensions. Inspect the actual
@@ -128,18 +220,13 @@ struct SocialPostHTTP {
               (1...8192).contains(width), (1...8192).contains(height), width * height <= 24_000_000
         else { throw RecipeImportError.unsupported }
         let image = try RecipeSourceLoader.thumbnail(data, size: 2048)
-        do { return try RecipeSourceLoader.recognizedText(in: image) }
+        do { return try RecipeSourceLoader.recognizedText(in: image, detectLanguage: true) }
         catch RecipeImportError.unreadable { return "" }
     }
 
     func download(_ post: SocialPublicPost, to file: URL) async throws {
-        guard let address = post.movie,
-              SocialPublicPost.movieURL(address.absoluteString, for: post.page.platform) == address,
-              file.isFileURL else { throw RecipeImportError.unsupported }
-        var request = URLRequest(url: address)
-        request.setValue("video/mp4", forHTTPHeaderField: "Accept")
-        request.setValue(post.page.identity, forHTTPHeaderField: "Referer")
-        _ = try await send(request, part: .movie, to: file)
+        guard let address = post.movie, file.isFileURL else { throw RecipeImportError.unsupported }
+        _ = try await media(address, alternate: post.movieAlternate, from: post.page, part: .movie, to: file)
         try Task.checkCancellation()
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
@@ -161,11 +248,51 @@ struct SocialPostHTTP {
         var data = Data()
     }
 
-    private func send(_ request: URLRequest, part: Part, to file: URL? = nil) async throws -> Reply {
+    private struct EmptyTransfer: Error {
+        var underlying: URLError?
+    }
+
+    private func media(_ primary: URL, alternate: URL?, from page: SocialPostLink,
+                       part: Part, to file: URL? = nil) async throws -> Reply {
+        guard !page.isShort, SocialPublicPost.supports(page), part == .movie || part == .subtitles else {
+            throw RecipeImportError.unsupported
+        }
+        // The alternate shares the original wall-clock budget. Preserve
+        // the last actual network error for the foreground retry policy.
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(part == .movie ? configuration.timeoutIntervalForResource : 8)
+        var networkError: URLError?
+        for address in [primary, alternate].compactMap({ $0 }) {
+            try Task.checkCancellation()
+            guard SocialPublicPost.movieURL(address.absoluteString, for: page.platform) == address else {
+                throw RecipeImportError.unsupported
+            }
+            let remaining = clock.now.duration(to: deadline).components
+            let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+            guard seconds > 0 else { throw URLError(.timedOut) }
+            var request = URLRequest(url: address, timeoutInterval: min(seconds, part == .movie ? 12 : 4))
+            request.setValue(part == .movie ? "video/mp4" : "text/vtt, application/json", forHTTPHeaderField: "Accept")
+            request.setValue(page.identity, forHTTPHeaderField: "Referer")
+            do { return try await send(request, part: part, to: file, timeout: seconds) }
+            catch let failure as EmptyTransfer { networkError = failure.underlying ?? networkError }
+        }
+        if let networkError { throw networkError }
+        throw RecipeImportError.unavailable
+    }
+
+    private func send(_ request: URLRequest, part: Part, to file: URL? = nil, timeout: TimeInterval? = nil) async throws -> Reply {
+        try Task.checkCancellation()
+        // Different parts can load concurrently. Never mutate the shared
+        // session configuration when setting a remaining time budget.
+        guard let config = configuration.copy() as? URLSessionConfiguration else { throw RecipeImportError.unavailable }
+        if let timeout { config.timeoutIntervalForResource = timeout }
+        // Recheck the library before starting any request, including a
+        // retry on the alternate host or a concurrent caption track.
+        try validate()
         try Task.checkCancellation()
         let (stream, end) = AsyncThrowingStream<Reply, Error>.makeStream()
         let receiver = try Receiver(part: part, file: file, end: end)
-        let session = URLSession(configuration: configuration, delegate: receiver, delegateQueue: nil)
+        let session = URLSession(configuration: config, delegate: receiver, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let task = session.dataTask(with: request)
         task.resume()
@@ -205,8 +332,15 @@ struct SocialPostHTTP {
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
             guard !accepted, let http = response as? HTTPURLResponse,
-                  http.url == dataTask.originalRequest?.url, part.allows(http) else {
+                  http.url == dataTask.originalRequest?.url else {
                 failure = RecipeImportError.unavailable
+                completionHandler(.cancel)
+                return
+            }
+            guard part.allows(http) else {
+                let transient = http.value(forHTTPHeaderField: "Retry-After") == nil &&
+                    part.canRetry(bytes: bytes, status: http.statusCode)
+                failure = transient ? EmptyTransfer() : RecipeImportError.unavailable
                 completionHandler(.cancel)
                 return
             }
@@ -234,7 +368,14 @@ struct SocialPostHTTP {
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             do {
                 try output?.close()
-                if let problem = failure ?? error { throw problem }
+                if let failure { throw failure }
+                // A URLSession failure may arrive before the first body
+                // callback even though the server has already begun sending.
+                if !accepted, task.response == nil, task.countOfBytesReceived == 0,
+                   let network = error as? URLError, part.canRetry(bytes: bytes, error: network.code) {
+                    throw EmptyTransfer(underlying: network)
+                }
+                if let error { throw error }
                 guard accepted, part == .redirect || bytes > 0 else { throw RecipeImportError.unavailable }
                 end.yield(reply)
                 end.finish()

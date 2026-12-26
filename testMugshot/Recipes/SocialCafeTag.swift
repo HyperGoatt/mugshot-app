@@ -13,33 +13,75 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
 
     private static let coffeeTypes: Set<String> = [
         "coffee shop", "cafe", "coffee house", "coffeehouse", "espresso bar",
-        "coffee roaster", "coffee roasters", "coffee tea", "coffee tea shop", "cafeteria"
+        "coffee roaster", "coffee roasters", "coffee tea", "coffee tea shop", "cafeteria", "coffee and tea",
+        "coffee shops", "cafes", "cafe and coffee shop"
+    ]
+    private static let foodTypes: Set<String> = ["food and drink", "food and beverage", "food drink"]
+    private static let foodService: Set<String> = ["restaurant", "bakery", "bistro"]
+    private static let localityTypes: Set<String> = ["city", "town", "locality", "district", "neighborhood", "neighbourhood"]
+    private static let generalPlaces: Set<String> = [
+        "place and address", "other", "other places", "place", "venue", "point of interest", "local business",
+        "business", "county", "state", "province", "region", "country"
     ]
 
+    /// A coffee word in a title does not override an explicit category.
+    /// A missing category and a generic food label can be corroborated.
+    private static func canRepresentShop(_ category: String, name: String) -> Bool {
+        if category.isEmpty || coffeeTypes.contains(category) || foodTypes.contains(category) { return true }
+        // A food service venue may operate a distinct coffee shop.
+        // Even a matching name needs directory confirmation below.
+        return foodService.contains(category) && isShopName(name)
+    }
+
+    /// For this post only. A caption repeated from a noncoffee place
+    /// label is not independent evidence of a cafe. A separate, actually
+    /// named shop inside the venue can still qualify on its own.
+    static func incompatibleName(_ location: [String: Any]?, type: Any?) -> String? {
+        guard let location, let name = taggedName(location["name"]),
+              let category = field(type ?? location["category_name"] ?? location["ttTypeNameTiny"] ??
+                location["category"], limit: 60)?.placeWords,
+              !localityTypes.contains(category), !generalPlaces.contains(category),
+              !foodService.contains(category), !canRepresentShop(category, name: name)
+        else { return nil }
+        return name
+    }
+
     static func town(_ location: [String: Any]?, type: Any?) -> String? {
-        guard let type = field(type, limit: 50)?.placeWords, ["city", "town", "locality"].contains(type),
-              let name = field(location?["name"], limit: 60), !name.recipeContains(#"\d"#),
-              !coffeeTypes.contains(name.placeWords) else { return nil }
-        return name.asciiCafe
+        let kind = field(type, limit: 50)?.placeWords ?? ""
+        let category = field(location?["category"], limit: 50)?.placeWords
+        guard let name = localityLabel(location?["name"]), !SocialReader.isCafeCommentary(name) else { return nil }
+        if localityTypes.contains(kind) {
+            return name.asciiCafe
+        }
+        if kind == "place and address" ||
+            (category == "place and address" && ["", "county", "other places", "other"].contains(kind)) {
+            // A generic address field is never a storefront. Restrict it
+            // to a named locality without any street or business label.
+            guard (location?["city"] as? String ?? "").recipeTrim.isEmpty,
+                  !hasCoffeeContext(name), !name.recipeContains(#"\b(?:street|road|avenue|lane|boulevard|hotel|residence|address|places?|other|visit|follow|presented|located|near|review|guide|best)\b"#)
+            else { return nil }
+            return name.asciiCafe
+        }
+        return nil
     }
 
     /// The Reel's own location can omit the category, town or street. Keep
     /// only a business label and bounded address text. An unclassified name
     /// needs a corresponding coffee shop in Maps before it enters a review.
     static func instagram(_ location: [String: Any]?, caption: String) -> (cafe: SocialCafe, needsCheck: Bool)? {
-        guard let location, let name = field(location["name"], limit: 72)?.asciiCafe,
+        guard let location, let name = taggedName(location["name"]),
               !SocialReader.isCafeCommentary(name),
               !coffeeTypes.contains(name.placeWords), !name.placeWords.isEmpty else { return nil }
         let type = field(location["category_name"] ?? location["category"], limit: 60)?.placeWords ?? ""
         let namedCoffee = name.placeWords.recipeContains(#"\b(cafe|coffee|coffeehouse|roasters|espresso|coffeeshop|kaffee)\b"#)
-        let cityTag = ["city", "town", "locality", "neighborhood", "district"].contains(type) ||
+        let cityTag = localityTypes.contains(type) || type == "place and address" ||
             (type.isEmpty && !namedCoffee && (name.placeWords.hasSuffix(" city") ||
                 (" " + caption.placeWords + " ").contains(" in " + name.placeWords + " ")))
         if cityTag {
             guard let pinned = pinnedCafe(in: caption, city: name) else { return nil }
             return (pinned, false)
         }
-        guard !type.recipeContains(#"\b(city|locality|region|country|state|province|district|neighborhood|hotel|park|airport|residence|home)\b"#) else { return nil }
+        guard canRepresentShop(type, name: name) else { return nil }
         var parts: [String: Any] = [:]
         if let json = location["address_json"] as? String, json.utf8.count <= 1024,
            let address = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] {
@@ -54,15 +96,11 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         guard name.placeWords != city.placeWords else { return nil }
         let street = numberedStreet(firstField(location["address"], limit: 76)) ??
             numberedStreet(firstField(parts["street_address"], limit: 76)) ?? ""
-        let needsCheck = !coffeeTypes.contains(type) && !namedCoffee
+        let needsCheck = !coffeeTypes.contains(type) && (!type.isEmpty || !namedCoffee)
         // Public Reels frequently supply a name without a category. An
         // unclassified tag is only a temporary Maps query. Never send a
         // bare residential address or a label that declares another use.
-        if needsCheck {
-            guard type.isEmpty, numberedStreet(name) == nil,
-                  !name.placeWords.recipeContains(#"\b(home|residence|apartment|airport|hotel|park|school|hospital|country|region|district)\b"#)
-            else { return nil }
-        }
+        if needsCheck && !suitableForLookup(name) { return nil }
         var shop = SocialCafe(name: name, city: city)
         let alias = street.isEmpty || city.isEmpty ? nil : aliasInCaption(caption, for: name)
         shop.tag = Self(street: street, district: "", alternateName: alias)
@@ -78,17 +116,14 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
               caption.filter({ $0 == "📍" }).count == 1 else { return nil }
         let lines = caption.components(separatedBy: .newlines).map(\.recipeTrim)
         guard let i = lines.firstIndex(where: { $0.hasPrefix("📍") }), i + 1 < lines.count,
-              let label = field(String(lines[i].dropFirst()), limit: 72)?.asciiCafe,
-              label.placeWords != city.placeWords, !coffeeTypes.contains(label.placeWords),
-              !SocialReader.isCafeCommentary(label), !label.hasRecipeAction else { return nil }
+              let label = businessLabel(String(lines[i].dropFirst()), corroborated: true),
+              label.placeWords != city.placeWords, !label.recipeContains(#"\b(?:private|home|my|personal|family|address)\b"#)
+        else { return nil }
         var parts = lines[i + 1].components(separatedBy: ",").map(\.recipeTrim)
-        guard (1...4).contains(parts.count) else { return nil }
-        var first = parts.removeFirst()
-        if let number = parts.first, number.recipeContains(#"^\d{1,5}[a-z]?$"#) {
-            first += " " + parts.removeFirst()
-        }
-        guard let street = numberedStreet(field(first, limit: 76)) else { return nil }
-        let area = parts.first.flatMap { locality($0, city: city) } ?? ""
+        guard (1...5).contains(parts.count),
+              let street = takeStreet(from: &parts), parts.allSatisfy({ printedTown($0) != nil })
+        else { return nil }
+        let area = parts.first.flatMap { $0.townKey == city.townKey ? nil : printedTown($0) } ?? ""
         var shop = SocialCafe(name: label, city: city, area: area)
         guard shop.query.utf8.count + street.utf8.count + 2 <= 250 else { return nil }
         shop.tag = Self(street: street, district: "", alternateName: nil, cityOnly: true)
@@ -101,14 +136,81 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return line
     }
 
+    /// Keep a comma-separated house number with the street, never with
+    /// the district. An address in free text needs an explicit road type
+    /// or a proper street title and a separate, well-formed locality.
+    static func takeStreet(from parts: inout [String]) -> String? {
+        guard let first = parts.first else { return nil }
+        var street = first
+        var count = 1
+        if parts.count >= 2, parts[1].recipeContains(#"^\d{1,5}[a-z]?$"#) {
+            street += " " + parts[1]
+            count += 1
+        }
+        let locality = parts.count > count && printedTown(parts[count]) != nil
+        guard let street = printedStreet(street, locality: locality) else { return nil }
+        parts.removeFirst(count)
+        return street
+    }
+
+    private static let streetLine: NSRegularExpression? = {
+        let number = #"\d{1,5}[a-z]?"#
+        let word = #"(?:[\p{L}][\p{L}\p{M}’'.-]*|\d{1,3}(?:st|nd|rd|th))"#
+        let title = word + "(?: " + word + "){0,5}"
+        let suffix = #"(?:street|st|road|rd|ave|avenue|blvd|boulevard|drive|dr|lane|ln|way|court|ct|place|pl|highway|hwy)\.?(?: (?:n|s|e|w|nw|ne|sw|se))?"#
+        let prefix = #"(?:calle|avenida|rue|via)"#
+        let street = "(?:" + title + " " + suffix + "|" + prefix + " " + title + ")"
+        return try? NSRegularExpression(pattern: "^(?:" + number + " " + street + "|" + street + " " + number + ")$",
+                                        options: [.caseInsensitive])
+    }()
+
+    private static func printedStreet(_ text: String, locality: Bool) -> String? {
+        guard let line = field(text, limit: 76),
+              !line.recipeContains(#"[.]\p{L}{2,}\b|\b(?:private|house|apartment|apt|home|residence|milk|sugar|cups?|tsp|tbsp|ml|oz|menu|follow|sponsor|contact|call|text|phone|dm|mobile|order|work|hotel|school)\b"#)
+        else { return nil }
+        if streetLine?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil { return line }
+        guard locality else { return nil }
+        let title = line.replacingOccurrences(of: #"(?i)^\d{1,5}[a-z]?\s+|\s+\d{1,5}[a-z]?$"#,
+                                               with: "", options: .regularExpression)
+        guard title != line, !line.recipeContains(#"^\d{1,5}[a-z]?\s+.+\s+\d{1,5}[a-z]?$"#),
+              !title.contains(where: \.isNumber), businessLabel(title) != nil,
+              !hasCoffeeContext(title), !title.hasRecipeAction,
+              !title.recipeContains(#"\b(?:my|me|us|you|stop|try|open|daily|free|now|download|address|family|friend|lobby|message|first|next)\b"#),
+              title.split(separator: " ").allSatisfy({
+                $0.first?.isUppercase == true || ["de", "del", "la", "los", "las", "du", "des", "do", "da", "dos", "das", "di", "dei", "della", "van", "der"].contains($0)
+              })
+        else { return nil }
+        return line
+    }
+
+    /// A missing category or a broad hospitality category is not evidence
+    /// that the venue sells coffee. This route only proposes a Maps check.
+    static func venueToCheck(_ poi: [String: Any]?, caption: String) -> SocialCafe? {
+        guard let poi, let name = taggedName(poi["name"]), suitableForLookup(name) else { return nil }
+        let type = field(poi["ttTypeNameTiny"] ?? poi["category"] ?? "", limit: 50)?.placeWords ?? ""
+        guard canRepresentShop(type, name: name),
+              coffeeTypes.contains(type) || isShopName(name) || hasCoffeeContext(caption) else { return nil }
+        let city = localityLabel(poi["city"]) ?? ""
+        guard name.placeWords != city.placeWords else { return nil }
+        return business(poi, name: name, city: city, caption: caption)
+    }
+
+    private static func suitableForLookup(_ name: String) -> Bool {
+        numberedStreet(name) == nil && !coffeeTypes.contains(name.placeWords) && !SocialReader.isCafeCommentary(name) &&
+            !name.placeWords.recipeContains(#"\b(home|residence|apartment|airport|hotel|park|school|hospital|country|region|district)\b"#)
+    }
+
     static func read(_ poi: [String: Any]?, caption: String) -> SocialCafe? {
-        guard let poi, let name = field(poi["name"], limit: 72),
+        guard let poi, let name = taggedName(poi["name"]),
               let city = field(poi["city"], limit: 60),
-              name.placeWords != city.placeWords, !SocialReader.isCafeCommentary(name),
+              name.placeWords != city.placeWords, !SocialReader.isCafeCommentary(name), !coffeeTypes.contains(name.placeWords),
               let type = field(poi["ttTypeNameTiny"], limit: 50)?.placeWords,
               coffeeTypes.contains(type)
         else { return nil }
+        return business(poi, name: name, city: city, caption: caption)
+    }
 
+    private static func business(_ poi: [String: Any], name: String, city: String, caption: String) -> SocialCafe {
         var street = "", area = "", district = ""
         if let address = poi["address"] as? String, address.utf8.count <= 512,
            !address.recipeContains(#"[\p{C}]|://|www\.|[<>@#]"#) {
@@ -124,7 +226,7 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
                 }
             }
         }
-        let alias = street.isEmpty ? nil : aliasInCaption(caption, for: name)
+        let alias = street.isEmpty || city.isEmpty ? nil : aliasInCaption(caption, for: name)
         var shop = SocialCafe(name: name.asciiCafe, city: city, area: area)
         shop.tag = Self(street: street, district: district, alternateName: alias)
         // A tagged business can share its building with another tenant.
@@ -133,14 +235,113 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return shop
     }
 
+    private static func taggedName(_ value: Any?) -> String? {
+        guard let raw = value as? String, raw.utf8.count <= 288, raw.count <= 72,
+              !raw.recipeContains(#"\d(?:[- .]?\d){5,}|[\p{C}]|[.]\p{L}{2,}\b"#) else { return nil }
+        let words = raw.components(separatedBy: ",")
+        guard words.count <= 3, words.allSatisfy({ field($0, limit: 72) != nil }) else { return nil }
+        return raw.recipeTrim.asciiCafe
+    }
+
+    /// Public POIs sometimes put a phone number or a web address in the
+    /// street field. Reject the affected field before a clue can be kept
+    /// or searched. Keep short house numbers and numbered street names.
+    private static let contact = try? NSRegularExpression(
+        pattern: #"[\p{C}@＠]|://|\bwww\.|\b[\p{L}\d_-]+\.\p{L}{2,}\b|\b(?:tel|phone|fax|mobile|call|text|contact|whatsapp)\b[\h:().+\p{Pd}]*\d|(?<!\d)\d(?:[\h()./·+\p{Pd}]*\d){6}(?!\d{0,2}(?:st|nd|rd|th)\b)"#,
+        options: [.caseInsensitive])
+
+    static func safeDirectoryText(_ text: String) -> Bool {
+        guard let contact, !text.isEmpty, text.utf8.count <= 1000 else { return false }
+        return contact.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) == nil
+    }
+
     private static func field(_ value: Any?, limit: Int) -> String? {
         guard let raw = value as? String, raw.utf8.count <= limit * 4,
-              !raw.recipeContains(#"[\p{C}]|www\.|\.com\b"#) else { return nil }
+              safeDirectoryText(raw) else { return nil }
         let text = raw.recipeTrim
         guard (2...limit).contains(text.count),
               text.recipeContains(#"^[\p{L}\d][\p{L}\p{M}\d ’'&.()-]+$"#),
               text.contains(where: \.isLetter) else { return nil }
         return text
+    }
+
+    static func hasCoffeeContext(_ text: String) -> Bool {
+        text.utf8.count <= RecipeReader.limit && text.asciiCafe.recipeContains(
+            #"\b(?:cafes?|coffee(?:house|shop)?s?|roaster(?:s|y)?|cappuccino|capuchino|espresso|cold brew|latte|matcha|cortado|kaffee|cafeter[ií]as?)\b"#)
+    }
+
+    static func isShopName(_ name: String) -> Bool {
+        if name.asciiCafe.recipeContains(#"^(?:(?:cafe|coffeehouse|cafeter[ií]a|kaffee) .+|.+ (?:cafe|coffee(?: shop| house| bar| room| co\.?)?|coffeeshop|coffeehouse|roasters|roastery|espresso bar))$"#) {
+            return true
+        }
+        // Espresso is also a menu item. Only a distinctive printed
+        // trade name can qualify. A category alone or a drink cannot.
+        guard name.recipeContains(#"^.+ espresso$"#), displayName(name),
+              !name.hasRecipeAction, !name.contains(where: \.isNumber),
+              !name.recipeContains(#"\b(?:an?|the|my|our|your|new|iced|hot|cold|best|fresh|single|double|triple|one|two|three|shot|shots|oat|milk|vanilla|caramel|brown|sugar|honey|almond|hazelnut|mocha|chocolate|decaf|shaken|roast|coffee|how|making|brewing|perfect|order|try)\b"#)
+        else { return false }
+        return true
+    }
+
+    static func displayName(_ text: String) -> Bool {
+        let words = text.split(separator: " ")
+        guard (1...7).contains(words.count), text.first?.isUppercase == true else { return false }
+        return words.allSatisfy {
+            $0.first?.isUppercase == true || ["&", "the", "of", "and", "de", "del", "la", "le", "y"].contains($0)
+        }
+    }
+
+    static func localityLabel(_ value: Any?) -> String? {
+        guard let label = field(value, limit: 60), !coffeeTypes.contains(label.placeWords),
+              label.split(separator: " ").count <= 6, !label.recipeContains(#"\d|[.]\p{L}{2,}\b"#),
+              !label.recipeContains(#"^town$|\b(?:(?<!['’])an?|my|our|your|i|they|we|you|it|this|that|there|like|could|would|for|with|at|in|and then|home|kitchen|glass|cup|mug|recipe|morning|today|coffee|is|was|also|went)\b"#)
+        else { return nil }
+        return label.asciiCafe
+    }
+
+    /// Household, menu and schedule words do not distinguish a storefront
+    /// on their own. A separately heard and printed title can contain one
+    /// if it includes a distinctive name as well. Maps still has to agree.
+    private static let genericLabels: [Set<String>] = [
+        ["today", "morning", "routine", "business", "opening", "operation", "open", "hours", "daily", "shop", "coffee", "cafe"],
+        ["one", "two", "three", "single", "double", "big", "small", "large", "shop", "coffee", "cafe", "milk",
+         "tea", "latte", "iced", "hot", "fresh", "cup", "oat", "drip", "takeaway", "to", "go"],
+        ["home", "house", "sweet", "kitchen", "coffee", "cafe", "cup", "go", "going", "back", "counter"]
+    ]
+
+    /// A label must already be isolated from the post. Reject contacts,
+    /// promotions, prices, directions and generic orders even on a pin.
+    static func businessLabel(_ raw: String, corroborated: Bool = false) -> String? {
+        guard let name = field(raw, limit: 72)?.asciiCafe,
+              !coffeeTypes.contains(name.placeWords), name.split(separator: " ").count <= 7,
+              !SocialReader.isCafeCommentary(name), !name.hasRecipeAction || displayName(name),
+              !name.recipeContains(#"^\d+\s|\s+\d{1,5}[a-z]?$|\d[.]\d|[.]\p{L}{2,}\b|\d(?:[- .]?\d){5,}"#),
+              !name.recipeContains(#"^(?:number |(?:one|two|three|four|five|six|seven|eight|nine|ten) ).*\b(?:street|lane|drive|road|avenue|place|boulevard)$"#),
+              !name.recipeContains(#"\b(?:located|location|presented|sponsored|review|near|inside|outside|featured|recommended|available)\b"#),
+              !name.recipeContains(#"\b(?:cocktails?|hotel|restaurant|nightclub|pub|residence|airport|school|apartment|private|download|coupon|discount|link|tap|click|follow|subscribe|comment|code|order|menu|price|recipe|open (?:daily|now)|closed|video|vlog|contact|call|phone|directions|delivery)\b"#),
+              !name.recipeContains(#"\b(?:on|at|in|en|try|your|is|was|has|had|we|you|our new|best|worth|cute|great|not|iced|hot|fresh|brewed|roasted|latte|oz|ml|tsp|tbsp)\b"#),
+              !name.recipeContains(#"^(?:(?:the|my|our|a|an|this|new|local|good|specialty|delicious|nice|more) )*(?:coffee(?: shop)?|cafe|espresso|roasters|matcha|tea|spot|drink|place|stop|shop)$"#),
+              !name.recipeContains(#"^(?:an?|every|each|stop|visit|welcome|went|save|first|next|watch|please|today|come|love this)\b"#),
+              !name.recipeContains(#"\bbar\b"#) || name.recipeContains(#"\b(?:espresso|coffee) bar$"#),
+              !name.recipeContains(#"^(?:it|this|there|here|that|he|she|who|what|where|coffee bar|espresso bar)$"#)
+        else { return nil }
+        if corroborated {
+            let components = Set(name.placeWords.split(separator: " ").map(String.init))
+                .subtracting(["the", "of", "and", "a", "an"])
+            guard !name.hasRecipeAction,
+                  !name.recipeContains(#"(?:['’]s|\b(?:my|our|family|private)) (?:home|house|kitchen)\b"#),
+                  !genericLabels.contains(where: { components.isSubset(of: $0) })
+            else { return nil }
+        } else if name.recipeContains(#"\b(?:gallery|museum|workshop|theat(?:er|re)|art cent(?:er|re)|university|college)$"#),
+                  !isShopName(name) {
+            // A coffee break at an institution doesn't identify a cafe.
+            // Independently verified brands can contain these words.
+            return nil
+        }
+        if name.recipeContains(#"\b(?:home|hours|drip|milk|cup)\b"#) {
+            guard corroborated, name.contains(" "), displayName(name) else { return nil }
+        }
+        return name
     }
 
     private static func locality(_ value: String, city: String) -> String? {
@@ -167,35 +368,64 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// Permit house number first or last and expand the final street
+    /// type. A directional, suite or other number remains significant.
+    static func streetKey(_ value: String) -> String {
+        let types = ["st": "street", "rd": "road", "ave": "avenue", "blvd": "boulevard",
+                     "ln": "lane", "dr": "drive", "ct": "court", "pl": "place", "hwy": "highway"]
+        var parts = value.placeWords.split(separator: " ").map(String.init)
+        if parts.count >= 2, let last = parts.last, last.first?.isNumber == true,
+           last.recipeContains(#"^\d{1,5}[a-z]?$"#),
+           !value.recipeContains(#"\b(?:apt|suite|unit|floor|room|building|block)\b"#),
+           !parts.dropLast().contains(where: { $0.contains(where: \.isNumber) }) {
+            parts.removeLast()
+            parts.insert(last, at: 0)
+        }
+        if parts.count >= 2, let last = parts.last, let full = types[last] { parts[parts.count - 1] = full }
+        return parts.joined(separator: " ")
+    }
+
     func matches(_ place: SocialMapPlace, for cafe: SocialCafe) -> Bool {
         let exact = place.name.placeWords == cafe.name.placeWords
-        guard exact || place.name.placeWords == alternateName?.placeWords else { return false }
+        if !cafe.area.isEmpty, cityOnly == true || street.isEmpty || district.isEmpty,
+           let neighborhood = place.district, neighborhood.townKey != cafe.area.townKey { return false }
         if cityOnly == true, street.isEmpty {
             // A town on its own is weaker than a tagged storefront. Do not
             // accept the town as part of a street or a neighboring town.
-            return exact && place.coffeeCategory && !cafe.city.isEmpty &&
-                place.address.split(separator: ",").dropFirst().contains { String($0).placeWords == cafe.city.placeWords }
+            return exact && place.coffeeCategory && place.hasLocality(cafe.city.placeWords) &&
+                (cafe.area.isEmpty || place.hasLocality(cafe.area.placeWords))
         }
-        let address = " " + place.address.placeWords + " "
-        let inTown = !cafe.city.isEmpty && address.contains(" " + cafe.city.placeWords + " ")
-        if street.isEmpty { return exact && (cafe.city.isEmpty ? place.coffeeCategory : inTown) }
-        let streetLine = String(place.address.prefix { $0 != "," }).placeWords
-        let expected = street.placeWords
+        let inTown = place.hasLocality(cafe.city.placeWords)
+        if street.isEmpty {
+            return exact && (cafe.city.isEmpty ? place.coffeeCategory : inTown) &&
+                (cafe.area.isEmpty || place.hasLocality(cafe.area))
+        }
+        let streetLine = Self.streetKey(String(place.address.prefix { $0 != "," }))
+        let expected = Self.streetKey(street)
         // Maps sometimes expands the street type. Arbitrary prefixes (West,
         // Old, a different building number) can denote a different address.
         let types = ["calle", "calle de", "avenida", "avenida de", "rue", "rue de", "via"]
-        guard streetLine == expected || types.contains(where: { streetLine == $0 + " " + expected })
+        guard streetLine == expected || types.contains(where: { streetLine == Self.streetKey($0 + " " + street) })
         else { return false }
         if cityOnly == true {
             // Maps can return the borough and an abbreviated postal region
             // instead of the tagged city. Require the written neighborhood
             // when present, as well as a matching coffee shop and number.
             let local = cafe.area.placeWords
-            return exact && place.coffeeCategory &&
-                (local.isEmpty ? inTown : address.contains(" " + local + " "))
+            return exact && place.coffeeCategory && (place.locality == nil || inTown) &&
+                (local.isEmpty ? inTown : place.hasLocality(local))
+        }
+        if !exact && place.name.placeWords != alternateName?.placeWords {
+            // A provider may append its own category to a storefront name.
+            // This is safe only at that numbered street in that same town.
+            guard inTown, place.coffeeCategory, streetLine == expected, expected.contains(where: \.isNumber)
+            else { return false }
+            let short = place.name.placeWords
+            return short.count >= 4 && !Self.coffeeTypes.contains(short) &&
+                ["coffee shop", "cafe", "coffee"].contains { cafe.name.placeWords == short + " " + $0 }
         }
         return inTown || (cafe.city.isEmpty && place.coffeeCategory && exact) ||
-            (!district.isEmpty && address.contains(" " + district.placeWords + " "))
+            place.hasLocality(district.placeWords)
     }
 }
 
@@ -209,58 +439,820 @@ extension SocialCafe {
 }
 
 extension SocialCafeTag {
+    static func cityClue(_ city: String, caption: String, evidence: [SocialEvidence], introductionOnly: Bool = false) -> SocialCafe? {
+        locationClue(city, caption: caption, evidence: evidence, introductionOnly: introductionOnly)
+    }
+
     private static let introduction: NSRegularExpression? = {
-        let lead = #"(?:^|\b(?:at|visit|visiting|try|went to|stopped by|welcome to)\s+)"#
-        let name = #"((?:cafe|coffeehouse)\s+[\p{L}\d ’'&-]{2,65}?|[\p{L}\d ’'&-]{2,65}?\s+(?:coffee|cafe|roasters|coffeehouse))"#
+        // General introductions may lead to a product or a person. They
+        // need an explicitly named shop, unlike a direct venue visit.
+        let attribution = #"(?:recipe|order|ordered|drink|latte|coffee|espresso) from|(?:team|barista|staff) at"#
+        let visit = #"(?<trial>(?:we|i) (?:(?:also|recently|just|finally) )?tried)"#
+        let setting = #"(?<setting>this is|stop by|go to|inside|outside|sent (?:us|me) to|(?:took|brought) (?:\p{L}{1,20} ){1,4}to|(?:made it|sent|walked|headed) to|make it|told (?:us|me) about|look for|tour|sign (?:says|reads)|turned (?:us|me) on to|"# + attribution + "|" + visit + ")"
+        let described = #"(?<described>(?:(?:at|from|en) )?(?:the|a|el|la|un|una) (?:coffee shop|coffee bar|coffeehouse|cafe|cafeter[ií]a))"#
+        let lead = #"(?:\b(?:"# + described + #"|at(?! (?:is|was) (?:called|named))|visit(?:ed|ing)?|went to|stopped by|welcome to|called|named|stop(?: (?:is|was)|\s*[:—–-])|checking out|"# + setting + #"|(?<discovery>found|discovered|came across|stumbled (?:upon|across)))\s+|^(?=cafe |coffeehouse ))"#
+        let label = #"@?(?<business>[\p{L}\d][\p{L}\p{M}\d ’'&-]{1,71}?)"#
         let street = #"(?:\s+on\s+[\p{L}\d ’'-]{1,48}?\s+(?:street|st|avenue|ave|road|rd|lane|ln|boulevard|blvd)\.?)?"#
-        let town = #"\s+in\s+([\p{L} ’'-]{2,60})(?:[.,!?]|$)"#
-        return try? NSRegularExpression(pattern: lead + name + street + town, options: [.caseInsensitive])
+        // Permit an attached locative clause, never an arbitrary stretch
+        // of intervening narration or the next sentence in a tour.
+        let join = #"(?:,\s*|\s+)(?:(?:which |that )?(?:is |was ))?(?:(?:right |over )?here |over |located |situated )?in\s+"#
+        let town = #"(?:"# + join + #"(?<town>(?:(?:st|mt|ft)\.\s+)?[\p{L}\p{M} ’'-]{2,60}?))?"#
+        let time = #"(?:one|last|this|every) (?:day|week|weekend|month|year|spring|summer|fall|autumn|winter)"#
+        let end = #"(?=\s+(?:for|where|to|with|just before|and (?:i|we|the|it|ordered|had|got|tried|ask|sat|ate)|then|which|is|was|has|had|opens|serves|i|we|they|showed|taught|"# + time + #")\b|\.(?:\s|$)|[,!?;]|\s*\p{S}|$)"#
+        return try? NSRegularExpression(pattern: lead + label + street + town + end, options: [.caseInsensitive])
     }()
 
-    /// Look for one short shop name. Join subtitle lines within a frame,
-    /// never across cuts. Prefer an explicit introduction in the tagged
-    /// city over unrelated menu text. Maps must independently confirm it.
-    static func cityClue(_ city: String, caption: String, evidence: [SocialEvidence], introductionOnly: Bool = false) -> SocialCafe? {
-        var introductions = [String: String]()
-        var signs = [String: String]()
-        let blocks = [caption] + evidence.prefix(80).map(\.text)
-        for block in blocks where block.utf8.count <= 8192 {
-            let lines = block.asciiCafe.split(whereSeparator: \.isNewline).prefix(40).map { String($0).recipeTrim }
-            for line in lines {
-                let label = String(line.prefix { $0 != "#" }).recipeTrim
-                if let name = businessName(label) { signs[name.placeWords] = name }
-            }
-            let text = lines.joined(separator: " ")
-            guard text.recipeContains(#"\b(?:cafe|coffee|roasters|coffeehouse)\b"#) else { continue }
-            // The location must end the clause, not just occur somewhere
-            // else in the video. A subtitle can use regional spelling.
-            guard let introduction else { continue }
-            let range = NSRange(text.startIndex..., in: text)
-            for match in introduction.matches(in: text, range: range) {
-                guard let label = Range(match.range(at: 1), in: text),
-                      let town = Range(match.range(at: 2), in: text),
-                      let name = businessName(String(text[label])),
-                      String(text[town]).townKey == city.townKey else { continue }
-                introductions[name.placeWords] = name
-                if introductions.count > 1 { return nil }
+    /// A place inferred from prose or a title needs a much stronger shape
+    /// than a typed city field. Never treat an order, schedule or call to
+    /// action below a name as a locality.
+    static func printedTown(_ raw: String) -> String? {
+        guard let town = localityLabel(raw), displayName(town), !hasCoffeeContext(town),
+              !SocialReader.isCafeCommentary(town), !town.hasRecipeAction,
+              !town.recipeContains(#"\b(?:instagram|tiktok|stories|arrivals|photos?|prices?|business|cakes?|cookies?|pastries|drinks?|counter|extras|playlist|available|sponsor|advertisement|website|tickets?|online|personal|private|call|phone|text|contact|dm|us|me|shipping|vibes?|discount|tap|promo|subscribe|merch)\b"#),
+              !town.recipeContains(#"^(?:st|mt|ft)\.?$|\b(?:coming|soon|next|after|before|then|later|tonight|stay tuned|last week|this week|today|tomorrow|yesterday)\b"#),
+              !town.recipeContains(#"\b(?:open|daily|closed|hours|order|delivery|sponsored|follow|click|save|sold|out|menu|today|tomorrow|weekends?|review|guide|casa|playa|taza|gracias|ahora|abierto|cerrado|gratis)\b"#)
+        else { return nil }
+        return town
+    }
+
+    /// A single image or a pin can be a compact address card. The same
+    /// name and locality must appear together. A numbered ingredient, a
+    /// menu and the start of the following stop cannot supply its street.
+    static func addressCard(_ rows: [String], city: String?, coffeeContext: Bool) -> SocialCafe? {
+        guard (2...3).contains(rows.count), rows.allSatisfy({ $0.utf8.count <= 180 }) else { return nil }
+        var lines = rows
+        if lines.last == "📍" { lines.removeLast() }
+        guard lines.count >= 2 else { return nil }
+        let pinned = lines[0].hasPrefix("📍")
+        if pinned { lines[0] = String(lines[0].dropFirst()).recipeTrim }
+        if !pinned, lines.count == 2, isShopName(lines[1]), printedTown(lines[0]) != nil {
+            lines.swapAt(0, 1)
+        }
+        let title = lines.removeFirst()
+        var fields = lines.flatMap { $0.components(separatedBy: ",").map(\.recipeTrim) }
+        guard (1...4).contains(fields.count) else { return nil }
+        let street = takeStreet(from: &fields) ?? ""
+        guard let name = businessLabel(title, corroborated: pinned && !street.isEmpty),
+              displayName(name), !name.recipeContains(#"\b(?:our|my|family|home|household|sponsor|promo|presented|ad|private|friend|photos?|daily)\b"#)
+        else { return nil }
+        // A two-letter region after the town is not a neighborhood.
+        if fields.count >= 2, let region = fields.last, region.count == 2,
+           region.allSatisfy(\.isUppercase) { fields.removeLast() }
+        guard fields.count <= 2, fields.allSatisfy({ printedTown($0) != nil }) else { return nil }
+        let town = fields.popLast() ?? city ?? ""
+        let area = fields.first ?? ""
+        guard !town.isEmpty, town.townKey != name.townKey, area.townKey != town.townKey,
+              city == nil || city?.townKey == town.townKey,
+              isShopName(name) || (pinned && coffeeContext && !street.isEmpty) ||
+                (coffeeContext && area.isEmpty && street.isEmpty && !pinned)
+        else { return nil }
+        var shop = SocialCafe(name: name, city: town, area: area)
+        shop.tag = Self(street: street, district: "", alternateName: nil, cityOnly: true)
+        shop.requiresLocationConfirmation = true
+        return shop.query.utf8.count <= 250 ? shop : nil
+    }
+
+    /// A description or a line of signage can put all three address
+    /// fields on one line. Never lend a number from a different card.
+    private static func inlineAddress(_ lines: [String]) -> SocialCafe? {
+        guard lines.count == 1, let row = lines.first, row.utf8.count <= 320,
+              row.contains(","), row.contains(where: \.isNumber),
+              let cut = row.firstIndex(of: ",") else { return nil }
+        let label = String(row[..<cut]).recipeTrim.replacingOccurrences(
+            of: #"(?i)^(?:(?:a|the) )?(?:sign|storefront|awning|signage) (?:says|reads|showing|shows|for)\s*:?\s+"#,
+            with: "", options: .regularExpression)
+        var address = String(row[row.index(after: cut)...]).recipeTrim
+        if address.last == "." { address.removeLast() }
+        guard isShopName(label), !label.recipeContains(#"\b(?:work|office|text|mailbox|address|household)\b"#),
+              let card = addressCard([label, address], city: nil, coffeeContext: true),
+              card.tag?.street.isEmpty == false else { return nil }
+        return card
+    }
+
+    /// Only strip emoji bordering a title. Currency, handles, digits and
+    /// words inside the label must still meet the normal business rules.
+    private static func decoratedTitle(_ line: String) -> String? {
+        func decoration(_ character: Character) -> Bool {
+            character.isWhitespace || (!character.isNumber && character.unicodeScalars.contains {
+                $0.properties.isEmojiPresentation || $0.value == 0xFE0F
+            })
+        }
+        let text = line.drop(while: decoration)
+        guard let end = text.lastIndex(where: { !decoration($0) }) else { return nil }
+        let label = String(text[...end])
+        guard label != line, displayName(label), isShopName(label), !label.hasRecipeAction,
+              !SocialRecipeDrafts.isInstruction(label),
+              !label.recipeContains(#"\b(?:make|making|how|this|my|our|today|morning|daily|routine|easy|homemade|perfect|quick)\b"#)
+        else { return nil }
+        return label
+    }
+
+    /// Only a contiguous, explicitly pinned caption with a street and
+    /// locality may fill an unlocated pin without a platform city tag.
+    static func captionAddress(_ caption: String) -> SocialCafe? {
+        guard caption.utf8.count <= 8192, caption.contains("📍"),
+              caption.filter({ $0 == "📍" }).count == 1, hasCoffeeContext(caption)
+        else { return nil }
+        let lines = caption.components(separatedBy: .newlines).map(\.recipeTrim)
+        guard let index = lines.firstIndex(where: { $0.hasPrefix("📍") }) else { return nil }
+        // A pin and its numbered address may share one line. Split only
+        // the trade name, then use the same checks as a multiline card.
+        let line = lines[index]
+        if line.utf8.count <= 360, let cut = line.firstIndex(where: { ",|｜·•".contains($0) }) {
+            let rows = [String(line[..<cut]).recipeTrim, String(line[line.index(after: cut)...]).recipeTrim]
+            if let card = addressCard(rows, city: nil, coffeeContext: true), card.tag?.street.isEmpty == false {
+                return card
             }
         }
-        let candidates = introductions.isEmpty && !introductionOnly ? signs : introductions
-        guard candidates.count == 1, let name = candidates.values.first, name.placeWords != city.placeWords else { return nil }
-        var cafe = SocialCafe(name: name, city: city)
-        cafe.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+        for count in 2...3 where lines.count - index >= count {
+            let rows = Array(lines[index..<(index + count)])
+            if let card = addressCard(rows, city: nil, coffeeContext: true), card.tag?.street.isEmpty == false {
+                return card
+            }
+        }
+        return nil
+    }
+
+    /// "At" also introduces times, settings and advertisers. Check the
+    /// surrounding clause so an unrelated promotion later in the post
+    /// cannot disqualify a real stop.
+    static func describesVisit(_ text: String, name: String, span: Range<String.Index>) -> Bool {
+        let boundaries: Set<Character> = [".", "!", "?", ";", "\n"]
+        let before = text[..<span.lowerBound].suffix(120).split(whereSeparator: boundaries.contains).last ?? ""
+        let after = text[span.upperBound...].prefix(120).prefix { !boundaries.contains($0) }
+        let context = String(before) + " " + String(after)
+        guard !context.recipeContains(#"\b(?:sponsor\w*|paid (?:partnership|for)|brought to you|promo|discount|gifted|online|percent off|shop at|buy|(?:use|with) (?:my |the )?code|work(?:ed|s|ing)? (?:at|for)|friends?(?: of mine)? (?:named|called)|family (?:named|called)|coming (?:soon|up)|stay tuned)\b"#) else { return false }
+        if isShopName(name) { return true }
+        guard !context.recipeContains(#"\b(?:picnic|at (?:work|school)|make (?:my|your|the) coffee|wake up)\b"#) else { return false }
+        return !name.recipeContains(#"\b(?:speed|volume|temperature|clock|work|camp|park|beach|stadium|tower|school)$"#)
+    }
+
+    /// A speaker may give a locality before the stop, e.g. "in ... we
+    /// visited ...". A journey mentioned in an earlier sentence does not
+    /// establish the town of the next stop.
+    private static func precedingTown(in text: String, before start: String.Index) -> String? {
+        let lead = String(text[..<start].suffix(96)).recipeTrim
+        let area = lead.recipeGroups(#"\b(?:in|got to|reached)\s+([\p{L}\p{M} ’'-]{2,60}?)(?:,?\s+(?:i|we|you))?(?:\s+(?:first|then|stopped|(?:had|drinking) (?:coffee|espresso)))?,?$"#)
+        return area.first.flatMap { printedTown($0.recipeTrim) }
+    }
+
+    /// Keep an explicitly paired district and town together. Never
+    /// invent a district merely because the post and the tag disagree.
+    private static func placePair(_ location: String, suffix: Substring, known: String?) -> (city: String, area: String)? {
+        if let split = location.range(of: #"['’]s "#, options: .regularExpression),
+           let town = printedTown(String(location[..<split.lowerBound])),
+           let area = printedTown(String(location[split.upperBound...])),
+           town.townKey != area.townKey, known == nil || known?.townKey == town.townKey {
+            return (town, area)
+        }
+        if suffix.hasPrefix(",") {
+            let tail = String(suffix.dropFirst().prefix(76)).recipeTrim
+            if let span = tail.range(of: #"^\p{Lu}[\p{L}\p{M}’'-]+(?: (?:\p{Lu}[\p{L}\p{M}’'-]+|de|del|of)){0,4}(?=\s|[.!?,;]|$)"#,
+                                     options: .regularExpression),
+               let town = printedTown(String(tail[span])), town.count > 2,
+               town.townKey != location.townKey, known == nil || known?.townKey == town.townKey {
+                return (town, location)
+            }
+        }
+        guard let known, let suffix = location.range(of: " " + known, options: [.anchored, .backwards, .caseInsensitive]),
+              let district = printedTown(String(location[..<suffix.lowerBound])) else { return nil }
+        return (known, district)
+    }
+
+    private static let localityPhrase: NSRegularExpression? = {
+        let word = #"\p{Lu}[\p{L}\p{M}’'-]{1,30}"#
+        let place = "(?:the )?(" + word + "(?: " + word + "){0,3})"
+        return try? NSRegularExpression(pattern: #"\b[Ii]n "# + place + "(?: in " + place + ")?")
+    }()
+
+    /// The city tag disambiguates a spoken pair, in either order. Limit
+    /// the neighborhood to the introduction or its immediately preceding
+    /// setup. The directory must still confirm both geographic fields.
+    private static func spokenDistrict(in evidence: [SocialEvidence], city: String, name: String) -> String? {
+        guard let localityPhrase else { return nil }
+        let token = " " + name.placeWords + " "
+        var districts = [String: String]()
+        for (index, part) in evidence.enumerated() where part.kind == .speech {
+            guard (" " + part.text.placeWords + " ").contains(token) else { continue }
+            var context = [part.text]
+            if index > 0 {
+                let previous = evidence[index - 1]
+                if previous.kind == part.kind, previous.channel == part.channel,
+                   (0...Int(SocialPublicPost.maxSeconds)).contains(previous.position),
+                   (previous.position...(previous.position + 8)).contains(part.position),
+                   !hasCoffeeContext(previous.text) {
+                    context.append(previous.text)
+                }
+            }
+            for text in context {
+                guard !text.recipeContains(#"[@＠#＃_]|://|\b(?:sponsored|worked|live|lived|moved|family|home|school|contact|visit me|from)\b"#)
+                else { continue }
+                for hit in localityPhrase.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                    guard let first = Range(hit.range(at: 1), in: text),
+                          let left = printedTown(String(text[first])) else { continue }
+                    let district: String?
+                    if let second = Range(hit.range(at: 2), in: text),
+                       let right = printedTown(String(text[second])) {
+                        if left.townKey == city.townKey { district = right }
+                        else if right.townKey == city.townKey { district = left }
+                        else { district = nil }
+                    } else {
+                        district = placePair(left, suffix: "", known: city)?.area
+                    }
+                    if let district, district.townKey != city.townKey, district.townKey != name.townKey,
+                       !district.recipeContains(#"^(?:new|old|north|east|west|south)$"#) {
+                        districts[district.townKey] = district
+                    }
+                }
+            }
+        }
+        return districts.count == 1 ? districts.values.first : nil
+    }
+
+    private static let reverseVisit = try? NSRegularExpression(
+        pattern: #"\b(?:in|around)\s+([\p{L}\p{M} ’'-]{2,60}?)\s+(?:is|was)\s+(?:(?:still|now)\s+)?([\p{L}\p{M} ’'&-]{2,72}?)(?=[.,!?;]|\s+(?:and|before|where|because|when)\b|$)"#,
+        options: [.caseInsensitive]
+    )
+
+    /// The descriptor may follow the trade name. Require a complete
+    /// clause with an explicit venue type and two geographic fields.
+    private static let describedShop: NSRegularExpression? = {
+        let title = #"(\p{Lu}[\p{L}\p{M}’'-]{1,30}(?: (?:(?:&|and|of|the|de|del|la|du) )?\p{Lu}[\p{L}\p{M}’'-]{1,30}){0,4})"#
+        let visit = #"(?:^|\b(?i:at|visited|visiting|en|chez|em|visitamos) )"#
+        let descriptor = #",\s+(?i:(?:(?:a|the|un|une|le|la|una|um|uma) )?(?:cafe|coffee shop|coffeehouse|cafeter[ií]a) (?:in|de|del|du|en|em|à)) "#
+        let join = #"(?:,\s+| (?i:in|en|em|à) )"#
+        return try? NSRegularExpression(pattern: visit + title + descriptor + title + join + title + #"(?=[.!?,;]|\s*\p{S}|$)"#)
+    }()
+
+    /// Spanish visit introductions can place the town on either side of
+    /// the name. Capture both from a single clause. A bare "en" is never
+    /// enough to turn a city or an opinion into a business.
+    private static let spanishIntroductions: [NSRegularExpression] = {
+        let visit = #"(?:\b(?:visitamos|visit[eé]|visitando|visita|conocimos|conoce|(?:fui|fuimos|vamos|llegamos|vine|venimos|bienvenid[oa]s?) a|estamos en|se llama|(?:tomamos|tomar|probamos) (?:un )?cafe en|(?:cafe|cafeter[ií]a) favorit[ao] es)\s+|^(?=cafe |cafeter[ií]a ))"#
+        let name = #"([\p{L}\d][\p{L}\p{M}\d ’'&-]{1,71}?)"#
+        let locality = #"([\p{L}\p{M} ’'-]{2,60}?)"#
+        let end = #"(?=\s+(?:para|por|con|donde|que|y|es|fue)\b|[.,!?;]|\s*\p{S}|$)"#
+        let join = #"(?:\s+(?:(?:y )?(?:est[aá]|ubicad[oa]) )?en\s+|,\s+)"#
+        let reverse = #"\b(?:cafe|cafeter[ií]a) favorit[ao] en "# + locality + #" es "# + name + end
+        return [visit + name + join + locality + end, reverse].compactMap {
+            try? NSRegularExpression(pattern: $0, options: [.caseInsensitive])
+        }
+    }()
+
+    /// An explicit visit or staff attribution can name a shop without
+    /// saying where it is. Keep one unambiguous name for manual review
+    /// only. Never search around the reader or assume their hometown.
+    private static let namedShop: NSRegularExpression? = {
+        let word = #"\p{Lu}[\p{L}\p{M}’'-]{1,30}"#
+        let join = #" (?:(?:&|and|of|the|de|del|la) )?"#
+        let title = word + "(?:" + join + word + "){0,3}"
+        let suffix = #"(?i:cafe|coffee(?: bar| house| shop| room)?|roasters|roastery|espresso(?: bar)?)"#
+        return try? NSRegularExpression(pattern:
+            #"(?<![\p{L}\p{N}@＠.#_])(?:"# + title + " " + suffix + "|(?:CAFE|Cafe) " + title + #")(?![\p{L}\p{N}@＠_])"#)
+    }()
+
+    /// An introduction may not use a shop descriptor in the proper name.
+    /// A visit without a venue type needs an independently printed title.
+    /// An explicit naming sentence can identify the shop on its own.
+    private static let shopVisit: NSRegularExpression? = {
+        let beverage = #"(?:coffee|espresso|cappuccino|latte|matcha|cortado)"#
+        let lead = #"\b(?i:(?:cafe|coffee (?:shop|stop|spot|bar)) (?:(?:is|was) )?(?:named|called)|(?:(?:we|i) (?:are|am)|we['’]re|i['’]m|stopped|arrived|(?:had|got) (?:an? )?"#
+            + beverage + #"|(?:the )?(?:barista|staff|team|owner|person)) at) "#
+        let title = #"(\p{Lu}[\p{L}\p{M}’'-]{1,30}(?: (?:(?:&|and|of|the|de|del|la) )?\p{Lu}[\p{L}\p{M}’'-]{1,30}){0,4})"#
+        return try? NSRegularExpression(pattern: lead + title + #"(?=\s+(?:for|and|where|to|on|gave|made|showed)\b|[.,!?;]|$)"#)
+    }()
+
+    /// A public address can follow a named visit in the next spoken
+    /// sentence. The speaker has to attribute the number to the shop.
+    /// Never combine separate tracks, unrelated remarks or distant cuts.
+    private static let storefront = try? NSRegularExpression(
+        pattern: #"(?:^|[.?!]\s+)(?i:(?:(?:it|they|the (?:shop|cafe))(?:['’](?:re|s)| (?:is|are)) (?:(?:right|located) )?at|(?:we|i) (?:\p{L}{2,18} ){1,2}the (?:shop|cafe) at|(?:their|the|the shop['’]s) address is)) (\d{1,5}[a-zA-Z]? \p{Lu}[\p{L}\p{M}’'-]+(?: (?:(?:de|del|la|of|the) )?\p{Lu}[\p{L}\p{M}’'-]+){0,4})(?=[.,!?]| (?:and|if|where)\b|$)"#)
+
+    static func adjoiningStreet(_ name: String, evidence: [SocialEvidence], confirmedSign: Bool = false) -> String? {
+        guard let storefront, !evidence.isEmpty, confirmedSign || isShopName(name) else { return nil }
+        let token = " " + name.placeWords + " "
+        var previous: SocialEvidence?
+        var streets = Set<String>()
+        for entry in evidence where entry.kind == .speech {
+            defer { previous = entry }
+            guard !Task.isCancelled, entry.text.utf8.count <= 900, entry.text.contains(where: \.isNumber),
+                  !entry.text.recipeContains(#"[@#]|\b(?:personal|home|apartment|residence|sponsor|phone|private|family|school|call|meet|code)\b"#),
+                  let match = storefront.firstMatch(in: entry.text, range: NSRange(entry.text.startIndex..., in: entry.text)),
+                  let span = Range(match.range(at: 1), in: entry.text),
+                  let start = Range(match.range, in: entry.text)?.lowerBound,
+                  let street = printedStreet(String(entry.text[span]), locality: true),
+                  street.split(separator: " ").count > 2 || confirmedSign else { continue }
+            let lead = String(entry.text[..<start]).recipeTrim
+            let context: String
+            if lead.isEmpty {
+                guard let previous, previous.channel == entry.channel,
+                      (0...Int(SocialPublicPost.maxSeconds)).contains(entry.position),
+                      (0...entry.position).contains(previous.position),
+                      entry.position - previous.position <= 8 else { continue }
+                context = previous.text
+            } else { context = lead }
+            let nearest = context.split(whereSeparator: { ".?!".contains($0) }).last ?? ""
+            guard (" " + String(nearest).asciiCafe.placeWords + " ").contains(token) else { continue }
+            streets.insert(street)
+        }
+        return streets.count == 1 ? streets.first : nil
+    }
+
+    /// Compare an authored, spoken and printed storefront independently.
+    /// Repeated frames and closed captions of the same speech each count
+    /// once. A second business or a sponsor makes attribution ambiguous.
+    private static func namedVisit(_ caption: String, _ evidence: [SocialEvidence]) -> String? {
+        guard let namedShop else { return nil }
+        var name: String?
+        var introduced = false
+        enum Voice { case author, spoken, printed }
+        var channels = Set<Voice>()
+        for (index, block) in ([caption] + evidence.map(\.text)).enumerated() {
+            guard !Task.isCancelled else { return nil }
+            let text = block.asciiCafe
+            guard hasCoffeeContext(text), !text.recipeContains(#"[@＠#＃]|://|\b(?:sponsor\w*|promo|paid|discount|ads?|private|home|advertisement|order now)\b"#) else { continue }
+            for match in namedShop.matches(in: text, range: NSRange(text.startIndex..., in: text)).prefix(12) {
+                guard let span = Range(match.range, in: text),
+                      let shop = businessLabel(String(text[span]), corroborated: true),
+                      isShopName(shop), displayName(shop), describesVisit(text, name: shop, span: span) else { continue }
+                if let name, name.placeWords != shop.placeWords { return nil }
+                name = shop
+                let lead = String(text[..<span.lowerBound].suffix(84)).recipeTrim
+                let end = String(text[span.upperBound...].prefix(32))
+                if end.recipeContains(#"^,?\s+where\b"#) ||
+                    lead.recipeContains(#"\b(?:(?:place|spot|shop|pick|stop|favou?rite)(?: (?:we|i) (?:visited|tried))? (?:is|was)|this is|visited|stopped by|went to|make it)$"#) {
+                    introduced = true
+                }
+                channels.insert(index == 0 ? .author : evidence[index - 1].kind == .speech ? .spoken : .printed)
+            }
+        }
+        return introduced || channels.count > 1 ? name : nil
+    }
+
+    /// A store without "coffee" in the name may be identifiable in two
+    /// independent channels. A cover/description is not a timed frame,
+    /// so this path requires one unambiguous name and a public locality.
+    // Extract only the title after a signage cue. A description needs
+    // an independently named stop and exact local directory agreement.
+    private static let signage: NSRegularExpression? = {
+        let sign = #"\b(?i:(?:sign(?:age)?|storefront|awning|window)(?: [\p{Ll}]{1,12}){0,4} (?:reads?|says?|saying|reading|named?|words)|sign(?=\s*[:‘“"']))"#
+        let title = #"\p{Lu}[\p{L}\p{M}’'-]{1,30}(?: (?:(?:&|of|the|and|de|del) )?\p{Lu}[\p{L}\p{M}’'-]{1,30}){0,4}"#
+        return try? NSRegularExpression(pattern: sign + #"\s*:?\s*["“‘']?("# + title + #")(?=[.,!?"”’']|\s+\p{Ll}|$)"#)
+    }()
+
+    private static func identifiedSign(_ city: String?, caption: String, evidence: [SocialEvidence]) -> SocialCafe? {
+        guard evidence.contains(where: { $0.kind == .speech }),
+              evidence.contains(where: { $0.kind != .speech }) else { return nil }
+        let context = SocialVenueTimeline.sharedTown(caption)
+        guard let town = city ?? context, !caption.recipeContains(#"\b(?:sponsor\w*|promo|affiliate|discount|private)\b"#)
+        else { return nil }
+        var printed = [String: (label: String, sign: Bool)]()
+        var spoken = [String]()
+        for block in evidence {
+            if Task.isCancelled { return nil }
+            guard block.text.utf8.count <= 900, !block.text.recipeContains(#"[@＠#＃]|://|\b(?:sponsor\w*|personal|home|school|friends?|sister|family|private|contact|phone|discount|promo|affiliate|promotion|code|paid|order now)\b"#)
+            else { continue }
+            if block.kind == .speech {
+                if spoken.count < 32 { spoken.append(" " + block.text.asciiCafe.placeWords + " ") }
+                continue
+            }
+            guard printed.count < 24, let heading = block.text.split(whereSeparator: \.isNewline).first else { continue }
+            let row = String(heading).asciiCafe.recipeTrim
+            let sign = signage?.firstMatch(in: row, range: NSRange(row.startIndex..., in: row))
+                .flatMap { Range($0.range(at: 1), in: row) }.map { String(row[$0]).trimmingCharacters(in: CharacterSet(charactersIn: "'’")) }
+            let quoted = sign == nil ? row.recipeGroups(#"\bwords\s+["“‘']([\p{L}\p{M} ’'&-]{3,72})["”’']"#).first : nil
+            guard let label = businessLabel(sign ?? quoted ?? row, corroborated: true), displayName(label),
+                  !label.hasRecipeAction, label.townKey != town.townKey, label.townKey != context?.townKey,
+                  !label.recipeContains(#"\b(?:my|their|our|home|household|campus|staff|school|road|street|family|team|online)\b"#)
+            else { continue }
+            printed[label.placeWords] = (label, sign != nil || printed[label.placeWords]?.sign == true)
+        }
+        var match: String?
+        for (key, title) in printed {
+            let token = " " + key + " "
+            let linked = spoken.contains { passage in
+                guard let span = passage.range(of: token) else { return false }
+                let lead = String(passage[..<span.lowerBound].suffix(38))
+                let tail = String(passage[span.upperBound...].prefix(64))
+                return title.sign || lead.recipeContains(#"\b(?:at|chez|visit(?:ed)?|went to|arrived at|de|en|em)$"#) ||
+                    tail.recipeContains(#"^(?:is|was|has) .{0,36}\b(?:shop|cafe|coffee|counter|bakery)\b"#)
+            }
+            guard linked else { continue }
+            if match != nil { return nil }
+            match = title.label
+        }
+        guard let match else { return nil }
+        let area = context?.townKey != town.townKey ? context ?? "" : ""
+        var cafe = SocialCafe(name: match, city: town, area: area)
+        cafe.tag = Self(street: adjoiningStreet(match, evidence: evidence, confirmedSign: true) ?? "",
+                        district: "", alternateName: nil, cityOnly: true)
         cafe.requiresLocationConfirmation = true
         return cafe
     }
 
-    private static func businessName(_ raw: String) -> String? {
-        guard let name = field(raw, limit: 72), !coffeeTypes.contains(name.placeWords),
-              name.recipeContains(#"^(?:cafe\s+.+|coffeehouse\s+.+|.+\s+(?:coffee|cafe|roasters|coffeehouse))$"#),
-              (2...6).contains(name.split(separator: " ").count),
-              !name.hasRecipeAction, !SocialReader.isCafeCommentary(name), !name.recipeContains(#"\d[.]\d"#),
-              !name.recipeContains(#"\b(?:on|at|in|try|our|your|my|an?|the|and|is|was|new|local|best|cute|cutie|not|iced|hot|fresh|brewed|drip|roasted|menu|order|latte|milk|recipe|shop|tour|vlog|hours|hotel|airport|home)\b"#)
-        else { return nil }
-        return name
+    static func unlocatedShop(caption: String, evidence: [SocialEvidence]) -> SocialCafe? {
+        guard let namedShop, caption.utf8.count <= 8192, evidence.count <= SocialEvidence.blockLimit else { return nil }
+        let blocks = [caption] + evidence.map(\.text)
+        var bytes = 0
+        for block in blocks {
+            guard block.utf8.count <= 8192 else { return nil }
+            bytes += block.utf8.count
+            if bytes > RecipeReader.limit { return nil }
+        }
+        guard !SocialReader.describesFiction(caption, evidence) else { return nil }
+        var name: String?
+        var supported = false
+        let context = hasCoffeeContext(caption)
+        let otherCoffee = evidence.contains {
+            hasCoffeeContext($0.text) && !isShopName($0.text.recipeTrim) &&
+                ($0.kind == .speech || $0.text.recipeContains(#"\b(?:latte|cappuccino|cortado|espresso|coffee shop)\b"#))
+        }
+        var labels = Set<String>()
+        var explicitlyNamed = Set<String>()
+        var introductions = [String: String]()
+        let measured = blocks.contains { $0.recipeContains(#"\b\d+\s*(?:g|ml|oz|cups?|tsp|tbsp|shots?)\b"#) }
+        for (index, value) in blocks.enumerated() {
+            let text = value.asciiCafe
+            if Task.isCancelled || text.recipeContains(#"\b(?:sponsor\w*|ads?|promotion|affiliate|partnership|presented by|brought to you by|promo|discount|shipping|coupon|online|phone|contact|private|residence|gifted|marketing|adverts?|advertisement|order now|tap to shop|use code)\b|\d(?:[- .]?\d){5,}"#) { return nil }
+            let visual = index > 0 && evidence[index - 1].kind != .speech
+            let lines = text.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
+            if !measured, visual, let first = lines.first, first.count <= 72, displayName(first) {
+                labels.insert(first.placeWords)
+            }
+            guard hasCoffeeContext(text) else { continue }
+            if !measured, let shopVisit {
+                for match in shopVisit.matches(in: text, range: NSRange(text.startIndex..., in: text)).prefix(8) {
+                    guard let span = Range(match.range(at: 1), in: text),
+                          let label = businessLabel(String(text[span]), corroborated: true),
+                          !label.recipeContains(#"\b(?:my|our|family|personal|staff|friend)\b"#),
+                          describesVisit(text, name: label, span: span) else { continue }
+                    let lead = String(text[..<span.lowerBound].suffix(90))
+                    let explicit = lead.recipeContains(
+                        #"(?:^|[.!?;\n])\s*(?:(?:the|this|that|our|their) )?(?:cafe|coffee (?:shop|stop|spot|bar)) (?:is|was) (?:named|called) $"#)
+                    guard !visual || explicit else { continue }
+                    if explicit { explicitlyNamed.insert(label.placeWords) }
+                    introductions[label.placeWords] = label
+                }
+            }
+            if visual, addressCard(lines, city: nil, coffeeContext: context) != nil { return nil }
+            for row in lines where row.utf8.count <= 900 {
+                for match in namedShop.matches(in: row, range: NSRange(row.startIndex..., in: row)) {
+                    guard let span = Range(match.range, in: row),
+                          let label = businessLabel(String(row[span]), corroborated: true),
+                          displayName(label), isShopName(label), describesVisit(row, name: label, span: span),
+                          !label.recipeContains(#"\b(?:buy|brew|brewed|make|drink|homemade|ground|decaf|beans|sale|bundle|daily|free|specialty|sponsor|next|try|secret|instant|pour|school|syrup|iced|morning|hot)\b"#)
+                    else { continue }
+                    let lead = String(row[..<span.lowerBound].suffix(84)).recipeTrim
+                    let tail = String(row[span.upperBound...].prefix(84))
+                    let review = index == 0 && lead.isEmpty && tail.recipeContains(#"^,\s+(?:I|we|you)\b"#)
+                    guard review || !tail.recipeContains(#"^\s*(?:[,|·•—–@:/]|(?:in|at|near|on|located|from)\b)|^\.[\p{L}]{2,}\b"#),
+                          name == nil || name?.placeWords == label.placeWords else { return nil }
+                    name = label
+                    let visit = lead.recipeContains(#"\b(?:visit(?:ed|ing)?|stopped (?:at|by)|went to|go back to|(?:first |next )?stop (?:is|was)|(?:barista|staff|team|owner) at|(?:recipe|order) from)$"#)
+                    let branches = row.recipeContains(#"\b(?:locations|branches|shops)\b"#)
+                    // A logo surrounded by other text is often an ad.
+                    // Keep a lone title in coffee context, or a sign
+                    // with a secondary storefront cue such as its hours.
+                    let sign = visual && !measured && label == row && row == lines.first &&
+                        ((lines.count == 1 && (context || otherCoffee)) || (lines.count == 2 && lines[1].recipeContains(
+                            #"\b(?:open|hours|seating|on site|counter|bakery|pastries|coffee and)\b"#)))
+                    supported = supported || visit || sign || branches
+                }
+            }
+        }
+        if introductions.count == 1, let pair = introductions.first,
+           labels.contains(pair.key) || explicitlyNamed.contains(pair.key) {
+            guard name == nil || name?.placeWords == pair.key else { return nil }
+            name = pair.value
+            supported = true
+        }
+        guard let name, supported else { return nil }
+        var cafe = SocialCafe(name: name)
+        cafe.directoryChecked = true
+        cafe.requiresLocationConfirmation = true
+        return cafe
+    }
+
+    /// The score measures the kind of evidence, never the number of times
+    /// an overlay was sampled. A tie is ambiguous even when one name was
+    /// visible much longer. A result is still only a candidate for Maps.
+    private enum Clue: Int { case sign, corroborated, introduction, localized }
+
+    /// A location slate or an arrival followed immediately by the first
+    /// named stop. Neither an arbitrary capitalized title nor a change of
+    /// channel, scene, or city may fill the missing locality.
+    private static func adjacentVisit(_ evidence: [SocialEvidence]) -> (name: String, city: String)? {
+        guard evidence.count > 1 else { return nil }
+        var location: String?
+        var business: String?
+        for (index, source) in evidence.enumerated() {
+            let intro = source.text.recipeTrim
+            guard intro.count <= 160, !intro.contains("\n") else { continue }
+            let speech = source.kind == .speech
+            let local: String?
+            if speech {
+                let place = intro.recipeGroups(#"\b(?:arrived|landed|touched down|(?:got|hopped) off (?:the |a )?(?:bus|train|plane)) in ([\p{L}\p{M} ’'-]{2,60})[.!]?$"#).first
+                let heading = intro.recipeGroups(#"^(?:(?:my|our|the) )?([\p{L}\p{M} ’'-]{2,60}?) coffee (?:pick|recommendation|stop|spot)(?: this (?:week|month|year))?[.!:]?$"#).first
+                local = (place ?? heading).flatMap(printedTown)
+            } else {
+                let parts = intro.components(separatedBy: ",").map(\.recipeTrim)
+                guard parts.count == 2, parts[1].count == 2, parts[1].allSatisfy(\.isUppercase) else { continue }
+                local = printedTown(parts[0])
+            }
+            guard let town = local else { continue }
+            guard location == nil || location?.townKey == town.townKey else { return nil }
+            location = town
+            guard evidence.indices.contains(index + 1) else { continue }
+            let stop = evidence[index + 1]
+            guard stop.kind == source.kind, stop.channel == source.channel,
+                  (0...Int(SocialPublicPost.maxSeconds)).contains(source.position),
+                  (source.position...(source.position + 8)).contains(stop.position),
+                  !stop.text.recipeContains(#"\b(?:sponsor\w*|advertisement|promo|paid partnership|online|subscribe|link|discount)\b"#)
+            else { continue }
+            let label: String?
+            if speech {
+                label = stop.text.recipeGroups(#"^(?:(?:our |my |the )?(?:(?:first |next )?stop|pick) )?(?:is|was)\s+([\p{L}\p{M} ’'&-]{2,72}?)[.!]?$"#).first
+            } else {
+                label = stop.text.split(whereSeparator: \.isNewline).first.map { String($0).recipeTrim }
+            }
+            guard let label, let shop = businessLabel(label), displayName(shop), isShopName(shop),
+                  town.townKey != shop.townKey else { continue }
+            guard business == nil || shop.placeWords == business?.placeWords else { return nil }
+            business = shop
+        }
+        guard let business, let location else { return nil }
+        return (business, location)
+    }
+
+    static func locationClue(_ city: String?, caption: String, evidence: [SocialEvidence],
+                             introductionOnly: Bool = false) -> SocialCafe? {
+        guard caption.utf8.count <= 8192, evidence.count <= SocialEvidence.blockLimit, let introduction else { return nil }
+        let known = localityLabel(city)
+        guard city == nil || known != nil else { return nil }
+        let blocks = [caption] + evidence.map(\.text)
+        var remaining = RecipeReader.limit
+        for block in blocks {
+            guard block.utf8.count <= min(8192, remaining) else { return nil }
+            remaining -= block.utf8.count
+        }
+        let coffee = blocks.contains(where: hasCoffeeContext)
+        let coffeeElsewhere = hasCoffeeContext(caption) ||
+            evidence.contains { $0.kind == .speech && hasCoffeeContext($0.text) }
+        // A general discovery verb can also refer to a person or product.
+        // A name without a shop descriptor needs independent visible text.
+        lazy var printed = Set(evidence.filter { $0.kind != .speech }.flatMap {
+            $0.text.split(whereSeparator: \.isNewline).prefix(80).compactMap { row -> String? in
+                let label = String(row).recipeTrim
+                guard label.count <= 72, displayName(label) else { return nil }
+                return label.placeWords
+            }
+        })
+        var areas = [String: String]()
+        var cards = [String: SocialCafe]()
+        var conflicts = Set<String>()
+        var candidates = [String: (name: String, clue: Clue)]()
+        func record(_ raw: String, clue: Clue) {
+            guard let name = businessLabel(raw, corroborated: cards[raw.placeWords]?.tag?.street.isEmpty == false), name.placeWords != known?.placeWords,
+                  isShopName(name) || coffee else { return }
+            let key = name.placeWords
+            if let previous = candidates[key], previous.clue.rawValue >= clue.rawValue { return }
+            candidates[key] = (name, clue)
+        }
+
+        // Use a handle as a local spelling comparison only. Neither a
+        // handle nor a name guessed by segmenting one is sent to Maps.
+        let mentions = Set(caption.split(separator: "@", omittingEmptySubsequences: false).dropFirst().prefix(24).compactMap {
+            part -> String? in
+            let token = part.prefix { $0.isLetter || $0.isNumber || "._".contains($0) }
+            let key = String(token).placeWords.replacingOccurrences(of: " ", with: "")
+            return (4...40).contains(key.count) ? key : nil
+        })
+
+        for (index, block) in blocks.enumerated() where !block.isEmpty {
+            let lines = block.asciiCafe.split(whereSeparator: \.isNewline).prefix(80).map { String($0).recipeTrim }
+            let visual = index > 0 && evidence[index - 1].kind != .speech
+            // A named shop is coffee evidence in its own right. A title
+            // without a shop descriptor still needs independent context.
+            if visual, let card = inlineAddress(lines) ?? addressCard(lines, city: nil, coffeeContext: coffeeElsewhere) ??
+                known.flatMap({ addressCard(lines, city: $0, coffeeContext: coffeeElsewhere) }),
+               !introductionOnly || isShopName(card.name) || card.tag?.street.isEmpty == false {
+                areas[card.city.townKey] = card.city
+                let key = card.name.placeWords
+                if let prior = cards[key], prior.query.placeWords != card.query.placeWords {
+                    conflicts.insert(key)
+                }
+                cards[key] = card
+                record(card.name, clue: .localized)
+            }
+            for (lineIndex, line) in lines.enumerated() where line.count <= 900 {
+                let clean = String(line.prefix { $0 != "#" }).recipeTrim
+                let label = clean.trimmingCharacters(in: CharacterSet(charactersIn: ".!?…")).recipeTrim
+                if index == 0, let heading = SocialVenueTimeline.headline(label) {
+                    areas[heading.town.townKey] = heading.town
+                    record(heading.name, clue: .localized)
+                }
+                if coffee, clean.contains(","), let describedShop,
+                   let match = describedShop.firstMatch(in: clean, range: NSRange(clean.startIndex..., in: clean)),
+                   let title = Range(match.range(at: 1), in: clean),
+                   let district = Range(match.range(at: 2), in: clean), let city = Range(match.range(at: 3), in: clean),
+                   let name = businessLabel(String(clean[title])), displayName(name),
+                   describesVisit(clean, name: name, span: title),
+                   let area = printedTown(String(clean[district])), let town = printedTown(String(clean[city])),
+                   area.townKey != town.townKey, known == nil || known?.townKey == town.townKey {
+                    var shop = SocialCafe(name: name, city: town, area: area)
+                    shop.requiresLocationConfirmation = true
+                    shop.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+                    if let prior = cards[name.placeWords], prior.query.placeWords != shop.query.placeWords {
+                        conflicts.insert(name.placeWords)
+                    }
+                    cards[name.placeWords] = shop
+                    areas[town.townKey] = town
+                    record(name, clue: .localized)
+                    continue
+                }
+                if coffee, clean.recipeContains(#"\b(?:en|visitamos|fuimos|bienvenidos)\b"#) {
+                    for (order, pattern) in spanishIntroductions.enumerated() {
+                        for match in pattern.matches(in: clean, range: NSRange(clean.startIndex..., in: clean)) {
+                            guard let business = Range(match.range(at: order == 0 ? 1 : 2), in: clean),
+                                  let locality = Range(match.range(at: order == 0 ? 2 : 1), in: clean),
+                                  let name = businessLabel(String(clean[business])), displayName(name),
+                                  let town = printedTown(String(clean[locality])) else { continue }
+                            areas[town.townKey] = town
+                            record(name, clue: .localized)
+                        }
+                    }
+                }
+                if !introductionOnly && isShopName(label) { record(label, clue: .sign) }
+                if !introductionOnly, index == 0, lineIndex == 0, known != nil,
+                   let title = decoratedTitle(label), !SocialVenueTimeline.promotional(caption) {
+                    record(title, clue: .sign)
+                }
+                if visual && !introductionOnly && lineIndex + 1 < lines.count {
+                    let next = lines[lineIndex + 1]
+                    if let known, next.townKey == known.townKey, displayName(label) {
+                        record(label, clue: .corroborated)
+                    } else if ["cafe", "coffeehouse"].contains(label.placeWords) ||
+                                coffeeTypes.contains(next.placeWords) {
+                        let joined = label + " " + next
+                        if isShopName(joined) { record(joined, clue: .sign) }
+                    }
+                }
+                if visual && !introductionOnly && coffee && !mentions.isEmpty {
+                    for length in 1...min(2, lines.count - lineIndex) {
+                        let printed = lines[lineIndex..<(lineIndex + length)].joined(separator: " ")
+                        guard printed.count <= 72,
+                              mentions.contains(printed.placeWords.replacingOccurrences(of: " ", with: "")) else { continue }
+                        record(printed, clue: .corroborated)
+                    }
+                }
+                if hasCoffeeContext(clean) {
+                    let area = clean.recipeGroups(#"\b(?:cafes?|coffee(?: shops?| spots?| stops?| crawl)?|roasters)(?: to try)? in ((?:(?:st|mt|ft)\.\s+)?[\p{L}\p{M} ’'-]{2,60}?)(?:[.!?,:;]|\s+for\b|$)"#).first.flatMap(printedTown)
+                    if let area { areas[area.townKey] = area }
+                    if let name = clean.recipeGroups(#"^([\p{L}][\p{L}\p{M}\d ’'&-]{1,71})\s+(?:is|was|has)\s+"#).first,
+                       displayName(name) || isShopName(name) {
+                        record(name, clue: area == nil ? .introduction : .localized)
+                    }
+                }
+            }
+
+            // Wrapped text can continue across rows in one image. A cut
+            // or slide transition always ends that introduction.
+            let text = visual ? lines.joined(separator: " ") : lines.joined(separator: "\n")
+            let range = NSRange(text.startIndex..., in: text)
+            if coffee, let reverseVisit {
+                for match in reverseVisit.matches(in: text, range: range) {
+                    guard let townRange = Range(match.range(at: 1), in: text),
+                          let town = printedTown(String(text[townRange])),
+                          let span = Range(match.range(at: 2), in: text),
+                          let name = businessLabel(String(text[span])), displayName(name), isShopName(name),
+                          describesVisit(text, name: name, span: span) else { continue }
+                    areas[town.townKey] = town
+                    record(name, clue: .localized)
+                }
+            }
+            for match in introduction.matches(in: text, range: range) {
+                let business = match.range(withName: "business")
+                guard let label = Range(business, in: text),
+                      let name = businessLabel(String(text[label])), isShopName(name) || coffee,
+                      describesVisit(text, name: name, span: label) else { continue }
+                if text[..<label.lowerBound].last == "@" && (!name.contains(" ") || !displayName(name)) {
+                    continue
+                }
+                let locality = Range(match.range(withName: "town"), in: text)
+                let setting = match.range(withName: "setting").location != NSNotFound
+                if match.range(withName: "trial").location != NSNotFound, locality == nil { continue }
+                if match.range(withName: "described").location != NSNotFound {
+                    guard locality != nil, displayName(name), text[..<label.lowerBound].last != "@" else { continue }
+                }
+                if setting {
+                    guard displayName(name), isShopName(name), text[..<label.lowerBound].last != "@" else { continue }
+                }
+                if match.range(withName: "discovery").location != NSNotFound {
+                    guard locality != nil, (displayName(name) && isShopName(name)) ||
+                        (!visual && printed.contains(name.placeWords)) else { continue }
+                }
+                if let town = locality {
+                    // A location preposition also introduces everyday
+                    // surroundings. A bare noun phrase needs independent
+                    // signage or a distinctive name before a Maps lookup.
+                    guard displayName(name) || isShopName(name) || printed.contains(name.placeWords) else { continue }
+                    let textTown = String(text[town])
+                    // A review often continues directly after the town.
+                    // Trim only on a proper-name to lowercase transition
+                    // for a named store. Never forward that prose to Maps.
+                    var place = known?.townKey == textTown.townKey ? known : printedTown(textTown)
+                    let visit = String(text[..<label.lowerBound].suffix(64))
+                    if place == nil, displayName(name), isShopName(name) ||
+                        visit.recipeContains(#"\b(?:we|i) (?:ordered|tried|drank|bought|had) at\s+$"#),
+                       let end = textTown.range(of: #"^\p{Lu}[\p{L}\p{M}’'-]{1,30}(?: (?:(?:of|the|de|del|la) )?\p{Lu}[\p{L}\p{M}’'-]{1,30}){0,3}(?= \p{Ll})"#, options: .regularExpression) {
+                        place = printedTown(String(textTown[end]))
+                    }
+                    guard let area = place else { continue }
+                    if let pair = placePair(area, suffix: text[town.upperBound...], known: known) {
+                        areas[area.townKey] = nil
+                        areas[pair.city.townKey] = pair.city
+                        var shop = SocialCafe(name: name, city: pair.city, area: pair.area)
+                        shop.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+                        shop.requiresLocationConfirmation = true
+                        if let prior = cards[name.placeWords], prior.query.placeWords != shop.query.placeWords {
+                            conflicts.insert(name.placeWords)
+                        }
+                        cards[name.placeWords] = shop
+                    } else {
+                        areas[area.townKey] = area
+                    }
+                    record(name, clue: .localized)
+                } else if displayName(name), isShopName(name),
+                          let lead = Range(match.range, in: text),
+                          let place = precedingTown(in: text, before: lead.lowerBound) {
+                    areas[place.townKey] = place
+                    record(name, clue: .localized)
+                } else if displayName(name), isShopName(name), text[label.upperBound...].first == "," {
+                    let places = text[label.upperBound...].dropFirst().prefix { !"!?.;".contains($0) }
+                        .components(separatedBy: ",").map(\.recipeTrim)
+                    if places.count == 2, let area = printedTown(places[0]), let town = printedTown(places[1]),
+                       area.townKey != town.townKey {
+                        var shop = SocialCafe(name: name, city: town, area: area)
+                        shop.requiresLocationConfirmation = true
+                        shop.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+                        cards[name.placeWords] = shop
+                        areas[town.townKey] = town
+                        record(name, clue: .localized)
+                    } else if setting, let town = printedTown(places[0]) {
+                        areas[town.townKey] = town
+                        record(name, clue: .localized)
+                    } else { record(name, clue: .introduction) }
+                } else if match.range.location != business.location,
+                          displayName(name) || isShopName(name) {
+                    record(name, clue: .introduction)
+                }
+            }
+        }
+        if known == nil, areas.isEmpty, candidates.count <= 1, let stop = adjacentVisit(evidence),
+           candidates.isEmpty || candidates[stop.name.placeWords] != nil {
+            areas[stop.city.townKey] = stop.city
+            record(stop.name, clue: .localized)
+        }
+        if known == nil, areas.count <= 1, candidates.count <= 1, coffee,
+           let town = SocialVenueTimeline.sharedTown(caption),
+           areas.isEmpty || areas[town.townKey] != nil,
+           let name = namedVisit(caption, evidence),
+           candidates.isEmpty || candidates[name.placeWords] != nil {
+            if let range = caption.range(of: town, options: [.caseInsensitive, .diacriticInsensitive]),
+               let pair = placePair(town, suffix: caption[range.upperBound...], known: nil) {
+                var shop = SocialCafe(name: name, city: pair.city, area: pair.area)
+                shop.requiresLocationConfirmation = true
+                shop.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+                areas[town.townKey] = nil
+                areas[pair.city.townKey] = pair.city
+                cards[name.placeWords] = shop
+            } else { areas[town.townKey] = town }
+            record(name, clue: .localized)
+        }
+        if coffee, cards.isEmpty, candidates.count <= 1, areas.count <= 1,
+           candidates.values.first?.clue != .localized,
+           let sign = identifiedSign(known, caption: caption, evidence: evidence),
+           candidates.isEmpty || candidates[sign.name.placeWords] != nil,
+           areas.isEmpty || areas[sign.city.townKey] != nil || areas[sign.area.townKey] != nil { return sign }
+        if introductionOnly, candidates.isEmpty, areas.isEmpty, let known, coffee {
+            return SocialVenueTimeline.signDuringVisit(in: known, caption: caption, evidence: evidence)
+        }
+        guard areas.count <= 1, let town = known ?? areas.values.first,
+              areas.isEmpty || areas[town.townKey] != nil,
+              let highest = candidates.values.map(\.clue.rawValue).max(),
+              !introductionOnly || highest == Clue.localized.rawValue else { return nil }
+        let strongest = candidates.values.filter { $0.clue.rawValue == highest }
+        guard strongest.count == 1, let name = strongest.first?.name, name.placeWords != town.placeWords,
+              !conflicts.contains(name.placeWords) else { return nil }
+        if let card = cards[name.placeWords] { return card }
+        var cafe = SocialCafe(name: name, city: town)
+        if known != nil, strongest.first?.clue != .sign, isShopName(name),
+           let area = spokenDistrict(in: evidence, city: town, name: name) {
+            cafe.area = area
+        }
+        cafe.tag = Self(street: adjoiningStreet(name, evidence: evidence) ?? "", district: "", alternateName: nil, cityOnly: true)
+        cafe.requiresLocationConfirmation = true
+        return cafe
     }
 }
 
@@ -272,6 +1264,26 @@ extension SocialFindings {
         if cafes.isEmpty {
             if recipes.isEmpty { cafes = [shop] }
             return
+        }
+        // The same business can have more than one address. A printed
+        // card for one branch cannot change a platform pin for another.
+        // Require review and do not carry over the conflicting district.
+        if cafes.count == 1, let printed = cafes.first, tag.cityOnly != true,
+           let card = printed.tag, card.cityOnly == true, !card.street.isEmpty,
+           printed.name.placeWords == shop.name.placeWords, !printed.confirmedManually,
+           !printed.hasAddressToReview, printed.selectedID == nil {
+            let otherTown = !shop.city.isEmpty && !printed.city.isEmpty && printed.city.townKey != shop.city.townKey
+            let otherStreet = !tag.street.isEmpty &&
+                SocialCafeTag.streetKey(card.street) != SocialCafeTag.streetKey(tag.street)
+            if otherTown || otherStreet {
+                var verified = shop
+                verified.tip = printed.tip
+                verified.requiresLocationConfirmation = true
+                verified.selectedID = nil
+                cafes = [verified]
+                incomplete = true
+                return
+            }
         }
         let matches = cafes.indices.filter { index in
             let place = cafes[index]
@@ -298,8 +1310,12 @@ extension SocialFindings {
 }
 
 extension String {
-    fileprivate var townKey: String {
-        placeWords.split(separator: " ").map { $0 == "harbour" ? "harbor" : String($0) }.joined(separator: " ")
+    var townKey: String {
+        var words = placeWords.split(separator: " ").map { $0 == "harbour" ? "harbor" : String($0) }
+        if words.count > 1, let prefix = ["st": "saint", "mt": "mount", "ft": "fort"][words[0]] {
+            words[0] = prefix
+        }
+        return words.joined(separator: " ")
     }
 
     var asciiCafe: String {

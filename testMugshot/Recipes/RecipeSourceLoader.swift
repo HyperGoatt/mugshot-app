@@ -34,9 +34,10 @@ enum RecipeSourceLoader {
         return try recognizedText(in: image)
     }
 
-    static func recognizedText(in image: CGImage) throws -> String {
+    static func recognizedText(in image: CGImage, detectLanguage: Bool = false) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
+        request.automaticallyDetectsLanguage = detectLanguage
         request.usesLanguageCorrection = true
         // Preserve short unit words that a general dictionary can turn into
         // unrelated text. Never substitute one quantity or unit for another.
@@ -44,10 +45,77 @@ enum RecipeSourceLoader {
         try Task.checkCancellation()
         try VNImageRequestHandler(cgImage: image).perform([request])
         try Task.checkCancellation()
+        #if DEBUG
+        if detectLanguage {
+            let boxes = (request.results ?? []).compactMap { observation -> TextBox? in
+                guard let text = observation.topCandidates(1).first else { return nil }
+                return TextBox(text: text.string, box: observation.boundingBox, confidence: text.confidence)
+            }
+            guard !boxes.isEmpty else { throw RecipeImportError.unreadable }
+            return alignedRows(boxes).joined(separator: "\n")
+        }
+        #endif
         let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
         guard !lines.isEmpty else { throw RecipeImportError.unreadable }
         return lines.joined(separator: "\n")
     }
+
+    #if DEBUG
+    struct TextBox {
+        let text: String
+        let box: CGRect
+        var confidence: Float = 1
+    }
+
+    /// Vision sometimes returns a whole column before the next one.
+    /// Pair only repeated, aligned ingredient and measure columns in
+    /// this image. Preserve reading order everywhere else.
+    static func alignedRows(_ boxes: [TextBox]) -> [String] {
+        let original = boxes.map(\.text)
+        guard (4...128).contains(boxes.count) else { return original }
+        let measure = #"^(?:\d{1,4}(?:[.,/]\d{1,3})?|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])\h*(?:fl\.? oz|oz|ml|g|cups?|tsp|tbsp|shots?|dashes|pinch|drops?|scoops?|pumps?|grams?|ounces?|teaspoons?|tablespoons?)\.?$"#
+        let amounts = boxes.indices.filter { boxes[$0].text.recipeContains(measure) }
+        guard amounts.count >= 2 else { return original }
+        var pairs: [(amount: Int, label: Int)] = []
+        for index in amounts {
+            let amount = boxes[index]
+            guard amount.confidence >= 0.5 else { continue }
+            let row = boxes.indices.filter { other in
+                let delta = abs(amount.box.midY - boxes[other].box.midY)
+                return other != index && delta < 0.55 * min(amount.box.height, boxes[other].box.height)
+            }
+            guard row.count == 1, let label = row.first else { continue }
+            let name = boxes[label]
+            guard name.confidence >= 0.5,
+                  name.box.maxX < amount.box.minX || amount.box.maxX < name.box.minX,
+                  name.text.recipeContains(#"^\p{L}[\p{L}\p{M} '’-]{1,52}$"#),
+                  !name.text.recipeContains(#"\b(?:menu|price|order|buy|shop|sale|free|sponsored|follow|off|small|medium|large|step)\b"#),
+                  !SocialRecipeDrafts.isInstruction(name.text) else { continue }
+            pairs.append((index, label))
+        }
+        guard pairs.count >= 2, Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
+        let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
+        // The same edge has to line up across the whole column. An
+        // unrelated subtitle opposite a quantity is not an ingredient.
+        func aligned(_ column: [CGRect]) -> Bool {
+            func close(_ edge: KeyPath<CGRect, CGFloat>) -> Bool {
+                let values = column.map { $0[keyPath: edge] }
+                guard let lo = values.min(), let hi = values.max() else { return false }
+                return hi - lo < 0.07
+            }
+            return close(\.minX) || close(\.maxX) || close(\.midX)
+        }
+        guard pairs.allSatisfy({ (boxes[$0.amount].box.midX < boxes[$0.label].box.midX) == leading }),
+              aligned(pairs.map { boxes[$0.amount].box }),
+              aligned(pairs.map { boxes[$0.label].box }) else { return original }
+        var lines = original
+        for pair in pairs {
+            lines[min(pair.label, pair.amount)] = original[pair.amount] + " " + original[pair.label]
+            lines[max(pair.label, pair.amount)] = ""
+        }
+        return lines.filter { !$0.isEmpty }
+    }
+    #endif
 
     static func readablePage(_ source: String) -> URL? {
         guard let value = RecipeReader.canonical(source), let url = URL(string: value),

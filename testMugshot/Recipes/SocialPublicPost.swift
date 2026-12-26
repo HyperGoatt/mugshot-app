@@ -13,20 +13,47 @@ struct SocialPublicPost: Sendable {
         // Preserve gaps. A missing card cannot join a method to a different recipe.
         let pages: [URL?]
         let truncated: Bool
+        /// Text on a specific public slide is independent of its image
+        /// transfer. Older callers can supply just the ordered page URLs.
+        var altTexts: [String?] = []
+
+        func altText(at index: Int) -> String? {
+            guard pages.indices.contains(index), altTexts.indices.contains(index) else { return nil }
+            return altTexts[index]
+        }
     }
     var album: Album?
     var subtitles: URL?
+    var subtitleAlternate: URL?
+    var movieAlternate: URL?
+    var duration: Double?
+    var languageHint: String?
+    /// These belong to the validated post. They are never evidence that
+    /// the movie was opened, or a replacement for a creator's caption.
+    var cover: URL?
+    var accessibilityText: String?
     var taggedCafe: SocialCafe?
     var venueToCheck: SocialCafe?
     /// A town can qualify a name in this post. It is never a venue itself.
     var taggedCity: String?
+    /// The platform may identify the tagged entity as a different kind
+    /// of venue. A repeated pin with the same name is not a second place.
+    /// Scope this counterevidence to the current read and that name only.
+    var nonCafeTag: String?
+
+    func permitsCafe(_ name: String) -> Bool {
+        guard let nonCafeTag else { return true }
+        return name.placeWords != nonCafeTag.placeWords
+    }
     static let pageLimit = 3 * 1024 * 1024
-    static let maxSeconds: Double = 120
+    static let maxSeconds: Double = 600
 
     static func supports(_ link: SocialPostLink) -> Bool {
         switch link.platform {
         case .instagram:
-            if link.isShort { return !link.url.path.hasPrefix("/share/p/") }
+            // A short share can only issue a HEAD. Even /share/p/ must
+            // resolve directly to a Reel before we request a page body.
+            if link.isShort { return true }
             return link.identity.hasPrefix("https://www.instagram.com/reel/") && link.url.lastPathComponent.count <= 28
         case .tiktok:
             return link.isShort || link.url.path.contains("/video/") || link.url.path.contains("/photo/")
@@ -49,7 +76,14 @@ struct SocialPublicPost: Sendable {
     /// Only follow a short link to a concrete post on the same service.
     /// SocialPostLink drops all tracking parameters before the next request.
     static func destination(_ location: String, for short: SocialPostLink) throws -> SocialPostLink {
-        guard short.isShort, supports(short), let target = SocialPostLink(location),
+        guard short.isShort, supports(short), let host = short.url.host,
+              location.utf8.count <= 4096, !location.hasPrefix("//"),
+              !location.contains("\\"), location.rangeOfCharacter(from: .controlCharacters) == nil
+        else { throw RecipeImportError.unsupported }
+        // A rooted Location inherits the vetted origin. Never resolve a
+        // network-path reference, path traversal or a second short link.
+        let address = location.hasPrefix("/") ? "https://" + host + location : location
+        guard let target = SocialPostLink(address),
               !target.isShort, target.platform == short.platform, supports(target) else {
             throw RecipeImportError.unsupported
         }
@@ -58,6 +92,14 @@ struct SocialPublicPost: Sendable {
 
     static func photoURL(_ raw: String) -> URL? {
         mediaURL(raw, hostPattern: #"^p[0-9]{1,4}(?:-[a-z0-9-]{1,50})?\.tiktokcdn(?:-us|-eu)?\.com$"#)
+    }
+
+    static func coverURL(_ raw: String, for platform: SocialPostLink.Platform) -> URL? {
+        switch platform {
+        case .tiktok: return photoURL(raw)
+        case .instagram:
+            return mediaURL(raw, hostPattern: #"^scontent[a-z0-9-]{0,50}(?:\.[a-z0-9-]{1,40}){0,2}\.(?:cdninstagram\.com|fbcdn\.net)$"#)
+        }
     }
 
     static func movieURL(_ raw: String, for platform: SocialPostLink.Platform) -> URL? {
@@ -100,21 +142,59 @@ struct SocialPublicPost: Sendable {
             let attributes = remaining[tag.upperBound..<start]
             let body = remaining[remaining.index(after: start)..<end.lowerBound]
             remaining = remaining[end.upperBound...]
-            guard attributes.utf8.count <= 2048, attributes.contains("application/json"),
-                  body.utf8.count <= 1_572_864 else { continue }
+            guard attributes.utf8.count <= 2048, body.utf8.count <= 1_572_864,
+                  isDataScript(attributes, for: page.platform) else { continue }
             switch page.platform {
             case .tiktok:
-                guard attributes.contains(#"id="__UNIVERSAL_DATA_FOR_REHYDRATION__""#),
-                      let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? Object else { continue }
+                guard let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? Object else { continue }
                 return try tikTok(root, page: page, requested: requested)
             case .instagram:
                 guard body.contains(#""xig_polaris_media""#),
                       let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? Object,
-                      let media = instagramMedia(in: root) else { continue }
+                      let media = instagramMedia(in: root, code: page.url.lastPathComponent) else { continue }
                 return try instagram(media, page: page, requested: requested)
             }
         }
         throw RecipeImportError.unreadable
+    }
+
+    /// Read attributes as tokens. A data-id, a quoted fragment in a
+    /// different attribute or an external script cannot identify a post.
+    private static func isDataScript(_ attributes: Substring, for platform: SocialPostLink.Platform) -> Bool {
+        guard attributes.first?.isWhitespace == true, attributes.contains("application/json") else { return false }
+        var id: Substring?, type: Substring?
+        var rest = attributes.drop(while: \.isWhitespace)
+        while !rest.isEmpty {
+            let key = rest.prefix { !$0.isWhitespace && $0 != "=" }
+            guard !key.isEmpty else { return false }
+            rest = rest[key.endIndex...].drop(while: \.isWhitespace)
+            var value = Substring()
+            if rest.first == "=" {
+                rest = rest.dropFirst().drop(while: \.isWhitespace)
+                if let quote = rest.first, quote == "'" || quote == "\"" {
+                    rest = rest.dropFirst()
+                    guard let end = rest.firstIndex(of: quote) else { return false }
+                    value = rest[..<end]
+                    rest = rest[end...].dropFirst()
+                    if let next = rest.first, !next.isWhitespace { return false }
+                } else {
+                    value = rest.prefix { !$0.isWhitespace }
+                    rest = rest[value.endIndex...]
+                }
+                rest = rest.drop(while: \.isWhitespace)
+            }
+            switch key.lowercased() {
+            case "type":
+                guard type == nil else { return false }
+                type = value
+            case "id":
+                guard id == nil else { return false }
+                id = value
+            case "src": return false
+            default: break
+            }
+        }
+        return type == "application/json" && (platform == .instagram || id == "__UNIVERSAL_DATA_FOR_REHYDRATION__")
     }
 
     private static func boolean(_ value: Any?) -> Bool? {
@@ -126,6 +206,49 @@ struct SocialPublicPost: Sendable {
         guard let text = value as? String else { return "" }
         guard text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// TikTok may supply the complete written description in contents.
+    /// Never concatenate conflicting variants, translations or quantities.
+    private static func writtenDescription(_ post: Object) throws -> String {
+        let primary = try caption(post["desc"])
+        guard let contents = post["contents"] as? [Object], (1...8).contains(contents.count) else { return primary }
+        let texts = Set(contents.compactMap { try? caption($0["desc"]) }.filter { !$0.isEmpty })
+        guard texts.count == 1, let full = texts.first else { return primary }
+        if primary.isEmpty { return full }
+        let suffix = primary.hasSuffix("…") ? 1 : (primary.hasSuffix("...") ? 3 : 0)
+        let prefix = primary.dropLast(suffix)
+        guard suffix > 0, prefix.count >= 4, full.count > primary.count, full.hasPrefix(prefix) else { return primary }
+        return full
+    }
+
+    private static func altText(_ value: Any?, excluding caption: String) -> String? {
+        guard let text = value as? String, text.utf8.count <= 2048, !text.recipeTrim.isEmpty,
+              text.recipeTrim != caption,
+              !text.recipeContains(#"[<>]|:\s*//|\bwww\.|[\p{Cc}&&[^\r\n\t]]|[\u202a-\u202e\u2066-\u2069]"#)
+        else { return nil }
+        return text.recipeTrim
+    }
+
+    /// Only the directly labeled description on this image can fill this
+    /// slot. Never search arbitrary fields or use another image's text.
+    private static func slideDescriptions(_ images: ArraySlice<Any>, title: String, description: String,
+                                          caption: String) -> [String?] {
+        var remaining = 8192
+        return images.map { image in
+            guard let fields = image as? Object else { return nil }
+            var result: String?
+            for key in ["altText", "alt_text"] {
+                guard let value = fields[key], !(value is NSNull) else { continue }
+                guard let raw = value as? String, raw.utf8.count <= 2048 else { return nil }
+                if raw.recipeTrim.isEmpty { continue }
+                guard let text = altText(raw, excluding: caption), text != title, text != description,
+                      result == nil || text == result, text.utf8.count <= remaining else { return nil }
+                result = text
+            }
+            remaining -= result?.utf8.count ?? 0
+            return result
+        }
     }
 
     private static func tikTok(_ root: Object, page: SocialPostLink, requested: SocialPostLink) throws -> Self {
@@ -143,56 +266,50 @@ struct SocialPublicPost: Sendable {
               }),
               let credit = SocialPreviewCredit(request: requested, original: requested.url.absoluteString, resolved: page.identity)
         else { throw RecipeImportError.unsupported }
-        let description = try caption(post["desc"])
+        let description = try writtenDescription(post)
         let poi = post["poi"] as? Object
         let cafe = SocialCafeTag.read(poi, caption: description)
         let city = SocialCafeTag.town(poi, type: poi?["ttTypeNameTiny"])
+        let incompatible = SocialCafeTag.incompatibleName(poi, type: poi?["ttTypeNameTiny"])
+        let venue = cafe == nil && city == nil ? SocialCafeTag.venueToCheck(poi, caption: description) : nil
         if page.url.path.contains("/photo/") {
-            guard let album = post["imagePost"] as? Object, let images = album["images"] as? [Object],
+            guard let album = post["imagePost"] as? Object, let images = album["images"] as? [Any],
                   !images.isEmpty else { throw RecipeImportError.unsupported }
-            let pages: [URL?] = images.prefix(10).map { image in
-                guard let location = image["imageURL"] as? Object, let options = location["urlList"] as? [String]
+            let slides = images.prefix(10)
+            let pages: [URL?] = slides.map { image in
+                guard let location = (image as? Object)?["imageURL"] as? Object,
+                      let options = location["urlList"] as? [Any]
                 else { return nil }
-                return options.prefix(4).compactMap(photoURL).first
+                return options.prefix(4).compactMap { ($0 as? String).flatMap(photoURL) }.first
             }
             let title = try caption(album["title"])
             let text = [title, description].filter { !$0.isEmpty }.joined(separator: "\n")
             guard title.count <= 240, text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
+            let altTexts = slideDescriptions(slides, title: title, description: description, caption: text)
             return Self(page: page, credit: credit, caption: text, movie: nil,
-                        album: Album(pages: pages, truncated: images.count > pages.count), taggedCafe: cafe,
-                        taggedCity: city)
+                        album: Album(pages: pages, truncated: images.count > pages.count, altTexts: altTexts), taggedCafe: cafe,
+                        venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
         }
         guard post["imagePost"] == nil, let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
         }
-        let seconds = video["duration"] as? Double ?? 0
-        let candidates = (video["bitrateInfo"] as? [Object] ?? []).prefix(24)
-        let files: [URL] = candidates.compactMap { option in
-            guard option["CodecType"] as? String == "h264", let address = option["PlayAddr"] as? Object,
-                  let list = address["UrlList"] as? [String] else { return nil }
-            if let bytes = address["DataSize"], !(1...SocialFiles.movieLimit).contains(Int(String(describing: bytes)) ?? 0) {
-                return nil
-            }
-            return list.prefix(4).compactMap { movieURL($0, for: .tiktok) }.first
-        }
-        let selected = candidates.isEmpty
-            ? (video["playAddr"] as? String).flatMap { movieURL($0, for: .tiktok) }
-            : files.first
-        let movie = seconds > 0 && seconds <= maxSeconds ? selected : nil
-        let tracks = video["subtitleInfos"] as? [Object] ?? []
-        let english = tracks.prefix(12).compactMap { track -> URL? in
-            guard movie != nil, track["Format"] as? String == "webvtt",
-                  let language = track["LanguageCodeName"] as? String,
-                  language.recipeContains(#"^eng?(?:-[a-z]{2})?$"#),
-                  let size = track["Size"], (1...65_536).contains(Int(String(describing: size)) ?? 0),
-                  let raw = track["Url"] as? String else { return nil }
-            return movieURL(raw, for: .tiktok)
-        }.first
-        return Self(page: page, credit: credit, caption: description,
-                    movie: movie, subtitles: english, taggedCafe: cafe, taggedCity: city)
+        let duration = allowedDuration(video["duration"])
+        let files = duration == nil ? [] : playback(video, for: .tiktok)
+        let language = localeHint(post["textLanguage"])
+        // An over-budget or missing video file does not invalidate an
+        // independently bounded track from the same verified public clip.
+        let tracks = duration == nil ? [] : timedTracks(video, language: language)
+        let cover = [video["originCover"], video["cover"]].compactMap { ($0 as? String).flatMap(photoURL) }.first
+        return Self(page: page, credit: credit, caption: description, movie: files.first,
+                    subtitles: tracks.first?.url, subtitleAlternate: tracks.dropFirst().first?.url,
+                    movieAlternate: files.dropFirst().first, duration: duration,
+                    languageHint: tracks.first?.spokenLanguage ?? language, cover: cover,
+                    accessibilityText: altText(video["altText"], excluding: description)
+                        ?? altText(post["altText"], excluding: description),
+                    taggedCafe: cafe, venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
     }
 
-    private static func instagramMedia(in root: Object) -> Object? {
+    private static func instagramMedia(in root: Object, code: String) -> Object? {
         func entries(_ value: Object) -> [[Any]] { value["require"] as? [[Any]] ?? [] }
         for top in entries(root).prefix(100) {
             guard let fields = top.last as? [Any], let container = fields.first as? Object,
@@ -202,7 +319,7 @@ struct SocialPublicPost: Sendable {
                 for part in payload.prefix(8) {
                     guard let chunk = part as? Object, let section = chunk["__bbox"] as? Object,
                           let result = section["result"] as? Object, let data = result["data"] as? Object else { continue }
-                    if let media = data["xig_polaris_media"] as? Object { return media }
+                    if let media = data["xig_polaris_media"] as? Object, media["code"] as? String == code { return media }
                 }
             }
         }
@@ -214,6 +331,8 @@ struct SocialPublicPost: Sendable {
               media["gating_ruling"] == nil || media["gating_ruling"] is NSNull,
               let post = media["if_not_gated_logged_out"] as? Object, post["code"] as? String == code,
               post["media_type"] as? Int == 2, post["product_type"] as? String == "clips",
+              post["is_private"] == nil || boolean(post["is_private"]) == false,
+              post["is_unpublished"] == nil || boolean(post["is_unpublished"]) == false,
               let user = post["user"] as? Object, boolean(user["is_private"]) == false,
               user["is_unpublished"] == nil || boolean(user["is_unpublished"]) == false,
               let creator = user["username"] as? String,
@@ -222,20 +341,139 @@ struct SocialPublicPost: Sendable {
                                                 resolved: "https://www.instagram.com/\(creator)/reel/\(code)") else {
             throw RecipeImportError.unsupported
         }
-        let versions = post["video_versions"] as? [Object] ?? []
-        let movie = versions.prefix(8).compactMap { version -> URL? in
-            guard let address = version["url"] as? String else { return nil }
-            return movieURL(address, for: .instagram)
+        let duration = allowedDuration(post["video_duration"])
+        let eligible = post["video_duration"] == nil || duration != nil
+        let files = eligible ? playback(post, for: .instagram) : []
+        let description = try caption((post["caption"] as? Object)?["text"] ?? post["caption"])
+        let pictures = (post["image_versions2"] as? Object)?["candidates"] as? [Any] ?? []
+        let cover = pictures.prefix(8).compactMap { option -> URL? in
+            guard let address = (option as? Object)?["url"] as? String else { return nil }
+            return coverURL(address, for: .instagram)
         }.first
-        let description = try caption((post["caption"] as? Object)?["text"])
-        var result = Self(page: page, credit: credit, caption: description, movie: movie)
+        var result = Self(page: page, credit: credit, caption: description, movie: files.first,
+                          movieAlternate: files.dropFirst().first, duration: duration,
+                          languageHint: localeHint(post["video_subtitles_language"]), cover: cover,
+                          accessibilityText: altText(post["accessibility_caption"], excluding: description))
+        if eligible, let subtitle = post["video_subtitles_uri"] as? String {
+            result.subtitles = movieURL(subtitle, for: .instagram)
+        }
         let location = post["location"] as? Object
         result.taggedCity = SocialCafeTag.town(location, type: location?["category_name"] ?? location?["category"])
+        result.nonCafeTag = SocialCafeTag.incompatibleName(location, type: location?["category_name"])
         if let venue = SocialCafeTag.instagram(location, caption: description) {
             if venue.needsCheck { result.venueToCheck = venue.cafe }
             else { result.taggedCafe = venue.cafe }
         }
         return result
+    }
+}
+
+private extension SocialPublicPost {
+    static func allowedDuration(_ value: Any?) -> Double? {
+        guard boolean(value) == nil, let seconds = value as? Double, seconds > 0, seconds <= maxSeconds else { return nil }
+        return seconds
+    }
+
+    static func count(_ value: Any?) -> Int? {
+        guard let value, boolean(value) == nil else { return nil }
+        if let number = value as? Int { return number }
+        guard let text = value as? String, text.utf8.count <= 12 else { return nil }
+        return Int(text)
+    }
+
+    /// Pick a readable rendition without routinely transferring the largest
+    /// one. The transport enforces the real byte limit even if the metadata
+    /// is inaccurate. Never fall back around a rejected declared rendition.
+    private static func playback(_ media: Object, for platform: SocialPostLink.Platform) -> [URL] {
+        let tiktok = platform == .tiktok
+        let variants = media[tiktok ? "bitrateInfo" : "video_versions"]
+        if variants == nil || (variants as? [Any])?.isEmpty == true {
+            guard let raw = media[tiktok ? "playAddr" : "video_url"] as? String,
+                  let file = movieURL(raw, for: platform) else { return [] }
+            return [file]
+        }
+        var files = [(url: URL, rank: Int)]()
+        for entry in (variants as? [Any] ?? []).prefix(tiktok ? 24 : 8) {
+            guard let variant = entry as? Object else { continue }
+            let file: Object
+            let addresses: [Any]
+            if tiktok {
+                guard let codec = variant["CodecType"] as? String,
+                      ["h264", "avc1", "h265", "hevc", "hvc1"].contains(codec.lowercased()),
+                      let address = variant["PlayAddr"] as? Object, let list = address["UrlList"] as? [Any] else { continue }
+                file = address
+                addresses = list
+            } else {
+                guard let url = variant["url"] as? String else { continue }
+                file = variant
+                addresses = [url]
+            }
+            var rank = 0
+            if let declared = file[tiktok ? "DataSize" : "file_size"] {
+                guard let bytes = count(declared), (1...SocialFiles.movieLimit).contains(bytes) else { continue }
+                if bytes > SocialFiles.movieLimit / 2 { rank += 6 }
+            } else { rank += 1 }
+            let width = count(file[tiktok ? "Width" : "width"])
+            let height = count(file[tiktok ? "Height" : "height"])
+            switch [width, height].compactMap({ $0 }).min() ?? 0 {
+            case 540...720: break
+            case 360..<540, 721...1080: rank += 1
+            case 0: rank += 2
+            default: rank += 3
+            }
+            for case let raw as String in addresses.prefix(4) {
+                if let url = movieURL(raw, for: platform) { files.append((url, rank)) }
+            }
+        }
+        let sorted = files.sorted { $0.rank < $1.rank }.map(\.url)
+        guard let first = sorted.first else { return [] }
+        let alternate = sorted.first { $0.host != first.host } ?? sorted.first { $0 != first }
+        return [first, alternate].compactMap { $0 }
+    }
+
+    /// Normalize ISO 639-2 / 639-3 and BCP 47 forms for speech locale
+    /// selection. Unrecognized identifiers never become a request locale.
+    static func localeHint(_ value: Any?) -> String? {
+        guard let raw = value as? String, raw.utf8.count <= 16,
+              raw.recipeContains(#"^[a-z]{2,3}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?\z"#),
+              let code = Locale.Language(identifier: raw).languageCode,
+              let short = code.identifier(.alpha2) ?? code.identifier(.alpha3),
+              !["und", "zxx", "mul"].contains(short) else { return nil }
+        var pieces = raw.split { $0 == "-" || $0 == "_" }.map(String.init)
+        pieces[0] = short
+        return pieces.joined(separator: "-")
+    }
+
+    struct TimedTrack {
+        let url: URL
+        let language: String
+        let spokenLanguage: String?
+        let rank: Int
+    }
+
+    /// Keep the creator's time-aligned track ahead of a machine translation,
+    /// even if that translation has been listed first. Never splice tracks.
+    private static func timedTracks(_ video: Object, language: String?) -> [TimedTrack] {
+        let tracks = (video["subtitleInfos"] as? [Any] ?? []).prefix(32)
+        var candidates = [TimedTrack]()
+        for case let track as Object in tracks {
+            guard let format = (track["Format"] as? String)?.lowercased(),
+                  ["creator_caption", "webvtt", "vtt"].contains(format),
+                  let locale = localeHint(track["LanguageCodeName"]),
+                  let size = count(track["Size"]), (1...SocialPostHTTP.Part.subtitles.limit).contains(size),
+                  let raw = track["Url"] as? String, let url = movieURL(raw, for: .tiktok) else { continue }
+            let source = (track["Source"] as? String)?.uppercased()
+            let creator = format == "creator_caption" || source == "LC"
+            let sameLanguage = language?.prefix { $0 != "-" } == locale.prefix { $0 != "-" }
+            let rank = (source == "MT" ? 4 : (creator ? 0 : 2)) + (sameLanguage ? 0 : 1)
+            // A translation can contribute evidence, but cannot tell the
+            // speech recognizer which language the creator actually spoke.
+            candidates.append(TimedTrack(url: url, language: locale, spokenLanguage: source == "MT" ? nil : locale, rank: rank))
+        }
+        let sorted = candidates.sorted { $0.rank < $1.rank }
+        guard let best = sorted.first else { return [] }
+        let alternate = sorted.first { $0.url != best.url && $0.language == best.language }
+        return [best, alternate].compactMap { $0 }
     }
 }
 #endif

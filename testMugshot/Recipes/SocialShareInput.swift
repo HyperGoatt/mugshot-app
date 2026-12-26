@@ -139,6 +139,7 @@ struct SocialShareObservation: Codable, Equatable, Sendable {
 struct SocialShareInput {
     private(set) var link: SocialPostLink?
     private(set) var observation = SocialShareObservation()
+    private(set) var needsURLRetry = false
     private(set) var firstURL: URL?
     private(set) var texts: [String] = []
     private(set) var title = ""
@@ -147,6 +148,33 @@ struct SocialShareInput {
     private(set) var movies: [NSItemProvider] = []
     private var linkedProvider: NSItemProvider?
     private(set) var caption = ""
+    /// Only an actual, unambiguous share may supplement the public reader.
+    /// A pasted string, diagnostic report or unresolved attachment cannot.
+    private var unambiguousShare = false
+
+    func freshPost(evidence: [SocialEvidence] = [], incomplete: Bool = false)
+        -> (link: SocialPostLink, host: SocialHostEvidence?)? {
+        guard !Task.isCancelled, unambiguousShare, !observation.multipleLinks, let link,
+              SocialPublicPost.supports(link), movies.isEmpty, observation.audioCount == 0,
+              caption.utf8.count <= 8192, !caption.contains("://"), evidence.count <= 2,
+              evidence.allSatisfy({ $0.kind == .slide && $0.text.utf8.count <= 3200 && !$0.text.recipeTrim.isEmpty })
+        else { return nil }
+        let labels = evidence.filter { $0.position != 1 }
+        guard labels.isEmpty || (labels.count == 1 && labels.first?.position == 0 &&
+            labels.first?.text == title.recipeTrim && !title.contains("://")) else { return nil }
+        // A thumbnail on the URL provider can be unreadable or contain no
+        // text. Never require OCR to establish the URL's identity. A separate
+        // image, a second image or a fabricated observation is still invalid.
+        let thumbnails = evidence.count - labels.count
+        guard thumbnails <= images.count else { return nil }
+        if !images.isEmpty {
+            guard images.count == 1, images.first === linkedProvider else { return nil }
+        }
+        if caption.isEmpty && evidence.isEmpty { return (link, nil) }
+        let host = SocialHostEvidence(caption: caption, evidence: evidence,
+                                      incomplete: incomplete || observation.incomplete || thumbnails < images.count)
+        return (link, host)
+    }
 
     static func pasted(_ text: String) -> Self {
         var input = Self()
@@ -156,22 +184,30 @@ struct SocialShareInput {
     }
 
     static func read(_ items: [NSExtensionItem], timeout: TimeInterval = 2.5) async -> Self {
+        guard !Task.isCancelled else { return Self() }
         var result = Self()
+        result.unambiguousShare = items.count == 1
+        var connectedText = Set<String>()
+        var connectedMedia = Set<ObjectIdentifier>()
+        var missingURL = false
         let deadline = ProcessInfo.processInfo.systemUptime + min(5, max(0.01, timeout))
         var attachmentCount = 0
         if items.count > 12 { result.observation.incomplete = true }
         for item in items.prefix(12) {
             if let value = item.attributedContentText?.string, !value.isEmpty {
                 result.observation.attributed = true
-                result.append(value)
+                if let text = result.append(value), items.count == 1 { connectedText.insert(text) }
             }
             if let value = item.attributedTitle?.string, !value.isEmpty {
                 result.observation.title = true
                 if result.title.isEmpty { result.title = String(value.prefix(200)) }
+                if value.utf8.count > 8192 || (value.count > 200 && value.contains("://")) {
+                    result.unambiguousShare = false
+                }
             }
             for provider in item.attachments ?? [] {
                 guard attachmentCount < 24, !Task.isCancelled else {
-                    result.observation.incomplete = true
+                    result.missingAttachment()
                     break
                 }
                 attachmentCount += 1
@@ -180,6 +216,8 @@ struct SocialShareInput {
                 if offers(.image) { result.images.append(provider) }
                 if offers(.movie) || offers(.video) { result.movies.append(provider) }
                 if offers(.audio) { result.observation.audioCount += 1 }
+                if offers(.fileURL) || (!offers(.url) && !offers(.plainText)) { result.unambiguousShare = false }
+                var verifiedURL = false
                 if offers(.url), !offers(.fileURL) {
                     result.observation.urlOffered = true
                     if let value = await ShareItemRead<String>().load(provider, type: .url, deadline: deadline),
@@ -187,59 +225,130 @@ struct SocialShareInput {
                        !url.isFileURL, url.scheme != nil {
                         result.observation.url = true
                         if result.firstURL == nil { result.firstURL = url }
-                        result.identify(value)
-                        if let post = SocialPostLink(value), post == result.link && result.linkedProvider == nil {
-                            result.linkedProvider = provider
-                        }
-                    } else { result.observation.incomplete = true }
+                        verifiedURL = result.identify(value)
+                        if verifiedURL && result.linkedProvider == nil { result.linkedProvider = provider }
+                        if verifiedURL { connectedMedia.insert(ObjectIdentifier(provider)) }
+                    } else {
+                        missingURL = true
+                        result.missingAttachment()
+                    }
                 }
                 if offers(.plainText) {
                     result.observation.textOffered = true
                     if let value = await ShareItemRead<String>().load(provider, type: .plainText, deadline: deadline) {
                         result.observation.plainText = true
-                        result.append(value)
-                    } else { result.observation.incomplete = true }
+                        if let text = result.append(value) {
+                            if verifiedURL { connectedText.insert(text) }
+                            // A text representation which embeds the exact
+                            // post can bind that provider's own media too.
+                            if offers(.image) || offers(.movie) || offers(.video) {
+                                let embedded = pasted(text)
+                                if embedded.link != nil && !embedded.observation.multipleLinks {
+                                    connectedMedia.insert(ObjectIdentifier(provider))
+                                }
+                            }
+                        }
+                    } else if verifiedURL {
+                        // Some hosts offer a second representation of the
+                        // same URL but fail to vend it. Keep the diagnostic.
+                        result.observation.incomplete = true
+                    } else { result.missingAttachment() }
                 }
             }
         }
+        guard !Task.isCancelled else { return Self() }
         result.observation.imageCount = result.images.count
         result.observation.movieCount = result.movies.count
         if result.images.count > 10 || result.movies.count > 1 ||
             result.images.contains(where: { picture in !result.movies.isEmpty && !result.movies.contains { $0 === picture } }) {
-            result.observation.incomplete = true
+            result.missingAttachment()
         }
-        result.finish()
+        result.finish(connectedText: connectedText)
+        if missingURL && result.link == nil {
+            // A failed URL can leave behind a note, a suggested name or
+            // an unrelated picture. Keep diagnostic counts only. None of
+            // these may become a standalone place search or screenshot.
+            var retry = Self()
+            retry.observation = result.observation
+            retry.needsURLRetry = true
+            return retry
+        }
+        if result.link != nil {
+            // Also protect the local-only route, which runs even when
+            // ambiguous attachments have already disabled network access.
+            // Preserve diagnostic counts but never OCR, store, look up or
+            // credit an independent attachment as if it came from the URL.
+            let droppedTitle = items.count != 1 && !result.title.isEmpty
+            if droppedTitle { result.title = "" }
+            result.images.removeAll { !connectedMedia.contains(ObjectIdentifier($0)) }
+            result.movies.removeAll { !connectedMedia.contains(ObjectIdentifier($0)) }
+            if droppedTitle || result.images.count != result.observation.imageCount ||
+                result.movies.count != result.observation.movieCount {
+                result.missingAttachment()
+            }
+        }
         return result
     }
 
-    private mutating func append(_ text: String) {
-        guard !text.isEmpty else { return }
-        let remaining = RecipeReader.limit - texts.reduce(0) { $0 + $1.utf8.count + 1 }
-        guard texts.count < 8, remaining > 0 else { observation.incomplete = true; return }
-        let chunk = String(decoding: text.utf8.prefix(remaining), as: UTF8.self).recipeTrim
-        if text.utf8.count > remaining { observation.incomplete = true }
-        if !chunk.isEmpty, !texts.contains(chunk) { texts.append(chunk) }
+    private mutating func missingAttachment() {
+        unambiguousShare = false
+        observation.incomplete = true
     }
 
-    private mutating func identify(_ string: String) {
-        guard let candidate = SocialPostLink(string), !observation.multipleLinks else { return }
+    @discardableResult private mutating func append(_ text: String) -> String? {
+        guard !text.isEmpty else { return nil }
+        let remaining = RecipeReader.limit - texts.reduce(0) { $0 + $1.utf8.count + 1 }
+        guard texts.count < 8, remaining > 0 else { missingAttachment(); return nil }
+        let chunk = String(decoding: text.utf8.prefix(remaining), as: UTF8.self).recipeTrim
+        if text.utf8.count > remaining { missingAttachment() }
+        guard !chunk.isEmpty else { return nil }
+        if !texts.contains(chunk) { texts.append(chunk) }
+        return chunk
+    }
+
+    private mutating func identify(_ string: String) -> Bool {
+        guard let candidate = SocialPostLink(string), !observation.multipleLinks else {
+            unambiguousShare = false
+            return false
+        }
         if link == nil { link = candidate }
         else if link?.identity != candidate.identity { observation.multipleLinks = true; link = nil }
+        return link != nil
     }
 
-    private mutating func finish() {
+    private mutating func finish(connectedText: Set<String> = []) {
         let pattern = #"(?i)https?://[^\s<>]+"#
-        var clean: [String] = []
+        let punctuation = CharacterSet(charactersIn: ".,!);]")
+        var bodies: [(text: String, connected: Bool)] = []
         for value in texts {
             var remainder = value
+            var connected = connectedText.contains(value)
             while let range = remainder.range(of: pattern, options: .regularExpression) {
-                let token = String(remainder[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,!);]"))
-                identify(token)
+                let token = String(remainder[range]).trimmingCharacters(in: punctuation)
+                if identify(token) { connected = true }
                 remainder.removeSubrange(range)
             }
             let body = remainder.recipeTrim
-            if !body.isEmpty, !clean.contains(body) { clean.append(body) }
+            if !body.isEmpty { bodies.append((body, connected)) }
         }
+        // Resolve all URLs first. A sibling note can arrive before the link.
+        // Keep standalone text shares intact, but never attach an unrelated
+        // note to the creator or use it as a location search for that post.
+        var clean: [String] = []
+        for body in bodies where link == nil || body.connected {
+            if !clean.contains(body.text) { clean.append(body.text) }
+        }
+        var label = title
+        while let range = label.range(of: pattern, options: .regularExpression) {
+            let token = String(label[range]).trimmingCharacters(in: punctuation)
+            guard let link, SocialPostLink(token)?.identity == link.identity else {
+                unambiguousShare = false
+                label = ""
+                break
+            }
+            label.removeSubrange(range)
+        }
+        title = label.recipeTrim
         caption = clean.joined(separator: "\n")
         observation.platform = link?.platform
         observation.shortLink = link?.isShort == true
