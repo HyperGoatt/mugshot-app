@@ -1,8 +1,18 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
+
+## 2026-12-26 — Verify the city match on iPhone
+
+- Development 0.5.3 (50) installed over build 49. All 51 compared files
+  matched before launch. The separate app stayed unchanged.
+- The [isolated reader](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+  found one address for the missed TikTok, finished reading the video
+  and kept the choice private. The helper was removed. Mugshot Dev
+  launched and its running process was verified. Native sharing from
+  TikTok and the owner's review of Saved remain separate checks.
 
 ## 2026-12-25 — Find a cafe by its city tag and filter Saved
 

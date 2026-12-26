@@ -1,14 +1,14 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
 
-## Shared posts — development preview, 2026-12-25
+## Shared posts — development preview, 2026-12-26
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
-| City tags | [Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50) uses the post's city with a name from the caption, video or speech. The Simulator found one Maps address from a previously missed TikTok, confirmed it and filtered the saved cafe by city and import source. | Native TikTok handoff and broader city, language and branch coverage |
+| City tags | [Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50) installed and launched on iPhone. The isolated iPhone reader and Simulator found one Maps address from a previously missed TikTok. The Simulator confirmed it and filtered the saved cafe by city and import source. | Native TikTok handoff, personal library review and broader city, language and branch coverage |
 | Device check | Three build 36 iPhone checks received only links from TikTok and Instagram | 24 distinct authorized shares on physical hardware and separate repeats |
 | On-device reader | In build 46 an isolated iPhone extension checked all three ordinary public links with the Mac reader off. A sign can highlight a matching branch for review. The installed extension reopened a prior review. Fresh library saves passed in the unpaired Simulator. An interrupted check can retry once. | Broader post coverage, speech availability across devices, end-to-end owner acceptance and distribution authorization |
 | TikTok recipes | Build 47 installed and launched on iPhone. An isolated iPhone reader found nine recipes and two linked preparations in four previously missed posts. The Simulator saved all eleven after confirmation and recovered all four earlier bookmarks for review. | Native TikTok share acceptance, other layouts and independent accuracy checks |

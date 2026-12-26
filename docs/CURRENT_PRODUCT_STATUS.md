@@ -1,10 +1,10 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
 
-## Private post imports — development only, 2026-12-25
+## Private post imports — development only, 2026-12-26
 
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
 Saved → Import. Local evidence can produce a group of cafes and recipes.
@@ -23,6 +23,9 @@ can pair a tagged city with a shop name in the caption, on screen or
 in narration. A single matching coffee shop in Apple Maps still needs
 confirmation. The Simulator recovered one previously missed TikTok,
 showed the name on screen and saved the chosen address to Want to Try.
+The isolated iPhone reader found the same address. Build 50 installed
+and launched in place after 51 compared files matched. The owner's
+native TikTok share and review of Saved remain open.
 
 Saved → Cafes has independent filters in Favorites, Want to Try and
 All Cafes. Search and filter by city, visits, personal score or saved

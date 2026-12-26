@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-25
+last_verified: 2026-12-26
 ---
 
 # Saving a cafe or recipe from a social post
@@ -387,8 +387,22 @@ refresh, large text, Undo and failed saves. The keyboard check verifies
 the entire query before and after submission and after clearing filters.
 With the reader off, Debug refused four immediate and four deferred
 checks. The signed development build and its three extensions passed
-local signature and profile verification. The distribution gate is
-unchanged.
+local signature and profile verification. A separate Simulator library
+with 14 example cafes in 13 cities verified city search, combining
+two cities and retaining both selections after the list collapsed.
+
+On December 26, development 0.5.3 (50) installed over build 49.
+All 51 files compared before the first launch were identical. The
+separate app was unchanged. The first launch attempt was denied while
+the phone was locked. Once unlocked, an isolated reader on the iPhone
+matched the same single address in 1.51 seconds and finished checking
+the video in 6.54 seconds in one run. These times start at the reader,
+excluding the system share sheet. The test verified that a deferred
+save required manual confirmation and a repeat lookup returned the
+same record. It used a private test library without the app group.
+The helper was removed and its absence verified. Mugshot Dev then
+launched and the running build was checked. Native sharing from TikTok,
+owner acceptance and distribution remain separate gates.
 
 ### Instagram locations and share feedback in build 49
 
