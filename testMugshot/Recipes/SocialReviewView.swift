@@ -1,0 +1,1171 @@
+#if DEBUG
+import SwiftUI
+
+extension Binding {
+    /// Confirmation removes completed rows while SwiftUI can still be
+    /// rendering their outgoing views. Resolve edits by identity and let a
+    /// departing row read its final snapshot without writing to a neighbor.
+    @MainActor
+    func socialItem<Item: Identifiable & Sendable>(_ item: Item) -> Binding<Item> where Value == [Item] {
+        Binding<Item>(get: {
+            wrappedValue.first { $0.id == item.id } ?? item
+        }, set: { edited in
+            guard edited.id == item.id, let index = wrappedValue.firstIndex(where: { $0.id == item.id }) else { return }
+            wrappedValue[index] = edited
+        })
+    }
+}
+
+/// Used in the extension and when reopening the same private request in Saved.
+struct SocialReviewView: View {
+    @State private var ticket: SocialTicket
+    let inExtension: Bool
+    private let cover: Data?
+    private let request: SocialPostRequest?
+    @State private var correction: (prior: RecipeImport, proposed: RecipeImport)?
+    @State private var reading: Bool
+    @State private var stage: SocialPostReader.Reading.Stage?
+    @State private var initialCaption: RecipeImport?
+    @State private var activity: SocialDeviceReader.Activity = .opening
+    @State private var feedback = SocialShareFeedback()
+    @State private var signs: [String: String] = [:]
+    @State private var lostConnection = false
+    let save: (SocialTicket) async throws -> SocialTicket
+    let close: () -> Void
+    var addRecipe: (() -> Void)?
+    var findCafe: (() -> Void)?
+    @State private var searching = false
+    @State private var mayLeave = false
+    private enum Receipt: String {
+        case existing = "Already saved"
+        case pending = "Already in Saved"
+        case link = "Link kept in Saved"
+        case review = "Ready to review in Saved"
+        case queued = "Ready for Mugshot"
+        case saved = "Saved"
+        case partial = "Check the rest in Saved"
+    }
+    @State private var receipt: Receipt?
+    @State private var problem: String?
+    @State private var committing = false
+    @State private var write: Task<Void, Never>?
+    @State private var assist = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.socialHostActive) private var hostActive
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    private var active: Bool { SocialShareFeedback.isActive(host: hostActive, scene: scene) }
+
+    init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil, request: SocialPostRequest? = nil,
+         save: @escaping (SocialTicket) async throws -> SocialTicket, close: @escaping () -> Void,
+         addRecipe: (() -> Void)? = nil, findCafe: (() -> Void)? = nil) {
+        let retry = !inExtension && SocialDeviceReader.enabled ? ticket.cafeRetry : nil
+        _ticket = State(initialValue: retry ?? ticket)
+        self.inExtension = inExtension
+        self.cover = cover
+        self.request = request
+        _reading = State(initialValue: request != nil)
+        self.save = save
+        self.close = close
+        self.addRecipe = addRecipe
+        self.findCafe = findCafe
+    }
+
+    private var count: Int { ticket.selectedIDs.count }
+    private var canReadHere: Bool {
+        if let request { return request.onDevice }
+        return !inExtension && SocialDeviceReader.enabled &&
+            SocialPostLink(ticket.source).map(SocialPublicPost.supports) == true
+    }
+    private var noResult: Bool { ticket.findings.isEmpty && ticket.media == nil }
+    private var delayed: Bool { ticket.media != nil || (searching && mayLeave && ticket.revision == 0) }
+    private var title: String {
+        if let receipt { return receipt.rawValue }
+        if ticket.isFinished { return "Already saved" }
+        if reading {
+            switch activity {
+            case .opening: return ticket.platform == "Instagram" ? "Reading your Reel" : "Reading your post"
+            case .location: return "Checking the location"
+            case .video: return "Checking the video"
+            case .photos: return "Looking through photos"
+            }
+        }
+        if ticket.waitingForConnection { return "Waiting for connection" }
+        if ticket.media == .preview { return "Checking this post" }
+        if ticket.media != nil { return "Check this video" }
+        if noResult && stage != nil { return "No clear match" }
+        if noResult && ticket.unavailable { return "Couldn’t read the video" }
+        if noResult {
+            if ticket.source.isEmpty { return "No clear match" }
+            return ticket.revision > 0 ? "Link saved" : "Save this post"
+        }
+        return ticket.reviewHeading
+    }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            review(scroll)
+        }
+    }
+
+    private func review(_ scroll: ScrollViewProxy) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    if receipt != nil || ticket.isFinished {
+                        confirmation
+                    } else if reading {
+                        VStack(spacing: 16) {
+                            if case let .photos(done, total) = activity {
+                                ProgressView(value: Double(done), total: Double(total)) {
+                                    Text("Checking photo \(min(total, done + 1)) of \(total)")
+                                }
+                                .tint(Color.mugshotSageText)
+                                .frame(maxWidth: 260)
+                            }
+                            Text("Mugsy is looking for cafes and recipes. You can save now and keep scrolling.")
+                                .font(.body).foregroundStyle(Color.roastBrown)
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("social.readingPost")
+                    } else if ticket.waitingForConnection {
+                        Text("Your link is safe. Open Mugshot when you’re back online and we’ll try again.")
+                    } else if ticket.media == .preview {
+                        Text("Open Mugshot to finish checking the post. You’ll find it in Saved.")
+                    } else if ticket.media != nil {
+                        Text("When you open Mugshot, your iPhone will check the video for recipes and cafes. Only clear results will be saved. You can check the rest in Saved.")
+                        if SocialTicket.analysisPilot && ticket.mayRequestAnalysis && ticket.revision == 0 {
+                            Toggle("Use OpenAI for this video", isOn: $assist)
+                                .accessibilityIdentifier("social.analysis")
+                            Text("If you have permission, Mugshot can send up to four frames and short text and speech excerpts to OpenAI through Mugshot’s server. Images can include people and names. Leave this off to check on your iPhone only.")
+                                .font(.footnote).foregroundStyle(Color.roastBrown)
+                        }
+                        Label("The video stays on this iPhone and is removed after the check.", systemImage: "lock")
+                            .font(.callout).foregroundStyle(Color.roastBrown)
+                    } else if noResult {
+                        unavailable
+                    } else {
+                        if let correction, ticket.findings.recipes == [correction.prior] {
+                            Button("Review corrected recipe", systemImage: "text.badge.checkmark") {
+                                ticket.previewCorrection(correction.proposed, replacing: correction.prior)
+                                self.correction = nil
+                            }
+                            .buttonStyle(RecipeActionStyle(primary: false))
+                            .accessibilityIdentifier("social.correct")
+                        }
+                        if ticket.analysisUnavailable == true {
+                            Label("OpenAI couldn’t check this video. These details came from your iPhone.", systemImage: "iphone")
+                                .font(.callout)
+                        } else if ticket.previewStatus == .found {
+                            Label("We found these details in the preview. Check them against the original.", systemImage: "eye")
+                                .font(.callout)
+                        } else if ticket.findings.incomplete &&
+                                    !ticket.findings.cafes.contains(where: { $0.requiresLocationConfirmation == true }) {
+                            Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
+                                .font(.callout)
+                        }
+                        if !ticket.completed.isEmpty {
+                            if ticket.savedItems.isEmpty {
+                                Text("\(ticket.completed.count) already saved · Check the rest below.")
+                                    .font(.callout).foregroundStyle(Color.mugshotSageText)
+                            } else {
+                                DisclosureGroup {
+                                    savedItemRows.padding(.top, 6)
+                                } label: {
+                                    Label("\(ticket.completed.count) already saved", systemImage: "checkmark.circle.fill")
+                                        .font(.callout.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                                        .frame(minHeight: 44)
+                                }.accessibilityIdentifier("social.savedDetails")
+                            }
+                        }
+                        if !ticket.findings.recipes.isEmpty {
+                            if !ticket.findings.cafes.isEmpty { section("Recipes", "book.closed") }
+                            if choosingRecipes {
+                                Text("Tap a name to check the details. Select the recipes you want to save.")
+                                    .font(.callout).foregroundStyle(Color.roastBrown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else if let warning = ticket.draftForConfirmation?.warnings.first {
+                                Label(warning, systemImage: "pencil")
+                                    .font(.callout).foregroundStyle(Color.roastBrown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            ForEach(ticket.findings.recipes) { recipe in
+                                SocialRecipeCard(recipe: $ticket.findings.recipes.socialItem(recipe),
+                                                 excluded: $ticket.excluded,
+                                                 reviewed: $ticket.reviewed,
+                                                 confirmInFooter: ticket.captionForConfirmation?.id == recipe.id ||
+                                                    ticket.draftForConfirmation?.id == recipe.id,
+                                                 choosing: choosingRecipes,
+                                                 showName: ticket.findings.recipes.count > 1 || !ticket.findings.cafes.isEmpty)
+                            }
+                        }
+                        if !ticket.findings.cafes.isEmpty {
+                            cafeSummary
+                            ForEach(ticket.findings.cafes) { cafe in
+                                SocialCafeCard(cafe: $ticket.findings.cafes.socialItem(cafe),
+                                               excluded: $ticket.excluded,
+                                               sign: signs[cafe.name],
+                                               searching: searching && cafe.choices.isEmpty) {
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                                        scroll.scrollTo(cafe.id, anchor: .center)
+                                    }
+                                }.id(cafe.id)
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 18).padding(.vertical, 14)
+                    .frame(maxWidth: 600, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .disabled(committing)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(noResult || receipt != nil ? .center : .top, for: .alignment)
+            .background(Color.creamWhite)
+            .navigationTitle("Mugshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.light, for: .navigationBar)
+            .toolbar {
+                if receipt == nil, !reading, !ticket.isFinished, ticket.media == nil,
+                   canDeferCaption ||
+                   (addRecipe != nil && ticket.findings.recipes.isEmpty) ||
+                   (findCafe != nil && ticket.findings.cafes.isEmpty) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            if canDeferCaption {
+                                Button { submit(.review) } label: { Label("Keep for review", systemImage: "tray") }
+                                    .accessibilityIdentifier("social.review")
+                            }
+                            if let addRecipe, ticket.findings.recipes.isEmpty {
+                                Button(action: addRecipe) { Label("Add recipe details", systemImage: "book.closed") }
+                                    .accessibilityIdentifier("social.addRecipe")
+                            }
+                            if let findCafe, ticket.findings.cafes.isEmpty {
+                                Button(action: findCafe) { Label("Find a cafe", systemImage: "magnifyingglass") }
+                                    .accessibilityIdentifier("social.findCafe")
+                            }
+                        } label: { Image(systemName: "ellipsis") }
+                        .accessibilityLabel("More options").accessibilityIdentifier("social.more")
+                        .disabled(committing)
+                    }
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .cancel, action: close) {
+                        Image(systemName: "xmark")
+                    }.accessibilityLabel("Close").accessibilityIdentifier("social.close")
+                }
+            }
+            .safeAreaInset(edge: .bottom) { actions }
+            .task { await readPost() }
+            .task(id: ticket.id) {
+                guard ticket.action == .review, ticket.reviewed.isEmpty, ticket.completed.isEmpty,
+                      ticket.findings.cafes.isEmpty, ticket.findings.recipes.count == 1,
+                      let prior = ticket.findings.recipes.first, let inbox = RecipeInbox.shared else { return }
+                let owner = ticket.owner
+                let next = await Task.detached(priority: .utility) {
+                    inbox.cachedCorrection(for: prior, owner: owner)
+                }.value
+                if let next, !Task.isCancelled, ticket.owner == owner, !committing, receipt == nil {
+                    correction = (prior, next)
+                }
+            }
+            .task(id: reading) { if !reading { await lookup() } }
+            .onChange(of: ticket.findings.recipes) { old, current in
+                guard current.count > 1 else { return }
+                // Preserve each serving's own dose and inclusion switch. An edit
+                // to a batch belongs to its single shared definition.
+                for recipe in current {
+                    guard let previous = old.first(where: { $0.id == recipe.id }) else { continue }
+                    for part in recipe.components where !previous.components.contains(part) {
+                        for index in current.indices where current[index].id != recipe.id {
+                            guard let j = current[index].components.firstIndex(where: { $0.id == part.id }) else { continue }
+                            var copy = part
+                            copy.included = current[index].components[j].included
+                            if copy != current[index].components[j] {
+                                ticket.findings.recipes[index].components[j] = copy
+                            }
+                        }
+                    }
+                }
+            }
+            .onDisappear { write?.cancel() }
+            .task(id: searching) {
+                guard searching else { return }
+                do { try await Task.sleep(for: .milliseconds(1_300)) } catch { return }
+                mayLeave = true
+            }
+        }
+        .tint(Color.mugshotSageText)
+        .foregroundStyle(Color.espressoBrown)
+        .preferredColorScheme(.light)
+    }
+
+    private func section(_ text: String, _ symbol: String) -> some View {
+        Label(text, systemImage: symbol).font(.headline).foregroundStyle(Color.mugshotSageText)
+    }
+
+    private var cafeSummary: some View {
+        let included = ticket.findings.cafes.filter { !ticket.excluded.contains($0.id) }
+        let pending = included.filter { $0.chosen == nil }.count
+        return HStack(spacing: 8) {
+            section("Want to Try", "bookmark")
+            Spacer(minLength: 2)
+            if searching {
+                ProgressView().controlSize(.small).accessibilityLabel("Checking locations")
+            } else if ticket.taggedPlaceToConfirm != nil {
+                Text("Check the address").font(.footnote).foregroundStyle(Color.roastBrown)
+            } else if pending > 0 {
+                Text(pending == 1 ? "1 needs a location" : "\(pending) need locations")
+                    .font(.footnote).foregroundStyle(Color.roastBrown)
+            } else {
+                Text("\(included.count) selected").font(.footnote).foregroundStyle(Color.roastBrown)
+            }
+        }.padding(.top, 4)
+    }
+
+    private var sourceLabel: String {
+        let author = ticket.findings.recipes.first?.creator.recipeTrim ?? ""
+        let credit = ticket.creator ?? author
+        return credit.isEmpty ? ticket.platform : "\(ticket.platform) · \(credit)"
+    }
+
+    private var heading: some View {
+        Text(title).font(.system(.title, design: .serif, weight: .bold))
+            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("social.title")
+    }
+
+    @ViewBuilder private var original: some View {
+        if !inExtension, let link = SocialPostLink(ticket.source) {
+            Link(destination: link.url) {
+                Label("Original", systemImage: "arrow.up.right").font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+        }
+    }
+
+    private var moment: SocialMugsy.Moment {
+        if receipt == .queued || receipt == .saved { return .saved }
+        if receipt != nil || ticket.isFinished { return .waiting }
+        if reading { return .reading(activity) }
+        if ticket.media != nil || ticket.findings.isEmpty { return .review }
+        if searching { return .locating }
+        if stage == .caption { return .watching }
+        if request == nil { return .review }
+        return ticket.findings.recipes.isEmpty ? .cafe : .recipe
+    }
+
+    @ViewBuilder private var header: some View {
+        let image = cover ?? ticket.findings.recipes.first?.cover
+        let artwork = ticket.findings.recipes.isEmpty ? "MugsyPoseGuide" : "MugsyPoseTasting"
+        if receipt != nil || ticket.isFinished || ticket.findings.isEmpty || ticket.media != nil {
+            VStack(spacing: 8) {
+                if let image, !reading, receipt == nil {
+                    SocialArtwork(cover: image, name: artwork).frame(width: 158, height: 158)
+                } else {
+                    SocialMugsy(moment: moment).frame(width: 190, height: 190)
+                }
+                Text(sourceLabel).font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                heading
+            }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        } else {
+            let cities = Set(ticket.findings.cafes.map(\.city))
+            let featureCafe = ticket.taggedCafe != nil && !textSize.isAccessibilitySize && heightClass != .compact
+            let layout = featureCafe ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                if let image {
+                    SocialArtwork(cover: image, name: artwork).frame(width: 62, height: 62)
+                } else {
+                    let size: CGFloat = featureCafe ? 144 : 76
+                    SocialMugsy(moment: moment).frame(width: size, height: size)
+                }
+                VStack(alignment: featureCafe ? .center : .leading, spacing: 4) {
+                    if cities.count == 1, let city = cities.first, !city.isEmpty {
+                        Text(city).font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                    }
+                    heading
+                    Text(sourceLabel).font(.subheadline).foregroundStyle(Color.roastBrown)
+                    if let cafe = ticket.taggedCafe {
+                        Label(cafe.tag?.cityOnly == true ? "City tagged on \(ticket.platform)" : "Tagged on \(ticket.platform)",
+                              systemImage: "mappin.and.ellipse")
+                            .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                            .accessibilityIdentifier("social.taggedLocation")
+                    }
+                    if let stage {
+                        HStack(spacing: 5) {
+                            switch stage {
+                            case .caption:
+                                ProgressView().controlSize(.mini)
+                                Text(ticket.taggedCafe == nil ? "From caption · Checking video" : "Checking video")
+                            case .video:
+                                Label("Video checked", systemImage: "film")
+                            case .photos:
+                                Label("Photos checked", systemImage: "photo.on.rectangle")
+                            case .frames:
+                                Label("Video frames checked", systemImage: "film")
+                                    .accessibilityHint("Speech wasn’t available for this video.")
+                            case .captionOnly:
+                                if ticket.taggedCafe == nil {
+                                    Label("From the caption", systemImage: "text.alignleft")
+                                } else if ticket.taggedCafe?.tag?.cityOnly == true {
+                                    Label("From the post · Video unavailable", systemImage: "text.alignleft")
+                                }
+                            case .partial:
+                                Label("Partial read · Check details", systemImage: "exclamationmark.circle")
+                            }
+                        }
+                        .font(.footnote.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("social.readStatus")
+                    }
+                }
+                if !featureCafe { Spacer(minLength: 0) }
+            }
+            .multilineTextAlignment(featureCafe ? .center : .leading)
+            .frame(maxWidth: .infinity)
+            if !inExtension { original }
+        }
+    }
+
+    private var savedItemRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(ticket.savedItems) { item in
+                let icon = item.kind == .cafe ? "bookmark" : item.kind == .drink ? "cup.and.saucer" : "drop"
+                Label(item.name, systemImage: icon).font(.headline)
+                ForEach(Array(item.parts.enumerated()), id: \.offset) { _, part in
+                    Label(part, systemImage: "drop").font(.subheadline).padding(.leading, 24)
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var confirmation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if receipt == .link {
+                Label("Find the original under Saved links.", systemImage: "link")
+            } else if ticket.isFinished || receipt == .saved || receipt == .existing {
+                if ticket.savedItems.isEmpty {
+                    let saved = ticket.completed.count
+                    Label(saved > 1 ? "\(saved) saved privately in Mugshot" : "Saved privately in Mugshot",
+                          systemImage: "checkmark.circle.fill")
+                } else {
+                    savedItemRows
+                    Label("Private · Only you", systemImage: "lock")
+                        .font(.caption.weight(.medium)).foregroundStyle(Color.mugshotSageText)
+                }
+            } else if inExtension && receipt == .queued {
+                Text(queuedMessage).font(.callout)
+                ForEach(ticket.findings.recipes.filter { ticket.selectedIDs.contains($0.id) }) { recipe in
+                    Label(recipe.drink.name, systemImage: "book.closed").font(.headline)
+                    ForEach(recipe.selected) { component in
+                        Label(component.name, systemImage: "drop").font(.subheadline).padding(.leading, 24)
+                    }
+                }
+                ForEach(ticket.findings.cafes.filter { ticket.selectedIDs.contains($0.id) }) { cafe in
+                    Label(cafe.chosen?.name ?? cafe.name, systemImage: "bookmark").font(.headline)
+                }
+                if !ticket.pendingIDs.subtracting(ticket.selectedIDs).isEmpty {
+                    Text("You can check the rest in Saved.").font(.callout)
+                }
+            } else {
+                Label("Open Saved in Mugshot to review the details.", systemImage: "tray")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("social.receipt")
+    }
+
+    private var queuedMessage: String {
+        if ticket.findings.recipes.isEmpty && count == 1 {
+            return "Open Mugshot to add this cafe to Want to Try."
+        }
+        if ticket.findings.cafes.isEmpty && count == 1 {
+            return "Open Mugshot to save this recipe to your private library."
+        }
+        return "Open Mugshot to finish saving your picks privately."
+    }
+
+    private var unavailable: some View {
+        VStack(spacing: 16) {
+            if let stage {
+                Text(stage == .video || stage == .photos
+                     ? "Mugshot checked this post and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
+                     : "We could only read part of this post. You can keep the link and come back to it in Saved.")
+                    .accessibilityIdentifier("social.noVideoMatch")
+            } else if lostConnection && canReadHere {
+                Text("We couldn’t open the public post. Save the link and we’ll try again when you open Mugshot.")
+                    .accessibilityIdentifier("social.deviceUnavailable")
+            } else if lostConnection {
+                Text("The paired Mac couldn’t finish reading this post. Save it now and Mugshot will try again when you open the app.")
+            } else if ticket.unavailable {
+                Text("Mugshot couldn’t get enough detail from this video to save a cafe or recipe.")
+            } else if ticket.source.isEmpty {
+                Text("We couldn’t find a cafe or a drink recipe in this file.")
+            } else if ticket.previewStatus == .unavailable {
+                Text(canReadHere ? "We couldn’t open the post. Your link is safe in Saved."
+                     : "The preview didn’t open. Your link is safe in Saved.")
+            } else if ticket.previewStatus == .noDetails {
+                Text(canReadHere ? "We checked the post and couldn’t identify a cafe or recipe. Your link is in Saved."
+                     : "The preview didn’t show enough to identify a cafe or recipe. Your link is in Saved.")
+            } else if canReadHere {
+                Text("Check this post for cafes and recipes. Your original link stays in Saved.")
+            } else {
+                Text(inExtension
+                     ? "Open Mugshot later and we’ll check the preview for cafes and recipes. Either way, you’ll have the link."
+                     : "We’ll check the preview for cafes and recipes and keep the link in Saved.")
+            }
+            if ticket.canCheckLink && stage == nil {
+                Label((canReadHere ? "Checking the post connects to " : "Checking the preview connects to ") + ticket.platform + ".", systemImage: "globe")
+                    .font(.footnote).foregroundStyle(Color.roastBrown)
+            }
+            original
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            .padding(.horizontal, 8).foregroundStyle(Color.roastBrown)
+    }
+
+    private var canDeferCaption: Bool {
+        ticket.revision == 0 && ticket.captionForConfirmation != nil
+    }
+
+    private var choosingRecipes: Bool {
+        ticket.findings.draftSource != nil && !ticket.findings.incomplete &&
+            ticket.findings.cafes.isEmpty && ticket.findings.recipes.count > 1 &&
+            ticket.findings.recipes.allSatisfy { $0.warnings.count == 1 && $0.drink.hasMethod }
+    }
+
+    private var privateDestination: String {
+        if reading { return canReadHere ? "Private · On this iPhone" : "Private · Paired Mac" }
+        if choosingRecipes {
+            return ticket.findings.recipes.allSatisfy(\.asComponent) ? "Private · Components" : "Private · Recipes"
+        }
+        guard let recipe = ticket.captionForConfirmation ?? ticket.draftForConfirmation else { return "Private · Only you" }
+        if recipe.asComponent { return "Private · Components" }
+        if let first = recipe.selected.first, recipe.selected.count == 1 {
+            return "Private · Drink + " + first.name
+        }
+        return "Private · Recipes"
+    }
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            if let problem {
+                Text(problem).font(.callout).accessibilityIdentifier("social.issue")
+            }
+            if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
+                Button("Done", action: close).buttonStyle(RecipeActionStyle())
+            } else {
+                Label(privateDestination, systemImage: "lock").font(.caption.weight(.medium))
+                    .multilineTextAlignment(.center).lineLimit(2)
+                if reading {
+                    Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.delayed")
+                } else if noResult && stage != nil {
+                    if ticket.revision == 0 {
+                        Button("Keep just the link") { submit(.linkOnly) }.buttonStyle(RecipeActionStyle())
+                            .accessibilityIdentifier("social.keep")
+                    } else {
+                        Button("Done", action: close).buttonStyle(RecipeActionStyle())
+                    }
+                } else if noResult {
+                    Button(ticket.revision == 0 ? "Save when ready" : canReadHere ? "Check again" : "Check preview") { submit(.whenReady) }
+                        .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.checkPreview")
+                    if ticket.revision == 0 {
+                        Button("Keep just the link") { submit(.linkOnly) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.keep")
+                    }
+                } else if delayed {
+                    Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.delayed")
+                } else if let place = ticket.taggedPlaceToConfirm {
+                    Button("Confirm & save to Want to Try") {
+                        submit(.selection, confirmingPlace: place)
+                    }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.confirmPlace")
+                    if ticket.revision == 0 {
+                        Button("Keep for review") { submit(.review) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.review")
+                    }
+                } else if let recipe = ticket.captionForConfirmation ?? ticket.draftForConfirmation {
+                    Button(recipe.selected.isEmpty ? "Confirm & save" :
+                           (recipe.selected.count == 1 ? "Confirm & save both" : "Confirm & save all")) {
+                        submit(.selection, confirming: recipe.id)
+                    }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.confirmRecipe")
+                    if ticket.draftForConfirmation != nil && ticket.revision == 0 {
+                        Button("Keep for review") { submit(.review) }.frame(minHeight: 44)
+                            .accessibilityIdentifier("social.review")
+                    }
+                } else if count > 0 {
+                    Button(saveLabel) { submit(.selection) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.save")
+                } else if searching {
+                    ProgressView("Checking locations…").frame(minHeight: 44)
+                } else if !ticket.pendingIDs.isEmpty && ticket.revision == 0 {
+                    Button("Keep for review") { submit(.review) }.buttonStyle(RecipeActionStyle())
+                        .accessibilityIdentifier("social.review")
+                } else {
+                    Button("Close", action: close).buttonStyle(RecipeActionStyle(primary: false))
+                }
+            }
+        }
+        .disabled(committing)
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .background(Color.creamWhite)
+    }
+
+    private var saveLabel: String {
+        let recipes = ticket.findings.recipes.filter { ticket.selectedIDs.contains($0.id) }
+        if choosingRecipes && !recipes.isEmpty {
+            let noun = recipes.allSatisfy(\.asComponent) ? "component" : "recipe"
+            return "Confirm & save \(count) \(noun)\(count == 1 ? "" : "s")"
+        }
+        if recipes.isEmpty { return count == 1 ? "Save to Want to Try" : "Save \(count) cafes" }
+        if recipes.count < count { return count == 2 ? "Save both" : "Save \(count) items" }
+        if let first = recipes.first, recipes.count == 1 {
+            if first.asComponent { return "Save to Components" }
+            if first.selected.count > 1 { return "Save all \(first.selected.count + 1) to Recipes" }
+            return first.selected.count == 1 ? "Save both to Recipes" : "Save to Recipes"
+        }
+        return "Save \(recipes.count) recipes"
+    }
+
+    private func readPost() async {
+        guard reading, let request, !Task.isCancelled else { return }
+        feedback.begin()?.play(isEnabled: active)
+        do {
+            let original = ticket
+            let first = try await request.resolve(original, wait: 12) { step in
+                guard reading, !committing, receipt == nil, !Task.isCancelled else { return }
+                activity = step
+            }
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            reading = false
+            guard let first else { return }
+            ticket = first.ticket
+            stage = first.reading?.stage
+            signs = first.reading?.signs ?? [:]
+            feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
+            guard stage == .caption else { return }
+            initialCaption = first.ticket.captionForConfirmation
+            // Leave the first results interactive while the reader checks the
+            // actual film. Never replace an open editor or a branch selection.
+            let full = try await request.resolve(original, wait: 30, finalOnly: true)
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            guard let checked = full?.reading else { stage = .partial; return }
+            signs = checked.signs
+            stage = checked.stage
+            let previousCount = ticket.findings.cafes.count
+            ticket.checkVideo(checked, against: first.ticket)
+            feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
+            if previousCount != ticket.findings.cafes.count { await lookup() }
+        } catch {
+            guard !Task.isCancelled, !committing, receipt == nil else { return }
+            if stage == .caption { stage = .partial }
+            else { lostConnection = true }
+            reading = false
+        }
+    }
+
+    private func lookup() async {
+        guard ticket.needsLookup, ticket.revision == 0 || (stage != nil && ticket.taggedCafe != nil),
+              !searching, !Task.isCancelled else { return }
+        searching = true
+        defer { searching = false }
+        let clues = ticket.findings.cafes.filter { !$0.confirmedManually && $0.choices.isEmpty }
+        var failed = false
+        await SocialMapLookup.lookup(clues, search: { try await SocialMapLookup.search($0) }) { clue, hits in
+            guard !committing, receipt == nil else { return false }
+            guard let index = ticket.findings.cafes.firstIndex(of: clue) else { return true }
+            if let hits {
+                ticket.findings.cafes[index].resolve(hits)
+            } else {
+                failed = true
+                problem = "Couldn’t check every location. Choose a place or keep it for review."
+            }
+            return true
+        }
+        if !Task.isCancelled, !committing, receipt == nil { ticket.needsLookup = failed }
+    }
+
+    private func submit(_ action: SocialTicket.Action, confirming recipe: UUID? = nil,
+                        confirmingPlace place: SocialMapPlace? = nil) {
+        guard !committing, receipt == nil else { return }
+        var next = ticket
+        if let place {
+            guard action == .selection, next.taggedPlaceToConfirm == place else { return }
+            next.confirmTaggedPlace(place)
+        } else if let recipe {
+            guard action == .selection else { return }
+            if next.draftForConfirmation?.id == recipe { next.confirmDraft(recipe) }
+            else if next.captionForConfirmation?.id == recipe {
+                next.confirmCaption(recipe, checking: stage == .caption ? initialCaption : nil)
+            } else { return }
+        } else if action == .whenReady && next.canCheckLink { next.requestPreview() }
+        else { next.confirm(action) }
+        if SocialTicket.analysisPilot && next.mayRequestAnalysis && assist && action == .whenReady {
+            next.requestAnalysis = true
+        }
+        guard next.action == action else { return }
+        if next.media == .preview || next.checkingConfirmedRecipe {
+            next.sharedReadSession = request?.sharedSession
+            if canReadHere { next.readOnDevice = true }
+        }
+        committing = true
+        write = Task { await persist(next, action: action) }
+    }
+
+    private func persist(_ next: SocialTicket, action: SocialTicket.Action) async {
+        defer { committing = false }
+        do {
+            try Task.checkCancellation()
+            let accepted = try await save(next)
+            guard !Task.isCancelled else { return }
+            SocialShareFeedback.accepted(action, current: accepted.id == next.id)?.play(isEnabled: active)
+            if action == .whenReady && accepted.id == next.id {
+                close()
+                return
+            }
+            problem = nil
+            // The accepted value includes the explicit confirmation and can
+            // also be an existing receipt from a concurrent share.
+            ticket = accepted
+            if accepted.id != next.id {
+                receipt = accepted.isFinished ? .existing : .pending
+            } else if action == .linkOnly {
+                receipt = .link
+            } else if inExtension {
+                receipt = action == .review ? .review : .queued
+            } else {
+                receipt = accepted.isFinished ? .saved : .partial
+            }
+            committing = false
+            if inExtension && !voiceOver {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                if !Task.isCancelled { close() }
+            }
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            MugshotHaptic.warning.play(isEnabled: active)
+            problem = "Couldn’t keep this import. Your changes are still here. Try again."
+        }
+    }
+}
+
+private struct SocialArtwork: View {
+    let cover: Data?
+    let name: String
+    var body: some View {
+        Group {
+            if let cover, let photo = UIImage(data: cover) {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else if let path = Bundle.main.path(forResource: name, ofType: "png"),
+                      let image = UIImage(contentsOfFile: path) {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Image(name).resizable().scaledToFit()
+            }
+        }.clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+    }
+}
+
+private struct SocialSelection: View {
+    let id: UUID
+    let label: String
+    @Binding var excluded: Set<UUID>
+
+    var body: some View {
+        Button {
+            MugshotHaptic.selection.play()
+            if excluded.contains(id) { excluded.remove(id) } else { excluded.insert(id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: excluded.contains(id) ? "circle" : "checkmark.circle.fill")
+                    .foregroundStyle(Color.mugshotSageText)
+                Text(label).font(.headline).multilineTextAlignment(.leading)
+                Spacer()
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(excluded.contains(id) ? "Not selected" : "Selected")
+    }
+}
+
+private struct SocialRecipeCard: View {
+    @Binding var recipe: RecipeImport
+    @Binding var excluded: Set<UUID>
+    @Binding var reviewed: Set<UUID>
+    let confirmInFooter: Bool
+    let choosing: Bool
+    let showName: Bool
+    @State private var expanded: Bool?
+    @State private var inspecting = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var showAmounts: Bool {
+        expanded ?? (!recipe.isCompleteForSocialSave ||
+                     (!showName && recipe.drink.items.count <= 6 && recipe.drink.steps.count <= 3))
+    }
+
+    private var summary: String {
+        let count = recipe.drink.items.count, steps = recipe.drink.steps.count
+        return "\(count) \(count == 1 ? "ingredient" : "ingredients") · \(steps) \(steps == 1 ? "step" : "steps")"
+    }
+
+    private var recipeChoice: some View {
+        HStack(spacing: 6) {
+            let selected = reviewed.contains(recipe.id)
+            Button {
+                MugshotHaptic.selection.play()
+                if selected { reviewed.remove(recipe.id) } else { reviewed.insert(recipe.id) }
+            } label: {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2).foregroundStyle(Color.mugshotSageText)
+                    .frame(width: 44, height: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(!recipe.canSave)
+                .accessibilityLabel("Select " + recipe.drink.name)
+                .accessibilityValue(selected ? "Selected" : "Not selected")
+                .accessibilityIdentifier("social.selectRecipe")
+            Button {
+                inspecting.toggle()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(recipe.drink.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(summary).font(.subheadline).foregroundStyle(Color.roastBrown)
+                        if let component = recipe.selected.first {
+                            Label(component.name, systemImage: "drop").font(.footnote.weight(.medium))
+                                .foregroundStyle(Color.mugshotSageText)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: inspecting ? "chevron.up" : "chevron.down").font(.subheadline)
+                }.multilineTextAlignment(.leading).frame(minHeight: 48).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityValue(inspecting ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier("social.showRecipe")
+        }.padding(.leading, -8)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if choosing {
+                recipeChoice
+                if inspecting { Divider() }
+            } else if showName {
+                SocialSelection(id: recipe.id, label: recipe.drink.name, excluded: $excluded)
+            }
+            if !excluded.contains(recipe.id) && (!choosing || inspecting) {
+                HStack {
+                    Text("Ingredients & steps").font(.headline)
+                    Spacer()
+                    NavigationLink {
+                        RecipePortionEditor(part: $recipe.drink)
+                    } label: {
+                        Text("Edit").font(.subheadline.bold()).frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityIdentifier("social.recipe.edit")
+                }
+                DisclosureGroup(isExpanded: Binding(get: { showAmounts },
+                                                     set: { expanded = $0 })) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(recipe.drink.items) { ingredient in
+                            let row = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                            row {
+                                Text(ingredient.name).frame(maxWidth: .infinity, alignment: .leading)
+                                if !ingredient.quantity.isEmpty {
+                                    Text(ingredient.quantity).fontWeight(.semibold)
+                                        .foregroundStyle(Color.mugshotSageText).layoutPriority(1)
+                                }
+                            }.accessibilityElement(children: .combine)
+                        }
+                        if let tools = recipe.drink.tools { Text("Use " + tools.joined(separator: ", ")).font(.callout) }
+                        if !recipe.drink.steps.isEmpty { Divider() }
+                        ForEach(Array(recipe.drink.steps.enumerated()), id: \.offset) { index, text in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\(index + 1)").font(.footnote.bold()).foregroundStyle(Color.mugshotSageText)
+                                Text(text).font(.callout)
+                            }.accessibilityElement(children: .combine)
+                        }
+                        if let choices = recipe.drink.alternatives {
+                            Text("Variations").font(.headline)
+                            ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in Text(choice) }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Text(summary)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.roastBrown)
+                        .frame(minHeight: 44)
+                }.accessibilityIdentifier("social.amounts")
+                if !recipe.components.isEmpty {
+                    Text("Save with this drink").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.roastBrown).padding(.top, 4)
+                }
+                ForEach(recipe.components) { component in
+                    let part = $recipe.components.socialItem(component)
+                    HStack(spacing: 8) {
+                        SocialArtwork(cover: nil, name: "MugsyPoseTasting")
+                            .frame(width: 48, height: 48)
+                        NavigationLink {
+                            RecipePortionEditor(part: part)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(component.name).font(.headline).multilineTextAlignment(.leading)
+                                let use = recipe.drink.items.first { $0.componentID == component.id }?.quantity ?? ""
+                                Text(use.isEmpty ? "Reusable component" : "\(use) in the drink")
+                                    .font(.caption).foregroundStyle(Color.roastBrown)
+                                if !component.yield.isEmpty {
+                                    Text("Makes " + component.yield).font(.caption).foregroundStyle(Color.roastBrown)
+                                }
+                            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.buttonStyle(.plain)
+                        Toggle("Save " + component.name, isOn: part.included)
+                            .labelsHidden().frame(minHeight: 44)
+                    }
+                    .padding(10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 14))
+                }
+                if !recipe.isCompleteForSocialSave && !confirmInFooter && !choosing {
+                    ForEach(Array(recipe.warnings.enumerated()), id: \.offset) { _, warning in
+                        Text(warning).font(.callout).foregroundStyle(Color.roastBrown)
+                    }
+                    Button {
+                        MugshotHaptic.selection.play()
+                        if reviewed.contains(recipe.id) { reviewed.remove(recipe.id) }
+                        else { reviewed.insert(recipe.id) }
+                    } label: {
+                        Label("I checked these details", systemImage: reviewed.contains(recipe.id) ? "checkmark.circle.fill" : "circle")
+                            .frame(minHeight: 44)
+                    }.disabled(!recipe.canSave).accessibilityIdentifier("social.reviewed")
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
+        .onChange(of: recipe.drink) { _, _ in reviewed.remove(recipe.id) }
+        .onChange(of: recipe.components) { _, _ in reviewed.remove(recipe.id) }
+    }
+}
+
+private struct SocialCafeCard: View {
+    @Binding var cafe: SocialCafe
+    @Binding var excluded: Set<UUID>
+    let sign: String?
+    let searching: Bool
+    let reveal: () -> Void
+    @State private var expanded = false
+    @State private var editing = false
+    @State private var search = ""
+    @State private var looking = false
+    @State private var message: String?
+    @State private var request: Task<Void, Never>?
+
+    @State private var firstChoice: String?
+    @State private var checkedBranches: SocialCafe?
+
+    private var branchRequest: SocialCafe? {
+        guard SocialDeviceReader.enabled, !skipped, !editing, !looking,
+              expanded || sign != nil, cafe.branchAnchor != nil else { return nil }
+        return cafe
+    }
+
+    // Once expanded, append any later addresses without moving a button
+    // under the person's finger. The next expansion can lead with the match.
+    private var orderedChoices: [SocialMapPlace] {
+        guard let first = cafe.choices.first(where: { $0.id == firstChoice }) else { return cafe.choices }
+        return [first] + cafe.choices.filter { $0.id != first.id }
+    }
+
+    private var skipped: Bool { excluded.contains(cafe.id) }
+    private var selected: Bool { cafe.chosen != nil && !skipped }
+    private var location: String {
+        if skipped { return "Skipped" }
+        if let place = cafe.chosen { return place.address }
+        if searching { return "Checking location…" }
+        if let place = cafe.taggedMatch { return place.address }
+        if let place = cafe.branchMatching(sign), let street = place.address.split(separator: ",").first {
+            return "Review \(street)"
+        }
+        if let branchRequest, checkedBranches != branchRequest { return "Checking other branches…" }
+        if sign != nil, cafe.branchAnchor != nil { return "Check the branch" }
+        if cafe.choices.count > 1 { return "Choose from \(cafe.choices.count) locations" }
+        if cafe.choices.count == 1 { return "Confirm location" }
+        if let tag = cafe.tag, !tag.street.isEmpty {
+            return [tag.street, cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        let context = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+        return context.isEmpty ? "Find a location" : "Find in \(context)"
+    }
+
+    private func toggleDetails() {
+        if expanded {
+            request?.cancel()
+            looking = false
+            editing = false
+            expanded = false
+        } else {
+            firstChoice = cafe.chosen?.id ?? cafe.branchMatching(sign)?.id
+            expanded = true
+            if cafe.choices.isEmpty && !searching { startEditing() }
+        }
+    }
+
+    private func startEditing() {
+        search = cafe.name == "Choose a cafe" ? "" : cafe.query
+        editing = true
+        message = nil
+    }
+
+    private func toggleSelection() {
+        MugshotHaptic.selection.play()
+        if skipped { excluded.remove(cafe.id) } else { excluded.insert(cafe.id) }
+        if expanded { toggleDetails() }
+    }
+
+    var body: some View {
+        let snapshot = branchRequest
+        let signMatch = cafe.branchMatching(sign)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 0) {
+                Button(action: toggleDetails) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Image(systemName: "cup.and.saucer")
+                            .font(.title3).foregroundStyle(Color.roastBrown)
+                            .frame(width: 46, height: 50)
+                            .background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(cafe.chosen?.name ?? cafe.taggedMatch?.name ?? cafe.name).font(.headline)
+                            if !skipped, cafe.taggedMatch != nil {
+                                Text(cafe.tag?.cityOnly == true
+                                     ? (cafe.tag?.street.isEmpty == true ? "Apple Maps · Name and city match" : "Apple Maps · Matches the caption")
+                                     : "Apple Maps · Matches the tagged address")
+                                    .font(.footnote).foregroundStyle(Color.roastBrown)
+                            }
+                            if !cafe.tip.isEmpty && !skipped {
+                                Text(cafe.tip).font(.subheadline).foregroundStyle(Color.roastBrown)
+                                    .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if let sign, !skipped {
+                                Label(sign, systemImage: "film")
+                                    .accessibilityLabel("From the video, " + sign)
+                                    .font(.footnote).foregroundStyle(Color.roastBrown)
+                            }
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(location).font(.footnote.weight(.medium))
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.bold()).accessibilityHidden(true)
+                            }.foregroundStyle(Color.mugshotSageText)
+                        }
+                        Spacer(minLength: 0)
+                    }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .multilineTextAlignment(.leading)
+                .accessibilityIdentifier("social.placeDetails")
+                .accessibilityHint(expanded ? "Hide locations" : "Show locations and search")
+                if cafe.chosen != nil || skipped {
+                    Button(action: toggleSelection) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.title2).foregroundStyle(Color.mugshotSageText)
+                            .frame(width: 44, height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(cafe.chosen?.name ?? cafe.name)
+                    .accessibilityValue(selected ? "Selected" : "Skipped")
+                    .accessibilityIdentifier("social.togglePlace")
+                }
+            }
+            if expanded {
+                Divider()
+                ForEach(orderedChoices) { choice in
+                    Button {
+                        MugshotHaptic.selection.play()
+                        cafe.choose(choice)
+                        excluded.remove(cafe.id)
+                        toggleDetails()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: cafe.chosen == choice ? "checkmark.circle.fill" : "circle")
+                            VStack(alignment: .leading, spacing: 3) {
+                                if choice.id == signMatch?.id {
+                                    Label("Matches the sign", systemImage: "film")
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+                                }
+                                Text(choice.name).font(.callout.bold())
+                                Text(choice.address).font(.footnote).foregroundStyle(Color.roastBrown)
+                            }
+                        }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }.multilineTextAlignment(.leading).accessibilityIdentifier("social.placeOption")
+                }
+                if editing {
+                    HStack {
+                        TextField("Cafe and city", text: $search)
+                            .submitLabel(.search).onSubmit(find)
+                            .accessibilityIdentifier("social.placeQuery")
+                        Button("Search", action: find).frame(minWidth: 44, minHeight: 44)
+                            .disabled(looking || search.recipeTrim.isEmpty)
+                    }.padding(.horizontal, 10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 12))
+                    if looking { ProgressView("Looking up the address…") }
+                    if let message { Text(message).font(.footnote) }
+                }
+                HStack {
+                    if !editing {
+                        Button("Search Maps", action: startEditing).frame(minHeight: 44)
+                    }
+                    Spacer(minLength: 4)
+                    Button(skipped ? "Include for review" : "Skip this cafe", action: toggleSelection)
+                        .frame(minHeight: 44).accessibilityIdentifier("social.skipPlace")
+                }.font(.subheadline.weight(.medium))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 12)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
+        .task(id: snapshot) {
+            guard let snapshot, checkedBranches != snapshot else { return }
+            let places = await SocialMapLookup.otherBranches(for: snapshot)
+            guard !Task.isCancelled, branchRequest == snapshot else { return }
+            checkedBranches = snapshot
+            cafe.includeBranches(places, for: snapshot)
+        }
+        .onAppear { if cafe.name == "Choose a cafe" && cafe.choices.isEmpty { expanded = true; startEditing() } }
+        .onChange(of: expanded) { _, visible in
+            if visible { reveal() }
+        }
+        .onDisappear { request?.cancel() }
+    }
+
+    private func find() {
+        let clue = search
+        guard !clue.recipeTrim.isEmpty else { return }
+        looking = true
+        request?.cancel()
+        request = Task {
+            do {
+                let places = try await SocialMapLookup.search(clue)
+                try Task.checkCancellation()
+                if let selected = cafe.chosen, !places.contains(selected) {
+                    cafe.choices = [selected] + Array(places.prefix(11))
+                } else {
+                    cafe.choices = places
+                }
+                message = places.isEmpty ? "No match yet. Try a street or neighborhood." : nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                message = "Apple Maps couldn’t check that location. Try again."
+            }
+            looking = false
+        }
+    }
+}
+
+#endif

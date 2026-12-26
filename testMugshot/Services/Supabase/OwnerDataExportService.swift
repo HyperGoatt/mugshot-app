@@ -292,6 +292,15 @@ final class OwnerDataExportService {
                 let report = try inbox.report(for: LocalAccountScope.user(ownerID).defaultsComponent)
                 try requireActiveOwner(ownerID)
                 object["pending_recipe_imports"] = try Self.jsonObject(from: report.entries)
+                #if DEBUG
+                let social = try inbox.socialExport(owner: LocalAccountScope.user(ownerID).defaultsComponent)
+                try requireActiveOwner(ownerID)
+                object["private_social_imports"] = try Self.jsonObject(from: social.tickets)
+                if social.unreadable > 0 {
+                    completeness = .partial
+                    omittedCollections.append("Some private post imports could not be opened. Original files preserved.")
+                }
+                #endif
                 if report.unreadable > 0 {
                     completeness = .partial
                     omittedCollections.append("Some pending recipe imports could not be opened. Original files preserved.")

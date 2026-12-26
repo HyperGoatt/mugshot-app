@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-23
 ---
 
 # Repository map
@@ -72,6 +72,25 @@ hosts the local request form. `testMugshot/Recipes` shares the reader,
 review UI and protected inbox with the app. `RecipeInboxCoordinator`
 commits library selections in the app. `PendingPlaceImportCoordinator`
 retains the cafe queue and destination recovery in `MainTabView`.
+
+For [Debug social imports](SOCIAL_IMPORT_PILOT.md), see
+`Recipes/SocialShareInput.swift`, `SocialPostReader.swift`, `SocialEvidence.swift`, `SocialVisualEvidence.swift`,
+`SocialTicket.swift`, `SocialQueue.swift`, `SocialReviewView.swift` and `SocialMapLookup.swift`.
+For the [on-device video test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test),
+the app and extension share `Recipes/SocialDeviceReader.swift`,
+`SocialPublicPost.swift`, `SocialPostHTTP.swift` and `Services/SocialMovieReader.swift`.
+The app owns `Services/SocialImportCenter.swift`, `SocialDelivery.swift`,
+`SocialPreviewReader.swift` and `Views/Saved/SocialImportsView.swift`.
+The app and extension stage local files through `Recipes/SocialMovieInput.swift`.
+`SocialReadingInput.swift`, `SocialReading.swift` and `Services/SocialAnalysisClient.swift`
+connect the opt-in pilot to `supabase/functions/read-social-post`. Its
+reservation contract runs in `qa/pglite/check-social-read.mjs`. Check
+controls live under Developer settings. The local report reader and tests
+are in [qa/social-share](../qa/social-share), alongside the optional
+foreground Mac reader, Vision and CryptoKit helper and development
+pairing utility. The optional public video mode validates one shared link,
+its redirect and the source metadata in `shared_video.py`. Its checks are
+in `test_shared_video.py`.
 
 ## App entry and shell
 

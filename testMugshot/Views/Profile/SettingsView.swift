@@ -408,6 +408,14 @@ struct SettingsView: View {
                 .foregroundColor(.tertiaryText)
 
             NavigationLink {
+                SocialShareCheckSettings()
+            } label: {
+                settingsRow("Share check", systemImage: "checklist")
+            }
+            .accessibilityIdentifier("social.checkSettings")
+            Divider().padding(.leading, 46)
+
+            NavigationLink {
                 MugsyReminderStudioView()
             } label: {
                 settingsRow("Mugsy Reminder Studio", systemImage: "bell.and.waves.left.and.right")

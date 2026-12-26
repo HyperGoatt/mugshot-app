@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+
+const db = new PGlite();
+await db.exec('create role anon; create role authenticated; create role service_role; create schema auth; create schema private;');
+await db.exec('create table auth.users(id uuid primary key, deleted_at timestamptz);');
+await db.exec('create function private.is_live_account_as(uuid) returns boolean language sql as $$select exists(select from auth.users where id=$1 and deleted_at is null)$$;');
+const migration = new URL('../../supabase/migrations/20261222163635_private_social_read_budget.sql', import.meta.url);
+await db.exec(await readFile(migration, 'utf8'));
+const actor = randomUUID(), other = randomUUID(), job = randomUUID();
+await db.query('insert into auth.users values ($1,null),($2,null)', [actor, other]);
+const consume = async (owner, request) => (await db.query('select public.reserve_social_read_v1($1,$2) as allowed', [owner, request])).rows[0].allowed;
+for (const role of ['anon', 'authenticated']) {
+  await db.exec('set role ' + role);
+  await assert.rejects(consume(actor, job), /permission denied/);
+  await assert.rejects(db.exec('select * from private.social_read_budget'), /permission denied/);
+  await db.exec('reset role');
+}
+await db.exec('set role service_role');
+assert.equal(await consume(actor, job), false);
+await db.exec('reset role');
+const grant = 'insert into private.social_read_budget(actor,allowance,expires_at) values ($1,$2,now()+interval \'1 hour\')';
+await assert.rejects(db.query(grant, [actor, 26]), /violates check constraint/);
+await db.query(grant, [actor, 2]);
+await db.query(grant, [other, 1]);
+await db.exec('set role service_role');
+assert.equal(await consume(actor, null), true, 'eligibility is free');
+assert.equal(await consume(actor, job), true);
+assert.equal(await consume(actor, job), false, 'never retry a charged job');
+assert.equal(await consume(actor, randomUUID()), true);
+assert.equal(await consume(actor, null), false);
+assert.equal(await consume(actor, randomUUID()), false, 'hard limit');
+assert.equal(await consume(other, null), true, 'isolated grants');
+await db.exec('reset role');
+await db.query('update auth.users set deleted_at=now() where id=$1', [other]);
+assert.equal(await consume(other, job), false, 'soft deletion');
+await db.query('update auth.users set deleted_at=null where id=$1', [other]);
+await db.query('update private.social_read_budget set expires_at=now()-interval \'1 second\' where actor=$1', [other]);
+assert.equal(await consume(other, job), false, 'expiry');
+await db.exec('delete from auth.users');
+assert.equal((await db.query('select * from private.social_read_budget')).rows.length, 0);
+await db.close();
+console.log('Private analysis reservations, account removal, expiry, retry and role isolation passed.');

@@ -31,6 +31,10 @@ enum RecipeSourceLoader {
 
     static func text(in data: Data) async throws -> String {
         let image = try thumbnail(data, size: 2048)
+        return try recognizedText(in: image)
+    }
+
+    static func recognizedText(in image: CGImage) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true

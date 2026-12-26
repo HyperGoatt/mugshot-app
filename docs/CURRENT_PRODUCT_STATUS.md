@@ -1,8 +1,91 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-26
 ---
+
+## Private post imports — development only, 2026-12-26
+
+[Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
+Saved → Import. Local evidence can produce a group of cafes and recipes.
+A bare link can be kept. A confirmed delayed request resumes in the app.
+The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+in development 0.5.3 (50) can check eligible public TikTok videos,
+TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
+No Mac or paid extraction provider is needed. All three original URL-only
+shares reached real frames in the unpaired Simulator. The library retained
+two selected cafes, a drink, its linked mix and a separate syrup. A failed
+read can leave the original link for another attempt. The direct route is
+off by default and excluded from distribution.
+
+[Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+can pair a tagged city with a shop name in the caption, on screen or
+in narration. A single matching coffee shop in Apple Maps still needs
+confirmation. The Simulator recovered one previously missed TikTok,
+showed the name on screen and saved the chosen address to Want to Try.
+The isolated iPhone reader found the same address. Build 50 installed
+and launched in place after 51 compared files matched. The owner's
+native TikTok share and review of Saved remain open.
+
+Saved → Cafes has independent filters in Favorites, Want to Try and
+All Cafes. Search and filter by city, visits, personal score or saved
+details. The filter sheet previews the result count before applying.
+The choices stay local to the current view and clear on account change.
+
+[Reel locations and feedback](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
+use the public business or a tagged city with a pinned caption address.
+The Simulator found one cafe from a Reel URL, matched the street, kept
+the confirmed listing after relaunch and recognized a repeat share.
+**Save when ready** waited for a location choice in Saved. A synthetic
+Reel test found a cafe from the business tag alone. The isolated iPhone
+reader matched the same address. Build 49 installed and launched in place
+after 55 compared files matched. Mugsy moves during reading and reacts
+to confirmation. Haptic choices passed logic checks.
+The owner still needs to assess the physical feedback and native handoff.
+
+For a [tagged TikTok cafe](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48),
+the sheet can show a business name and the Maps listing at the tagged
+address while the phone checks the movie. The listing needs confirmation.
+The Simulator saved one cafe from a link that previously returned two
+sentences, retained it after relaunch and recognized a repeat share.
+A separate iPhone reader check found the same one address. Build 48
+installed and launched in place after 55 compared files matched.
+The owner's native share and broader accuracy checks remain open.
+
+Four [additional TikToks](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47)
+had failed on the owner's iPhone. In the updated Simulator extension all
+four reached review from their links. The test library saved four drinks
+and seven components. Four prior bookmarks also recovered in Saved.
+Reconstructed recipes require a person to confirm the details.
+An isolated iPhone test with the same reader also found all nine
+recipes and both linked preparations. Build 47 installed and launched
+in place. All 54 compared files matched before launch. The owner's
+native TikTok retest remains open.
+
+Build 46 installed and launched in place on the owner's iPhone.
+All 54 compared files matched before first launch. With the Mac reader off,
+an isolated share extension checked three ordinary URLs, including a cafe
+sign and a spoken recipe step. A unique branch name matching the sign can
+lead the list without being selected. The installed extension and Saved
+both offered the missing branch in the existing review. The [test record](SOCIAL_IMPORT_PILOT.md#branch-review-on-iphone)
+separates these checks from acceptance in the source apps.
+
+Two TikTok shares and one Instagram Reel delivered links alone in the
+[build 36 iPhone checks](SOCIAL_IMPORT_PILOT.md#iphone-share-checks).
+The [paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all
+three movies. On build 42 the iPhone received replies for both TikToks.
+The owner saw a checked six-ingredient, two-step component after sharing
+the Instagram Reel. A visible review does not establish a library save.
+Development build 43 added a separate test for public Reels and TikTok
+videos the owner actively shares. The Mac starts with no post list.
+The owner shared a new TikTok. Its first recipe included promotional
+lines. After build 44 launched in place, readback found one copy of
+that earlier drink. Build 44 can offer a corrected version for review.
+All four URL-only Simulator shares passed. The new drink had nine
+ingredients and six steps. Physical acceptance of the correction,
+the controlled device matrix, reliability on other posts and production
+activation remain open.
+Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21
 

@@ -1,8 +1,232 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-26
 ---
+
+## 2026-12-26 — Verify the city match on iPhone
+
+- Development 0.5.3 (50) installed over build 49. All 51 compared files
+  matched before launch. The separate app stayed unchanged.
+- The [isolated reader](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+  found one address for the missed TikTok, finished reading the video
+  and kept the choice private. The helper was removed. Mugshot Dev
+  launched and its running process was verified. Native sharing from
+  TikTok and the owner's review of Saved remain separate checks.
+
+## 2026-12-25 — Find a cafe by its city tag and filter Saved
+
+- The [build 50 reader](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+  uses a tagged city with a cafe name in the caption, video or narration.
+  It can preview one matching coffee shop while checking the opening
+  frames. The person saving it confirms the Maps listing.
+- Favorites, Want to Try and All Cafes have separate filters for city,
+  visits, personal score and saved details. Preview the count, cancel
+  edits or remove filters while keeping the current search.
+- A URL-only Simulator share recovered the previously missed cafe.
+  The new result replaced a link-only bookmark on a separate check.
+  All 303 focused tests passed. Six Saved UI scenarios covered the
+  filters, offline search, largest text setting and recovery. The
+  reader remains opt-in for Debug.
+
+## 2026-12-23 — Find a cafe from a Reel and show Mugsy at work
+
+- The opt-in [build 49 reader](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
+  can use a public Reel's location even without a spoken name. A city
+  tag can narrow down one cafe pinned above a numbered street in the
+  caption. The sheet distinguishes the source of each clue and leaves
+  the Maps choice to the person saving it.
+- Frame sampling leaves room for the end of the video track when
+  audio runs slightly longer. The reader still reports missing frames.
+- Mugsy checks the post, looks at the map and reacts to a result.
+  Reduce Motion keeps the poses still. Haptics mark key actions,
+  including successful confirmation, without repeating as the video runs.
+- The isolated iPhone reader found the same single address as the
+  Simulator. All 293 focused tests passed. Development 0.5.3 (49)
+  replaced build 48 in place. All 55 compared files matched before
+  launch. No service, subscription, backend or distribution change.
+
+## 2026-12-23 — Check a TikTok cafe tag against Apple Maps
+
+- In the opt-in development reader, a post can identify a cafe even
+  when the creator never says its name. A supported business tag, a
+  written neighborhood and a closely matching caption can point to
+  one venue. Descriptive sentences no longer count as separate stops
+  in the reported case.
+- The sheet shows the source name and the matching Maps address together.
+  The person confirms the listing before it enters Want to Try. An
+  untouched earlier review containing only narration can be checked again.
+- [Build 48 checks](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48)
+  cover the original link, deferred review and duplicate prevention.
+  The isolated iPhone reader found the same address. Development
+  0.5.3 (48) launched in place after all 55 compared files matched.
+  No new service, database change, location permission or release rollout.
+
+## 2026-12-23 — Recover recipes from TikTok slides, speech and captions
+
+- Development 0.5.3 (47) reads eligible public TikTok photo posts in order.
+  It can follow a recipe onto the next slide, find separate drinks in
+  one caption and compare a syrup title with spoken directions.
+  Reconstructed recipes wait for confirmation. Unclear amounts stay open.
+- [Four URL-only shares](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47)
+  through the Simulator share sheet produced four drinks and seven
+  components including two linked preparations. All four bookmarks created
+  with the previous build also reached review through **Check again**.
+  The same reader recovered all four in an isolated iPhone test.
+  Build 47 launched in place after 54 files matched. The direct reader
+  remains a private, opt-in Debug test.
+
+## 2026-12-23 — Review the cafe branch shown in a video
+
+- Development 0.5.3 (46) can find other local branches when a roundup
+  returns one qualified name. A unique match to the sign appears first
+  on expansion. The person chooses the address. New results never reorder
+  an open list or replace a choice.
+- All 265 focused tests passed in 17 suites. The Simulator saved the
+  indicated branch, reopened it and recognized the repeat share. An
+  [isolated extension on iPhone](SOCIAL_IMPORT_PILOT.md#branch-review-on-iphone)
+  checked all three ordinary URLs. Build 46 launched in place and all 54
+  compared files matched. Source-app acceptance and distribution remain open.
+
+## 2026-12-23 — Check a public TikTok or Reel on the iPhone
+
+- Development 0.5.3 (45) adds an opt-in [on-device reader](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test).
+  A single link can show a written recipe or cafe candidates first.
+  Mugshot then checks the public movie, samples frames and uses installed
+  English speech recognition. The phone needs no Mac or new service.
+- A delayed request stays with the originating library. An interrupted
+  request can retry once. A blocked post leaves a private link. A measured
+  caption can still be confirmed when the movie is unavailable. The sheet
+  distinguishes captions, checked frames, complete and partial reads.
+- The unpaired Simulator exercised the system share sheet, two TikToks
+  and one Reel. All 262 focused tests passed across 17 suites. Twelve
+  Simulator flow checks passed. Build 45 launched on the owner's iPhone
+  with all 54 checked files preserved. An isolated iPhone reader checked
+  all three videos and recovered a spoken step. The installed extension
+  recognized the repeated links. The broader platform matrix, distribution
+  approval and TestFlight remain open.
+
+## 2026-12-23 — Share a new public video and review a recipe correction
+
+- Added an opt-in public video session to the development reader in
+  0.5.3 (43). A tester can share a public TikTok video or Instagram Reel
+  without registering a URL first. The Mac checks an encrypted request
+  for a single post. A saved bookmark cannot start a new request. Fixed
+  list mode remains available. The share sheet title stays legible on
+  the light background.
+- The owner saw a checked Reel in build 42 and shared a new TikTok on
+  build 43. The Mac checked the movie in 8.69 seconds. The first recipe
+  incorrectly treated subtitles and promotional text as ingredients.
+  Build 44 reads a long list with numbered instructions, retains optional
+  additions and checks conflicting amounts. **Review corrected recipe**
+  can use a matching cached result. A confirmed edit preserves the
+  original version and note. There is no automatic rewrite.
+- [Paired Mac results](SOCIAL_IMPORT_PILOT.md#public-video-test-on-builds-43-and-44)
+  include four URL-only Simulator imports, repeat and deferred saves,
+  correction and an unrelated-video control. Passed 250 focused iOS tests
+  in 16 suites, 31 Mac tests and 12 Simulator flow tests. Both builds
+  launched in place on the development iPhone. All 54 checked files
+  matched across each install. Readback after launch found the original
+  TikTok drink once. Physical acceptance of the edit remains open.
+- This test uses a paired Mac and local processing. No new API charge,
+  hosted deployment, production app update or TestFlight handoff.
+
+## 2026-12-23 — Reading three approved posts from a URL
+
+- Added a [paired Mac experiment](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+  in development 0.5.3 (42). The Mac checks each approved creator and
+  post, returns the caption and then reads the video with FFmpeg, Vision
+  and local Whisper. Apple developer tools deliver encrypted results to
+  the active library. No account cookies, firewall change, hosted
+  deployment or additional paid API were used.
+- Shared the three approved URLs through the Simulator share sheet
+  without extra text or media. A drink and its linked batch, a standalone
+  syrup and two chosen cafes survived relaunch. Two uncertain locations
+  stayed in review. Confirming a measured recipe early still allowed a
+  verified spoken step to arrive without a second confirmation.
+- Fixed a crash during deferred confirmation, a foreground callback
+  trying to reopen a locked inbox, duplicate short links and a final
+  address obscured by the save button. Verified interrupted cafe recovery
+  and repeat receipts. Passed 241 focused iOS tests in 16 suites and
+  eight Simulator UI tests for the links and saved results.
+- Replayed the same three movies offline with the captions removed.
+  The Mac now skips unrelated screen labels and offers limited spoken
+  details for review. Passed three additional Simulator UI tests and
+  23 Mac checks. No caption-free result qualified for automatic saving.
+- Installed and launched build 42 over 40 on the paired iPhone. All
+  53 checked files matched before launch. Both TikTok requests received
+  caption and video replies on the phone. Native screen and save
+  acceptance, wider access and distribution remain open.
+
+## 2026-12-22 — iPhone video access and spoken directions
+
+- [Measured three native shares](SOCIAL_IMPORT_PILOT.md#iphone-share-checks)
+  on development build 36. Two TikToks and one Instagram Reel each
+  supplied only a link. Two separate Apple preview APIs identified the
+  posts without offering playable media. The controlled matrix remains
+  open. No third-party acquisition service was enabled.
+- Verified local frame reading and English speech on generated iPhone
+  controls. Corrected an instruction beginning with “finish with” that
+  appeared as an ingredient. Keep spoken amounts reviewable and avoid
+  treating an instruction ending in syrup or foam as a new batch.
+- Signed development 0.5.3 (37) and its three extensions passed local
+  signing and configuration checks. The focused iOS Simulator run passed
+  78 tests in six suites. No distribution change.
+
+## 2026-12-22 — Faster review of shared posts
+
+- Reopen the owner's existing import before repeating image recognition.
+  Keep richer shares eligible to replace bookmarks. Display the handle
+  from a verified post address when available. Keep a host photo transient.
+  Show receipt names only for committed results. Distinguish pending locations
+  from those already in Want to Try.
+- Avoid canceling and repeating a preview during same-account activation.
+  Show amounts without an extra tap on short, single recipes.
+- Recover measured bullet recipes, ingredients listed after a preparation
+  step and cafe lists with line breaks inside business tags. For one fully
+  measured caption, keep confirmation visible while scrolling. Require
+  a deliberate tap before filing the recipe and its selected components.
+- Show cafe names together. Check up to three addresses at a time and
+  offer branch choices in expandable rows. Remove unrelated out-of-town
+  suggestions and require confirmation for an exact restaurant match.
+- Match singular and plural Instagram Reel routes with the same exact ID.
+  Keep verified creator credit through a richer share and recover a bookmark
+  upgrade interrupted between writes. Read supplied videos up to two minutes
+  locally with the same 48 MiB and 45-frame limits. The optional model input
+  limits are unchanged.
+- The [access pilot](SOCIAL_IMPORT_PILOT.md) is still open. Two TikTok
+  links and two Instagram links produced no automatic cafe or recipe saves
+  in the Simulator. No external video service was enabled.
+- A separate Simulator sender supplied three actual captions. Two confirmed
+  cafes and three recipe records persisted. Two locations stayed in review.
+  Repeat shares reopened the same results.
+- Development 0.5.3 (36) replaced build 35 on the paired iPhone. The checked
+  files matched before first launch and the five main tabs appeared.
+  Native TikTok and Instagram acceptance remains open.
+
+## 2026-12-22 — Post previews and visual recipe reading
+
+- In Debug, check a host thumbnail or, after **Save when ready**, the
+  system preview of a single TikTok or Instagram link. Keep an unreadable
+  post as a private link and allow a later check or richer share. Fix a
+  lingering **Reading** status when a check moves a post to Saved links.
+- Read adjacent cafe and drink labels and scrolling recipe text. Separate
+  a serving from a homemade batch, ignore screen controls and retain
+  alternatives. No file picker is required by the social flow.
+- Add a disabled [visual analysis pilot](SOCIAL_IMPORT_PILOT.md) and an
+  undeployed, account-limited Supabase function. Synthetic OpenAI tests
+  used no personal media. The two tested TikTok previews yielded no usable
+  cafes or recipes. Full post access and phone acceptance remain open.
+
+## 2026-12-22 — Private social import preview
+
+- Accept locally supplied TikTok and Instagram post details, images and
+  short movie files in Debug. Keep a link when the post cannot be read.
+- Review cafes, drinks and linked batches in one sheet. Save clear results
+  privately, resume pending work in Saved and preserve notes and favorites.
+- Add an opt-in 30-minute device check with a content-free report. The
+  [access pilot](SOCIAL_IMPORT_PILOT.md) remains open for both platforms.
+  No general link reader, remote migration or distribution change.
 
 ## 2026-12-21 — Home recipe library preview
 

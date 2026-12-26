@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-25
 ---
 
 # Native Home and Recipes implementation
@@ -15,6 +15,129 @@ setup and quick log. The baseline Home server contract was deployed through
 migration in this branch has only been exercised on disposable databases.
 An older device installation, an app launch or a Simulator pass does not
 establish physical or TestFlight acceptance for this preview.
+
+## Social imports in the development preview — 2026-12-25
+
+The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
+multi-image behavior below in Debug. One Mugshot sheet can show several
+cafes, drinks and homemade parts. The app reads supplied text, images and
+short video files locally. A spoken “finish with” direction belongs in
+the method even when the sentence ends in a component name. Only an
+explicit amount and unit can produce a measured portion from that direction.
+Media-derived amounts require review. A single link can carry a host thumbnail or a
+system preview. Outside the video pilots, **Save when ready** requests
+the system check on activation.
+**Keep just the link** skips that check. Unreadable previews stay in
+**Saved links** and can be checked again. A later share with readable
+details can replace the bookmark without duplicating the original.
+
+With the [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+enabled since build 45, a single public TikTok video or Instagram Reel can
+open from Share with no Mac. A caption can show the drink or cafes while
+the extension checks the movie. The sheet identifies frame-only and
+caption-only results. A checked caption keeps creator credit and any linked
+components. **Save when ready** hands the request to the active library.
+If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
+A refusal or second failure keeps the source in Saved. The original
+recipe, confirmation, review and repeat protections still apply.
+
+In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
+a tagged city can help Mugshot match a shop named in the post or the
+first seconds of a video. Review the name and street, then confirm
+the cafe. To find it later, open Saved → Cafes → Want to Try and tap
+**Filters**. Choose the city or **Imported** when available. The button
+shows how many cafes match. All Cafes and Favorites each keep their
+own choices. These filters leave the recipe library unchanged.
+
+In [build 49](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49),
+share a public Instagram Reel to Mugshot. If Instagram supplies a cafe
+tag, the name can appear before the movie finishes, even without speech.
+**City tagged on Instagram** means the creator named the business in
+the caption. Check the Maps address or open the card to change it.
+A name without enough address information requires a location choice.
+Mugsy switches props as the work changes. A tap accompanies the first
+result. A success pulse follows confirmation. **Ready for Mugshot**
+means the private request will finish when the app opens.
+
+Build 48 checks [public TikTok cafe tags](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48).
+The post's name appears above the Apple Maps listing. Check the address
+and choose **Confirm & save to Want to Try**, or open the card to search
+or skip it. **Save when ready** leaves an unconfirmed tag in **To review**.
+Re-share the link to check an untouched older review made only of
+narration, or use **Check again** in Saved. A named recipe, confirmed
+choice or completed save keeps its existing review or receipt.
+
+Build 47 also supports [public TikTok photo posts](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47).
+**Checking photo** shows progress through the set. Expand a recipe to
+review ingredients and steps, then choose which drinks and components
+to keep. A homemade preparation can stay linked to its drink while the
+original drink keeps its own dose. Instructions can span adjacent slides.
+For a narrated syrup, a title and spoken directions must agree.
+Missing amounts are left open. Reconstructed recipes always require
+confirmation, including after **Save when ready**. For an earlier bookmark,
+use **Saved → Shared posts → Saved links → Check post → Check again**.
+Return to **To review** for the results. A repeat keeps earlier selections.
+
+In build 46, a city-only cafe roundup that finds just one named branch
+can check other addresses near that result. A single matching name can
+show **Matches the sign**. The person still chooses a branch. Opening an
+older unresolved cafe can also show alternatives without replaying the
+post. Previously selected locations stay intact.
+
+For a separate test, a developer can [pair a Mac](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+for specific authorized posts or, from build 43, public Reels and TikTok
+videos the tester actively shares. An existing bookmark alone cannot start
+a public video check. The sheet shows useful caption results while the Mac
+checks the video. A checked video without a cafe or recipe offers a private
+bookmark. A failed transfer offers a retry. **Save when ready** continues
+that check on activation. Confirming a measured recipe in the sheet lets
+Mugshot add a verified finishing step before filing an unchanged recipe.
+Conflicting quantities go to review. A confirmed drink and its included
+parts appear together. A standalone syrup goes to Components. Confirming in
+Saved can remove the source rows while presenting a receipt, so recipe,
+component and cafe edits resolve the current row by ID. An expired pairing
+returns the user to the ordinary preview and bookmark flow.
+
+From development build 44, a single measured recipe can be read from a
+long line of ingredients and numbered steps. The reader keeps optional
+toppings and measures such as a pinch or splash. Screen prompts and
+unmeasured subtitles alone cannot supply the ingredients.
+
+If an earlier import mistook those prompts for ingredients, open the
+drink in **Saved → Recipes** or the pending review in **Shared posts**.
+**Review corrected recipe** appears only for an eligible original drink
+with no measured ingredients and an identifiable prompt, while the same
+owner still has the matching checked reply. Review the measurements in
+the editor and choose **Save** to add a new version. Cancel leaves the
+original intact. An unsaved review still needs **Confirm & save**. The
+correction does not start a new read.
+
+For repeat shares, Mugshot checks the current owner's saved request before
+reading images again. A verified preview can provide a creator handle and a
+clean post address. A handle alone never creates a library item. A roundup
+shows names while Maps checks the addresses. Tap a row to choose a branch
+or search, and use its checkmark to change the selection. More options holds
+the manual alternatives. The private action stays at the bottom.
+
+When a sender supplies a collapsed recipe or a list with steps between
+ingredients, a single complete, measured recipe can show **Confirm & save**.
+The action includes the selected homemade components. **Keep for review**
+is also available in More options on a new share. A conflicting amount,
+missing method, partial read or preview cannot take this shortcut. A standalone
+syrup belongs in Components. Ordinary repeat shares keep the same creator
+credit and original link if a bookmark gains details.
+An existing receipt can identify the drink and linked homemade parts when
+sharing the same URL again. A partially saved roundup reopens the remaining
+locations with the prior saves available to expand.
+
+**Save when ready** applies to one post and the current owner. On activation
+Mugshot files clear results in Want to Try and Recipes. Uncertain items go
+to **Saved → To review**. The app preserves original servings, optional
+variations and equipment, and can reuse one batch across drinks from the
+same post. Existing favorites, user notes and personal versions stay intact.
+No login to a social app, inventory change or public action is involved.
+The separate OpenAI pilot is off. It can process a permitted attached
+movie after opt-in and a server eligibility check. It cannot fetch a post.
 
 ## Recipe library and Home preview — 2026-12-21
 
@@ -38,8 +161,8 @@ continues to own saved recipes, immutable versions, attempts and brew sessions.
    ingredient and instruction fields, then readable recipe text. It asks
    which drink to save for distinct results.
    A short or restricted social link alone cannot establish a recipe. Keep
-   it for later, paste a caption or add a screenshot. There is no video
-   transcription, social sign-in, scraping or automatic video cover download.
+   it for later, paste a caption or add a screenshot. The website reader
+   cannot transcribe a linked video or download its cover.
 4. **Ingredients & steps** opens the drink. The amount of syrup in one latte
    belongs to the latte. A syrup batch has its own ingredients, yield and
    instructions. Recognized homemade components start selected together.
@@ -111,12 +234,13 @@ uses a combination once. **Save as a new recipe** keeps it for reuse.
 
 ### Storage and rollout boundaries
 
-The Debug share extension uses `Info-RecipePreview.plist` to accept a
-single image. Distribution retains its existing text and link activation
-until the image route is explicitly enabled at release. The app group has
+The Debug share extension uses `Info-RecipePreview.plist` to accept up to
+ten images and one short movie alongside text and a web URL. Distribution
+retains its existing text and link activation. The app group has
 separate development and distribution inboxes. Only the
 active owner can submit or acknowledge an entry. Guest adoption copies and
-checks the request before removal. Source text stays in the review draft.
+checks the original recipe inbox before removal. Pending social work stays
+in its original guest space. Social records strip raw captions.
 The private recipe retains its source credit and link where supplied.
 The owner export includes pending reviews, local workspace records and
 referenced private photos. Account deletion removes the local account data.

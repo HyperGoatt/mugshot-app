@@ -1,8 +1,43 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-22
 ---
+
+## Private social analysis pilot — candidate, 2026-12-22
+
+[Migration 20261222163635](../supabase/migrations/20261222163635_private_social_read_budget.sql)
+and [read-social-post](../supabase/functions/read-social-post/index.ts)
+are local candidates. Neither has been deployed. The existing Debug share
+and on-device preview work without them. They provide no social video
+access, storage bucket, background worker or new public library route.
+
+- Run `node qa/pglite/check-social-read.mjs` and the isolated Deno tests
+  under `supabase/functions/read-social-post`. Verify concurrent reservations
+  on disposable PostgreSQL. Twelve identical attempts took one slot. Twelve
+  different jobs then consumed only the two remaining slots.
+- The gateway requires a JWT. The function verifies it with Auth, rejects
+  anonymous and inactive accounts and requires the submitted owner to match.
+  Only the service role can call `public.reserve_social_read_v1`. A null job
+  checks eligibility. A new job spends a slot atomically before inference.
+  A repeated job, missing grant, expired grant or deleted account is denied.
+  The closed default has no grants. No client role can access the table.
+- Each operator-approved pilot row in `private.social_read_budget` has an
+  expiry, an allowance from 1 to 25 and opaque job IDs. This is a request cap.
+  It does not set an OpenAI dollar limit. Ambiguous failures retain the slot
+  to prevent an automatic second charge. An expired row is inactive. Delete
+  pilot rows at closeout. Hard account deletion cascades to the row.
+- Require explicit hosted approval, appropriate source and processor rights,
+  retention review and an approved spend allowance before enabling a real
+  account. Keep `SOCIAL_READ_ENABLED` off and the mobile compilation condition
+  `MUGSHOT_SOCIAL_READ_PILOT` absent until then. The function reads a
+  server-only `OPENAI_API_KEY`. Never embed it in the app, extension or logs.
+  This pilot is independent of retired moderation automation.
+- For an approved environment, verify disabled and unauthorized responses,
+  the eligibility check, opt-in, duplicate denial, deletion and a valid
+  response before any rollout. Disable the function switch and revoke the
+  grant to halt new inference. The local share reader remains available.
+  See [source gates and data flow](SOCIAL_IMPORT_PILOT.md).
 
 ## Home recipe library compatibility — candidate, 2026-12-21
 

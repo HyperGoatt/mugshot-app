@@ -58,6 +58,9 @@ struct RecipeLibraryView: View {
     @State private var problem: String?
     @State private var showArchived = false
     @State private var showingSetup = false
+    #if DEBUG
+    @State private var showingPostImports = false
+    #endif
     @State private var saved: UUID?
 
     private var collection: HomeRecipeWorkspace { store.workspace }
@@ -76,6 +79,11 @@ struct RecipeLibraryView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Recipes").mugshotDisplay(size: 32)
                         .accessibilityAddTraits(.isHeader)
+                    #if DEBUG
+                    if RoadmapFeatureFlags.shareEnabled {
+                        SocialImportsRow(owner: owner, includeLinks: false) { showingPostImports = true }
+                    }
+                    #endif
                     if !entries.isEmpty || inbox.issue != nil { reviewRow }
                     ForEach(collection.library.pendingDefaults, id: \.self) { id in
                         if let sip = collection.attempts.first(where: { $0.id == id }) {
@@ -128,6 +136,9 @@ struct RecipeLibraryView: View {
                 }
             }
         }
+        #if DEBUG
+        .sheet(isPresented: $showingPostImports) { SocialImportsView(owner: owner) }
+        #endif
         .sheet(isPresented: $showingSetup) { RecipeSetupPreferences(store: store) }
         .sheet(isPresented: $showArchived) {
             HomeRecipeExperienceView(ownerID: owner.userID, initialCollection: "Recipes",
@@ -166,6 +177,11 @@ struct RecipeLibraryView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {
+                #if DEBUG
+                if RoadmapFeatureFlags.shareEnabled {
+                    Button("Import a post", systemImage: "link") { showingPostImports = true }
+                }
+                #endif
                 Button("Save a recipe", systemImage: "square.and.arrow.down") { review = RecipeImport() }
                 Button("New drink", systemImage: "cup.and.saucer") { path.append(.create(component: false)) }
                     .accessibilityIdentifier("recipes.newDrink")
