@@ -1,8 +1,23 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
+
+## 2026-12-25 — Find a cafe by its city tag and filter Saved
+
+- The [build 50 reader](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+  uses a tagged city with a cafe name in the caption, video or narration.
+  It can preview one matching coffee shop while checking the opening
+  frames. The person saving it confirms the Maps listing.
+- Favorites, Want to Try and All Cafes have separate filters for city,
+  visits, personal score and saved details. Preview the count, cancel
+  edits or remove filters while keeping the current search.
+- A URL-only Simulator share recovered the previously missed cafe.
+  The new result replaced a link-only bookmark on a separate check.
+  All 303 focused tests passed. Six Saved UI scenarios covered the
+  filters, offline search, largest text setting and recovery. The
+  reader remains opt-in for Debug.
 
 ## 2026-12-23 — Find a cafe from a Reel and show Mugsy at work
 

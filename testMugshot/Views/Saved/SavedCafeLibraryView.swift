@@ -15,7 +15,10 @@ struct SavedTabView: View {
     @State private var selectedSection: SavedLibrarySection = .cafes
     @State private var selectedCategory: SavedCafeCategory = .favorites
     @State private var searchText = ""
+    @State private var filtersByCategory: [SavedCafeCategory: SavedCafeFilters] = [:]
     @FocusState private var searchFocused: Bool
+    @State private var narrowControls = false
+    @ScaledMetric(relativeTo: .subheadline) private var compactRowWidth: CGFloat = 348
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.mugshotReduceMotionOverride) private var motionOverride
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -49,47 +52,45 @@ struct SavedTabView: View {
         nonmutating set { densityRaw = newValue.rawValue }
     }
 
-    private var query: SavedCafeLibraryQuery {
-        SavedCafeLibraryQuery(
-            category: selectedCategory,
-            searchText: searchText,
-            sort: sort
-        )
+    private var filters: SavedCafeFilters {
+        filtersByCategory[selectedCategory] ?? .init()
     }
 
-    private var remoteActivityDates: [UUID: Date] {
-        guard let userID = authModel.authenticatedUser?.id,
-              let snapshot = dataManager.personalMapSnapshot(for: userID) else {
-            return [:]
-        }
+    private var query: SavedCafeLibraryQuery {
+        .init(category: selectedCategory, searchText: searchText, sort: sort, filters: filters)
+    }
 
-        return snapshot.pins.reduce(into: [:]) { result, pin in
-            guard let date = pin.lastActivityAt else { return }
-            let localID = dataManager.appData.cafes.first(where: {
-                $0.remoteCafeId == pin.id || $0.id == pin.id
-            })?.id ?? pin.id
-            result[localID] = date
-        }
+    private func applyFilters(_ value: SavedCafeFilters) {
+        searchFocused = false
+        guard filters != value else { return }
+        MugshotHaptic.selection.play()
+        filtersByCategory[selectedCategory] = value
+    }
+
+    private var remotePins: [RemoteMapPin] {
+        guard let userID = authModel.authenticatedUser?.id else { return [] }
+        return dataManager.personalMapSnapshot(for: userID)?.pins ?? []
+    }
+
+    private var remoteCities: [UUID: String] {
+        remotePins.reduce(into: [:]) { $0[$1.id] = $1.cafe.city }
+    }
+
+    /// Keep the original row during Undo, in the category it belonged to.
+    /// Apply the same search and filters to the preview and the visible rows.
+    private var libraryCafes: [Cafe] {
+        let cafes = dataManager.personalLibraryCafes
+        guard !pendingRows.isEmpty else { return cafes }
+        return cafes.filter { pendingRows[$0.id] == nil } + pendingRows.values
     }
 
     private var projectedCafes: [Cafe] {
-        let projected = SavedCafeLibraryProjector.project(
-            cafes: dataManager.personalLibraryCafes,
+        SavedCafeLibraryProjector.project(
+            cafes: libraryCafes,
             visits: dataManager.appData.visits,
             query: query,
-            remoteActivityDates: remoteActivityDates
-        )
-        let visibleIDs = Set(projected.map(\.id))
-        let retained = pendingRows.values.filter { !visibleIDs.contains($0.id) && matchesSearchAndFilters($0) }
-        return SavedCafeLibraryProjector.project(
-            cafes: projected + retained,
-            visits: dataManager.appData.visits,
-            query: SavedCafeLibraryQuery(
-                category: .all,
-                searchText: searchText,
-                sort: sort
-            ),
-            remoteActivityDates: remoteActivityDates
+            remoteActivityDates: remotePins.reduce(into: [:]) { $0[$1.id] = $1.lastActivityAt },
+            remoteCities: remoteCities
         )
     }
 
@@ -148,7 +149,15 @@ struct SavedTabView: View {
                 }.id(owner)
             }
         }
-        .onChange(of: authModel.authenticatedUser?.id) { _, _ in recipesOpen = false }
+        .onChange(of: authModel.authenticatedUser?.id) { _, _ in
+            recipesOpen = false
+            activeSheet = nil
+            searchText = ""
+            filtersByCategory = [:]
+            feedbackTask?.cancel()
+            feedback = nil
+            pendingRows = [:]
+        }
         #if DEBUG
         .sheet(isPresented: $showingPostImports) {
             SocialImportsView(owner: .forUserID(authModel.authenticatedUser?.id))
@@ -156,6 +165,14 @@ struct SavedTabView: View {
         #endif
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
+            case .filters:
+                SavedCafeFiltersView(
+                    query: query,
+                    entries: SavedCafeLibraryProjector.entries(cafes: libraryCafes, visits: dataManager.appData.visits,
+                                                               query: query, remoteCities: remoteCities),
+                    apply: applyFilters
+                )
+                .environment(\.dynamicTypeSize, dynamicTypeSize)
             case .detail(let cafe):
                 CafeDetailView(
                     cafe: cafe,
@@ -276,8 +293,7 @@ struct SavedTabView: View {
         }
     }
 
-    @ViewBuilder private var cafeCount: some View {
-        let count = projectedCafes.count
+    @ViewBuilder private func cafeCount(_ count: Int) -> some View {
         if count > 0 || (!displayedIsLoading && displayedLoadError == nil) {
             Text(MugshotCount.cafes(count))
                 .font(.subheadline)
@@ -287,8 +303,9 @@ struct SavedTabView: View {
     }
 
     private var cafeLibrary: some View {
-        ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        let projectedCafes = self.projectedCafes
+        return ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: dynamicTypeSize.isAccessibilitySize ? [] : [.sectionHeaders]) {
                 MugshotScreenHeader("Saved") {
                     #if DEBUG
                     if RoadmapFeatureFlags.shareEnabled {
@@ -301,16 +318,16 @@ struct SavedTabView: View {
                         }.foregroundStyle(Color.mugshotSageText).accessibilityLabel("Import a post")
                             .accessibilityIdentifier("saved.import")
                     } else {
-                        cafeCount
+                        cafeCount(projectedCafes.count)
                     }
                     #else
-                    cafeCount
+                    cafeCount(projectedCafes.count)
                     #endif
                 }
 
                 recipesRow
                 Section {
-                    cafeLibraryControls
+                    cafeLibraryControls(count: projectedCafes.count)
 
                     if let displayedLoadError {
                         InlineSavedLibraryStatus(
@@ -342,7 +359,7 @@ struct SavedTabView: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Loading saved cafes")
                     } else if projectedCafes.isEmpty {
-                        if displayedLoadError == nil {
+                        if displayedLoadError == nil || !filters.selected.isEmpty || !searchText.isEmpty {
                             emptyState.padding(.horizontal, 16)
                         }
                     } else {
@@ -371,7 +388,7 @@ struct SavedTabView: View {
         .accessibilityIdentifier("saved.cafeLibrary.scroll")
     }
 
-    private var cafeLibraryControls: some View {
+    private func cafeLibraryControls(count: Int) -> some View {
         VStack(spacing: 0) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
@@ -394,16 +411,46 @@ struct SavedTabView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
 
-            let row = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: 8))
-            row {
-                searchAndFilter
-                libraryControls
+            VStack(spacing: 0) {
+                // Keep a single search field alive while the query changes.
+                // Its text and clear button must never determine the layout.
+                let accessible = dynamicTypeSize.isAccessibilitySize
+                let stack = narrowControls || accessible || searchFocused || !searchText.isEmpty
+                let row = stack ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                row {
+                    searchAndFilter
+                    if accessible {
+                        filterButton(count: count)
+                        libraryControls
+                    } else {
+                        HStack(spacing: 8) {
+                            filterButton(count: count)
+                            if stack { Spacer(minLength: 0) }
+                            libraryControls
+                        }
+                        .fixedSize(horizontal: !stack, vertical: true)
+                    }
+                }
+                .onGeometryChange(for: Bool.self) { proxy in
+                    proxy.size.width < compactRowWidth + (widthClass == .regular ? 180 : 0)
+                } action: { narrowControls = $0 }
+                if !filters.selected.isEmpty {
+                    SavedCafeAppliedFilters(filters: filters, resultCount: count, change: applyFilters)
+                }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 12)
         }
+    }
+
+    private func filterButton(count: Int) -> some View {
+        SavedCafeFilterButton(count: filters.selected.count) {
+            searchFocused = false
+            MugshotHaptic.selection.play()
+            activeSheet = .filters
+        }
+        .disabled(count == 0 && filters.selected.isEmpty)
+        .accessibilityHint("Narrow this category")
     }
 
     @ViewBuilder
@@ -448,6 +495,8 @@ struct SavedTabView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 46)
                 .foregroundColor(.inputText)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .onSubmit { searchFocused = false }
@@ -565,7 +614,9 @@ struct SavedTabView: View {
     }
 
     private var emptyState: some View {
-        let hasQuery = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasSearch = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasFilters = !filters.selected.isEmpty
+        let hasQuery = hasSearch || hasFilters
         return VStack(spacing: 14) {
             if !hasQuery {
                 MugsyModelView(configuration: emptyScene.configuration)
@@ -577,12 +628,17 @@ struct SavedTabView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .foregroundColor(.espressoBrown)
-            Text(hasQuery ? "Try another cafe name or clear the search above." : emptyMessage)
+            Text(hasFilters ? "Try removing a filter to see more cafes." :
+                    hasSearch ? "Try another cafe name or clear the search above." : emptyMessage)
                 .font(.body)
                 .foregroundColor(.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if !hasQuery {
+            if hasFilters {
+                Button("Clear filters") { applyFilters(.init()) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityIdentifier("saved.filters.recover")
+            } else if !hasQuery {
                 VStack(spacing: 10) {
                     Button {
                         withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) {
@@ -678,19 +734,6 @@ struct SavedTabView: View {
 
     private func currentCafe(_ cafe: Cafe) -> Cafe {
         dataManager.getCafe(id: cafe.id) ?? cafe
-    }
-
-    private func matchesSearchAndFilters(_ cafe: Cafe) -> Bool {
-        !SavedCafeLibraryProjector.project(
-            cafes: [cafe],
-            visits: dataManager.appData.visits,
-            query: SavedCafeLibraryQuery(
-                category: .all,
-                searchText: searchText,
-                sort: sort
-            ),
-            remoteActivityDates: remoteActivityDates
-        ).isEmpty
     }
 
     private func toggleFavorite(_ cafe: Cafe) {
@@ -873,11 +916,13 @@ private enum SavedLibrarySection: String, CaseIterable {
 }
 
 private enum SavedLibrarySheet: Identifiable {
+    case filters
     case detail(Cafe)
     case lists(Cafe)
 
     var id: String {
         switch self {
+        case .filters: "filters"
         case .detail(let cafe): "detail-\(cafe.id)"
         case .lists(let cafe): "lists-\(cafe.id)"
         }

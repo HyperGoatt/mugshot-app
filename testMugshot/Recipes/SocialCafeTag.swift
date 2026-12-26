@@ -7,14 +7,21 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
     let street: String
     let district: String
     let alternateName: String?
-    /// The creator pinned a business in text and tagged the city on the Reel.
-    /// Absent for older tickets and places named directly by a location tag.
+    /// The post tagged a city. The business came from a pinned address or
+    /// a name on screen, in the caption or in the narration.
     var cityOnly: Bool?
 
     private static let coffeeTypes: Set<String> = [
         "coffee shop", "cafe", "coffee house", "coffeehouse", "espresso bar",
         "coffee roaster", "coffee roasters", "coffee tea", "coffee tea shop", "cafeteria"
     ]
+
+    static func town(_ location: [String: Any]?, type: Any?) -> String? {
+        guard let type = field(type, limit: 50)?.placeWords, ["city", "town", "locality"].contains(type),
+              let name = field(location?["name"], limit: 60), !name.recipeContains(#"\d"#),
+              !coffeeTypes.contains(name.placeWords) else { return nil }
+        return name.asciiCafe
+    }
 
     /// The Reel's own location can omit the category, town or street. Keep
     /// only a business label and bounded address text. An unclassified name
@@ -25,7 +32,7 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
               !coffeeTypes.contains(name.placeWords), !name.placeWords.isEmpty else { return nil }
         let type = field(location["category_name"] ?? location["category"], limit: 60)?.placeWords ?? ""
         let namedCoffee = name.placeWords.recipeContains(#"\b(cafe|coffee|coffeehouse|roasters|espresso|coffeeshop|kaffee)\b"#)
-        let cityTag = ["city", "locality", "neighborhood", "district"].contains(type) ||
+        let cityTag = ["city", "town", "locality", "neighborhood", "district"].contains(type) ||
             (type.isEmpty && !namedCoffee && (name.placeWords.hasSuffix(" city") ||
                 (" " + caption.placeWords + " ").contains(" in " + name.placeWords + " ")))
         if cityTag {
@@ -163,6 +170,12 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
     func matches(_ place: SocialMapPlace, for cafe: SocialCafe) -> Bool {
         let exact = place.name.placeWords == cafe.name.placeWords
         guard exact || place.name.placeWords == alternateName?.placeWords else { return false }
+        if cityOnly == true, street.isEmpty {
+            // A town on its own is weaker than a tagged storefront. Do not
+            // accept the town as part of a street or a neighboring town.
+            return exact && place.coffeeCategory && !cafe.city.isEmpty &&
+                place.address.split(separator: ",").dropFirst().contains { String($0).placeWords == cafe.city.placeWords }
+        }
         let address = " " + place.address.placeWords + " "
         let inTown = !cafe.city.isEmpty && address.contains(" " + cafe.city.placeWords + " ")
         if street.isEmpty { return exact && (cafe.city.isEmpty ? place.coffeeCategory : inTown) }
@@ -188,9 +201,66 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
 
 extension SocialCafe {
     var taggedMatch: SocialMapPlace? {
-        guard let tag, !tag.street.isEmpty, !city.isEmpty, chosen == nil, !confirmedManually, choices.count == 1,
+        guard let tag, !tag.street.isEmpty || tag.cityOnly == true, !city.isEmpty,
+              chosen == nil, !confirmedManually, choices.count == 1,
               let place = choices.first, place.valid, tag.matches(place, for: self) else { return nil }
         return place
+    }
+}
+
+extension SocialCafeTag {
+    private static let introduction: NSRegularExpression? = {
+        let lead = #"(?:^|\b(?:at|visit|visiting|try|went to|stopped by|welcome to)\s+)"#
+        let name = #"((?:cafe|coffeehouse)\s+[\p{L}\d ’'&-]{2,65}?|[\p{L}\d ’'&-]{2,65}?\s+(?:coffee|cafe|roasters|coffeehouse))"#
+        let street = #"(?:\s+on\s+[\p{L}\d ’'-]{1,48}?\s+(?:street|st|avenue|ave|road|rd|lane|ln|boulevard|blvd)\.?)?"#
+        let town = #"\s+in\s+([\p{L} ’'-]{2,60})(?:[.,!?]|$)"#
+        return try? NSRegularExpression(pattern: lead + name + street + town, options: [.caseInsensitive])
+    }()
+
+    /// Look for one short shop name. Join subtitle lines within a frame,
+    /// never across cuts. Prefer an explicit introduction in the tagged
+    /// city over unrelated menu text. Maps must independently confirm it.
+    static func cityClue(_ city: String, caption: String, evidence: [SocialEvidence], introductionOnly: Bool = false) -> SocialCafe? {
+        var introductions = [String: String]()
+        var signs = [String: String]()
+        let blocks = [caption] + evidence.prefix(80).map(\.text)
+        for block in blocks where block.utf8.count <= 8192 {
+            let lines = block.asciiCafe.split(whereSeparator: \.isNewline).prefix(40).map { String($0).recipeTrim }
+            for line in lines {
+                let label = String(line.prefix { $0 != "#" }).recipeTrim
+                if let name = businessName(label) { signs[name.placeWords] = name }
+            }
+            let text = lines.joined(separator: " ")
+            guard text.recipeContains(#"\b(?:cafe|coffee|roasters|coffeehouse)\b"#) else { continue }
+            // The location must end the clause, not just occur somewhere
+            // else in the video. A subtitle can use regional spelling.
+            guard let introduction else { continue }
+            let range = NSRange(text.startIndex..., in: text)
+            for match in introduction.matches(in: text, range: range) {
+                guard let label = Range(match.range(at: 1), in: text),
+                      let town = Range(match.range(at: 2), in: text),
+                      let name = businessName(String(text[label])),
+                      String(text[town]).townKey == city.townKey else { continue }
+                introductions[name.placeWords] = name
+                if introductions.count > 1 { return nil }
+            }
+        }
+        let candidates = introductions.isEmpty && !introductionOnly ? signs : introductions
+        guard candidates.count == 1, let name = candidates.values.first, name.placeWords != city.placeWords else { return nil }
+        var cafe = SocialCafe(name: name, city: city)
+        cafe.tag = Self(street: "", district: "", alternateName: nil, cityOnly: true)
+        cafe.requiresLocationConfirmation = true
+        return cafe
+    }
+
+    private static func businessName(_ raw: String) -> String? {
+        guard let name = field(raw, limit: 72), !coffeeTypes.contains(name.placeWords),
+              name.recipeContains(#"^(?:cafe\s+.+|coffeehouse\s+.+|.+\s+(?:coffee|cafe|roasters|coffeehouse))$"#),
+              (2...6).contains(name.split(separator: " ").count),
+              !name.hasRecipeAction, !SocialReader.isCafeCommentary(name), !name.recipeContains(#"\d[.]\d"#),
+              !name.recipeContains(#"\b(?:on|at|in|try|our|your|my|an?|the|and|is|was|new|local|best|cute|cutie|not|iced|hot|fresh|brewed|drip|roasted|menu|order|latte|milk|recipe|shop|tour|vlog|hours|hotel|airport|home)\b"#)
+        else { return nil }
+        return name
     }
 }
 
@@ -228,6 +298,10 @@ extension SocialFindings {
 }
 
 extension String {
+    fileprivate var townKey: String {
+        placeWords.split(separator: " ").map { $0 == "harbour" ? "harbor" : String($0) }.joined(separator: " ")
+    }
+
     var asciiCafe: String {
         precomposedStringWithCanonicalMapping.replacingOccurrences(
             of: #"\b([cC][aA][fF])\u00e9([sS]?)\b"#, with: "$1e$2", options: .regularExpression)

@@ -3,6 +3,86 @@ import Testing
 @testable import testMugshot
 
 struct SavedCafeLibraryTests {
+    @Test func filtersIntersectEachCategoryWithSearchAndPreserveSort() {
+        let cafe = Cafe(name: "Paper Moon", address: "1 Oak St, Pine Harbor, ME 04000, United States",
+                        isFavorite: true, wantToTry: true, discoveryNote: "Try tea", discoverySource: .shareImport)
+        let favorite = Cafe(name: "Blue Finch", address: "2 Bay St, Pine Harbor, ME",
+                            isFavorite: true, averageRating: 4.6, visitCount: 2)
+        let other = Cafe(name: "Blue Moon", address: "3 Oak St, Auburn, ME", wantToTry: true,
+                         discoverySource: .shareImport)
+        let unknown = Cafe(name: "Quiet Room", address: "Location unavailable", isFavorite: true)
+        let cafes = [cafe, favorite, other, unknown]
+        func ids(_ category: SavedCafeCategory, _ options: Set<SavedCafeFilter>, _ search: String = "") -> [UUID] {
+            let query = SavedCafeLibraryQuery(category: category, searchText: search, sort: .name,
+                                              filters: .init(selected: options))
+            return SavedCafeLibraryProjector.project(cafes: cafes, visits: [], query: query).map(\.id)
+        }
+        #expect(ids(.favorites, [.city("Pine Harbor")]) == [favorite.id, cafe.id])
+        #expect(ids(.wantToTry, [.city("Pine Harbor"), .favorite]) == [cafe.id])
+        #expect(ids(.all, [.city("Pine Harbor"), .city("Auburn"), .imported], "Móon") == [other.id, cafe.id])
+        #expect(ids(.all, [.imported, .hasNote, .wantToTry]) == [cafe.id])
+        #expect(ids(.favorites, [.unvisited, .city(nil)]) == [unknown.id])
+        #expect(ids(.wantToTry, [.visited]).isEmpty)
+        #expect(ids(.all, [.fourPlus, .visited]) == [favorite.id])
+        #expect(ids(.all, [.city("Auburn")], "finch").isEmpty)
+    }
+
+    @Test func filtersUseTheSamePersonalScoresAndCafeVisitsAsTheCard() {
+        let shop = Cafe(name: "Orchard", isFavorite: true, averageRating: 4.9)
+        let remote = Cafe(name: "Harbor", averageRating: 4.5, visitCount: 2)
+        let unrated = Cafe(name: "No score", visitCount: 1)
+        let visits = [Visit(cafeId: shop.id, userId: UUID(), drinkType: .coffee, overallScore: 4),
+                      Visit(cafeId: shop.id, userId: UUID(), drinkType: .tea, context: .home, overallScore: 5)]
+        let cafes = [remote, shop, unrated]
+        func ids(_ options: Set<SavedCafeFilter>) -> [UUID] {
+            let query = SavedCafeLibraryQuery(category: .all, sort: .highestRated, filters: .init(selected: options))
+            let entries = SavedCafeLibraryProjector.entries(cafes: cafes, visits: visits, query: query)
+            let projected = SavedCafeLibraryProjector.project(cafes: cafes, visits: visits, query: query)
+            #expect(query.filters.count(in: entries) == projected.count)
+            return projected.map(\.id)
+        }
+        #expect(ids([.fourPlus]) == [remote.id, shop.id])
+        #expect(ids([.fourAndHalfPlus]) == [remote.id])
+        #expect(ids([.multipleVisits]) == [remote.id])
+        #expect(ids([.visited, .unrated]) == [unrated.id])
+        #expect(ids([.unvisited]).isEmpty)
+    }
+
+    @Test func cityChoicesUseLocalitiesAndAvoidStreetsAndPostalCodes() {
+        #expect(SavedCafeEntry.city(from: "1 Main Street, San Francisco, California 94105") == "San Francisco")
+        #expect(SavedCafeEntry.city(from: "9 Main St, Portland, OR  97201, United States") == "Portland")
+        #expect(SavedCafeEntry.city(from: "8 Rue Verte, 75004 Paris, France") == "Paris")
+        #expect(SavedCafeEntry.city(from: "Charleston, SC") == "Charleston")
+        for value in ["", "Location unavailable", "Unknown", "123 Main St", "12 Oak St, CA 90123"] {
+            #expect(SavedCafeEntry.city(from: value) == nil)
+        }
+    }
+
+    @Test func filterTogglesKeepCitiesAndDetailsIndependentFromSingleChoiceGroups() {
+        var filters = SavedCafeFilters()
+        for choice in [SavedCafeFilter.city("Lisbon"), .city("Porto"), .visited, .unvisited,
+                       .fourPlus, .unrated, .imported, .hasNote] {
+            filters.toggle(choice)
+        }
+        #expect(filters.selected == [.city("Lisbon"), .city("Porto"), .unvisited, .unrated, .imported, .hasNote])
+        filters.toggle(.city("Porto"))
+        filters.toggle(.unrated)
+        #expect(filters.selected == [.city("Lisbon"), .unvisited, .imported, .hasNote])
+    }
+
+    @Test func remoteCityWinsAndARecentImportCanSurfaceBeforeUnvisitedPlaces() {
+        let recent = Date()
+        let remoteID = UUID()
+        let saved = Cafe(name: "Zephyr", address: "Dock 3", wantToTry: true, remoteCafeId: remoteID,
+                         discoverySource: .shareImport, discoveredAt: recent)
+        let older = Cafe(name: "Alder", address: "22 Main St, Coast, OR", wantToTry: true)
+        let query = SavedCafeLibraryQuery(category: .wantToTry, filters: .init(selected: [.city("Coast")]))
+        let matches = SavedCafeLibraryProjector.project(cafes: [older, saved], visits: [], query: query,
+                                                       remoteActivityDates: [older.id: recent.addingTimeInterval(-60)],
+                                                       remoteCities: [remoteID: "Coast"])
+        #expect(matches.map(\.id) == [saved.id, older.id])
+    }
+
     @Test func incidentalCafeDoesNotEnterPersonalLibraryUntilActivelySaved() throws {
         let suiteName = "SavedCafeLibrary.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

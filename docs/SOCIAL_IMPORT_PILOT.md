@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
 # Saving a cafe or recipe from a social post
@@ -322,6 +322,73 @@ access, automated analysis and temporary media copies, including [Apple
 App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
+
+### City tags and cafe filters in build 50
+
+The reported TikTok had a city tag. Its public description alone did
+not yield a business. The timed captions named a shop and the opening
+frames showed the name across two lines. The earlier reader returned
+no cafe for the same link.
+
+For a public TikTok or Reel whose own location identifies a city, town
+or locality, the reader can now use that city to check one short cafe
+name. It first preserves any stronger business tag, recipe or existing
+group of places. An isolated name or an introduction in the same town
+can come from the written caption, speech or a single image. The reader
+keeps lines from different video frames separate. A timed introduction
+can show a result while the movie is still being checked. The two stages
+share the lookup. Only decoded frames count toward a video check.
+
+For a city tag without a street, the Maps listing must have the same
+name, a matching city in the address and a coffee category. A nearby
+town or a street with the same name is insufficient. One exact listing
+gets a confirmation button. Multiple matching branches need a choice.
+**Save when ready** holds an unconfirmed location in **To review**.
+The person can also skip the cafe or keep the original link.
+
+For longer city-tagged clips the reader samples the opening seconds
+more closely and still covers the rest of the movie within 24 frames.
+When the full name appears in a frame, the sheet can show the time
+alongside the Maps match. Timed text alone cannot create that marker.
+
+After confirmation, the new import can surface under Recent activity
+in Saved → Cafes. Favorites, Want to Try and All Cafes have independent
+filters. Each sheet offers the choices that can narrow that category
+and search. Pick multiple cities to include any of them. Choose a visit
+or personal score range and combine it with details such as Imported or
+Has a note. The result count changes in the sheet. Cancel or swipe down
+to discard edits. Remove an applied choice or clear all to broaden
+results without losing search text. A missing city is available as
+**No city** where useful.
+
+In an isolated Simulator library, a sender supplied just the reported
+TikTok URL through the iOS share sheet. The reader found one named cafe
+at the correct street in the tagged city. The video check identified
+the name at 0:04. Confirmation added one cafe, visible through the city
+and Imported filters. Skipping and including the cafe again worked.
+A separate deferred check required an explicit location confirmation.
+Relaunching the app retained one entry. Sharing the same link again
+showed **Already saved**. A test starting with a link-only bookmark
+replaced it with one confirmed result. The tests used no paired reader
+or supplied caption. The sender is separate from the native TikTok app.
+A successful test for this link does not predict success or timing for
+other posts.
+
+In a separate local check, each of two inputs worked with the tagged
+city and public description. Reading only the first five seconds of
+images found the same Maps listing as reading the timed captions
+without decoding frames. The public description alone had yielded
+no name. Neither check selected an address automatically.
+
+All 303 focused tests passed across 19 suites. The cases include
+conflicting shops, wrong towns, missing video frames and owner changes.
+Six Saved UI scenarios covered filter drafts, offline search, cached
+refresh, large text, Undo and failed saves. The keyboard check verifies
+the entire query before and after submission and after clearing filters.
+With the reader off, Debug refused four immediate and four deferred
+checks. The signed development build and its three extensions passed
+local signature and profile verification. The distribution gate is
+unchanged.
 
 ### Instagram locations and share feedback in build 49
 

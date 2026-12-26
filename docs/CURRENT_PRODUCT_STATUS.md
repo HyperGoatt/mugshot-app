@@ -1,22 +1,33 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
-## Private post imports — development only, 2026-12-23
+## Private post imports — development only, 2026-12-25
 
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (49) can check eligible public TikTok videos,
+in development 0.5.3 (50) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
+
+[Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+can pair a tagged city with a shop name in the caption, on screen or
+in narration. A single matching coffee shop in Apple Maps still needs
+confirmation. The Simulator recovered one previously missed TikTok,
+showed the name on screen and saved the chosen address to Want to Try.
+
+Saved → Cafes has independent filters in Favorites, Want to Try and
+All Cafes. Search and filter by city, visits, personal score or saved
+details. The filter sheet previews the result count before applying.
+The choices stay local to the current view and clear on account change.
 
 [Reel locations and feedback](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
 use the public business or a tagged city with a pinned caption address.

@@ -18,6 +18,8 @@ struct SocialPublicPost: Sendable {
     var subtitles: URL?
     var taggedCafe: SocialCafe?
     var venueToCheck: SocialCafe?
+    /// A town can qualify a name in this post. It is never a venue itself.
+    var taggedCity: String?
     static let pageLimit = 3 * 1024 * 1024
     static let maxSeconds: Double = 120
 
@@ -142,7 +144,9 @@ struct SocialPublicPost: Sendable {
               let credit = SocialPreviewCredit(request: requested, original: requested.url.absoluteString, resolved: page.identity)
         else { throw RecipeImportError.unsupported }
         let description = try caption(post["desc"])
-        let cafe = SocialCafeTag.read(post["poi"] as? Object, caption: description)
+        let poi = post["poi"] as? Object
+        let cafe = SocialCafeTag.read(poi, caption: description)
+        let city = SocialCafeTag.town(poi, type: poi?["ttTypeNameTiny"])
         if page.url.path.contains("/photo/") {
             guard let album = post["imagePost"] as? Object, let images = album["images"] as? [Object],
                   !images.isEmpty else { throw RecipeImportError.unsupported }
@@ -155,7 +159,8 @@ struct SocialPublicPost: Sendable {
             let text = [title, description].filter { !$0.isEmpty }.joined(separator: "\n")
             guard title.count <= 240, text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
             return Self(page: page, credit: credit, caption: text, movie: nil,
-                        album: Album(pages: pages, truncated: images.count > pages.count), taggedCafe: cafe)
+                        album: Album(pages: pages, truncated: images.count > pages.count), taggedCafe: cafe,
+                        taggedCity: city)
         }
         guard post["imagePost"] == nil, let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
@@ -184,7 +189,7 @@ struct SocialPublicPost: Sendable {
             return movieURL(raw, for: .tiktok)
         }.first
         return Self(page: page, credit: credit, caption: description,
-                    movie: movie, subtitles: english, taggedCafe: cafe)
+                    movie: movie, subtitles: english, taggedCafe: cafe, taggedCity: city)
     }
 
     private static func instagramMedia(in root: Object) -> Object? {
@@ -224,7 +229,9 @@ struct SocialPublicPost: Sendable {
         }.first
         let description = try caption((post["caption"] as? Object)?["text"])
         var result = Self(page: page, credit: credit, caption: description, movie: movie)
-        if let venue = SocialCafeTag.instagram(post["location"] as? Object, caption: description) {
+        let location = post["location"] as? Object
+        result.taggedCity = SocialCafeTag.town(location, type: location?["category_name"] ?? location?["category"])
+        if let venue = SocialCafeTag.instagram(location, caption: description) {
             if venue.needsCheck { result.venueToCheck = venue.cafe }
             else { result.taggedCafe = venue.cafe }
         }

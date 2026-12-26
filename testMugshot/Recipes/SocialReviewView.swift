@@ -413,6 +413,8 @@ struct SocialReviewView: View {
                             case .captionOnly:
                                 if ticket.taggedCafe == nil {
                                     Label("From the caption", systemImage: "text.alignleft")
+                                } else if ticket.taggedCafe?.tag?.cityOnly == true {
+                                    Label("From the post · Video unavailable", systemImage: "text.alignleft")
                                 }
                             case .partial:
                                 Label("Partial read · Check details", systemImage: "exclamationmark.circle")
@@ -1040,7 +1042,9 @@ private struct SocialCafeCard: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(cafe.chosen?.name ?? cafe.taggedMatch?.name ?? cafe.name).font(.headline)
                             if !skipped, cafe.taggedMatch != nil {
-                                Text(cafe.tag?.cityOnly == true ? "Apple Maps · Matches the caption" : "Apple Maps · Matches the tagged address")
+                                Text(cafe.tag?.cityOnly == true
+                                     ? (cafe.tag?.street.isEmpty == true ? "Apple Maps · Name and city match" : "Apple Maps · Matches the caption")
+                                     : "Apple Maps · Matches the tagged address")
                                     .font(.footnote).foregroundStyle(Color.roastBrown)
                             }
                             if !cafe.tip.isEmpty && !skipped {

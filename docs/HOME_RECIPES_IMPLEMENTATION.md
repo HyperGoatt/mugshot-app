@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
 # Native Home and Recipes implementation
@@ -16,7 +16,7 @@ migration in this branch has only been exercised on disposable databases.
 An older device installation, an app launch or a Simulator pass does not
 establish physical or TestFlight acceptance for this preview.
 
-## Social imports in the development preview — 2026-12-23
+## Social imports in the development preview — 2026-12-25
 
 The [social pilot](SOCIAL_IMPORT_PILOT.md) supersedes the social-link and
 multi-image behavior below in Debug. One Mugshot sheet can show several
@@ -40,6 +40,14 @@ components. **Save when ready** hands the request to the active library.
 If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
+
+In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
+a tagged city can help Mugshot match a shop named in the post or the
+first seconds of a video. Review the name and street, then confirm
+the cafe. To find it later, open Saved → Cafes → Want to Try and tap
+**Filters**. Choose the city or **Imported** when available. The button
+shows how many cafes match. All Cafes and Favorites each keep their
+own choices. These filters leave the recipe library unchanged.
 
 In [build 49](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49),
 share a public Instagram Reel to Mugshot. If Instagram supplies a cafe

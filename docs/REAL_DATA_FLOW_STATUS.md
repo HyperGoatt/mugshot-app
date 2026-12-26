@@ -1,10 +1,10 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
-## Social shares in Debug — 2026-12-23
+## Social shares in Debug — 2026-12-25
 
 The extension and Saved use a development-only owner folder under the
 existing recipe inbox. Source links lose tracking parameters. The protected
@@ -35,6 +35,21 @@ A forced termination can leave protected files in the system temp folder.
 The app does not persist playback URLs, frame text, speech transcripts or
 the original caption in the ticket. Recipe details, creator, source link
 and applicable place clues follow the usual private import rules.
+
+In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
+a city on the validated post can scope a search for one named cafe.
+Timed caption text can remain in the current reader while the video
+finishes. Apple Maps receives the candidate name and city. A streetless
+city tag requires an exact coffee shop in that city. Results pass the
+active library check again before review. A matching frame can add a
+time marker to the review. No raw text or new location permission is
+needed in the saved record.
+
+The Saved view filters the active person's local cafes, cafe visits
+and cached map data. City comes from the existing pin or address.
+The sheet holds proposed filters until applied. Each category has its
+own selection in memory, cleared on account change. Filtering does
+not send search text or require a new backend query or schema.
 
 Build 49 reads the location on the validated, publicly accessible
 Instagram Reel. A recognizable coffee business can supply its name

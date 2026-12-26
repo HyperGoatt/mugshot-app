@@ -40,21 +40,32 @@ enum SocialMovieReader {
         try await read(url, includeImages: includeImages, publicPost: false)
     }
 
-    static func readPost(_ url: URL) async throws -> Result {
-        try await read(url, includeImages: false, publicPost: true)
+    static func readPost(_ url: URL, lookForTitle: Bool = false) async throws -> Result {
+        try await read(url, includeImages: false, publicPost: true, lookForTitle: lookForTitle)
     }
 
-    private static func read(_ url: URL, includeImages: Bool, publicPost: Bool) async throws -> Result {
+    static func postTimes(for seconds: Double, lookForTitle: Bool) throws -> [Double] {
+        let times = try sampleTimes(for: seconds)
+        guard times.count > 24 else { return times }
+        // A city-tagged clip may introduce the shop only in a short title.
+        // Keep the first frame, then sample mid-second to avoid title
+        // transitions. Spread the remaining budget through the last frame.
+        let opening: [Double] = lookForTitle ? [0, 0.5, 1.5, 2.5, 3.5, 4.5] : []
+        let start = lookForTitle ? 5.5 : 0
+        let end = seconds - 0.25
+        let remaining = 24 - opening.count
+        return opening + (0..<remaining).map {
+            start + (end - start) * Double($0) / Double(remaining - 1)
+        }
+    }
+
+    private static func read(_ url: URL, includeImages: Bool, publicPost: Bool, lookForTitle: Bool = false) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
         let asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
         ])
         let seconds = try await asset.load(.duration).seconds
-        var times = try sampleTimes(for: seconds)
-        if publicPost, times.count > 24 {
-            // Bound work and keep both ends of the video in the share sheet.
-            times = (0..<24).map { (seconds - 0.25) * Double($0) / 23 }
-        }
+        let times = try publicPost ? postTimes(for: seconds, lookForTitle: lookForTitle) : sampleTimes(for: seconds)
         guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
             throw RecipeImportError.unsupported
         }

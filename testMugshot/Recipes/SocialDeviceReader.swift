@@ -26,7 +26,7 @@ actor SocialDeviceReader {
     private let photo: Photo
     private let subtitles: Subtitles
     private let searchVenue: VenueSearch
-    private var cached: SocialPublicPost?
+    private var cached: (post: SocialPublicPost, narration: String?)?
 
     init() {
         let http = SocialPostHTTP()
@@ -41,7 +41,7 @@ actor SocialDeviceReader {
             defer { try? FileManager.default.removeItem(at: file) }
             try await http.download(post, to: file)
             try Task.checkCancellation()
-            return try await SocialMovieReader.readPost(file)
+            return try await SocialMovieReader.readPost(file, lookForTitle: post.taggedCity != nil)
         }
     }
 
@@ -65,7 +65,8 @@ actor SocialDeviceReader {
         try check()
         guard SocialPublicPost.supports(link) else { throw RecipeImportError.unsupported }
         var loaded: SocialPublicPost
-        if let cached { loaded = cached }
+        var timedCaption = cached?.narration
+        if let cached { loaded = cached.post }
         else { loaded = try await load(link) }
         cached = nil
         try check()
@@ -88,26 +89,49 @@ actor SocialDeviceReader {
                 if !venue.choices.isEmpty { loaded.taggedCafe = venue }
             }
         }
-        let post = loaded
-        if let album = post.album {
-            let result = try await readPhotos(album, post: post, source: source, progress: progress, check: check)
+        if let album = loaded.album {
+            let result = try await readPhotos(album, post: loaded, source: source, progress: progress, check: check)
             try check()
             return result
         }
-        let written = Self.findings(post, source: source, evidence: [])
+        var written = Self.findings(loaded, source: source, evidence: [])
+        if written.isEmpty, let cafe = try await cityCafe(loaded, evidence: [], progress: progress, check: check) {
+            loaded.taggedCafe = cafe
+            written.includeTaggedCafe(cafe)
+        }
+        // A timed caption can introduce a shop before Vision finishes. Use
+        // only an explicit name in the tagged town with one exact listing.
+        // Never call a text-only result a checked movie or save it silently.
+        let previewTrack = written.isEmpty && !finalOnly && loaded.movie != nil &&
+            loaded.taggedCity != nil && loaded.subtitles != nil && loaded.taggedCafe == nil
+        if previewTrack {
+            timedCaption = await subtitles(loaded)
+            try check()
+            if let timedCaption, timedCaption.utf8.count <= 8192 {
+                let speech = [SocialEvidence(kind: .speech, position: 0, text: timedCaption)]
+                if Self.findings(loaded, source: source, evidence: speech).isEmpty,
+                   let cafe = try await cityCafe(loaded, evidence: speech, progress: progress, check: check,
+                                                 introductionOnly: true), cafe.taggedMatch != nil {
+                    loaded.taggedCafe = cafe
+                    written.includeTaggedCafe(cafe)
+                }
+            }
+        }
+        let post = loaded
         let useful = !written.isEmpty && written.recipes.allSatisfy { draft in
             draft.hasMeasuredParts || (draft.multipleFromPost == true && draft.canSave &&
                 draft.drink.hasMethod && draft.drink.items.contains { $0.amount != nil })
         }
         if useful, !finalOnly, post.movie != nil {
-            cached = post
+            cached = (post, timedCaption)
             return Reading(findings: written, stage: .caption)
         }
         do {
             guard post.movie != nil else { throw RecipeImportError.unavailable }
             await progress?(.video)
             try check()
-            async let track = !useful && post.subtitles != nil ? subtitles(post) : nil
+            let previous = timedCaption
+            async let track = !useful && !previewTrack && post.subtitles != nil ? subtitles(post) : previous
             let result = try await inspect(post)
             let narration = await track
             try check()
@@ -117,12 +141,26 @@ actor SocialDeviceReader {
             if findings.isEmpty, narration != nil {
                 findings = Self.findings(post, source: source, evidence: Self.evidence(from: result))
             }
-            if result.incomplete || (!useful && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave))) {
+            if findings.isEmpty, let shop = try await cityCafe(post, evidence: extra, progress: progress, check: check) {
+                findings.includeTaggedCafe(shop)
+            } else if !useful && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave)) {
                 findings.incomplete = true
             }
+            findings.incomplete = findings.incomplete || result.incomplete
             var signs = [String: String]()
             for place in findings.cafes {
-                signs[place.name] = SocialPostReader.Post.sign(for: place.name, in: extra)
+                if place.tag?.cityOnly == true {
+                    // The line below a title is often unrelated narration.
+                    // Show the moment where the actual name appears.
+                    let name = " " + place.name.placeWords + " "
+                    if let frame = extra.first(where: {
+                        $0.kind == .frame && (" " + $0.text.placeWords + " ").contains(name)
+                    }) {
+                        signs[place.name] = String(format: "Name on screen · %d:%02d", frame.position / 60, frame.position % 60)
+                    }
+                } else {
+                    signs[place.name] = SocialPostReader.Post.sign(for: place.name, in: extra)
+                }
             }
             try check()
             let stage: Reading.Stage = result.incomplete ? .partial :
@@ -136,6 +174,22 @@ actor SocialDeviceReader {
             guard useful else { throw error }
             return Reading(findings: written, stage: .captionOnly)
         }
+    }
+
+    /// Search only for an extracted business name and a typed city from
+    /// this same public post. Keep the results so the sheet needn't repeat
+    /// the query. Even one exact address requires an explicit confirmation.
+    private func cityCafe(_ post: SocialPublicPost, evidence: [SocialEvidence],
+                          progress: Progress?, check: () throws -> Void, introductionOnly: Bool = false) async throws -> SocialCafe? {
+        guard post.taggedCafe == nil, let city = post.taggedCity,
+              var shop = SocialCafeTag.cityClue(city, caption: post.caption, evidence: evidence, introductionOnly: introductionOnly)
+        else { return nil }
+        await progress?(.location)
+        try check()
+        let matches = try? await searchVenue(shop.query)
+        try check()
+        shop.resolve(matches ?? [])
+        return shop.choices.isEmpty ? nil : shop
     }
 
     /// Read consecutive pairs to overlap transfers, then run Vision on one
@@ -182,6 +236,9 @@ actor SocialDeviceReader {
         }
         try check()
         var found = Self.findings(post, source: source, evidence: evidence)
+        if found.isEmpty, let shop = try await cityCafe(post, evidence: evidence, progress: progress, check: check) {
+            found.includeTaggedCafe(shop)
+        }
         guard checked > 0 else {
             guard !found.isEmpty else { throw failure ?? RecipeImportError.unavailable }
             found.incomplete = true

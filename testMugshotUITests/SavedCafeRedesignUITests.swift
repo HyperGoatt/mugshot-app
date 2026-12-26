@@ -6,6 +6,96 @@ final class SavedCafeRedesignUITests: XCTestCase {
     }
 
     @MainActor
+    func testIndependentCafeFiltersAndDraftRecovery() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=populated"]
+        app.launch()
+        func control(_ id: String) -> XCUIElement { element("saved." + id, in: app) }
+        func tap(_ id: String) {
+            let button = control(id)
+            XCTAssertTrue(button.waitForExistence(timeout: 6), id)
+            button.tap()
+        }
+        let filters = control("filters")
+        let apply = control("filters.apply")
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        attachScreenshot(named: "filters-favorites")
+        tap("filters")
+        tap("filters.option.4.5+")
+        XCTAssertEqual(apply.label, "Show 2 cafes")
+        tap("filters.option.Not yet visited")
+        XCTAssertFalse(apply.isEnabled)
+        attachScreenshot(named: "filters-conflict")
+        tap("filters.option.Visited")
+        XCTAssertTrue(apply.isEnabled)
+        attachScreenshot(named: "filters-preview")
+        tap("filters.apply")
+        XCTAssertTrue(control("filters.remove.4.5+").waitForExistence(timeout: 4))
+        attachScreenshot(named: "filters-results")
+        tap("category.Want to Try")
+        XCTAssertFalse(control("filters.clear").exists)
+        tap("filters")
+        tap("filters.option.Favorites")
+        XCTAssertEqual(apply.label, "Show 1 cafe")
+        attachScreenshot(named: "filters-wishlist")
+        tap("filters.apply")
+        XCTAssertTrue(control("filters.remove.Favorites").waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Juniper & Stone"].exists)
+        tap("category.All Cafes")
+        tap("filters")
+        tap("filters.option.San Francisco")
+        tap("filters.cancel")
+        XCTAssertFalse(control("filters.remove.San Francisco").exists)
+        tap("filters")
+        tap("filters.option.San Francisco")
+        tap("filters.apply")
+        XCTAssertTrue(control("filters.remove.San Francisco").waitForExistence(timeout: 4))
+        tap("filters")
+        tap("filters.reset")
+        tap("filters.cancel")
+        XCTAssertTrue(control("filters.remove.San Francisco").waitForExistence(timeout: 4))
+        tap("filters.remove.San Francisco")
+        XCTAssertTrue(control("filters.remove.San Francisco").waitForNonExistence(timeout: 4))
+        tap("category.Favorites")
+        XCTAssertTrue(control("filters.remove.4.5+").waitForExistence(timeout: 4))
+        tap("filters.clear")
+        XCTAssertFalse(control("filters.remove.Visited").exists)
+        tap("category.Want to Try")
+        XCTAssertTrue(control("filters.remove.Favorites").waitForExistence(timeout: 4))
+    }
+
+    @MainActor
+    func testSearchKeepsInputAndCanRecoverFromNoMatchesWhileOffline() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--saved-audit-scenario=offline-cached"]
+        app.launch()
+        func control(_ id: String) -> XCUIElement { element("saved." + id, in: app) }
+        let filters = control("filters")
+        XCTAssertTrue(filters.waitForExistence(timeout: 8))
+        filters.tap()
+        let option = control("filters.option.4.5+")
+        XCTAssertTrue(option.waitForExistence(timeout: 6))
+        option.tap()
+        control("filters.apply").tap()
+        let chip = control("filters.remove.4.5+")
+        XCTAssertTrue(chip.waitForExistence(timeout: 4))
+        let search = app.textFields["saved.search"]
+        search.tap()
+        search.typeText("Juniper")
+        XCTAssertEqual(search.value as? String, "Juniper")
+        search.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(search.value as? String, "Juniper")
+        let recover = control("filters.recover")
+        XCTAssertTrue(recover.waitForExistence(timeout: 5))
+        if !recover.isHittable { app.swipeUp() }
+        recover.tap()
+        XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "Juniper")
+        XCTAssertTrue(app.staticTexts["Juniper & Stone"].waitForExistence(timeout: 4))
+    }
+
+    @MainActor
     func testSavedDetailAndMapHandoff() throws {
         let app = XCUIApplication()
         app.launchArguments = [

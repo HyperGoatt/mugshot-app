@@ -1,13 +1,14 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
-## Shared posts — development preview, 2026-12-23
+## Shared posts — development preview, 2026-12-25
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
+| City tags | [Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50) uses the post's city with a name from the caption, video or speech. The Simulator found one Maps address from a previously missed TikTok, confirmed it and filtered the saved cafe by city and import source. | Native TikTok handoff and broader city, language and branch coverage |
 | Device check | Three build 36 iPhone checks received only links from TikTok and Instagram | 24 distinct authorized shares on physical hardware and separate repeats |
 | On-device reader | In build 46 an isolated iPhone extension checked all three ordinary public links with the Mac reader off. A sign can highlight a matching branch for review. The installed extension reopened a prior review. Fresh library saves passed in the unpaired Simulator. An interrupted check can retry once. | Broader post coverage, speech availability across devices, end-to-end owner acceptance and distribution authorization |
 | TikTok recipes | Build 47 installed and launched on iPhone. An isolated iPhone reader found nine recipes and two linked preparations in four previously missed posts. The Simulator saved all eleven after confirmation and recovered all four earlier bookmarks for review. | Native TikTok share acceptance, other layouts and independent accuracy checks |
@@ -339,7 +340,7 @@ production and TestFlight retain their separately recorded deployment states.
 | Feed and visit detail | Seventh QA follow-up locally verified | Compact cards, profile routing, one-level comments, reactions, tags, reselect-to-top, and a scope bar isolated from refresh/lazy content with matching eight-point upper/lower resting gaps that holds for 60 upward points and slides continuously beneath the header. Stable scope geometry and structured comment mentions remain; the Debug Simulator build/launch, focused motion/gap test, live capture, and same-input spacing comparison pass | Owner feel acceptance, production reaction migration, replacement TestFlight |
 | Journal and reflection | Second QA follow-up locally verified | Compact Journal hub and draft routes; unavailable Passport entry and holding screen removed locally; 12–18 preparation-specific criteria, stationary suggestion rail, persistent importance, and compact Publish controls; full focused matrix and full-static pass | Manual composer retest, connected-iPhone runtime, replacement-build acceptance |
 | Map and cafe discovery | QA follow-up locally verified | MapKit search, saved state, cafe detail/discovery, conservative read-time stitching across equivalent provider IDs, combined visit/media projection, viewer-visible Mugshots, and remote resolution for HTTP plus private-Storage references; focused identity/snapshot/classifier tests and replacement build/install/launch pass | Tiny Nook and Cafe Details runtime acceptance; no production row mutation |
-| Saved and cafe lists | Implemented, locally verified | Favorite/want-to-try, private lists, collaboration lifecycle | Multi-account TestFlight feedback |
+| Saved and cafe lists | Implemented, locally verified | Separate filters for Favorites, Want to Try and All Cafes, live counts, search, private lists and collaboration lifecycle | Owner checks with a personal library and multi-account TestFlight feedback |
 | Friends and profiles | Option 1 People redesign physically launched; `people_v2` production-configured | Requests-first hierarchy, device-local one-person Messages invitation, share/QR, horizontal reasoned suggestions, friends/sent lists, search, durable invite links, and explicit suggestion opt-outs. `people_v2` adds mutual, shared-context, and recent visible interaction signals. Production verification preserved existing user/request/friend-edge counts and returned live v2 reasons. The exact source built, installed, and launched as `co.mugshot.app.dev`; no phone-number matching or SMS provider is used | Connected-iPhone hands-on interaction acceptance and separately authorized replacement TestFlight |
 | Safety and moderation | Existing reports/blocks locally verified; Sprint 1 screening backend implemented locally | Revision-bound queue, worker, shared-content projection checks and native status/review screens; see [Sprint 1 delivery](SPRINT_1_TRACKER.md) | Reviewer/report runtime acceptance, scheduler activation, full-surface audit, isolated replay and production acceptance remain |
 | In-app Activity | Implemented, locally verified, partially physically accepted | Events, unread count, pagination, read state, durable deep links with source attribution, account-bound push refresh, authoritative badge updates; real sandbox likes appeared unread, marked authoritatively read, and routed correctly. The direct-store fix cleared Activity and Feed immediately on signed hardware without relaunch | Complete the remaining signed notification lifecycle matrix |

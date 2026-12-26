@@ -59,6 +59,153 @@ struct SocialDeviceReaderTests {
     private let placeCaption = "Studia Orchard Cafe in Forest Hill is also a guesthouse 🦢 #daily #cafeorchard"
     private let descriptionOnly = "I think I just found the prettiest cafe in River City. More than a cafe, it felt like a gallery."
 
+    private var cityTag: Fields {
+        ["name": "Pine Harbor", "ttTypeNameTiny": "City", "city": "", "address": "State, Country", "id": "554433"]
+    }
+
+    private var cityShop: SocialMapPlace {
+        .init(id: "match", name: "Cafe Blue Finch", address: "82 Oak St, Pine Harbor, ME 04000, United States",
+              latitude: 44, longitude: -70, coffeeCategory: true)
+    }
+
+    @Test @MainActor func aCityPinAndSplitSubtitlesOrASignCanIdentifyOneCafeForConfirmation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let clip = try tiktok(["desc": "Try this cafe for a latte! #coffee", "poi": cityTag])
+        let link = try #require(SocialPostLink(source))
+        let correct = cityShop
+        let opening = SocialEvidence(kind: .frame, position: 4,
+            text: "ORDER HERE\nright down the road at Cafe\nBlue Finch on Oak Street in\nPine Harbour.")
+        let sign = SocialEvidence(kind: .frame, position: 13, text: "cafe blue finch\nthey roast their own beans")
+        let speech = SocialEvidence(kind: .speech, position: 0,
+            text: "Try a latte at Cafe Blue Finch on Oak Street in Pine Harbour. My favorite nearby!")
+        for evidence in [[opening, sign, speech], [opening], [sign], [speech]] {
+            var queries: [String] = []
+            let reader = SocialDeviceReader(load: { _ in clip }, searchVenue: { query in
+                queries.append(query)
+                return [correct]
+            }, inspect: { _ in .init(evidence: evidence, framesDecoded: 5) })
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+            #expect(queries.map(\.placeWords) == ["cafe blue finch pine harbor"])
+            #expect(result.findings.cafes.count == 1 && result.findings.recipes.isEmpty)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result.findings)
+            let cafe = try #require(ticket.taggedCafe)
+            #expect(cafe.tag?.cityOnly == true && cafe.chosen == nil && cafe.requiresLocationConfirmation == true)
+            if let frame = evidence.first(where: { $0.kind == .frame }) {
+                #expect(result.signs[cafe.name] == (frame.position == 4 ? "Name on screen · 0:04" : "Name on screen · 0:13"))
+            } else {
+                #expect(result.signs.isEmpty)
+            }
+            #expect(!result.findings.incomplete && ticket.taggedPlaceToConfirm == correct)
+            var deferred = ticket
+            deferred.confirm(.whenReady)
+            #expect(deferred.readyIDs(automatic: true).isEmpty)
+            ticket.confirmTaggedPlace(correct)
+            #expect(ticket.valid && ticket.selectedIDs == [cafe.id])
+            let encoded = String(decoding: try JSONEncoder().encode(ticket), as: UTF8.self)
+            #expect(!encoded.contains("554433") && !encoded.contains("ORDER HERE") && !encoded.contains("roast their own"))
+        }
+    }
+
+    @Test @MainActor func aCityPinAndWrittenNameCanPreviewBeforeVideoOnEitherPlatform() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let caption = "Cafe Blue Finch #coffee"
+        let correct = cityShop
+        let tik = try tiktok(["desc": caption, "poi": cityTag])
+        let ig = try instagram(["location": ["name": "Pine Harbor", "category_name": "City"], "caption": ["text": caption]])
+        for (url, clip) in [(source, tik), (reel, ig)] {
+            let link = try #require(SocialPostLink(url))
+            var lookups = 0
+            let reader = SocialDeviceReader(load: { _ in clip }, searchVenue: { _ in
+                lookups += 1
+                return [correct]
+            }, inspect: { _ in .init(framesDecoded: 2) })
+            let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+            #expect(first.stage == .caption && first.findings.cafes.first?.taggedMatch == correct)
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(checked.stage == .video && checked.findings.cafes.first?.taggedMatch == correct)
+            #expect(lookups == 1)
+        }
+    }
+
+    @Test @MainActor func verifiedTimedCaptionsCanPreviewAnAddressButCannotClaimAVideoRead() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(source))
+        let track: Fields = ["Url": movie, "Format": "webvtt", "Size": 290, "LanguageCodeName": "en"]
+        let clip = try tiktok(["desc": "A local cafe!", "poi": cityTag,
+                               "video": ["duration": 25, "playAddr": movie, "subtitleInfos": [track]]])
+        let correct = cityShop
+        for decoded in [0, 8] {
+            var requests = [String]()
+            var progress = [SocialDeviceReader.Activity]()
+            let reader = SocialDeviceReader(load: { _ in clip }, subtitles: { _ in
+                "Our next latte is at Cafe Blue Finch on Oak Street in Pine Harbour. A great morning."
+            }, searchVenue: { query in requests.append(query); return [correct] },
+               inspect: { _ in .init(framesDecoded: decoded, speechUnavailable: true) })
+            let preview = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false) { progress.append($0) }
+            #expect(preview.stage == .caption && progress == [.location])
+            #expect(preview.findings.cafes.first?.taggedMatch == correct)
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true) { progress.append($0) }
+            #expect(checked.stage == (decoded > 0 ? .video : .captionOnly))
+            #expect(progress == [.location, .video] && requests == ["Cafe Blue Finch, Pine Harbor"])
+            #expect(checked.findings.cafes.first?.chosen == nil)
+        }
+    }
+
+    @Test func aCityContextNeverSelectsTheWrongTownCategoryOrBranch() throws {
+        let sign = SocialEvidence(kind: .frame, position: 1, text: "Cafe Blue Finch")
+        var cafe = try #require(SocialCafeTag.cityClue("Pine Harbor", caption: "", evidence: [sign]))
+        let correct = cityShop
+        var wrongTown = correct
+        wrongTown.id = "west"
+        wrongTown.address = "12 Pine Harbor St, West Pine Harbor, ME"
+        var hotel = correct
+        hotel.id = "hotel"
+        hotel.coffeeCategory = false
+        var other = correct
+        other.id = "annex"
+        other.name += " Annex"
+        cafe.resolve([wrongTown, hotel, other])
+        #expect(cafe.taggedMatch == nil && cafe.choices.isEmpty)
+        var second = correct
+        second.id = "second"
+        second.address = "121 Beech Lane, Pine Harbor, ME"
+        cafe.resolve([wrongTown, hotel, correct, second, correct])
+        #expect(cafe.choices == [correct, second] && cafe.taggedMatch == nil && cafe.chosen == nil)
+        #expect(SocialCafeTag.cityClue("Pine Harbor", caption: "Cafe Red Door", evidence: [sign]) == nil)
+        for phrase in ["Try this cafe", "Fresh roasted coffee", "Cafe @someone", "Cafe 4.99",
+                       "Iced coffee", "NOT COFFEE", "Cafe Blue at info@example.org", "Cafe http://example.org",
+                       "A day at Cafe Blue Finch in River City.", "More than a cafe"] {
+            #expect(SocialCafeTag.cityClue("Pine Harbor", caption: phrase, evidence: []) == nil)
+        }
+        #expect(SocialCafeTag.town(["name": "12 Pine St"], type: "City") == nil)
+        #expect(SocialCafeTag.town(["name": "Pine Harbor"], type: "Hotel") == nil)
+        let twoStops = "At Cafe Blue Finch in Pine Harbor. Then at Cafe Red Door in Pine Harbor."
+        #expect(SocialCafeTag.cityClue("Pine Harbor", caption: twoStops, evidence: []) == nil)
+    }
+
+    @Test func cityTitlesGetTheOpeningSecondsAndTheEndWithinTheOriginalFrameLimit() throws {
+        for duration in [0.25, 12, 23.8, 24.01, 45.4, 90, 120] {
+            let frames = try SocialMovieReader.postTimes(for: duration, lookForTitle: true)
+            #expect(frames.count <= 24 && frames.first == 0)
+            #expect(zip(frames, frames.dropFirst()).allSatisfy { $0 < $1 })
+            if duration > 24 {
+                #expect(Array(frames.prefix(7)) == [0, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5])
+                #expect(abs((frames.last ?? 0) - (duration - 0.25)) < 0.001)
+                let normal = try SocialMovieReader.postTimes(for: duration, lookForTitle: false)
+                #expect(normal.count == 24 && normal[1] > 1)
+            }
+        }
+    }
+
     @Test func opinionsAreNeverPlaceNamesAndSentenceCaptionsStopAtTheNeighborhood() throws {
         let speech = SocialEvidence(kind: .speech, position: 0, text: descriptionOnly)
         let noTag = SocialReader.read(source: source, caption: "#coffeetime", supplemental: [speech])
