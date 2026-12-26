@@ -198,12 +198,32 @@ struct SocialPostHTTP {
             guard values.count == 6 else { return [] }
             let start = values[0] * 60_000 + values[1] * 1000 + values[2]
             let end = values[3] * 60_000 + values[4] * 1000 + values[5]
-            let line = rows.joined(separator: " ")
+            let line = spokenText(in: rows.joined(separator: " "))
                 .replacingOccurrences(of: #"</?(?:b|i|u|c(?:\.[\w-]+)*)>"#, with: "", options: .regularExpression)
                 .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
             result.append(.init(text: line, startTime: start, endTime: end))
         }
         return result
+    }
+
+    /// Only unwrap annotations that span the entire cue. The speaker label
+    /// is not evidence of a place. A voice closing tag is optional in this
+    /// position. Multiple voices or unknown markup fail the common cue check.
+    private static func spokenText(in cue: String) -> String {
+        guard cue.contains("<") else { return cue }
+        var text = cue.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+        let voice = #"^<v(?:\.[\w-]{1,24}){0,3}[ \t]{1,4}[\p{L}\p{N}][\p{L}\p{M}\p{N} ._'’-]{0,79}>"#
+        if let tag = text.range(of: voice, options: .regularExpression) {
+            text.removeSubrange(tag)
+            if text.hasSuffix("</v>") { text.removeLast(4) }
+            text = text.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+        }
+        let language = #"^<lang(?:\.[\w-]{1,24}){0,3}[ \t]{1,4}[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,5}>"#
+        if text.hasSuffix("</lang>"), let tag = text.range(of: language, options: .regularExpression) {
+            text.removeSubrange(tag)
+            text.removeLast(7)
+        }
+        return text
     }
 
     /// Bound both the transfer and decoded dimensions. Inspect the actual

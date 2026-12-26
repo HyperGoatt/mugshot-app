@@ -32,6 +32,43 @@ enum SocialMovieReader {
         var images: [Int: Data] = [:]
         var framesDecoded = 0
         var speechUnavailable = false
+        var notices = SocialReader.Rejections()
+
+        mutating func incorporate(_ speech: Transcript, publicPost: Bool) {
+            // Do not expand the inputs to the optional analysis of a
+            // supplied file. Only direct reads can use a partial track.
+            if speech.interrupted {
+                incomplete = true
+                if !publicPost { return }
+                notices = notices.including(speech.notices)
+            }
+            evidence.append(contentsOf: speech.lines)
+            if publicPost && speech.lines.isEmpty { speechUnavailable = true }
+        }
+    }
+
+    struct Transcript: Sendable {
+        private(set) var lines = [SocialEvidence]()
+        private(set) var notices = SocialReader.Rejections()
+        private var remaining = RecipeReader.limit
+        var interrupted = false
+
+        mutating func receive(_ text: String, final: Bool, start: Double, limit: Double) {
+            guard final, !text.recipeTrim.isEmpty else { return }
+            guard start.isFinite, start >= 0, start <= limit, start <= SocialPublicPost.maxSeconds else {
+                interrupted = true
+                return
+            }
+            guard lines.count < SocialEvidence.blockLimit, text.utf8.count <= remaining else {
+                // Keep a negative signal from an otherwise valid final
+                // utterance, without retaining it or expanding the budget.
+                notices = notices.including(SocialReader.rejections(text, []))
+                interrupted = true
+                return
+            }
+            remaining -= text.utf8.count
+            lines.append(.init(kind: .speech, position: Int(start), text: text))
+        }
     }
 
     static func read(_ url: URL) async throws -> Result {
@@ -254,8 +291,7 @@ enum SocialMovieReader {
             try Task.checkCancellation()
             if #available(iOS 26.0, *), let speech = try? await spokenWords(
                 asset, languageHint: languageHint, limit: publicPost ? SocialPublicPost.maxSeconds : localDurationLimit) {
-                result.evidence.append(contentsOf: speech)
-                if publicPost && speech.isEmpty { result.speechUnavailable = true }
+                result.incorporate(speech, publicPost: publicPost)
             } else if publicPost {
                 result.speechUnavailable = true
             } else {
@@ -315,7 +351,7 @@ enum SocialMovieReader {
     }
 
     @available(iOS 26.0, *)
-    private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double) async throws -> [SocialEvidence] {
+    private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double) async throws -> Transcript {
         guard SpeechTranscriber.isAvailable else { throw RecipeImportError.unsupported }
         let installed = await SpeechTranscriber.installedLocales
         guard let language = speechLocale(languageHint, installed: installed),
@@ -334,15 +370,18 @@ enum SocialMovieReader {
         let module = SpeechTranscriber(locale: language, transcriptionOptions: [],
                                        reportingOptions: [], attributeOptions: [])
         let analyzer = SpeechAnalyzer(modules: [module])
-        let collect = Task { () throws -> [SocialEvidence] in
-            var lines = [SocialEvidence]()
-            for try await word in module.results {
-                try Task.checkCancellation()
-                let start = word.range.start.seconds
-                guard start.isFinite, start >= 0, start <= limit else { continue }
-                lines.append(.init(kind: .speech, position: Int(start), text: String(word.text.characters)))
+        let collect = Task { () -> Transcript in
+            var transcript = Transcript()
+            do {
+                for try await word in module.results {
+                    try Task.checkCancellation()
+                    transcript.receive(String(word.text.characters), final: word.isFinal,
+                                       start: word.range.start.seconds, limit: limit)
+                }
+            } catch {
+                transcript.interrupted = true
             }
-            return lines
+            return transcript
         }
         return try await withTaskCancellationHandler {
             do {
@@ -350,11 +389,21 @@ enum SocialMovieReader {
                 guard let end = try await analyzer.analyzeSequence(from: file) else { throw RecipeImportError.unreadable }
                 try Task.checkCancellation()
                 try await analyzer.finalizeAndFinish(through: end)
-                return try await collect.value
+                let result = await collect.value
+                try Task.checkCancellation()
+                return result
             } catch {
                 collect.cancel()
                 if !Task.isCancelled { await analyzer.cancelAndFinishNow() }
-                throw error
+                try Task.checkCancellation()
+                guard !(error is CancellationError) else { throw error }
+                // A late analyzer failure must not erase finalized cues.
+                // Cancellation of the requesting task still discards them.
+                var partial = await collect.value
+                try Task.checkCancellation()
+                guard !partial.lines.isEmpty else { throw error }
+                partial.interrupted = true
+                return partial
             }
         } onCancel: {
             collect.cancel()

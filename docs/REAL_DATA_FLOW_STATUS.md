@@ -49,8 +49,78 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
-Apple Maps can receive a business name and available street, neighborhood
-and city clues. A follow-up can use a returned place as its search center.
+In [build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
+the reader compares the draft with the amounts and method of a
+preparation in the full result. This happens before saving and
+requires no additional network request. A previous explicit
+confirmation can return to review if a later check adds a warning.
+Preserve edited cards and completed receipts. Keep uncertain
+measurements in private review.
+
+In [build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55)
+an on-device check can rule out a place or a recipe before the reader
+reduces the available observations. The check covers text that would
+otherwise be removed, including long speech, dense signs and interface
+labels. Only the two decisions cross that boundary. A notice does not
+provide a search query, ingredient or method. The normal reading still
+has a separate 32 KiB limit. The notice scan accepts up to 2,048
+observations and 1 MiB of text. Over that limit withhold both kinds
+of suggestion. The check cannot cover material the platform, audio
+service or image reader did not supply. A later warning can retract
+a preview. It cannot undo an earlier search or an explicit save.
+
+Within a read, identical name and locality searches in the same
+directory mode can share one response. This includes an empty
+response or temporary connection failure. Compare each requested
+branch separately. Discard the shared lookup state at the end of the
+read. An explicit visit can still be offered for manual search.
+
+A second pending share can finish a timed-out read of the same verified
+post in either order. Keep the account boundary, original identity and
+both sets of restrictions. Check an already completed request before
+calling the reader again.
+
+In [build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54)
+the reader removes supported whole-cue voice and language labels before
+using speech. It does not use a speaker label in a business query.
+After removing a repeated album description, check each remaining
+slide description for warnings. A canceled provider operation stops
+the affected read. It cannot start another directory query or replace
+the queued entry with a failed result. If a second pending share reads
+the same verified post after a timeout, preserve the original entry
+and apply both shares' restrictions to recovered suggestions.
+
+In [build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53)
+the automatic Apple Maps search uses a business name and available
+neighborhood and city clues. A street stays on the device for comparison
+with the returned listings. This also applies to alternate names and
+previously saved clues. A follow-up can use a returned place as its
+search center. A manual search sends the query the person submits.
+The editor can include the street in that query.
+
+Before a directory search or preview, check the available post, video
+and slide descriptions for location warnings, even when image loading
+has not started. A known malformed or oversized description can hide a
+warning. Suppress the cafe lookup and mark the read incomplete. Keep
+independent drink evidence available for private review. This check
+cannot account for warnings a platform never supplies or words that
+appear only in media that has not been read yet.
+
+When the public page has been verified but a movie or photo fails,
+the original share or its pending check can keep that post identity
+and creator. The retry checks both before processing more material.
+Account changes, cancellation or a different revision cannot assign a
+new identity to an earlier share. The failure itself and the temporary
+media address are not stored. If local speech processing stops early,
+only finalized phrases can inform the partial direct read. Treat it as
+incomplete. A supplied file does not gain new analysis inputs on failure.
+
+Two pending links can resolve to one post. Once the creator matches,
+restrictions from either share carry into the pending read, including
+when the first read has no usable details. Recovery of an interrupted
+upgrade checks the creator before removing a credited bookmark. A full
+TikTok URL contains the handle. A bare Reel code cannot provide it.
+
 The reader requires no device location. The ticket can retain a pending
 media check, partial findings, address candidates and a separately marked
 district conflict. These are optional fields on the existing private
@@ -88,8 +158,8 @@ findings. A failed lookup leaves the movie available to the reader.
 The app checks the active library again after the lookup. A city tag
 can accompany a single caption pin with an adjacent numbered street.
 An optional flag on the existing private tag distinguishes that case
-from a business tag. Only the business name and limited address fields
-are used for search. The raw Instagram location, ID, coordinates and
+from a business tag. See the current automatic search fields above.
+The raw Instagram location, ID, coordinates and
 caption stay out of the queue. The lookup never selects a branch.
 
 Build 48 can use a coffee business tagged in the same validated TikTok

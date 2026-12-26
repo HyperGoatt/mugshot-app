@@ -132,6 +132,92 @@ struct SocialCenterTests {
         return try inbox.submitSocial(ticket)
     }
 
+    @Test(arguments: [true, false])
+    func aSecondLinkCanFinishAnInterruptedPostInEitherOrder(successFirst: Bool) async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let now = Date()
+        let older = now.addingTimeInterval(-10)
+        let direct = "https://www.instagram.com/author/reel/VisitTest"
+        let post = try #require(SocialPostLink(direct))
+        let credit = try #require(SocialPreviewCredit(request: post, original: direct, resolved: direct))
+        func submit(_ code: String, when: Date) throws -> SocialTicket {
+            let link = "https://www.instagram.com/share/reel/" + code
+            var request = SocialTicket(owner: "guest", source: link, findings: .init(), created: when)
+            request.requestPreview()
+            request.readOnDevice = true
+            return try inbox.submitSocial(request)
+        }
+        var first = try submit("ColdStart", when: successFirst ? older : now)
+        let second = try submit("RepeatPost", when: successFirst ? now : older)
+        if successFirst {
+            first.interruptRead(first.failedMedia(URLError(.timedOut), verified: credit))
+            first = try inbox.replaceSocial(first)
+        }
+        let interruptedID = first.id
+        var reads = [UUID]()
+        var queries = [String]()
+        let shop = SocialCafe(name: "Grove Street Coffee", city: "Richmond")
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+            queries.append(query)
+            return [.init(id: "one", name: shop.name, address: "18 Pine St, Richmond",
+                          latitude: 37.5, longitude: -77.4, coffeeCategory: true)]
+        }, readPost: { ticket, _, _, _ in
+            reads.append(ticket.id)
+            if ticket.id == interruptedID { throw ticket.failedMedia(URLError(.timedOut), verified: credit) }
+            var done = ticket
+            done.finishPost(.init(cafes: [shop], credit: credit))
+            return done
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(reads == (successFirst ? [second.id] : [first.id, second.id]))
+        #expect(queries == [shop.query])
+        #expect(center.issue == nil && center.processing.isEmpty && center.activity.isEmpty)
+        let saved = try #require(center.tickets.first)
+        #expect(saved.id == first.id && saved.action == .review && !saved.needsLookup)
+        #expect(saved.findings.cafes.first?.choices.count == 1 && saved.completed.isEmpty)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [saved])
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(center.tickets == [saved] && queries.count == 1)
+    }
+
+    @Test func aCancelledProviderLeavesTheQueuedCaptionAloneWithoutLookingUpTheLocation() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let link = try #require(SocialPostLink("https://www.tiktok.com/t/Morning"))
+        let credit = try #require(SocialPreviewCredit(request: link, original: link.url.absoluteString,
+                                                     resolved: "https://www.tiktok.com/@guide/video/12345"))
+        var first = SocialTicket(owner: "guest", source: link.url.absoluteString,
+            findings: .init(cafes: [.init(name: "Sparrow Coffee", city: "Tacoma")], credit: credit))
+        first.findings.awaitingMedia = true
+        first.needsLookup = true
+        var pending = first
+        pending.saveWhenReady(continuing: first)
+        let original = try inbox.submitSocial(pending)
+        let errors: [Error] = [CancellationError(), URLError(.cancelled), RecipeImportError.changedAccount]
+        for error in errors {
+            var events = [String]()
+            let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+                events.append(query)
+                return []
+            }, readPreview: { _ in
+                events.append("preview")
+                return .init()
+            }, readPost: { _, _, _, _ in
+                events.append("movie")
+                throw error
+            })
+            center.activate(.guest)
+            await center.finishCurrentWork()
+            #expect(events == ["movie"])
+            #expect(center.tickets == [original])
+            #expect(try inbox.socialReport(owner: "guest").tickets == [original])
+            #expect(center.processing.isEmpty && center.activity.isEmpty)
+        }
+    }
+
     @Test func aCaptionHandoffFinishesTheMovieBeforeLookingUpAllStopsExactlyOnce() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()

@@ -328,6 +328,256 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Keeping a preparation with its drink in build 56
+
+The direct reader is still a private development test. The same rules
+apply to all eligible links. The platform, creator, post ID and URL
+identify the source. They do not supply a recipe or cafe answer.
+
+- Check short ingredient lists for missing and alternative amounts.
+  A pinch, an unmeasured ingredient and a choice between two
+  measurements mean different things. A broken list can require
+  review even if the rest looks complete.
+- Keep resting instructions with their preparation. Look for a named
+  amount of that preparation in a second serving. A heading can be
+  displaced by a title above it. A unique section and dose may
+  support a link for review. A missing slide or a long cut can leave
+  two independent cards. Do not move an amount or step over that gap.
+- An untouched preview can become one drink when the full result
+  contains the identical preparation with the same measured use.
+  Keep an open editor, changes, exclusions and completed saves intact.
+  A later warning after early confirmation can return the draft to
+  review. Incomplete readings cannot silently approve a drink.
+- Look for a named shop in a recommendation, including the town
+  before the name, a location in parentheses and the city above
+  a tour. Keep the first stop separate from the city even when the
+  speech transcript has no period. Reject menu and product language
+  as location clues. An unverified visit still needs confirmation.
+
+On December 26, 2026, build 56 passed 880 tests across 21 iOS
+suites and 31 companion checks. In a separate Simulator run, an
+isolated URL sender presented the system share sheet for five public
+TikToks, two Reels and two photo posts. All ten scenarios passed.
+The five TikToks showed an initial suggestion in 4.7 to 5.7 seconds
+and finished in 27 to 151 seconds. A confirmed cafe and a six-ingredient
+component each survived relaunch and repeat sharing once. No development
+bridge was paired. No temporary movies remained. The Simulator read
+one instruction for the component. The earlier phone run heard another.
+These are separate from sharing inside either social app on the phone.
+
+The tour expanded from two possible stops to 14 in private review
+after leaving the sheet. It also ended at 14 with the sheet open.
+An earlier build returned two more supported stops. A rejection near
+two independent labels can hide both. A successful save and reopen
+does not establish complete extraction.
+
+One first run used 60 new fictional posts and simulated listings.
+Of 50 relevant inputs, 42 met the full rubric and seven gave partial
+results. Ten unrelated controls stayed empty. Three automatic candidates
+and 11 quick confirmations passed review. On a harder replay, just
+seven of 30 relevant posts met the full rubric. Some useful drafts still
+lost a measure, a drink beside a component or a link to its method.
+Three incomplete recipes could be confirmed too easily. The signed
+build has not passed device or owner acceptance.
+
+### Checking the whole reading in build 55
+
+One shared URL starts the same on-device reader for the share sheet
+and Saved. What it can read varies by post and device.
+
+- Check the material available at each stage for requests to keep
+  a place private, clearly fictional places and mixtures that are
+  not intended for drinking. Check before shortening the text for
+  matching. A later warning can remove an early suggestion. An
+  independent drink or place remains eligible for review.
+- Keep complete sentences from long speech segments with their
+  original timestamp. A decimal point stays with its measurement.
+  Do not guess a second or a quantity from an incomplete fragment.
+- Separate the action from the named shop. Skipping breakfast and
+  skipping a cafe have different meanings. A short printed title
+  can have opening hours after the name and town. Do not use a
+  schedule, two competing towns or an unrelated title as the city.
+- A shop visit and a measured drink can coexist. Keep an explicit
+  visit available to check even if no local listing comes back.
+  Identical lookups within one read share a response. Apply each
+  candidate's address, branch and confirmation checks independently.
+- Check for corrections across the caption, subtitles, speech, image
+  text and photo descriptions. Preserve the draft. When the correction
+  is ambiguous, ask for review. A serving can refer back to a separate
+  recipe, including a tea or other drink. An uncertain link should
+  stop the related cards from saving automatically.
+- When two pending shares verify the same post and creator, a
+  successful reading can fill in an earlier timeout in either
+  order. Keep both shares' restrictions. Leave different posts,
+  conflicting attributions and personal edits alone.
+
+Build 55 passed 863 focused iOS Simulator tests in 21 suites and
+31 companion checks. In a repeat of a 48-post exercise, two missed
+corrections now raised warnings. Both remained partial readings.
+In a separate 36-post replay, one drink still qualified for unattended
+saving without a necessary preparation. This was an intermediate
+development check. It was not installed on the owner's phone.
+
+### Reviewing incomplete posts in build 54
+
+The same on-device pilot still requires an eligible public response.
+The share extension and Saved use the same reader.
+
+- Look for a visit with a named business even when the name comes
+  before the verb. A short title can give the place and city in either
+  order. Use a separate location card near a single named visit only
+  with matching local directory evidence. Do not borrow the creator's
+  hometown, a distant address or the remainder of a personal handle.
+  Product packaging, opinions and negated visits can resemble venue
+  labels. A review suggestion can still be wrong.
+- A spoken or written tour can name stops without numbering them.
+  Keep the order and check each listing independently. When a heading
+  supplies the city and individual stops give districts, keep those
+  district clues for manual review. A route does not prove a branch.
+- Check the individual descriptions in a photo set even if a slide
+  repeats the description of the entire set. A later warning can stop
+  a cafe lookup. Keep a separate measured recipe from the caption for
+  review if the first image is missing. Never join through a missing
+  slide.
+- Read a single whole-cue [WebVTT speaker label](https://www.w3.org/TR/webvtt1/#webvtt-cue-voice-span)
+  or a bounded language tag without treating the label as a place.
+  Keep the words and timestamp. Reject ambiguous speakers, unsupported
+  markup, URLs and bad timing. If an advertised subtitle track yields
+  no usable cues, retain useful details for review. A platform can
+  still omit a track entirely.
+- If a second pending share reaches the same verified post after the
+  first timed out, recover useful suggestions under the first entry.
+  Respect both sets of warnings. Never move a result between people
+  or use an unverified link to replace an existing bookmark. A canceled
+  search or account change stops the read without recording a failure.
+- Match repeated ingredient labels to aligned measures in the same
+  image. A mixed fraction can lose a space in text recognition. Leave
+  an ambiguous detached quantity unassigned. Amounts can still be
+  misread or missing, including on sharply photographed cards.
+- A serving may use part of a named batch just before the heading for
+  the drink. Require a measured use. A correction, storage instruction
+  or uncertain reference cannot establish how much to pour. Check
+  related drafts for a serving split across two cards before automatic
+  saving. If a full drink contains the exact untouched preparation
+  shown in a first preview, keep one linked draft for review. Protect
+  any open editor or earlier choice. The [recipe guide](HOME_RECIPES_IMPLEMENTATION.md)
+  explains what to check.
+
+Build 54 passed 840 focused iOS Simulator tests in 21 suites and
+31 companion checks. In a separate offline exercise, a reviewer
+fixed the expectations for 48 fictional posts before running the
+reader. Of 40 relevant posts, 30 were complete, nine gave useful
+details with gaps and one was empty. Eight unrelated posts returned
+no suggestions. Two corrections were missed. Another independent
+set of 36 posts still exposed an incomplete serving that qualified
+for automatic filing. These exercises used simulated listings.
+They measure different kinds of post and do not establish a rate
+for real shares. Build 54 was an intermediate development check.
+
+### Reading cards and addresses in build 53
+
+This development change applies to the same approved direct shares.
+It adds no provider, server, credentials, device permission or release
+capability. The public source must still return material for the post.
+
+- Keep the caption, each image, its description and the two speech
+  sources separate while finding recipes. Check an explicitly titled
+  preparation against the measured amount named in the drink. Preserve
+  an earlier list, method or conflicting title. If an assembly heading
+  repeats the cover, keep the original name. A second recipe still
+  needs independent evidence.
+- Pair an ingredient and a separate amount only within a consistent
+  card. Keep the decimal separator when removing a step label. An
+  incomplete pattern can lose a dose for review. Do not move that
+  dose to the next ingredient. A menu, nutrition panel, tool size
+  or address is insufficient evidence of a serving.
+- A distinct complete recipe in a photo description can appear with
+  an existing drink or cafe. A single tutorial can span descriptions
+  with consecutive visible step labels or explicitly connected sections.
+  An unrelated thumbnail cannot complete the recipe. A disagreement
+  with a measured list or a title can stop automatic filing.
+- Two successive views can show a single scrolling recipe when
+  several rows, including a measurement, reappear at the same edge.
+  A shared heading or a single amount is insufficient. A measured
+  serving on one track can link to a separate named batch when the
+  nearby method clearly identifies the same serving or preparation.
+  Require review when joining these clues. Keep a word repeated in
+  the subtitles and the local transcript available to both readers.
+  A late failure can leave finalized speech in a partial reading.
+- A failed download cannot approve a drink on the strength of its
+  caption. A list of measured ingredients may still be useful without
+  steps. The person can check it before saving. Keep the one existing
+  connection retry. Check the original post and creator even when a
+  previous download stopped before reading the first frame. Two links
+  to that post must respect the restrictions from both pending shares.
+- Compare written and visible addresses with the tagged name, city
+  and district. Keep separate stops in order. A house number is useful
+  when only one card can fill the gap for one branch. A blank line,
+  unrelated location or competing branch can break the association.
+  Preserve the person's earlier confirmation and keep an inferred
+  branch unselected. A public address on a sign still needs an exact
+  matching coffee business in that city before suggesting a listing.
+- Automatic Apple Maps requests omit the street. Use a business name
+  and available neighborhood and city, then compare street details
+  locally. Check [the data flow](REAL_DATA_FLOW_STATUS.md) for manual
+  searches, incomplete reads, private warnings and retained fields.
+
+#### Reading checks for build 53
+
+Development 0.5.3 (53) passed 817 tests in 21 iOS suites and 31
+companion checks. A sender in the iOS Simulator shared nine public
+links through the installed extension without supplying a caption or
+pairing to a Mac reader. All ten journeys passed. The first suggestions
+for five TikTok videos appeared 4.7 to 5.7 seconds after selecting
+Mugshot. The full check took 27 to 144 seconds from test start,
+including navigation and inspection. Two neighborhood conflicts remained
+unselected. One deferred tour grew from two to 16 possible stops.
+These were suggestions, not verified destinations.
+
+The other links were two TikTok photo sets and two Instagram Reels.
+A confirmed cafe and a six-ingredient preparation each survived a
+relaunch and a repeat share without creating a second copy. The
+Simulator showed one instruction for the preparation. The earlier
+phone check heard two. No temporary movie remained. The development
+app and extensions passed signing and configuration checks. This
+run does not verify an iPhone launch, source app taps or haptics.
+
+A separate first run used 36 previously unseen fictional posts,
+18 per platform. A reviewer fixed the answers before testing.
+Of 30 relevant posts, 19 yielded a useful clue and seven were complete.
+Only two of six mixed posts returned both a place and drink. One
+unrelated post out of six produced a suggestion. Four of four tagged
+venues were recognizable, compared with two of 20 untagged ones.
+None of four tours was complete. The reader found 15 of 18 drinks,
+46 of 60 main portions and one of five linked preparations. One drink
+qualified for unattended saving even though its preparation appeared
+separately. The test used a simulated directory and no live library.
+Its rubric includes whether the right listing remained available.
+
+Replaying the 48 fictional posts from [build 52](#separating-recipes-in-build-52)
+yielded 17 complete results, 14 useful with corrections, two with clues
+in the wrong fields and seven without a suggestion among 40 relevant
+posts. One of eight unrelated posts still produced a suggestion. No
+result in this set qualified for automatic saving. The same inputs were
+used again, so these numbers describe a regression check.
+
+The scorer matched 22 of 30 cafe names and three of four complete tours.
+All 18 suggested listings matched the expected business among 27
+resolvable stops. It recognized 18 of 24 drinks, 60 of 91 quantities
+with units and 66 of 89 actions. The stricter field check still found
+52 correctly structured measures. Five of eight mixed posts retained
+both kinds. None of three homemade links was complete. In a separate
+controlled exercise with an explicit serving, two measures and a
+single named batch, all 84 variants linked for review. Success on a
+controlled layout does not predict success on an unfamiliar recipe.
+
+Replaying the two earlier sets returned some useful detail in 100 of
+100 and 83 of 84 relevant entries. One result qualified for automatic
+saving and passed inspection. In a separate check of 360 ingredient
+and amount layouts, 342 recovered every pair. No wrong pair was found.
+These tests supply text, timestamps and example listings. They do not
+test live access, speech transcription, image quality or place coverage.
+
 ### Separating recipes in build 52
 
 When the caption describes a batch and the narration describes how to

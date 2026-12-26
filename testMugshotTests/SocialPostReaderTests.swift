@@ -655,6 +655,25 @@ struct SocialPublicPostEvidenceTests {
         #expect(rejected.accessibilityText == nil)
     }
 
+    @Test func separatePublicDescriptionsRetainTheirBoundariesAndRejectDroppedFields() throws {
+        let primary = "A glass of iced tea."
+        let secondary = "For one serving, add 15 ml orange juice."
+        let video: Fields = ["duration": 5, "altText": primary]
+        let two = try clip(["video": video, "altText": secondary])
+        #expect(two.accessibilityText == primary && two.additionalDescription == secondary && !two.missingDescription)
+        let same = try clip(["video": video, "altText": primary])
+        #expect(same.accessibilityText == primary && same.additionalDescription == nil && !same.missingDescription)
+        let large = String(repeating: "a", count: 2049)
+        let longField = try clip(["video": video, "altText": large])
+        #expect(longField.missingDescription && longField.accessibilityText == primary && longField.additionalDescription == nil)
+        let ambiguous = try album([["altText": primary, "alt_text": secondary]])
+        #expect(ambiguous.missingDescription && ambiguous.album?.altText(at: 0) == nil)
+        let overBudget = try album(Array(repeating: ["altText": String(large.dropLast())], count: 5))
+        #expect(overBudget.missingDescription && overBudget.album?.altText(at: 4) == nil)
+        let blank = try album([["altText": " "], ["altText": NSNull()], ["altText": "Drink collection"]])
+        #expect(!blank.missingDescription)
+    }
+
     @Test func rootedShortLinkRedirectsStayOnTheOriginalHostAndEndAtAPost() throws {
         let service = "https://www.instagram.com"
         let share = try #require(SocialPostLink(service + "/share/reel/AbC"))
@@ -832,6 +851,31 @@ struct SocialPublicPostEvidenceTests {
             for code in [200, 302, 401, 403, 404, 429] { #expect(!part.canRetry(bytes: 0, status: code)) }
         }
         #expect(!SocialPostHTTP.Part.page.canRetry(bytes: 0, status: 503))
+    }
+
+    @Test func captionVoicesAndLanguagesPreserveSpeechWithoutSupplyingAnExtraName() {
+        let document = """
+        WEBVTT
+
+        00:00.400 --> 00:02.000
+        <v.host Paper Gate Coffee><lang es-MX>Servir
+        con hielo.</lang></v>
+
+        00:03.500 --> 00:05.100
+        <v Anne-Marie O’Neil>Whisk <b>20 ml</b> of tea.
+
+        00:06.000 --> 00:07.000
+        <lang zh-Hant>紅茶</lang>
+        """
+        let evidence = SocialPostHTTP.cues(Data(document.utf8))
+        #expect(evidence.map(\.position) == [0, 3, 6])
+        #expect(evidence.map(\.text) == ["Servir con hielo.", "Whisk 20 ml of tea.", "紅茶"])
+        for bad in ["<v X>10</v><v Y>0 ml", "<v >Tea", "<lang en-US>tea", "<v A></v>",
+                    "<v A>http://example.com", "<v A><img src=x></v>", "<v \u{202e}A>Tea",
+                    "<v " + String(repeating: "x", count: 180) + ">tea"] {
+            let track = document.replacingOccurrences(of: "<lang zh-Hant>紅茶</lang>", with: bad)
+            #expect(SocialPostHTTP.cues(Data(track.utf8)).isEmpty)
+        }
     }
 
     @Test func denseTimedTracksStayBoundedAndChronological() throws {

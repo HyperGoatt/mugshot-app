@@ -10,7 +10,7 @@ last_verified: 2026-12-26
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (52) can check eligible public TikTok videos,
+in development 0.5.3 (56) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
@@ -18,13 +18,50 @@ two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
 
+[Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
+keeps more unmeasured ingredients and ranges in short lists. A
+missing dose or uncertain homemade recipe can require a closer look.
+The reader compares the batch in a preview with the finished drink
+before replacing either card. A changed quantity, link or instruction
+can require review.
+
+[Build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55)
+reads sentences in longer speech segments and checks warnings before
+reducing the text. A cafe can appear with its opening hours. A drink
+can need review when the creator changes a quantity or uses something
+prepared in an earlier recipe. Private review is still necessary for
+many posts. A successful read can miss details.
+
+[Build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54)
+recognizes more untagged shop names in reviews and on title cards.
+It can keep a measured caption for review if a photo or published
+subtitle track is missing. A later share of the same post can
+recover a useful result while keeping the first pending entry.
+An unchanged syrup from a preview can appear once inside the finished
+drink. Confirm the serving and the preparation before saving.
+
+[Build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53)
+checks separate ingredient labels and amounts, ordered photo
+instructions, repeated headings and homemade recipe links. A cafe
+pin can sit beside a drink. Numbered addresses stay local during
+automatic place searches. Updating an early suggestion still requires
+confirmation when a printed street narrows the choice of branches.
+When a transfer fails after the page identified the post, retrying
+keeps the same post and creator. A usable partial result can go to
+Saved → To review. A link with no reliable details stays a link.
+All nine links yielded suggestions in the build 53 Simulator check.
+In a separate test on unfamiliar fictional posts only seven of
+30 relevant posts had complete results. Four tagged venues surfaced
+but only two of 20 untagged venues did. One incomplete drink qualified
+for automatic saving in the test. These are development observations.
+
 [Build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52)
 checks repeated portions before adding a second recipe card. A
 different title alone may describe how someone uses a batch. The
 development reader can still miss ingredients, steps, places and
-links between recipes. In the latest independent synthetic check,
+links between recipes. In the first independent check of build 52,
 16 of 40 relevant posts had complete results. Nine URL-only shares
-returned suggestions in the Simulator. The new iPhone check is pending.
+returned suggestions in the Simulator.
 
 [Build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51)
 combines writing, place tags, subtitles, pictures, signs and on-device

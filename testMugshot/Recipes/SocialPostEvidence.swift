@@ -25,11 +25,12 @@ struct SocialPostEvidence: Sendable {
     let frames: [SocialEvidence]
     let audio: [SocialEvidence]
     let subtitles: [SocialEvidence]
+    let notices: SocialReader.Rejections
     private(set) var blocks: [SocialEvidence] = []
     private(set) var truncated = false
 
     init(caption: String, media: [SocialEvidence], cues: [SocialEvidence],
-         cover: String? = nil, description: String? = nil) {
+         cover: String? = nil, description: String? = nil, additionalDescription: String? = nil) {
         let limit = Int(SocialPublicPost.maxSeconds)
         func ordered(_ input: [SocialEvidence], _ kind: SocialEvidence.Kind) -> [SocialEvidence] {
             input.filter { $0.kind == kind && (0...limit).contains($0.position) && !$0.text.isEmpty }
@@ -38,6 +39,14 @@ struct SocialPostEvidence: Sendable {
         frames = ordered(media, .frame)
         audio = ordered(media, .speech)
         subtitles = ordered(cues, .speech)
+
+        // A long utterance, a repeated card, a footer or the last
+        // subtitle can contain the only warning. Check before filtering,
+        // deduplication and ranking. Only the two decisions flow forward.
+        let details = [cover, description, additionalDescription].compactMap { text in
+            text.map { SocialEvidence(kind: .frame, position: 0, text: $0) }
+        }
+        notices = SocialReader.rejections(caption, details + frames + subtitles + audio)
 
         // Deduplicate whole observations, preserving decimals, units and
         // repeated lines inside one observation. Never join different frames.
@@ -50,19 +59,46 @@ struct SocialPostEvidence: Sendable {
             func flush() {
                 guard !rows.isEmpty else { return }
                 let text = rows.joined(separator: "\n")
-                let key = item.kind.rawValue + " " + text.lowercased()
+                // A title or dose repeated in both recordings is necessary
+                // to understand each of them independently. Do not give
+                // the first transcript ownership of the other's words.
+                let track: String
+                switch item.channel {
+                case .spoken: track = "spoken"
+                case .timed: track = "timed"
+                case nil: track = item.kind.rawValue
+                }
+                let key = track + " " + text.lowercased()
                 if seen.insert(key).inserted {
                     input.append(.init(kind: item.kind, position: item.position, text: text, channel: item.channel))
                 }
                 size = 0
                 rows.removeAll(keepingCapacity: true)
             }
-            for row in item.text.split(whereSeparator: \.isNewline) {
+            // Preserve paragraph breaks on cards. Removing an empty
+            // row can bind a shop name to an unrelated street below it.
+            var separated = false
+            // Speech can arrive as a single long utterance. Keep complete
+            // sentences at the same timestamp. Never cut through a number
+            // or turn part of an oversized unbroken line into a fact.
+            let text: String
+            if item.kind == .speech, item.text.utf8.count > 900, item.text.utf8.count <= RecipeReader.limit {
+                text = item.text.replacingOccurrences(
+                    of: #"(?<!\bSt\.)(?<!\bMt\.)(?<!\bFt\.)(?<=[.?!。！？])\h+"#, with: "\n", options: .regularExpression)
+            } else {
+                text = item.text
+            }
+            for row in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
                 let line = String(row).recipeTrim
-                guard !line.isEmpty, !SocialVisualEvidence.isInterfaceLabel(line) else { continue }
+                guard !line.isEmpty, !SocialVisualEvidence.isInterfaceLabel(line) else {
+                    separated = item.kind != .speech
+                    continue
+                }
                 let bytes = line.utf8.count
-                guard bytes <= 900 else { dropped = true; continue }
-                if size + bytes + 1 > 1600 { flush() }
+                guard bytes <= 900 else { dropped = true; separated = true; continue }
+                if size + bytes + 1 + (separated ? 1 : 0) > 1600 { flush() }
+                if separated && !rows.isEmpty { rows.append(""); size += 1 }
+                separated = false
                 rows.append(line)
                 size += bytes + 1
             }
@@ -70,9 +106,7 @@ struct SocialPostEvidence: Sendable {
         }
         // An accessibility description is supporting text. It is never
         // evidence of a decoded frame, a checked movie, or an address tag.
-        for text in [cover, description].compactMap({ $0 }) where !text.isEmpty {
-            add(.init(kind: .frame, position: 0, text: text))
-        }
+        for item in details where !item.text.isEmpty { add(item) }
         for item in frames { add(item) }
         for item in Self.phrases(subtitles, channel: .timed) { add(item) }
         for item in Self.phrases(audio, channel: .spoken) { add(item) }
@@ -108,9 +142,12 @@ struct SocialPostEvidence: Sendable {
     private static func phrases(_ source: [SocialEvidence], channel: SocialEvidence.Channel) -> [SocialEvidence] {
         var result = [SocialEvidence]()
         var previous = 0
+        var lastText = ""
         for item in source {
             let text = spokenClauses(item.text.recipeTrim)
             guard !text.isEmpty else { continue }
+            // A repeated cue at the same instant is not a continuation.
+            if item.position == previous && text == lastText { continue }
             if let last = result.last, item.position - previous <= 4, item.position - last.position <= 10,
                last.text.utf8.count + text.utf8.count < 512, mayContinue(last.text, with: text) {
                 result[result.count - 1] = .init(kind: .speech, position: last.position, text: last.text + " " + text, channel: channel)
@@ -118,6 +155,7 @@ struct SocialPostEvidence: Sendable {
                 result.append(.init(kind: .speech, position: item.position, text: text, channel: channel))
             }
             previous = item.position
+            lastText = text
         }
         return result
     }
@@ -141,6 +179,10 @@ struct SocialPostEvidence: Sendable {
     /// Keep a named preparation separate from its measured ingredients.
     private static func mayContinue(_ prior: String, with next: String) -> Bool {
         guard !next.hasRecipeAction, !prior.recipeContains(#"[.!?。！？]$"#) else { return false }
+        // Keep a new stop's ordinal out of the previous locality. A
+        // missing full stop is common between a heading and the first cue.
+        if next.recipeContains(#"^(?:(?:our|my|the) )?(?:first|second|third|next|last|final) (?:coffee )?stop\b"#),
+           SocialCafeTag.hasCoffeeContext(prior) { return false }
         let dose = SocialRecipeDrafts.beginsMeasurement(next)
         guard dose || SocialRecipeDrafts.isInstruction(next) else { return true }
         if prior.recipeContains(#"(?:[,/+&]|\b(?:with|and|of|into|to|for|or|de|di|con|avec|et|y|e))\s*$"#) { return true }

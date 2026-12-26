@@ -74,11 +74,12 @@ extension RecipeInbox {
                 throw RecipeImportError.unreadable
             }
             guard current.permitsReadResult(ticket) else { throw RecipeImportError.unreadable }
-            // Two different short shares can be queued before either one
-            // resolves. Coalesce only the still-empty request under the lock.
+            // Two short shares can be queued before either resolves. The
+            // verified identity can arrive even if the movie times out.
+            // Compare it under the lock before writing a pending retry too.
             // Never replace an edited draft or apply its selections again.
             if current.media == .preview, current.findings.isEmpty, current.completed.isEmpty,
-               ticket.media == nil, let credit = ticket.findings.credit, credit.valid(for: current.source) {
+               let credit = ticket.findings.credit, credit.valid(for: current.source) {
                 let now = Date()
                 let keys = ticket.postKeys
                 let matches = try SocialFiles.report(in: directory, owner: ticket.owner, now: now, readOnly: true)
@@ -93,9 +94,9 @@ extension RecipeInbox {
                     return try SocialFiles.write(held, in: directory)
                 }
                 if let prior = matches.first(where: {
-                    $0.action != .linkOnly && ($0.media != .preview || (!$0.findings.isEmpty && $0.findings.credit == credit))
+                    $0.action != .linkOnly && ($0.media != .preview || $0.findings.credit == credit)
                 }) {
-                    let retained = try SocialFiles.coalescePreview(prior, with: current, in: directory)
+                    let retained = try SocialFiles.coalescePreview(prior, with: current, completedRead: ticket, in: directory)
                     try SocialFiles.remove(current.id, in: directory)
                     return retained
                 }
@@ -144,12 +145,34 @@ enum SocialFiles {
 
     /// Only pending direct reads may share verdicts. A stronger negative
     /// from an alias must survive even when the richer caption owns the job.
-    static func coalescePreview(_ prior: SocialTicket, with other: SocialTicket, in directory: URL) throws -> SocialTicket {
+    static func coalescePreview(_ prior: SocialTicket, with other: SocialTicket,
+                                completedRead: SocialTicket? = nil, in directory: URL) throws -> SocialTicket {
         guard prior.media == .preview, other.media == .preview,
               prior.readOnDevice == true, other.readOnDevice == true,
               prior.owner == other.owner else { return prior }
         var retained = prior
         retained.retainSenderChecks(other.senderRejections, incomplete: other.findings.incomplete)
+        // A timed-out short link may already own the verified identity.
+        // Save the second read before removing its request. A later retry
+        // may be offline. Never replace an earlier draft or selections.
+        if prior.waitingForConnection, prior.findings.isEmpty, prior.completed.isEmpty,
+           let read = completedRead, read.id == other.id, read.owner == prior.owner,
+           read.source == other.source, read.media == nil, read.action == .whenReady,
+           let credit = prior.findings.credit, credit == read.findings.credit,
+           credit.valid(for: prior.source), credit.valid(for: read.source),
+           read.findings.recipes.allSatisfy({ $0.source == read.source }) {
+            var found = read.findings
+            retained.senderRejections.apply(to: &found)
+            if !found.isEmpty {
+                for index in found.recipes.indices {
+                    found.recipes[index].source = prior.source
+                    found.recipes[index].creator = credit.handle
+                }
+                found.incomplete = true
+                retained.finishPost(found)
+                retained.confirm(.review)
+            }
+        }
         return retained == prior ? prior : try write(retained, in: directory)
     }
 
@@ -273,9 +296,25 @@ enum SocialFiles {
         }
         // Recover a link upgrade interrupted between the durable richer write
         // and removal of the old bookmark. Never discard edited drafts.
-        let upgraded = Set(result.tickets.filter { $0.action != .linkOnly }.flatMap(\.postKeys))
-        let redundant = result.tickets.filter {
-            $0.action == .linkOnly && !upgraded.isDisjoint(with: $0.postKeys)
+        // A bare Reel code can be the same even if the creator is not.
+        // A failed attempt under another short URL is not an upgrade.
+        var upgrades = [String: [SocialTicket]]()
+        for ticket in result.tickets where ticket.action != .linkOnly {
+            for key in ticket.postKeys { upgrades[key, default: []].append(ticket) }
+        }
+        let redundant = result.tickets.filter { bookmark in
+            guard bookmark.action == .linkOnly else { return false }
+            return bookmark.postKeys.contains { key in
+                upgrades[key]?.contains { candidate in
+                    if candidate.waitingForConnection && candidate.source != bookmark.source { return false }
+                    guard let prior = bookmark.findings.credit else { return true }
+                    if let credit = candidate.findings.credit { return prior == credit }
+                    // Older upgrades may have just a full TikTok URL. Only
+                    // that address carries both the creator and post ID.
+                    return !candidate.waitingForConnection && candidate.source == prior.canonical &&
+                        candidate.creator == prior.handle
+                } == true
+            }
         }
         let removed = Set(redundant.map(\.id))
         for old in redundant { try remove(old.id, in: directory) }

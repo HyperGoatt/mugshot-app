@@ -153,6 +153,85 @@ struct SocialQueueTests {
         #expect(missing.readyIDs(automatic: true).isEmpty)
     }
 
+    private var portionedDrink: RecipeImport {
+        RecipeImport(source: link, creator: "@guide", drink: .init(name: "Juniper Latte", items: [
+            .init(name: "milk", amount: 150, unit: "ml"),
+            .init(name: "espresso", amount: 2, unit: "shots"),
+            .init(name: "salt", unit: "pinch"), .init(name: "ice"), .init(name: "cocoa (optional)"),
+            .init(name: "cardamom", unit: "dash")
+        ], steps: ["Shake and pour."]), warnings: ["Check the amounts and steps from the post."])
+    }
+
+    @Test func quickActionsLeaveUnresolvedPortionsForExplicitReview() {
+        let batch = RecipePart(name: "Spiced Foam", items: [.init(name: "cream", amount: 30, unit: "ml"),
+            .init(name: "honey", amount: 1, unit: "tsp")], steps: ["Whisk."])
+        var complete = portionedDrink
+        complete.components = [batch]
+        complete.drink.items.append(.init(name: batch.name, amount: 15, unit: "ml", componentID: batch.id))
+        let id = complete.id
+        var unknown = complete
+        unknown.drink.items.append(.init(name: "chocolate"))
+        var dose = complete
+        dose.drink.items[0].amount = nil
+        var range = complete
+        range.drink.items[0].amount = nil
+        range.drink.items[0].unit = "120–150 ml"
+        var serving = complete
+        serving.drink.items[serving.drink.items.count - 1].amount = nil
+        var method = complete
+        method.components[0].steps = []
+        var batchDose = complete
+        batchDose.components[0].items[1].amount = nil
+
+        for recipe in [unknown, dose, range, serving, method, batchDose] {
+            var draft = SocialTicket(owner: alice, source: link, findings: .init(recipes: [recipe], draftSource: .narration))
+            var caption = SocialTicket(owner: alice, source: link, findings: .init(recipes: [recipe], captionRecipe: id))
+            #expect(draft.draftForConfirmation == nil && caption.captionForConfirmation == nil)
+            draft.confirmDraft(id)
+            caption.confirmCaption(id, checking: nil)
+            #expect(draft.confirmed.isEmpty && caption.confirmed.isEmpty)
+            draft.confirm(.whenReady)
+            #expect(draft.readyIDs(automatic: true).isEmpty)
+            draft.reviewed.insert(id)
+            draft.confirm(.selection)
+            #expect(draft.readyIDs(automatic: false) == [id])
+        }
+        var edited = SocialTicket(owner: alice, source: link, findings: .init(recipes: [batchDose], draftSource: .narration))
+        edited.findings.recipes[0].components[0].items[1].amount = 2
+        edited.confirmDraft(id)
+        #expect(edited.readyIDs(automatic: false) == [id])
+    }
+
+    @Test func machineDraftWaitsForMediaWhileMeasuredCaptionCanBeConfirmedEarly() throws {
+        let recipe = portionedDrink
+        let credit = try earlyCafeList().findings.credit
+        let first = SocialTicket(owner: alice, source: link, findings: .init(
+            recipes: [recipe], credit: credit, draftSource: .narration, awaitingMedia: true))
+        var draft = first
+        #expect(draft.draftForConfirmation == nil)
+        draft.confirmDraft(recipe.id)
+        #expect(draft.reviewed.isEmpty && draft.readyIDs(automatic: true).isEmpty)
+        draft.saveWhenReady(continuing: first)
+        #expect(draft.media == .preview && draft.readyIDs(automatic: true).isEmpty)
+        var finished = first.findings
+        finished.awaitingMedia = nil
+        draft.finishPost(finished)
+        #expect(draft.draftForConfirmation?.id == recipe.id && draft.readyIDs(automatic: true).isEmpty)
+
+        var caption = SocialTicket(owner: alice, source: link, findings: .init(
+            recipes: [recipe], credit: credit, captionRecipe: recipe.id, awaitingMedia: true))
+        caption.confirmCaption(recipe.id, checking: recipe)
+        #expect(caption.checkingConfirmedRecipe && caption.readyIDs(automatic: true).isEmpty)
+        var checked = caption.findings
+        checked.awaitingMedia = nil
+        var clean = caption
+        clean.finishConfirmedVideo(.init(findings: checked, stage: .video))
+        #expect(clean.readyIDs(automatic: true) == [recipe.id])
+        checked.recipes[0].warn("Verify the corrected dose.")
+        caption.finishConfirmedVideo(.init(findings: checked, stage: .video))
+        #expect(caption.action == .review && caption.readyIDs(automatic: true).isEmpty)
+    }
+
     private func earlyCafeList() throws -> SocialTicket {
         let request = try #require(SocialPostLink(link))
         let credit = try #require(SocialPreviewCredit(request: request, original: link,
@@ -336,6 +415,42 @@ struct SocialQueueTests {
         other.confirm(.review)
         #expect(throws: RecipeImportError.self) { try store.submitSocial(other) }
         #expect(try store.socialReport(owner: alice).tickets == [stored])
+    }
+
+    @Test func mediaFailuresCanOnlyBindTheCheckedShareAndItsOriginalRevision() throws {
+        let source = "https://www.tiktok.com/t/Footpath"
+        let request = try #require(SocialPostLink(source))
+        let page = try #require(SocialPreviewCredit(request: request, original: source,
+            resolved: "https://www.tiktok.com/@streetguide/video/983"))
+        let original = SocialTicket(owner: alice, source: source, findings: .init())
+        let fault = original.failedMedia(URLError(.timedOut), verified: page)
+        #expect(SocialTicket.isConnectionFailure(fault))
+        var live = original
+        let accepted = live.retainVerifiedIdentity(from: fault)
+        #expect(accepted)
+        #expect(live.findings.credit == page && live.canCheckLink && live.findings.isEmpty)
+        live.confirm(.linkOnly)
+        #expect(live.valid && live.findings.credit == page && live.action == .linkOnly)
+        var changed = original
+        changed.revision += 1
+        let stale = changed.retainVerifiedIdentity(from: fault)
+        #expect(!stale)
+        #expect(changed.findings.credit == nil)
+        var other = SocialTicket(owner: alice, source: source, findings: .init())
+        let unrelated = other.retainVerifiedIdentity(from: fault)
+        #expect(!unrelated)
+        #expect(other.findings.credit == nil)
+        for error in [RecipeImportError.changedAccount as Error, CancellationError(), URLError(.cancelled)] {
+            var cancelled = original
+            cancelled.retainVerifiedIdentity(from: original.failedMedia(error, verified: page))
+            #expect(cancelled.findings.credit == nil)
+        }
+        var blocked = original
+        blocked.requestPreview()
+        blocked.readOnDevice = true
+        blocked.interruptRead(original.failedMedia(RecipeImportError.unreadable, verified: page))
+        #expect(blocked.valid && blocked.action == .linkOnly && !blocked.waitingForConnection)
+        #expect(blocked.findings.credit == page && blocked.readyIDs(automatic: true).isEmpty)
     }
 
     @Test func interruptedCaptionChecksKeepTheOriginalCluesPrivateAndReviewable() throws {
@@ -987,6 +1102,217 @@ struct SocialQueueTests {
         #expect(ready.findings.recipes.isEmpty && ready.findings.cafes.count == 1)
     }
 
+    @Test func markedPreparationCoalescesOnlyWithTheExactLinkedBatch() throws {
+        let credit = try #require(earlyCafeList().findings.credit)
+        let heading = RecipePart(name: "Weekend ideas", items: [
+            .init(name: "Garden syrup:"), .parse("70 g cane sugar"), .parse("80 ml water"),
+            .parse("3 mint leaves")
+        ], steps: ["Simmer and strain."])
+        let early = RecipeImport(source: link, creator: credit.handle, drink: heading, warnings: ["Check the herbs."])
+        let batch = RecipePart(name: "garden syrup", items: [
+            .parse("70 g cane sugar"), .parse("80 ml water"), .init(name: "mint", amount: 3, unit: "leaves")
+        ], steps: heading.steps)
+        let cup = RecipePart(name: "Mint Tea", items: [
+            .parse("110 ml tea"), .init(name: batch.name, amount: 20, unit: "ml", componentID: batch.id)
+        ], steps: ["Stir together."])
+        let drink = RecipeImport(source: link, creator: credit.handle, drink: cup, components: [batch],
+                                 warnings: ["Check the tea."])
+        func preview(_ original: RecipeImport) -> SocialTicket {
+            SocialTicket(owner: alice, source: link, findings: .init(recipes: [original], credit: credit, awaitingMedia: true))
+        }
+        for scenario in ["match", "verbatim", "unmarked", "named", "quantity", "other herb", "unit",
+                         "steps", "tools", "version", "stored use", "extra use", "no link", "different title",
+                         "no preparation", "other title", "saved ingredient", "ordinary unit"] {
+            var original = early
+            var later = drink
+            switch scenario {
+            case "verbatim": later.components[0].items[2] = .parse("3 mint leaves")
+            case "unmarked": original.drink.items[0].name = "Garden syrup"
+            case "named": original.drink.name = "Cloud Matcha"
+            case "quantity": later.components[0].items[2].amount = 4
+            case "other herb": later.components[0].items[2].name = "lemon balm"
+            case "unit": later.components[0].items[2].unit = "sprigs"
+            case "steps": later.components[0].steps.append("Chill.")
+            case "tools": original.drink.tools = ["Strainer"]
+            case "version": original.drink.items[0].savedVersionID = UUID()
+            case "stored use": later.drink.items[1].savedVersionID = UUID()
+            case "extra use": later.drink.items.append(.parse("10 ml garden syrup"))
+            case "no link": later.drink.items[1].componentID = nil
+            case "different title": later.components[0].name = "garden-syrup"
+            case "no preparation":
+                original.drink.steps = ["Stir and serve."]
+                later.components[0].steps = original.drink.steps
+            case "other title":
+                original.drink.items[0].name = "Garden syrup concentrate:"
+            case "saved ingredient": original.drink.items[1].savedVersionID = UUID()
+            case "ordinary unit":
+                original.drink.items[3].name = "mint ml"
+                later.components[0].items[2].unit = "ml"
+            default: break
+            }
+            let first = preview(original)
+            let result = SocialFindings(recipes: [later], credit: credit)
+            var shown = first
+            shown.checkVideo(.init(findings: result, stage: .frames), against: first)
+            shown.confirm(.whenReady)
+            var deferred = first
+            deferred.saveWhenReady(continuing: first)
+            deferred = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(deferred))
+            deferred.finishPost(result)
+            for ticket in [shown, deferred] {
+                #expect(ticket.valid && ticket.id == first.id && ticket.created == first.created)
+                #expect(ticket.findings.incomplete && ticket.readyIDs(automatic: true).isEmpty)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                if scenario == "match" || scenario == "verbatim" {
+                    #expect(ticket.findings.recipes.count == 1)
+                    let item = try #require(ticket.findings.recipes.first { $0.id == later.id })
+                    #expect(item.drink == cup && item.selected == later.components)
+                    #expect(item.warnings.contains("Check the herbs.") && item.warnings.contains("Check the tea."))
+                } else {
+                    #expect(ticket.findings.recipes.count == 2)
+                    #expect(ticket.findings.recipes.contains { $0.id == original.id && $0.drink == original.drink })
+                }
+            }
+        }
+        let first = preview(early)
+        let full = SocialPostReader.Reading(findings: .init(recipes: [drink], credit: credit), stage: .video)
+        for choice in ["open", "edit", "exclude", "review"] {
+            var kept = first
+            if choice == "edit" { kept.findings.recipes[0].drink.items[2].amount = 60 }
+            if choice == "exclude" { kept.excluded.insert(early.id) }
+            if choice == "review" { kept.reviewed.insert(early.id) }
+            let original = kept.findings.recipes[0].drink
+            kept.checkVideo(full, against: first, keepRecipeCard: choice == "open")
+            #expect(kept.findings.recipes.first?.drink == original)
+            #expect(kept.findings.recipes.last?.components.first?.included == false)
+        }
+
+        var saved = first
+        saved.reviewed.insert(early.id)
+        saved.confirm(.selection)
+        saved.complete(early.id, record: UUID())
+        let receipt = saved
+        saved.checkVideo(full, against: first)
+        #expect(saved == receipt)
+
+        var edited = first
+        edited.findings.recipes[0].drink.name = "My private notes"
+        let rejected = SocialPostReader.Reading(findings: .init(credit: credit), stage: .frames, rejected: .init(recipes: true))
+        edited.checkVideo(rejected, against: first)
+        #expect(edited.findings.recipes.map(\.drink.name) == ["My private notes"])
+        #expect(edited.selectedIDs.isEmpty)
+    }
+
+    @MainActor @Test func aPreviewedPreparationCanAppearInsideTheDrinkWithoutAnExtraStandaloneCard() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let credit = try #require(earlyCafeList().findings.credit)
+        let part = RecipePart(name: "Fig syrup", items: [.parse("60 g figs"), .parse("90 ml water")],
+                              steps: ["Simmer, then strain."])
+        var syrup = RecipeImport(source: link, creator: credit.handle, drink: part, asComponent: true)
+        syrup.warn("Check the fruit.")
+        var first = SocialTicket(owner: alice, source: link, findings: .init(recipes: [syrup], credit: credit))
+        first.findings.awaitingMedia = true
+        var later = part
+        later.id = UUID()
+        later.items[0].id = UUID()
+        var dose = RecipePortion.parse("15 ml fig syrup")
+        dose.componentID = later.id
+        let drink = RecipePart(name: "Fig tea", items: [.parse("180 ml tea"), dose], steps: ["Stir together."])
+        let linked = RecipeImport(source: link, creator: credit.handle, drink: drink, components: [later])
+        for change in ["none", "method", "amount", "yield", "reference", "creator", "use"] {
+            var full = linked
+            switch change {
+            case "method": full.components[0].steps = ["Heat until thick."]
+            case "amount": full.components[0].items[0].amount = 70
+            case "yield": full.components[0].yield = "4 drinks"
+            case "reference": full.drink.items[1].componentID = nil
+            case "creator": full.creator = "another"
+            case "use": full.drink.items[1].amount = nil
+            default: break
+            }
+            let result = SocialFindings(recipes: [full], credit: credit)
+            var shown = first
+            shown.checkVideo(.init(findings: result, stage: .video), against: first)
+            shown.confirm(.whenReady)
+            var deferred = first
+            deferred.saveWhenReady(continuing: first)
+            deferred.finishPost(result)
+            for ticket in [shown, deferred] {
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+                #expect(ticket.findings.incomplete)
+                if change == "none" {
+                    #expect(ticket.findings.recipes.count == 1)
+                    let only = try #require(ticket.findings.recipes.first)
+                    #expect(only.drink == drink && only.selected == [later])
+                    #expect(only.warnings.contains("Check the fruit."))
+                    #expect(only.id == linked.id && ticket.valid)
+                    let saved = HomeRecipeWorkspaceStore(root: store.root)
+                    saved.activate(.guest)
+                    let id = try saved.accept(only, owner: .guest)
+                    let batch = try #require(saved.workspace.libraryItems.first { $0.isComponent })
+                    #expect(saved.workspace.record(id)?.original?.content.ingredients.last?.recipe == batch.reference)
+                    #expect(batch.versions.count == 1 && saved.workspace.libraryItems.count == 2)
+                } else {
+                    #expect(ticket.findings.recipes.contains { $0.drink == part && $0.asComponent })
+                }
+            }
+        }
+        let read = SocialFindings(recipes: [linked], credit: credit)
+        for name in [part.name.lowercased(), part.name.uppercased(), "Fig-syrup", "Fig syrup concentrate"] {
+            var serving = linked
+            serving.components[0].name = name
+            serving.drink.items[1].name = name
+            var preview = first
+            let result = SocialFindings(recipes: [serving], credit: credit)
+            preview.checkVideo(.init(findings: result, stage: .video), against: first)
+            var laterRead = first
+            laterRead.saveWhenReady(continuing: first)
+            laterRead.finishPost(result)
+            for ticket in [preview, laterRead] {
+                let same = name.lowercased() == part.name.lowercased()
+                #expect(ticket.findings.recipes.count == (same ? 1 : 2))
+                #expect(ticket.readyIDs(automatic: true).isEmpty && ticket.findings.incomplete)
+                if same {
+                    #expect(ticket.findings.recipes.first?.selected.first?.name == name)
+                    #expect(ticket.findings.recipes.first?.drink == serving.drink)
+                }
+            }
+        }
+        for choice in ["open", "edited", "excluded", "approved"] {
+            var kept = first
+            if choice == "edited" { kept.findings.recipes[0].drink.name = "My own syrup" }
+            if choice == "approved" { kept.reviewed.insert(syrup.id) }
+            if choice == "excluded" { kept.excluded.insert(syrup.id) }
+            let original = kept.findings.recipes[0].drink
+            kept.checkVideo(.init(findings: read, stage: .video), against: first, keepRecipeCard: choice == "open")
+            #expect(kept.findings.recipes.first?.drink == original)
+            #expect(kept.findings.recipes.last?.components.first?.included == false)
+            #expect(kept.findings.incomplete)
+        }
+    }
+
+    @MainActor @Test func anUnreadableAdvertisedTrackKeepsAUsefulCaptionForReview() async throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let source = try #require(SocialPostLink(link))
+        let credit = try #require(earlyCafeList().findings.credit)
+        let page = SocialPublicPost(page: source, credit: credit,
+            caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.",
+            movie: URL(string: "https://scontent.cdninstagram.com/clip.mp4"),
+            subtitles: URL(string: "https://scontent.cdninstagram.com/clip.vtt"))
+        let reader = SocialDeviceReader(load: { _ in page }, subtitles: { _ in [] },
+                                        inspect: { _ in .init(framesDecoded: 3) })
+        let checked = try await reader.read(source, owner: alice, inbox: store, finalOnly: true)
+        #expect(checked.findings.recipes.first?.isCompleteForSocialSave == true)
+        #expect(checked.findings.incomplete)
+        #expect(checked.stage == .partial)
+        var next = SocialTicket(owner: alice, source: link, findings: .init())
+        next.requestPreview()
+        next.readOnDevice = true
+        next.finishPost(checked.findings)
+        #expect(next.readyIDs(automatic: true).isEmpty)
+    }
+
     @MainActor @Test func aDroppedDescriptionAlwaysPreventsAnAutomaticCaptionSave() async throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.activate(alice)
@@ -1006,6 +1332,166 @@ struct SocialQueueTests {
             next.readOnDevice = true
             next.finishPost(checked.findings)
             #expect(next.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @Test func aPendingAliasCannotRemoveAnotherCreatorsBookmarkEvenDuringRecovery() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var bookmark = try earlyCafeList()
+        bookmark.confirm(.linkOnly)
+        let prior = try store.submitSocial(bookmark)
+        let short = "https://www.instagram.com/share/reel/TimedOut"
+        let alias = try #require(SocialPostLink(short))
+        let conflict = try #require(SocialPreviewCredit(request: alias, original: short,
+            resolved: "https://www.instagram.com/other/reel/Abcde"))
+        var request = SocialTicket(owner: alice, source: short, findings: .init())
+        request.requestPreview()
+        request.readOnDevice = true
+        var queued = try store.submitSocial(request)
+        queued.interruptRead(queued.failedMedia(URLError(.timedOut), verified: conflict))
+        let parked = try store.replaceSocial(queued)
+        #expect(parked.action == .linkOnly && parked.source == short && parked.findings.credit == nil)
+        let records = try store.socialReport(owner: alice).tickets
+        #expect(records.count == 2 && records.contains(prior))
+        // Simulate the window between writing a second file and cleanup.
+        try store.socialDirectory(owner: alice) { directory in
+            _ = try SocialFiles.write(queued, in: directory)
+        }
+        #expect(try store.socialReport(owner: alice).tickets.contains(prior))
+    }
+
+    @Test func recoveryCannotAssumeAReelCodeAloneEstablishedTheCreator() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var bookmark = try earlyCafeList()
+        bookmark.confirm(.linkOnly)
+        let prior = try store.submitSocial(bookmark)
+        let original = try #require(prior.findings.credit)
+        var rich = SocialTicket(owner: alice, source: original.canonical,
+                                findings: .init(cafes: [.init(name: "Willow Coffee", city: "Everett")]))
+        rich.confirm(.review)
+        let stored = try store.socialDirectory(owner: alice) { directory in
+            try SocialFiles.create(rich, directory: directory, movie: nil)
+        }
+        #expect(stored.creator == nil)
+        for _ in 0..<2 {
+            let records = try store.socialReport(owner: alice).tickets
+            #expect(records.count == 2 && records.contains(prior) && records.contains(stored))
+        }
+    }
+
+    @Test func aRereadOfAnEmptyAliasCannotDiscardAnotherPendingSendersRestrictions() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let credit = try #require(earlyCafeList().findings.credit)
+        for vetoFirst in [true, false] {
+            func enqueue(_ label: String, restricted: Bool) throws -> SocialTicket {
+                let short = "https://www.instagram.com/share/reel/" + label
+                var pending = SocialTicket(owner: alice, source: short, findings: .init())
+                if restricted { pending.retainSenderChecks(.init(recipes: true), incomplete: true) }
+                pending.requestPreview()
+                pending.readOnDevice = true
+                return try store.submitSocial(pending)
+            }
+            var a = try enqueue("FirstPending", restricted: vetoFirst)
+            var b = try enqueue("OtherPending", restricted: !vetoFirst)
+            a.interruptRead(a.failedMedia(URLError(.timedOut), verified: credit))
+            let pending = try store.replaceSocial(a)
+            #expect(pending.waitingForConnection)
+            var found = SocialReader.read(source: b.source,
+                caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.")
+            found.credit = credit
+            #expect(found.recipes.first?.isCompleteForSocialSave == true)
+            b.finishPost(found)
+            let held = try store.replaceSocial(b)
+            #expect(held.readyIDs(automatic: true).isEmpty)
+            #expect(held.findings.recipes.isEmpty)
+            #expect(held.senderRejections.recipes && held.findings.incomplete)
+            #expect(try store.socialReport(owner: alice).tickets == [held])
+            try store.discardSocial(held)
+        }
+    }
+
+    @Test func providerCancellationCannotTurnQueuedEvidenceIntoAReview() throws {
+        let first = try earlyCafeList()
+        var queued = first
+        queued.saveWhenReady(continuing: first)
+        #expect(queued.readOnDevice == true && !queued.needsLookup)
+        let errors: [Error] = [CancellationError(), URLError(.cancelled), RecipeImportError.changedAccount]
+        for error in errors {
+            var next = queued
+            next.interruptRead(error)
+            #expect(next == queued)
+        }
+    }
+
+    @Test func aSuccessfulSecondReadCanRescueTheFirstRequestWithoutBypassingEitherSender() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let credit = try #require(earlyCafeList().findings.credit)
+        for block in [0, 1, 2] {
+            func enqueue(_ index: Int) throws -> SocialTicket {
+                let short = "https://www.instagram.com/share/reel/Entry\(index)"
+                var ticket = SocialTicket(owner: alice, source: short, findings: .init())
+                if block == index { ticket.retainSenderChecks(.init(cafes: true), incomplete: true) }
+                ticket.requestPreview()
+                ticket.readOnDevice = true
+                return try store.submitSocial(ticket)
+            }
+            var first = try enqueue(1)
+            var second = try enqueue(2)
+            first.interruptRead(first.failedMedia(URLError(.timedOut), verified: credit))
+            let pending = try store.replaceSocial(first)
+            #expect(pending.waitingForConnection)
+            var found = SocialReader.read(source: second.source,
+                caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.")
+            let original = try #require(found.recipes.first)
+            found.credit = credit
+            found.cafes = [.init(name: "Pine Coffee", city: "Somerton")]
+            second.finishPost(found)
+            let rescued = try store.replaceSocial(second)
+            #expect(rescued.id == pending.id && rescued.source == pending.source)
+            #expect(rescued.media == nil && rescued.action == .review && rescued.readyIDs(automatic: true).isEmpty)
+            #expect(rescued.findings.recipes.first?.id == original.id)
+            #expect(rescued.findings.recipes.first?.source == pending.source)
+            #expect(rescued.findings.recipes.first?.creator == credit.handle)
+            #expect(rescued.findings.cafes.count == (block == 0 ? 1 : 0))
+            #expect(rescued.findings.incomplete && rescued.valid)
+            let reloaded = RecipeInbox(root: store.root)
+            #expect(try reloaded.socialReport(owner: alice).tickets == [rescued])
+            #expect(throws: RecipeImportError.changedAccount) { try store.replaceSocial(pending) }
+            try store.discardSocial(rescued)
+        }
+    }
+
+    @MainActor @Test func aFailedVideoCannotFileAnOtherwiseAutomaticCaptionWithoutReview() async throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let page = try #require(SocialPostLink(link))
+        let credit = try #require(earlyCafeList().findings.credit)
+        let text = "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice."
+        let post = SocialPublicPost(page: page, credit: credit, caption: text,
+                                    movie: URL(string: "https://scontent.cdninstagram.com/synthetic.mp4"))
+        for timedOut in [true, false] {
+            let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                if timedOut { throw URLError(.timedOut) }
+                return .init(framesDecoded: 0)
+            })
+            let early = try await reader.read(page, owner: alice, inbox: store, finalOnly: false)
+            let first = SocialTicket(owner: alice, source: link, findings: early.findings)
+            #expect(early.stage == .caption && first.findings.recipes.first?.isCompleteForSocialSave == true)
+            let final = try await reader.read(page, owner: alice, inbox: store, finalOnly: true, matching: credit)
+            var pending = first
+            pending.saveWhenReady(continuing: first)
+            pending.finishPost(final.findings)
+            pending.minimize()
+            #expect(pending.findings.recipes.count == 1 && pending.findings.incomplete)
+            #expect(pending.readyIDs(automatic: true).isEmpty && pending.valid)
+            var live = first
+            live.checkVideo(final, against: first)
+            live.confirm(.whenReady)
+            #expect(live.readyIDs(automatic: true).isEmpty)
         }
     }
 
@@ -1039,6 +1525,68 @@ struct SocialQueueTests {
         #expect(parked.findings.isEmpty && parked.findings.credit == nil && parked.readyIDs(automatic: true).isEmpty)
         let records = try store.socialReport(owner: alice).tickets
         #expect(records.count == 2 && records.contains(prior) && records.contains(parked))
+    }
+
+    @Test func aNewPrintedStreetCanRefineAnEmptyTagButNeverReplaceAConfirmedBranch() throws {
+        var first = try earlyCafeList()
+        first.findings.cafes[0].tag = .init(street: "", district: "Riverfront", alternateName: nil)
+        let previous = first.findings.cafes[0]
+        var printed = SocialCafe(name: previous.name, city: previous.city, area: previous.area)
+        printed.tag = .init(street: "88 Cove Avenue", district: previous.area, alternateName: nil, cityOnly: true)
+        let later = SocialFindings(cafes: [printed], credit: first.findings.credit)
+        var live = first
+        live.checkVideo(.init(findings: later, stage: .video), against: first)
+        #expect(live.findings.cafes.map(\.id) == [previous.id])
+        #expect(live.findings.cafes.first?.tag == printed.tag)
+        #expect(live.findings.cafes.first?.chosen == nil && live.findings.cafes.first?.requiresLocationConfirmation == true)
+        let chosen = SocialMapPlace(id: "mine", name: previous.name, address: "11 Cove Ave, Everett",
+                                     latitude: 40, longitude: -82, coffeeCategory: true)
+        var picked = first
+        picked.findings.cafes[0].choices = [chosen]
+        picked.findings.cafes[0].selectedID = chosen.id
+        picked.findings.cafes[0].confirmedManually = true
+        picked.checkVideo(.init(findings: later, stage: .video), against: first)
+        #expect(picked.findings.cafes.map(\.chosen) == [chosen])
+        #expect(picked.findings.cafes.first?.tag == previous.tag)
+    }
+
+    @Test func aPrintedAddressAndDistrictCanCompleteAnEmptyTagInOneRead() throws {
+        var initial = try earlyCafeList()
+        initial.findings.cafes[0].area = ""
+        initial.findings.cafes[0].tag = .init(street: "", district: "", alternateName: nil)
+        let earlier = initial.findings.cafes[0]
+        var later = SocialCafe(name: earlier.name, city: earlier.city, area: "Harbor")
+        later.tag = .init(street: "31 Water Lane", district: "Harbor", alternateName: nil, cityOnly: true)
+        let final = SocialFindings(cafes: [later], credit: initial.findings.credit)
+        var live = initial
+        live.checkVideo(.init(findings: final, stage: .video), against: initial)
+        #expect(live.findings.cafes.map(\.id) == [earlier.id])
+        #expect(live.action == nil && !live.valid)
+        live.confirm(.review)
+        #expect(live.action == .review)
+        var queued = initial
+        queued.saveWhenReady(continuing: initial)
+        queued.finishPost(final)
+        for result in [live, queued] {
+            #expect(result.findings.cafes.map(\.query) == [later.query])
+            #expect(result.findings.cafes.first?.tag == later.tag)
+            #expect(result.findings.cafes.first?.requiresLocationConfirmation == true)
+            #expect(result.readyIDs(automatic: true).isEmpty)
+            #expect(result.valid)
+        }
+    }
+
+    @Test func aPrivateAddressDisclaimerOnAnotherTrackCanRetractAnEarlyVenue() throws {
+        let first = try earlyCafeList()
+        let frame = SocialEvidence(kind: .frame, position: 6, text: "Spruce Coffee\n26 Main Street, Evergreen")
+        let voice = SocialEvidence(kind: .speech, position: 9, text: "This is my home address.")
+        let rejection = SocialReader.rejections("", [frame, voice])
+        #expect(rejection.cafes && !rejection.recipes)
+        var live = first
+        let final = SocialFindings(credit: first.findings.credit)
+        live.checkVideo(.init(findings: final, stage: .video, rejected: rejection), against: first)
+        #expect(live.findings.cafes.isEmpty && !live.needsLookup)
+        #expect(!SocialReader.rejections("Making my favorite latte at home.", [frame]).cafes)
     }
 }
 #endif

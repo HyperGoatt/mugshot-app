@@ -132,6 +132,51 @@ struct SocialVisualEvidenceTests {
         #expect(!drink.drink.items.contains { $0.name.contains("comment") || $0.name.contains("Creator") })
     }
 
+    @Test func aMovingCardRetainsItsServingAndCompletePreparationAcrossTheScreenEdge() throws {
+        let opening = """
+        Lime Mint Tea:
+        * 150 ml green tea
+        * 20 ml mint syrup
+        * stir until cold
+        Homemade mint syrup:
+        * 80 g sugar
+        * 100 ml water
+        """
+        let closing = """
+        Homemade mint syrup:
+        * 80 g sugar
+        * 100 ml water
+        * 5 g mint
+        * simmer for five minutes (makes 8 servings)
+        """
+        let post = SocialPostEvidence(caption: "", media: [
+            .init(kind: .frame, position: 3, text: opening + "\n7K\nAdd comment..."),
+            .init(kind: .frame, position: 4, text: "9:41\nFind related content\n" + closing)
+        ], cues: [])
+        let found = SocialReader.read(source: source, caption: "", supplemental: post.blocks)
+        let draft = try #require(found.recipes.first)
+        let batch = try #require(draft.selected.first)
+        #expect(draft.drink.name == "Lime Mint Tea" && batch.name.lowercased() == "mint syrup")
+        #expect(draft.drink.items.first { $0.componentID == batch.id }?.quantity == "20 ml")
+        #expect(batch.items.map(\.quantity) == ["80 g", "100 ml", "5 g"])
+        #expect(batch.steps.count == 1 && batch.yield.contains("8"))
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func onlyAdjacentViewsOfTheSameMeasuredListCanFormOneScrollingCard() {
+        let start = SocialEvidence(kind: .frame, position: 1, text: "Berry Tea:\n1 cup tea\n2 tsp honey\n1.5 g spice")
+        for (kind, position, words) in [(SocialEvidence.Kind.frame, 2, "1.5 g spice"),
+                                        (.frame, 2, "2 tsp honey\n15 g spice"),
+                                        (.frame, 20, "2 tsp honey\n1.5 g spice"),
+                                        (.speech, 2, "2 tsp honey\n1.5 g spice"),
+                                        (.slide, 2, "2 tsp honey\n1.5 g spice")] {
+            let end = SocialEvidence(kind: kind, position: position, text: words + "\nStir.\nServe.")
+            #expect(SocialVisualEvidence.scrollingCard([start, end]) == nil)
+        }
+        let repeatOnly = SocialEvidence(kind: .frame, position: 2, text: "2 tsp honey\n1.5 g spice")
+        #expect(SocialVisualEvidence.scrollingCard([start, repeatOnly]) == nil)
+    }
+
     @Test func aFlattenedCaptionPreservesAnExplicitRecipeAndHomemadeBatchForReview() throws {
         let text = "Iced Orchard Latte 🍁 I use a milk frotherIced Orchard Latte:* brew a double shot of espresso & add 1/2 tsp butter so it can melt" +
             "* meanwhile, add to 4 oz / 120ml milk of choice (use 5 oz / 150ml for a milder drink):" +
@@ -165,6 +210,95 @@ struct SocialVisualEvidenceTests {
         #expect(draft.components.first?.yield == "~10 lattes")
         #expect(draft.components.first?.steps == ["mix and store"])
         #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func compactListsKeepUncertainRowsOutOfQuickConfirmation() throws {
+        let rows: [(String, String, String)] = [
+            ("espresso", "espresso", ""), ("? tsp maple syrup", "maple syrup", "tsp"),
+            ("1 or 2 tsp cocoa powder", "cocoa powder", "1 or 2 tsp"),
+            ("½–1 tsp cocoa powder", "cocoa powder", "½–1 tsp"),
+            ("⅓ or ½ tsp ginger", "ginger", "⅓ or ½ tsp"),
+            ("1 tsp or 2 tsp sugar", "sugar", "1 tsp or 2 tsp")
+        ]
+        for separator in ["* ", " • ", " ∙ ", " · "] {
+            for (row, name, measure) in rows {
+                let text = ["Pearl Mocha:", "3 tsp pear syrup", "125 ml coconut milk", row,
+                            "Stir gently. Pour over ice."].joined(separator: separator)
+                let found = SocialReader.read(source: source, caption: text)
+                let draft = try #require(found.recipes.first)
+                let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+                #expect(found.captionRecipe == nil && !draft.isCompleteForSocialSave)
+                #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                #expect(draft.drink.items.prefix(2).map(\.quantity) == ["3 tsp", "125 ml"])
+                let item = try #require(draft.drink.items.first { $0.name == name })
+                #expect(item.amount == nil && item.unit == measure)
+                #expect(draft.drink.hasMethod)
+            }
+        }
+    }
+
+    @Test func kitchenMeasuresAndSpokenNumbersSurviveCompactLists() throws {
+        let text = "Snowfall Latte:* two shots espresso* 100 ml milk* a dash of maple syrup* 1 tsp sugar* Stir and serve."
+        let found = SocialReader.read(source: source, caption: text)
+        let draft = try #require(found.recipes.first)
+        #expect(draft.drink.items.map(\.name) == ["espresso", "milk", "maple syrup", "sugar"])
+        #expect(draft.drink.items.map(\.quantity) == ["2 shots", "100 ml", "dash", "1 tsp"])
+        #expect(!draft.isCompleteForSocialSave && found.captionRecipe == draft.id)
+    }
+
+    @Test func anUnclassifiedBulletCannotDisappearIntoACompleteCard() throws {
+        for ambiguous in ["1·5 tsp flour", "1∙5 tsp flour", "2*5 tsp flour", "?? measures of something", "2–? scoops powder", "a very small bit of something"] {
+            let text = "Winter Tea:* 2 tbsp cherry syrup* 120 ml tea* \(ambiguous)* Shake well."
+            let found = SocialReader.read(source: source, caption: text)
+            let draft = try #require(found.recipes.first)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+            #expect(!draft.isCompleteForSocialSave && found.captionRecipe == nil)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+            #expect(draft.drink.items.prefix(2).map(\.quantity) == ["2 tbsp", "120 ml"])
+            #expect(!draft.drink.items.contains { $0.name.contains("flour") && $0.amount != nil })
+        }
+    }
+
+    @Test func explicitlySeparatedIngredientRowsSurviveTheNarrationFallback() throws {
+        for separator in ["\n", "; ", " - "] {
+            let rows = ["toasted sesame seeds", "cashew milk", "? tsp lime juice", "mint leaves",
+                        "? tsp berry syrup", "some rose water", "a few splashes of cream",
+                        "espresso", "salt"]
+            for (index, row) in rows.enumerated() {
+                var fields = ["Toasted Mocha:", "2 tsp cherry syrup", "130 ml milk", "Shake well."]
+                fields.insert(row, at: 1 + index % 3)
+                let caption = fields.joined(separator: separator)
+                let found = SocialReader.read(source: source, caption: caption)
+                let draft = try #require(found.recipes.first)
+                let label = row.replacingOccurrences(of: #"^(?:\? tsp |some |a few splashes of )"#,
+                                                     with: "", options: .regularExpression)
+                let item = try #require(draft.drink.items.first { $0.name == label })
+                let unit = row.hasPrefix("?") ? "tsp" : (row.hasPrefix("a few ") ? "a few splashes" : "")
+                #expect(item.amount == nil && item.unit == unit)
+                #expect(draft.warnings.contains { $0.contains("no amount") })
+                #expect(draft.drink.items.compactMap(\.amount) == [2, 130])
+                let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+                #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                #expect(!draft.isCompleteForSocialSave)
+            }
+        }
+    }
+
+    @Test func standaloneUnknownsRequireReviewButConversationIsNotAnIngredient() throws {
+        for (row, uncertain) in [("aromatics", true), ("? g", true), ("fresh garnish", true), ("Very refreshing!", false),
+                                 ("Fresh fruit makes this perfect.", false), ("Follow for more", false), ("I make this every morning.", false)] {
+            let caption = "Mellow Chai\n120 ml tea\n\(row)\n2 tsp agave\nStir well."
+            let found = SocialReader.read(source: source, caption: caption)
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["tea", "agave"])
+            let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+            if uncertain {
+                #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                #expect(!draft.isCompleteForSocialSave)
+            } else {
+                #expect(draft.warnings.count <= 1)
+            }
+        }
     }
 
     @Test func onlyAnExplicitTapConfirmsASingleReconstructedCaption() throws {
@@ -341,6 +475,67 @@ struct SocialVisualEvidenceTests {
             .init(kind: .frame, position: 2, text: "iced vanilla latte"),
             .init(kind: .frame, position: 4, text: "@ Spring")
         ]).isEmpty)
+    }
+
+    private func visualBox(_ text: String, _ y: Double, right: Bool = false) -> RecipeSourceLoader.TextBox {
+        .init(text: text, box: CGRect(x: right ? 0.65 : 0.1, y: y, width: 0.24, height: 0.04))
+    }
+
+    @Test func alignedColonLabelsKeepExplicitMixedFractionsAndUnitsWithTheirOwnRow() throws {
+        let card = [visualBox("Spiced Tea", 0.9), visualBox("black tea:", 0.75), visualBox("milk:", 0.6),
+                    visualBox("nutmeg:", 0.45), visualBox("Stir and serve.", 0.3),
+                    visualBox("1 dash", 0.45, right: true), visualBox("1 1/2 oz", 0.6, right: true),
+                    visualBox("5 3/4 oz", 0.75, right: true)]
+        let lines = RecipeSourceLoader.alignedRows(card)
+        #expect(lines == ["Spiced Tea", "5 3/4 oz black tea", "1 1/2 oz milk", "1 dash nutmeg", "Stir and serve."])
+        for kind in [SocialEvidence.Kind.frame, .slide] {
+            let found = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+            ])
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["black tea", "milk", "nutmeg"])
+            #expect(draft.drink.items.map(\.quantity) == ["5.75 oz", "1.5 oz", "1 dash"])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func detachedMeasuresCannotTurnHeadingsIntoIngredients() {
+        for (name, dose) in [("tea:", "1 1/0 oz"), ("Menu:", "10 oz"), ("Ingredients:", "9 oz"),
+                             ("Serves:", "2 cups"), ("Price:", "3 oz"), ("Add water:", "8 oz"),
+                             ("Recipe:", "2 cups"), ("Total:", "30 g"), ("Location:", "3 oz")] {
+            let card = [visualBox(name, 0.7), visualBox("milk:", 0.5),
+                        visualBox(dose, 0.7, right: true), visualBox("1 cup", 0.5, right: true)]
+            #expect(RecipeSourceLoader.alignedRows(card) == card.map(\.text))
+        }
+        let single = [visualBox("black tea:", 0.7), visualBox("milk", 0.5),
+                      visualBox("5 oz", 0.7, right: true), visualBox("2 oz", 0.5, right: true)]
+        #expect(RecipeSourceLoader.alignedRows(single) == single.map(\.text))
+        let clear = [visualBox("tea", 0.7), visualBox("milk", 0.5),
+                     visualBox("11/16 oz", 0.7, right: true), visualBox("3/2 oz", 0.5, right: true)]
+        #expect(RecipeSourceLoader.alignedRows(clear) == ["11/16 oz tea", "3/2 oz milk"])
+        let improper = [visualBox("tea", 0.7), visualBox("milk", 0.5),
+                        visualBox("15/4 oz", 0.7, right: true), visualBox("10/2 oz", 0.5, right: true)]
+        #expect(RecipeSourceLoader.alignedRows(improper) == ["15/4 oz tea", "10/2 oz milk"])
+    }
+
+    @Test func aCollapsedMixedFractionIsNeverAssignedOrAppendedAsAStep() throws {
+        let card = [visualBox("Ginger Chai", 0.9), visualBox("chai", 0.8), visualBox("cream", 0.7),
+                    visualBox("maple syrup", 0.6), visualBox("ginger", 0.5), visualBox("Stir well.", 0.4),
+                    visualBox("51/2 oz", 0.8, right: true), visualBox("11/4 oz", 0.7, right: true),
+                    visualBox("1 3/4 tsp", 0.6, right: true), visualBox("1/2 tsp", 0.5, right: true)]
+        let lines = RecipeSourceLoader.alignedRows(card)
+        #expect(lines == ["Ginger Chai", "chai | 51/2 oz", "cream | 11/4 oz",
+                          "1 3/4 tsp maple syrup", "1/2 tsp ginger", "Stir well."])
+        for kind in [SocialEvidence.Kind.frame, .slide] {
+            let found = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+            ])
+            let draft = try #require(found.recipes.first)
+            #expect(found.cafes.isEmpty && draft.drink.name == "Ginger Chai")
+            #expect(draft.drink.items.compactMap(\.amount) == [1.75, 0.5])
+            #expect(draft.drink.steps == ["Stir well."])
+            #expect(!draft.isCompleteForSocialSave)
+        }
     }
 }
 #endif

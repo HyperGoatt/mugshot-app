@@ -67,16 +67,31 @@ enum RecipeSourceLoader {
         var confidence: Float = 1
     }
 
+    // Vision sometimes drops the space in a mixed fraction. Only hold
+    // a multi-digit improper fraction if splitting its numerator could
+    // yield a whole number and a nonzero proper fraction.
+    private static func mayBeMixedFraction(_ dose: String) -> Bool {
+        guard dose.contains("/") else { return false }
+        let parts = dose.recipeGroups(#"^(\d{2,4})/(\d{1,3})"#)
+        guard parts.count == 2, let numerator = Int(parts[0]),
+              let denominator = Int(parts[1]), numerator > denominator else { return false }
+        return parts[0].indices.dropFirst().contains { index in
+            guard let remainder = Int(parts[0][index...]) else { return false }
+            return remainder > 0 && remainder < denominator
+        }
+    }
+
     /// Vision sometimes returns a whole column before the next one.
     /// Pair only repeated, aligned ingredient and measure columns in
     /// this image. Preserve reading order everywhere else.
     static func alignedRows(_ boxes: [TextBox]) -> [String] {
         let original = boxes.map(\.text)
         guard (4...128).contains(boxes.count) else { return original }
-        let measure = #"^(?:\d{1,4}(?:[.,/]\d{1,3})?|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])\h*(?:fl\.? oz|oz|ml|g|cups?|tsp|tbsp|shots?|dashes|pinch|drops?|scoops?|pumps?|grams?|ounces?|teaspoons?|tablespoons?)\.?$"#
+        let number = #"(?:\d{1,4}(?:[.,]\d{1,3})?|(?:\d{1,4}\h+)?\d{1,4}/[1-9]\d{0,2}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])"#
+        let measure = "^" + number + #"\h*(?:fl\.? oz|oz|ml|g|cups?|tsp|tbsp|shots?|dash(?:es)?|pinch(?:es)?|drops?|scoops?|pumps?|grams?|ounces?|teaspoons?|tablespoons?)\.?$"#
         let amounts = boxes.indices.filter { boxes[$0].text.recipeContains(measure) }
         guard amounts.count >= 2 else { return original }
-        var pairs: [(amount: Int, label: Int)] = []
+        var pairs: [(amount: Int, label: Int, name: String)] = []
         for index in amounts {
             let amount = boxes[index]
             guard amount.confidence >= 0.5 else { continue }
@@ -86,12 +101,23 @@ enum RecipeSourceLoader {
             }
             guard row.count == 1, let label = row.first else { continue }
             let name = boxes[label]
+            let colon = name.text.hasSuffix(":")
+            let labelText = colon ? String(name.text.dropLast()).recipeTrim : name.text
+            if colon {
+                guard name.box.maxX < amount.box.minX,
+                      !labelText.recipeContains(#"\b(?:steps?|ingredients?|directions|instructions|method|serves?|makes?|yields?|servings?|calories|size|total|nutrition|recipe|weight|volume|net|per|cafe|address|location)\b"#)
+                else { continue }
+            }
             guard name.confidence >= 0.5,
                   name.box.maxX < amount.box.minX || amount.box.maxX < name.box.minX,
-                  name.text.recipeContains(#"^\p{L}[\p{L}\p{M} '’-]{1,52}$"#),
-                  !name.text.recipeContains(#"\b(?:menu|price|order|buy|shop|sale|free|sponsored|follow|off|small|medium|large|step)\b"#),
-                  !SocialRecipeDrafts.isInstruction(name.text) else { continue }
-            pairs.append((index, label))
+                  labelText.recipeContains(#"^\p{L}[\p{L}\p{M} '’-]{1,52}$"#),
+                  !labelText.recipeContains(#"\b(?:menu|price|order|buy|shop|sale|free|sponsored|follow|off|small|medium|large|step)\b"#),
+                  !SocialRecipeDrafts.isInstruction(labelText) else { continue }
+            pairs.append((index, label, labelText))
+        }
+        // A single colon may belong to a section heading.
+        if pairs.filter({ boxes[$0.label].text.hasSuffix(":") }).count == 1 {
+            pairs.removeAll { boxes[$0.label].text.hasSuffix(":") }
         }
         guard pairs.count >= 2, Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
         let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
@@ -110,7 +136,11 @@ enum RecipeSourceLoader {
               aligned(pairs.map { boxes[$0.label].box }) else { return original }
         var lines = original
         for pair in pairs {
-            lines[min(pair.label, pair.amount)] = original[pair.amount] + " " + original[pair.label]
+            // Preserve both fields of an uncertain dose as a raw row for
+            // review. A detached amount may otherwise end up in the method.
+            let dose = original[pair.amount]
+            lines[min(pair.label, pair.amount)] = mayBeMixedFraction(dose)
+                ? pair.name + " | " + dose : dose + " " + pair.name
             lines[max(pair.label, pair.amount)] = ""
         }
         return lines.filter { !$0.isEmpty }

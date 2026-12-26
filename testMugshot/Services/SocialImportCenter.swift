@@ -153,6 +153,16 @@ final class SocialImportCenter: ObservableObject {
         if report.unreadable > 0 { issue = "Some shared posts couldn’t be opened. They’re still on this device." }
     }
 
+    /// A missing preview can use a fallback. A provider that lost its
+    /// owner or was cancelled cannot authorize another operation.
+    private func optionalRead<Value: Sendable>(_ read: @MainActor () async throws -> Value?) async throws -> Value? {
+        do { return try await read() }
+        catch {
+            if SocialTicket.isReadCancellation(error) { throw error }
+            return nil
+        }
+    }
+
     private func resume(owner: LocalAccountScope, inbox: RecipeInbox, key: UUID) async {
         func current() -> Bool { active(owner, key, inbox) }
         func reload() async throws -> RecipeInbox.SocialReport {
@@ -169,10 +179,9 @@ final class SocialImportCenter: ObservableObject {
             // One slow movie should never hold up an already confirmed selection.
             let ordered = report.tickets.filter { $0.media == nil && !$0.checkingConfirmedRecipe } +
                 report.tickets.filter { $0.media != nil || $0.checkingConfirmedRecipe }
-            var mergedPreviews = [UUID: SocialTicket]()
-            for var ticket in ordered {
+            var pending = Array(ordered.reversed())
+            while var ticket = pending.popLast() {
                 guard current() else { return }
-                if let merged = mergedPreviews.removeValue(forKey: ticket.id) { ticket = merged }
                 guard !ticket.isFinished, ticket.action != .linkOnly, !interrupted.contains(ticket.id) else { continue }
                 let id = ticket.id
                 processing.insert(id)
@@ -189,7 +198,7 @@ final class SocialImportCenter: ObservableObject {
                 }
                 do {
                     if ticket.checkingConfirmedRecipe {
-                        let checked = try? await readPost(ticket, inbox, 25, progress)
+                        let checked = try await optionalRead { try await readPost(ticket, inbox, 25, progress) }
                         guard current() else { return }
                         if let checked { ticket = checked }
                         else { ticket.finishConfirmedVideo(nil) }
@@ -203,16 +212,17 @@ final class SocialImportCenter: ObservableObject {
                                 ticket = verified
                             } catch {
                                 guard current() else { return }
+                                if SocialTicket.isReadCancellation(error) { continue }
                                 ticket.interruptRead(error)
                                 // A cold start can announce the same owner twice.
                                 // Never consume the retry on that immediate rescan.
                                 if ticket.waitingForConnection { interrupted.insert(ticket.id) }
                             }
-                        } else if let verified = try? await readPost(ticket, inbox, 40, nil) {
+                        } else if let verified = try await optionalRead({ try await readPost(ticket, inbox, 40, nil) }) {
                             ticket = verified
                         } else {
                             guard current() else { return }
-                            let result = try? await readPreview(link)
+                            let result = try await optionalRead { try await readPreview(link) }
                             guard current() else { return }
                             ticket.finishPreview(result)
                         }
@@ -220,11 +230,20 @@ final class SocialImportCenter: ObservableObject {
                         let saved = try inbox.replaceSocial(ticket)
                         if saved.id != ticket.id {
                             tickets.removeAll { $0.id == ticket.id }
-                            // Joining a short link may strengthen the verdict
-                            // on a caption still waiting in this same scan.
-                            if saved.media == .preview, let index = tickets.firstIndex(where: { $0.id == saved.id }) {
+                            // The other link can now have stricter warnings
+                            // or a completed read. Never fetch its obsolete
+                            // preview again. If it already ran, finish just
+                            // the newly recovered location lookup this pass.
+                            if let index = tickets.firstIndex(where: { $0.id == saved.id }) {
+                                let recovered = tickets[index].media == .preview &&
+                                    saved.media == nil && saved.action == .review
                                 tickets[index] = saved
-                                mergedPreviews[saved.id] = saved
+                                if recovered { interrupted.remove(saved.id) }
+                                if let queued = pending.firstIndex(where: { $0.id == saved.id }) {
+                                    pending[queued] = saved
+                                } else if recovered && saved.needsLookup {
+                                    pending.append(saved)
+                                }
                             }
                             continue
                         }
@@ -256,6 +275,7 @@ final class SocialImportCenter: ObservableObject {
                             ticket.incorporate(reading, suggestions: suggestions)
                         } catch {
                             guard current() else { return }
+                            if SocialTicket.isReadCancellation(error) { continue }
                             ticket.unavailable = true
                             ticket.findings.incomplete = true
                         }
@@ -277,6 +297,7 @@ final class SocialImportCenter: ObservableObject {
                                 ticket.findings.cafes[index].resolve(matches)
                             } catch {
                                 guard current() else { return }
+                                if SocialTicket.isReadCancellation(error) { throw error }
                                 failed = true
                                 issue = "Some locations couldn’t be checked. Try again when you’re connected."
                             }
@@ -292,6 +313,7 @@ final class SocialImportCenter: ObservableObject {
                     if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
                 } catch {
                     guard current() else { return }
+                    if SocialTicket.isReadCancellation(error) { continue }
                     issue = "Some items still need saving. Try again or open the post to review."
                 }
             }

@@ -37,6 +37,7 @@ struct SocialReviewView: View {
     @State private var stage: SocialPostReader.Reading.Stage?
     @State private var initialCaption: SocialTicket?
     @State private var inspectedLocation = false
+    @State private var openedRecipeEditor = false
     @State private var activity: SocialDeviceReader.Activity = .opening
     @State private var feedback = SocialShareFeedback()
     @State private var signs: [String: String] = [:]
@@ -216,6 +217,7 @@ struct SocialReviewView: View {
                                 SocialRecipeCard(recipe: $ticket.findings.recipes.socialItem(recipe),
                                                  excluded: $ticket.excluded,
                                                  reviewed: $ticket.reviewed,
+                                                 openedEditor: $openedRecipeEditor,
                                                  confirmInFooter: ticket.captionForConfirmation?.id == recipe.id ||
                                                     ticket.draftForConfirmation?.id == recipe.id,
                                                  choosing: choosingRecipes,
@@ -739,11 +741,12 @@ struct SocialReviewView: View {
             signs = checked.signs
             stage = checked.stage
             let previousCount = ticket.findings.cafes.count
-            ticket.checkVideo(checked, against: first.ticket, keepOrder: inspectedLocation)
+            ticket.checkVideo(checked, against: first.ticket, keepOrder: inspectedLocation,
+                              keepRecipeCard: openedRecipeEditor)
             feedback.discovery(hasResult: !ticket.findings.isEmpty && !ticket.isFinished)?.play(isEnabled: active)
             if previousCount != ticket.findings.cafes.count || ticket.needsLookup { await lookup() }
         } catch {
-            guard await mayDeliver(activeRead, from: request) else { return }
+            guard await mayDeliver(activeRead, from: request), ticket.retainVerifiedIdentity(from: error) else { return }
             if stage == .caption {
                 ticket.finalReadUnavailable()
                 stage = .partial
@@ -896,6 +899,7 @@ private struct SocialRecipeCard: View {
     @Binding var recipe: RecipeImport
     @Binding var excluded: Set<UUID>
     @Binding var reviewed: Set<UUID>
+    @Binding var openedEditor: Bool
     let confirmInFooter: Bool
     let choosing: Bool
     let showName: Bool
@@ -961,6 +965,7 @@ private struct SocialRecipeCard: View {
                     Spacer()
                     NavigationLink {
                         RecipePortionEditor(part: $recipe.drink)
+                            .onAppear { openedEditor = true }
                     } label: {
                         Text("Edit").font(.subheadline.bold()).frame(minWidth: 44, minHeight: 44)
                     }.accessibilityIdentifier("social.recipe.edit")

@@ -445,7 +445,7 @@ struct SocialPostRequest: Sendable {
             guard ticket.sharedReadSession == nil,
                   (!ticket.checkingConfirmedRecipe && ticket.media == nil) || ticket.readOnDevice == true else { return nil }
             reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing,
-                                            matching: ticket.findings.credit, progress: progress)
+                                            matching: ticket.findings.credit, attempt: ticket, progress: progress)
         case .paired(let reader):
             guard ticket.readOnDevice == nil, inbox.reader(owner: owner) == reader else {
                 throw RecipeImportError.changedAccount

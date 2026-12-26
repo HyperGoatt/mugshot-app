@@ -4,6 +4,84 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Review drink portions and homemade preparations together
+
+- [Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
+  checks a short list for unmeasured ingredients and ranges. Leave
+  ambiguous amounts for review, including a quantity written as
+  two alternatives. A complete caption can still be confirmed early.
+- Keep resting and cooling instructions with the relevant preparation.
+  If two clearly separated cards each have their own method, keep
+  them separate for review. An introductory title can push a batch
+  heading into the ingredient list. Check the other cards before
+  deciding whether a drink is complete.
+- Update an unchanged preview if the full reading includes exactly
+  the same preparation in a drink. Preserve edits and choices.
+- Read city-first recommendations and the heading above a cafe tour.
+  Keep spoken stop labels apart from the town. A menu or product
+  mention can look like a place and still requires care.
+
+## 2026-12-26 — Check the whole reading before saving
+
+- [Build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55)
+  keeps complete sentences in long speech segments. Check for a request to
+  keep a location private or a warning about the use of a mixture before
+  selecting material for matching.
+- Keep opening hours separate from a cafe's name and town. A creator who
+  skipped a meal can still have visited the shop. Keep explicit visit
+  clues available beside a recipe. Reuse identical directory searches
+  during the same read, checking each branch independently.
+- Show discrepancies between an ingredient list and a creator's correction
+  for review. Check for measured serving instructions inside a batch and
+  references between otherwise separate drinks.
+- Resolve pending shares of the same verified post in either arrival
+  order. A timeout should not erase a successful result. Keep the
+  original request and respect restrictions from both shares.
+
+## 2026-12-26 — Keep useful details when a shared post is incomplete
+
+- [Build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54)
+  keeps the spoken words from a timed cue with a speaker or language
+  label. An unreadable advertised track can hide a correction. Keep
+  the draft for review.
+- Check a slide's own description even when the album repeats its
+  introduction. Preserve an independent measured caption when a photo
+  fails. A later successful read of the same post can recover details
+  for a pending share without clearing either share's restrictions.
+- Stop a canceled directory search or read without rewriting the
+  pending entry or continuing into the next request.
+- Read aligned name and amount columns with repeated label punctuation.
+  A space lost inside a mixed fraction can change the dose. Leave that
+  value for review. Check a preparation and its measured use separately
+  even when the dose comes just before the serving heading.
+- A syrup preview can become one drink with its syrup linked when the
+  full recipe matches exactly. Keep a personal edit or open editor in
+  place and leave the second copy unselected.
+- Look for untagged visits on short title cards, in a review or in an
+  unnumbered tour. Keep a city and its individual districts separate.
+  A route heading alone cannot select a branch.
+
+## 2026-12-26 — Match recipe cards and cafe addresses across a shared post
+
+- [Build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53)
+  can recover a repeated ingredient and amount layout, consecutive
+  instructions in photo descriptions, and a separately measured
+  serving that uses a homemade preparation. An explicit correction
+  can require review even when it supplies no new amount.
+- Keep numbered cafe addresses out of drink amounts. A later card can
+  refine the right stop without choosing a branch. Automatic Maps
+  searches use name and locality. Compare the street on the phone.
+- Keep the creator and verified post on a failed transfer. Check the
+  same post on retry. A measured list without a method, an incomplete
+  transcript or a linked preparation from different sources can stay
+  in private review.
+- Build 53 passed 817 iOS tests and 31 companion checks. Ten
+  Simulator share checks covered nine public links, relaunch,
+  duplicate handling and a tour that expanded from two to 16
+  suggestions in review. A new 36-post offline check found complete
+  results in seven of 30 relevant posts. Untagged locations and
+  separating a homemade preparation from its use were weak.
+
 ## 2026-12-26 — Keep each preparation with its own ingredient list
 
 - [Build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52)

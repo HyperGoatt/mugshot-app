@@ -167,10 +167,10 @@ enum SocialVisualEvidence {
 
     /// Some senders flatten bullet lists into one line. Only recover an
     /// explicitly titled drink with separate amounts and preparation steps.
-    static func compactDrink(_ input: String) -> [String]? {
+    static func compactDrink(_ input: String) -> (lines: [String], skipped: Bool)? {
         guard SocialRecipeDrafts.canUseFormattedCaption(input) else { return nil }
         let body = input.prefix { $0 != "#" }
-        let pieces = body.split(maxSplits: 65) { $0 == "*" || $0 == "•" }
+        let pieces = body.split(maxSplits: 65) { $0 == "*" || $0 == "•" || $0 == "∙" || $0 == "·" }
         guard (4...65).contains(pieces.count), let first = pieces.first else { return nil }
         let title = #"^([\p{L}][\p{L}0-9 '&’-]{0,72}\b(?:latte|cold brew|cappuccino|matcha|mocha|coffee|tea)\s*:)$"#
         let intro = String(first).recipeTrim
@@ -181,11 +181,24 @@ enum SocialVisualEvidence {
         guard let drink = wholeIntro.recipeGroups(repeated).first.map({ $0 + ":" }) ??
                 heading.recipeGroups(title).first else { return nil }
         var rows = [drink]
+        var skipped = false
+        var detachedNumber = false
         for item in pieces.dropFirst() {
             var row = String(item).recipeTrim
             guard row.count <= 512,
                   !row.recipeContains(#"\b(?:latte|cold brew|cappuccino|matcha|mocha|coffee|tea)\s*:$"#)
             else { return nil }
+            // A dot can be a decimal point and a star can mean
+            // multiplication. Never take only the right-hand dose.
+            if row.recipeContains(#"^[\d.,/½¼¾⅓⅔⅛⅜⅝⅞]+$"#) {
+                detachedNumber = true
+                skipped = true
+                continue
+            }
+            if detachedNumber {
+                detachedNumber = false
+                if row.recipeContains(#"^[\d½¼¾⅓⅔⅛⅜⅝⅞]"#) { continue }
+            }
             if let batch = row.recipeGroups(#"(Homemade\s+[\p{L}0-9 '&’-]{1,62}\b(?:mix|syrup|foam|sauce|concentrate)\s*:)$"#).first {
                 let previous = String(row.dropLast(batch.count)).recipeTrim
                 if !previous.isEmpty { rows.append("* " + previous) }
@@ -195,7 +208,7 @@ enum SocialVisualEvidence {
             row = row.replacingOccurrences(of: #"(?i)(?:\s*Enjoy!|\s+#\S+.*)$"#, with: "", options: .regularExpression)
             if !row.isEmpty { rows.append("* " + row) }
         }
-        guard var result = interleaved(rows) else { return nil }
+        guard var result = interleaved(rows, skipped: { skipped = true }) else { return nil }
         // Only an explicit statement about equipment immediately before
         // the repeated heading. A negation or a brand mention is not a tool.
         let preface = String(intro.dropLast(drink.count)).recipeTrim
@@ -203,7 +216,7 @@ enum SocialVisualEvidence {
         if let tool {
             result.insert("Equipment: " + tool.prefix(1).uppercased() + tool.dropFirst(), at: 1)
         }
-        return result
+        return (result, skipped)
     }
 
     /// Keep a city and names only when a coffee heading is followed by
@@ -246,9 +259,45 @@ enum SocialVisualEvidence {
         return (2...24).contains(results.count) ? results : []
     }
 
+    private static func interfaceRow(_ line: String) -> Bool {
+        isInterfaceLabel(line) || line.recipeContains(#"^(?:#|@|find related content|search$|add comment|https?://)"#)
+    }
+
+    /// A scrolling card is one document only when the bottom of each
+    /// view actually reappears at the top of the next. A repeated prompt
+    /// or one matching ingredient is insufficient. Do not fold decimal
+    /// separators, strip punctuation or join speech to a visible row.
+    static func scrollingCard(_ frames: [SocialEvidence]) -> [String]? {
+        guard (2...SocialEvidence.blockLimit).contains(frames.count) else { return nil }
+        var lines = [String]()
+        var previous: Int?
+        var advanced = false
+        for frame in frames {
+            guard frame.kind == .frame, frame.position >= 0, frame.text.utf8.count <= 3200 else { return nil }
+            let rows = frame.text.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
+                .filter { !$0.isEmpty && !interfaceRow($0) }
+            guard rows.count >= 2, rows.allSatisfy({ $0.count <= 512 }) else { return nil }
+            if let prior = previous {
+                guard frame.position >= prior, frame.position - prior <= 10 else { return nil }
+                let limit = min(rows.count, lines.count)
+                guard let overlap = (2...limit).reversed().first(where: { lines.suffix($0).elementsEqual(rows.prefix($0)) }),
+                      Set(rows.prefix(overlap)).count >= 2,
+                      rows.prefix(overlap).contains(where: {
+                          let row = $0.replacingOccurrences(of: #"^[*•–-]\s*"#, with: "", options: .regularExpression)
+                          return SocialRecipeDrafts.beginsMeasurement(row) && row.contains(where: \.isLetter)
+                      }) else { return nil }
+                advanced = advanced || rows.count > overlap
+                lines += rows.dropFirst(overlap)
+            } else { lines = rows }
+            guard lines.count <= 512 else { return nil }
+            previous = frame.position
+        }
+        return advanced ? interleaved(lines) : nil
+    }
+
     /// A scrolling caption can interleave instructions, ingredients, reuse
     /// amounts and a separate batch. Preserve original numerical spellings.
-    static func interleaved(_ input: [String]) -> [String]? {
+    static func interleaved(_ input: [String], skipped: (() -> Void)? = nil) -> [String]? {
         let title = #"^[\p{L}][\p{L}0-9 '&’-]{0,72}\b(?:latte|cold brew|cappuccino|matcha|mocha|coffee|tea)\s*:$"#
         guard let start = input.firstIndex(where: { $0.recipeContains(title) }) else { return nil }
         var section = Section(header: String(input[start].dropLast()))
@@ -256,7 +305,7 @@ enum SocialVisualEvidence {
         var rows = [String]()
         for raw in input.dropFirst(start + 1) where raw.count <= 512 {
             if raw.recipeContains(title) { return nil } // Avoid merging different recipes.
-            if isInterfaceLabel(raw) || raw.recipeContains(#"^(?:#|@|find related content|search$|add comment|https?://)"#) { continue }
+            if interfaceRow(raw) { continue }
             let bullet = raw.recipeContains(#"^[*•–-]"#)
             let line = raw.replacingOccurrences(of: #"^[*•–-]\s*"#, with: "", options: .regularExpression)
             if !bullet, let last = rows.last,
@@ -280,7 +329,8 @@ enum SocialVisualEvidence {
                 section.yield = "Makes " + amount
                 row = String(row.prefix(while: { $0 != "(" })).recipeTrim
             }
-            if row.recipeContains(#"^(?:meanwhile,?\s+)?(?:brew|pull|mix|stir|give|pour|whisk|shake|add|froth|fill|combine|heat|blend)\b"#) {
+            let command = row.replacingOccurrences(of: #"(?i)^meanwhile,?\s+"#, with: "", options: .regularExpression)
+            if SocialRecipeDrafts.isInstruction(command) || command.recipeContains(#"^give\b"#) {
                 section.steps.append(row)
                 if row.recipeContains(#"\bdouble shot of espresso\b"#) {
                     section.ingredients.append("2 shots espresso")
@@ -293,8 +343,13 @@ enum SocialVisualEvidence {
             }
             let variation = row.recipeGroups(#"^(.+?)\s+\((?:use\s+)?([0-9½¼¾].*(?:milder|sweeter|stronger|optional|less sweet).*)\):?$"#)
             if variation.count == 2 { row = variation[0] + " (" + variation[1] + ")" }
-            if row.recipeContains(#"^(?:[0-9½¼¾⅓⅔⅛]|a pinch of |ice\b|double espresso)"#),
-               !section.ingredients.contains(where: { $0.ingredientKey == row.ingredientKey }) {
+            if skipped != nil, interfaceRow(row) || row.recipeContains(#"^(?:ingredients?|steps|method|instructions|directions):?$"#) { continue }
+            guard row.recipeContains(#"^(?:[0-9½¼¾⅓⅔⅛⅜⅝⅞]|a pinch of |ice\b|double espresso)"#) ||
+                    (skipped != nil && SocialRecipeDrafts.compactPortion(row) != nil) else {
+                skipped?()
+                continue
+            }
+            if !section.ingredients.contains(where: { $0.ingredientKey == row.ingredientKey }) {
                 section.ingredients.append(row)
             }
         }

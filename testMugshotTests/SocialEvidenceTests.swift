@@ -7,6 +7,143 @@ import Testing
 struct SocialEvidenceTests {
     private let source = "https://www.tiktok.com/@example/video/000123"
 
+    @Test func explicitDoseCorrectionsKeepTheWrittenQuantityAndRequireReview() throws {
+        let caption = "Recipe: Wild Honey Tea\n140 ml green tea\n2 tsp honey\n1 shot espresso\nStir over ice."
+        let clues: [(SocialEvidence, String)] = [
+            (.init(kind: .speech, position: 24, text: "Sorry, I meant three tablespoons of honey, not two teaspoons."), "3 tbsp"),
+            (.init(kind: .speech, position: 12, text: "Honey should be 1/2 tsp, not 2.", channel: .timed), "0.5 tsp"),
+            (.init(kind: .frame, position: 6, text: "Correction! Honey = 3 tsp. Follow @test_account"), "3 tsp"),
+            (.init(kind: .slide, position: 2, text: "Use 4 ml of honey instead of 2 tsp."), "4 ml")
+        ]
+        for (clue, replacement) in clues {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [clue])
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.filter { $0.name == "honey" }.map(\.quantity) == ["2 tsp"])
+            #expect(draft.warnings.contains("Check honey. The post mentions 2 tsp and \(replacement)."))
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            let data = try JSONEncoder().encode(ticket)
+            #expect(!String(decoding: data, as: UTF8.self).contains("test_account"))
+            let reopened = try JSONDecoder().decode(SocialTicket.self, from: data)
+            #expect(reopened.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @Test func unitCorrectionsDoNotGuessAmountsOrChangeAgreement() throws {
+        let card = "Recipe: Wild Honey Tea\n140 ml green tea\n2 tsp honey\n1 shot espresso\nStir over ice."
+        func read(_ words: String) -> SocialFindings {
+            SocialReader.read(source: source, caption: card, supplemental: [
+                .init(kind: .speech, position: 25, text: words)
+            ])
+        }
+        let vague = read("I meant tablespoons, not teaspoons of honey.")
+        let draft = try #require(vague.recipes.first)
+        #expect(draft.warnings.contains { $0.contains("honey") && $0.contains("2 tsp") && $0.contains("tbsp") })
+        #expect(!draft.warnings.contains { $0.contains("2 tbsp") })
+        #expect(SocialTicket(owner: "guest", source: source, findings: vague).draftForConfirmation == nil)
+        let baseline = try #require(read("Stir well.").recipes.first)
+        for words in ["Actually, use two teaspoons of honey.", "Use 2 tsp honey, not agave.",
+                      "Actually 2 tsp honey, not 3 tsp.", "The honey comes in a 500 g bottle, not 400 g.",
+                      "I meant 3 minutes, not 2.", "We corrected the opening hours."] {
+            let result = try #require(read(words).recipes.first)
+            #expect(result.warnings == baseline.warnings, "\(words)")
+        }
+    }
+
+    @Test func aSharedDoseCannotTransferACorrectionToAnotherDrink() throws {
+        let caption = "Recipe: Garden Latte\n140 ml milk\n8 ml sage syrup\nStir over ice.\n" +
+            "Recipe: Orchard Tea\n140 ml black tea\n8 ml lemon juice\nStir well."
+        let result = SocialReader.read(source: source, caption: caption, supplemental: [
+            .init(kind: .speech, position: 21, text: "I meant 12 ml sage syrup, not 8 ml.")
+        ])
+        let latte = try #require(result.recipes.first { $0.drink.name == "Garden Latte" })
+        let tea = try #require(result.recipes.first { $0.drink.name == "Orchard Tea" })
+        #expect(latte.warnings.contains { $0.contains("8 ml") && $0.contains("12 ml") && $0.contains("sage syrup") })
+        #expect(!tea.warnings.contains { $0.contains("12 ml") })
+    }
+
+    @Test func aLateAlbumDescriptionCanDisputeAnEarlierCardWithoutMovingItsRows() throws {
+        let card = "Recipe: Garden Latte\n170 ml oat milk\n8 ml sage syrup\n1 shot espresso\nStir over ice."
+        var result = SocialReader.read(source: source, caption: card)
+        let before = try #require(result.recipes.first)
+        let later = SocialEvidence(kind: .slide, position: 3, text: "Sage syrup should read twelve milliliters, not 8.")
+        SocialRecipeDrafts.checkReadings(in: &result, evidence: [later, later])
+        let draft = try #require(result.recipes.first)
+        #expect(draft.id == before.id && draft.drink == before.drink)
+        #expect(draft.warnings.filter { $0.contains("8 ml") && $0.contains("12 ml") && $0.contains("sage syrup") }.count == 1)
+        #expect(result.draftSource == nil && result.captionRecipe == nil)
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func unnamedCorrectionsCannotChooseBetweenIdenticalDoses() throws {
+        let card = "Recipe: Orchard Tea\n140 ml black tea\n2 tsp honey\n2 tsp lemon juice\nStir over ice."
+        let result = SocialReader.read(source: source, caption: card, supplemental: [
+            .init(kind: .frame, position: 16, text: "Correction: 3 tsp instead of 2 tsp.")
+        ])
+        let draft = try #require(result.recipes.first)
+        #expect(draft.warnings.contains { $0.contains("correction") })
+        #expect(!draft.warnings.contains { $0.contains("honey") || $0.contains("lemon juice") })
+        #expect(result.draftSource == nil && result.captionRecipe == nil)
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func unitlessCorrectionsMustNotCopyUnrelatedNumbersIntoAWarning() throws {
+        let caption = "Recipe: Spruce Tea\n180 ml black tea\n2 tsp honey\nStir over ice."
+        for text in ["Honey is wrong. Make that 7401234000, not 2 tsp.",
+                     "Edit: the honey amount is wrong. Make that 740-123-4000, not 2 tsp."] {
+            var result = SocialReader.read(source: source, caption: caption)
+            SocialReader.checkCorrections(in: &result, evidence: [
+                .init(kind: .frame, position: 4, text: text)
+            ])
+            let draft = try #require(result.recipes.first)
+            #expect(!draft.warnings.contains { $0.contains("740") })
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func longNarrationRetainsCompleteSentencesWithoutSplittingDosesOrLosingTheEnd() throws {
+        let intro = String(repeating: "The weather was lovely. ", count: 42)
+        let visit = "We visited Winter Quill Coffee in Fairborne."
+        let drink = "Let's make a maple latte. Start with two shots of espresso. Add 14.5 ml maple syrup. Pour in 125 ml milk. Stir over ice."
+        for (position, words) in [(3, intro + visit), (19, visit + " " + intro), (32, intro + visit + " " + intro)] {
+            let script = SocialPostEvidence(caption: "", media: [
+                .init(kind: .speech, position: position, text: words)
+            ], cues: [])
+            #expect(script.blocks.allSatisfy { $0.position == position && $0.channel == .spoken })
+            let place = SocialCafeTag.locationClue(nil, caption: "", evidence: script.blocks)
+            #expect(place?.query == "Winter Quill Coffee, Fairborne")
+        }
+        for words in [intro + drink, drink + " " + intro, intro + drink + " " + intro] {
+            let script = SocialPostEvidence(caption: "", media: [
+                .init(kind: .speech, position: 4, text: words)
+            ], cues: [])
+            let result = SocialReader.read(source: source, caption: "", supplemental: script.blocks)
+            let recipe = try #require(result.recipes.first)
+            #expect(recipe.drink.items.map(\.amount) == [2, 14.5, 125])
+            #expect(!recipe.isCompleteForSocialSave)
+            #expect(!recipe.drink.items.contains { $0.name.contains("weather") })
+        }
+        let long = String(repeating: "x", count: 1500)
+        let discarded = SocialPostEvidence(caption: "", media: [.init(kind: .speech, position: 0, text: long)], cues: [])
+        #expect(discarded.blocks.isEmpty && discarded.truncated)
+    }
+
+    @Test func repeatedWordsCannotStripAnIndependentTranscriptOfItsOwnTitle() {
+        let heading = SocialEvidence(kind: .speech, position: 1, text: "Ginger Cloud Tea")
+        let direction = SocialEvidence(kind: .speech, position: 7, text: "Pour 10 ml ginger syrup over 150 ml tea.")
+        let observed = SocialPostEvidence(caption: "", media: [heading, heading, direction], cues: [heading])
+        #expect(observed.blocks.filter { $0.channel == .timed }.map(\.text) == [heading.text])
+        #expect(observed.blocks.filter { $0.channel == .spoken }.map(\.text) == [heading.text, direction.text])
+        #expect(!observed.truncated)
+        let both = SocialPostEvidence(caption: "", media: [heading, direction], cues: [heading, direction])
+        let result = SocialReader.read(source: source, caption: "", supplemental: both.blocks)
+        #expect(result.recipes.count == 1)
+        #expect(result.recipes.first?.drink.items.compactMap(\.amount) == [10, 150])
+        #expect(result.recipes.first?.drink.steps.count == 1)
+    }
+
     @Test func strayProseAndUnmeasuredSectionHeadingsCannotBecomeAutomaticIngredients() throws {
         let base = RecipeImport(source: source, drink: .init(name: "Cherry Spritz",
             items: [.parse("30 ml cherry juice"), .parse("140 ml soda water")], steps: ["Shake gently."]))
@@ -809,6 +946,23 @@ struct SocialEvidenceTests {
         #expect(display?.query == "The Wild Fig, Hill Bay")
     }
 
+    @Test func displayTitlesRequireBothAVisitAndTheSameTaggedTown() throws {
+        let town = "Grove Ferry"
+        for title in ["Open Window Books", "Ochre Twig", "The Silver Mill"] {
+            let sentence = "Coffee at @\(title) in \(town)."
+            let place = try #require(SocialCafeTag.cityClue(town, caption: sentence, evidence: []))
+            #expect(place.directoryQuery == "\(title), \(town)" && place.chosen == nil)
+            for other in [nil, "Another Valley"] {
+                #expect(SocialCafeTag.locationClue(other, caption: sentence, evidence: []) == nil)
+            }
+            for text in ["Coffee at @\(title.replacingOccurrences(of: " ", with: "_")) in \(town).",
+                         "Coffee at @\(title.replacingOccurrences(of: " ", with: "")) in \(town).",
+                         "Thanks to @\(title) in \(town).", "@Friend \(title) Coffee"] {
+                #expect(SocialCafeTag.cityClue(town, caption: text, evidence: []) == nil, "\(text)")
+            }
+        }
+    }
+
     @Test func localityAliasesAreForGeographyAloneAndDoNotChangeTheListing() throws {
         let poi = ["name": "St. Anselm", "ttTypeNameTiny": "County", "category": "Place and Address",
                    "address": "Region, Country", "city": ""]
@@ -1265,8 +1419,61 @@ struct SocialEvidenceTests {
         var backup = SocialCafe(name: "Snowcap", city: "Lime Bay")
         backup.tag = .init(street: "440 Willow Road", district: "", alternateName: "Text (555) 023-0192")
         _ = try? await SocialMapLookup.matches(for: backup) { sent.append($0); return [] }
-        #expect(sent == ["Snowcap, 440 Willow Road, Lime Bay"])
+        #expect(sent == ["Snowcap, Lime Bay"])
     }
 
+    @MainActor @Test func automaticListingRequestsKeepTheStreetLocalThroughAlternateNames() async throws {
+        var shop = SocialCafe(name: "Delta Coffee", city: "Lime Bay", area: "Old Town")
+        shop.tag = .init(street: "19 Bay Lane", district: "Old Town", alternateName: "Delta")
+        let right = SocialMapPlace(id: "right", name: "Delta", address: "19 Bay Ln, Old Town, Lime Bay",
+                                   latitude: 42, longitude: -83, coffeeCategory: true, locality: "Lime Bay", district: "Old Town")
+        var other = right
+        other.id = "wrong"
+        other.address = "119 Bay Lane, Old Town, Lime Bay"
+        var requests = [String]()
+        let matches = try await SocialMapLookup.matches(for: shop) {
+            requests.append($0)
+            return requests.count == 1 ? [other] : [other, right]
+        }
+        #expect(requests == ["Delta Coffee, Old Town, Lime Bay", "Delta, Old Town, Lime Bay"])
+        #expect(matches == [right])
+        #expect(shop.query == "Delta Coffee, 19 Bay Lane, Old Town, Lime Bay")
+        #expect(shop.selectedID == nil)
+    }
+
+    @Test func everyFramePreservesAParagraphBreakBeforeASeparateAddress() {
+        let fixture = "Cafe Longshore\n \n\n11 Scale Road, Fern Glen"
+        let observed = SocialPostEvidence(caption: "", media: [
+            .init(kind: .frame, position: 14, text: fixture),
+            .init(kind: .frame, position: 16, text: "Cafe Longshore\n11 Scale Road, Fern Glen")
+        ], cues: [])
+        #expect(observed.blocks.map(\.text) == ["Cafe Longshore\n\n11 Scale Road, Fern Glen",
+                                               "Cafe Longshore\n11 Scale Road, Fern Glen"])
+    }
+
+    @MainActor @Test func automaticLookupsRejectStreetFragmentsInNameOrLocalityAndKeepNumberedShops() async throws {
+        let stale = [
+            SocialCafe(name: "120 19th Avenue", city: "Midway"),
+            SocialCafe(name: "Calle Granada 12", city: "Midway"),
+            SocialCafe(name: "Basin Coffee, 39 Service Court", city: "Midway"),
+            SocialCafe(name: "Basin Coffee", city: "Midway", area: "39 Service Court"),
+            SocialCafe(name: "Basin Coffee", city: "Rue du Soleil 8"),
+            SocialCafe(name: "Basin Coffee", city: "Midway", area: "my home address")
+        ]
+        var sent = [String]()
+        for shop in stale {
+            _ = try? await SocialMapLookup.matches(for: shop) {
+                sent.append($0)
+                return []
+            }
+        }
+        #expect(sent.isEmpty)
+        let legitimate = SocialCafe(name: "Room 52 Coffee", city: "Midway", area: "District 8")
+        _ = try await SocialMapLookup.matches(for: legitimate) {
+            sent.append($0)
+            return []
+        }
+        #expect(sent == ["Room 52 Coffee, District 8, Midway"])
+    }
 }
 #endif

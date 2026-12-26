@@ -2806,5 +2806,819 @@ struct SocialRecipeDraftTests {
         #expect(SocialPhotoRecipes.read("Vanilla Latte", slides: Array(repeating: assembled[0], count: 12)).isEmpty)
         #expect(SocialRecipeDrafts.read(source: source, caption: String(repeating: "x", count: 8193), evidence: []) == nil)
     }
+
+    @Test func aFlattenedPreparationKeepsItsOwnIngredientsAndMethod() throws {
+        let rows = [
+            "Spring Garden Tea", "Amber Bloom:", "125 ml water", "12 g jasmine",
+            "Steep the jasmine for five minutes.", "For the drink:",
+            "1½ tsp Amber Bloom", "150 ml lemonade", "Shake over ice."
+        ]
+        for separator in ["; ", " • ", "\n"] {
+            let result = SocialReader.read(source: source, caption: rows.joined(separator: separator))
+            #expect(result.recipes.count == 1)
+            let draft = try #require(result.recipes.first)
+            let batch = try #require(draft.selected.first)
+            #expect(batch.name == "Amber Bloom")
+            #expect(batch.items.map(\.name) == ["water", "jasmine"])
+            #expect(batch.items.map(\.amount) == [125, 12])
+            #expect(batch.steps == [rows[4]])
+            #expect(draft.drink.steps == [rows[8]])
+            #expect(draft.drink.items.map(\.name) == ["Amber Bloom", "lemonade"])
+            #expect(draft.drink.items.first?.componentID == batch.id)
+            #expect(draft.drink.items.first?.amount == 1.5)
+            #expect(draft.drink.items.first?.unit == "tsp")
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func aSpokenIntroductionNamesOnlyTheStatedMeasuredPreparation() throws {
+        let serving = "Peach Cold Brew\n15 ml Heather Gold\n100 ml cold brew\nStir gently."
+        let instruction = "Mix 30 g sugar with 90 ml peach juice."
+        for opening in ["To prepare the Heather Gold, ", "Make the Heather Gold: ", "For my Heather Gold, "] {
+            let audio = SocialEvidence(kind: .speech, position: 1, text: opening + instruction)
+            let result = SocialReader.read(source: source, caption: serving, supplemental: [audio])
+            let draft = try #require(result.recipes.first)
+            let batch = try #require(draft.selected.first)
+            #expect(batch.name == "Heather Gold")
+            #expect(batch.steps == [instruction])
+            #expect(batch.items.map(\.amount) == [30, 90])
+            #expect(draft.drink.items.map(\.amount) == [15, 100])
+            #expect(draft.drink.items.first?.componentID == batch.id)
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func aUniqueDrinkCoverCanNameAnEntireServingOnAnotherTrack() throws {
+        let preparation = "Blue Orchard\n200 ml pear juice\n12 g lavender\nSimmer for six minutes."
+        let serving = "25 ml Blue Orchard\n2 shots espresso\nStir well."
+        for kind in [SocialEvidence.Kind.speech, .frame] {
+            let evidence: [SocialEvidence] = [
+                .init(kind: kind, position: 2, text: preparation),
+                .init(kind: kind == .frame ? .speech : .frame, position: 6, text: serving)
+            ]
+            let result = SocialReader.read(source: source, caption: "Dawn Espresso", supplemental: evidence)
+            #expect(result.recipes.count == 1)
+            let draft = try #require(result.recipes.first)
+            let batch = try #require(draft.selected.first)
+            #expect(draft.drink.name == "Dawn Espresso")
+            #expect(draft.drink.items.map(\.amount) == [25, 2])
+            #expect(batch.items.map(\.amount) == [200, 12])
+            #expect(batch.steps == ["Simmer for six minutes."])
+            #expect(draft.drink.items.first?.componentID == batch.id)
+            #expect(draft.drink.steps == ["Stir well."])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func decorativeSectionsDoNotSupplyMissingValuesOrReplaceQualifiers() {
+        let serving = "Elder Tea\n8 ml Orchid Cloud\n140 ml tea\nShake over ice."
+        let directions = "Whisk 16 g sugar with 130 ml cream."
+        for cue in [
+            "To make the Vanilla Orchid Cloud, " + directions,
+            "To prepare the Orchid Cloud, whisk the sugar and cream.",
+            "To make a sauce, " + directions,
+            "Orchid Cloud: 8 ml; 16 g sugar; 130 ml cream; Whisk until fluffy.",
+            directions + " Try it with Orchid Cloud."
+        ] {
+            let result = SocialReader.read(source: source, caption: serving, supplemental: [
+                .init(kind: .speech, position: 3, text: cue)
+            ])
+            #expect(result.recipes.flatMap(\.selected).isEmpty)
+        }
+        let conflict = SocialReader.read(source: source, caption: serving, supplemental: [
+            .init(kind: .frame, position: 1, text: "Orchid Cloud • 130 ml cream • 15 g sugar • Whisk together."),
+            .init(kind: .speech, position: 3, text: "To prepare the Orchid Cloud, " + directions)
+        ])
+        #expect(conflict.recipes.flatMap(\.selected).isEmpty)
+        #expect(conflict.recipes.first?.isCompleteForSocialSave == false)
+        #expect(conflict.recipes.flatMap(\.warnings).contains { $0.contains("15") && $0.contains("16") })
+    }
+
+    @Test func aTitledServingListCanReferenceACompleteBatchWithoutTakingItsSteps() throws {
+        let cover = "Bergamot Cold Brew"
+        let batch = "Copper Mist\n1 tbsp orange zest\n75 ml water\nSteep for ten minutes."
+        let serving = "10 ml Copper Mist\n120 ml coffee"
+        let result = SocialReader.read(source: source, caption: cover + "\n" + serving,
+                                       supplemental: [.init(kind: .frame, position: 2, text: batch)])
+        let draft = try #require(result.recipes.first)
+        let preparation = try #require(draft.selected.first)
+        #expect(draft.drink.items.map(\.name) == ["Copper Mist", "coffee"])
+        #expect(draft.drink.items.first?.componentID == preparation.id)
+        #expect(draft.drink.steps.isEmpty)
+        #expect(preparation.steps == ["Steep for ten minutes."])
+        #expect(!draft.isCompleteForSocialSave)
+        #expect(!draft.warnings.isEmpty)
+
+        let incomplete = SocialReader.read(source: source, caption: cover + "\n" + serving,
+                                           supplemental: [.init(kind: .frame, position: 2, text:
+                                            "Copper Mist\n1 tbsp orange zest\n75 ml water")])
+        #expect(incomplete.recipes.flatMap(\.selected).isEmpty)
+    }
+
+    @Test func anOpeningTitleCanScopeACompleteServingButALateSuggestionCannot() throws {
+        let name = "Iced Night Tea"
+        let batch = "Blue Marble\n55 g grapes\n50 ml water\nBlend until smooth."
+        let method = "Add 12 ml Blue Marble to 1 cup black tea."
+        for time in [0, 24] {
+            let result = SocialReader.read(source: source, caption: batch, supplemental: [
+                .init(kind: .frame, position: time, text: name),
+                .init(kind: .speech, position: 5, text: method)
+            ])
+            if time == 0 {
+                let draft = try #require(result.recipes.first)
+                let preparation = try #require(draft.selected.first)
+                #expect(draft.drink.name == name)
+                #expect(draft.drink.items.map(\.amount) == [12, 1])
+                #expect(draft.drink.items.first?.componentID == preparation.id)
+                #expect(draft.drink.steps == [method])
+                #expect(!draft.isCompleteForSocialSave)
+            } else {
+                #expect(result.recipes.flatMap(\.selected).isEmpty)
+            }
+        }
+    }
+
+    @Test func anInlineHeadingCannotLinkANewScopeWithoutAStatedBeverageDose() throws {
+        let rows = [
+            "Brook Latte", "To make Juniper Drift, mix 1 tsp juniper and 2 tbsp honey.",
+            "To serve:", "8 ml Juniper Drift", "120 ml milk", "Pour over ice."
+        ]
+        let result = SocialReader.read(source: source, caption: rows.joined(separator: "\n"))
+        let draft = try #require(result.recipes.first)
+        let batch = try #require(draft.selected.first)
+        #expect(batch.items.map(\.name) == ["juniper", "honey"])
+        #expect(batch.steps == ["mix 1 tsp juniper and 2 tbsp honey."])
+        #expect(draft.drink.items.map(\.amount) == [8, 120])
+        #expect(draft.drink.steps == ["Pour over ice."])
+        #expect(!draft.isCompleteForSocialSave)
+        for reference in ["Juniper Drift", "1–3 tsp Juniper Drift", "8 ml toasted Juniper Drift"] {
+            var changed = rows
+            changed[3] = reference
+            let uncertain = SocialReader.read(source: source, caption: changed.joined(separator: "\n"))
+            #expect(uncertain.recipes.flatMap(\.selected).isEmpty)
+        }
+    }
+
+    @Test func measuredTargetsInAdditionsPreserveTheRangeAndItsOwnRecipe() throws {
+        let base = "Pine Soda\nEarth Swirl\n8 g pine tips\n125 ml water\nSteep, then strain.\nFor the drink:\n"
+        let method = "Add ½ tbsp Earth Swirl to 225 ml seltzer."
+        let result = SocialReader.read(source: source, caption: base + method)
+        let draft = try #require(result.recipes.first)
+        let batch = try #require(draft.selected.first)
+        #expect(draft.drink.items.map(\.name) == ["Earth Swirl", "seltzer"])
+        #expect(draft.drink.items.map(\.amount) == [0.5, 225])
+        #expect(draft.drink.steps == [method])
+        #expect(batch.items.map(\.amount) == [8, 125])
+        #expect(!draft.isCompleteForSocialSave)
+        let uncertain = SocialReader.read(source: source, caption: base + "Add 1 to 2 tbsp Earth Swirl to 225 ml seltzer.")
+        #expect(uncertain.recipes.flatMap(\.selected).isEmpty)
+        // A vessel label next to another amount is not a second dose.
+        let ambiguous = (base + method).replacingOccurrences(of: "Earth Swirl", with: "Sea Glass")
+        let vessel = SocialReader.read(source: source, caption: ambiguous)
+        #expect(vessel.recipes.flatMap(\.selected).isEmpty)
+        #expect(!vessel.recipes.flatMap(\.drink.items).contains { $0.name.lowercased().hasSuffix(" to") })
+    }
+
+    @Test func aRepeatedDrinkHeadingMayScopeDirectionsForAnOtherwiseMeasuredList() throws {
+        let title = "Lime Coffee"
+        let caption = title + "\n2 tbsp Bright Veil\n100 ml espresso"
+        let batch = "Bright Veil\n12 g zest\n100 ml honey\nBlend well."
+        let method = "Stir the Bright Veil and espresso over ice."
+        for heading in [title, "Iced Tea"] {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [
+                .init(kind: .frame, position: 0, text: batch),
+                .init(kind: .speech, position: 3, text: heading + "\n" + method)
+            ])
+            let draft = try #require(result.recipes.first)
+            let preparation = try #require(draft.selected.first)
+            #expect(draft.drink.steps == (title == heading ? [method] : []))
+            #expect(draft.drink.items.first?.componentID == preparation.id)
+            #expect(preparation.steps == ["Blend well."])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func assemblyHeadingsCanRepeatTheCoverAfterATitledPreparation() throws {
+        let batch = "For the Orchard Cream:\n90 ml cream | 20 ml pear juice | 5 g sugar\nWhisk until thick."
+        let method = "Pour 150 ml tea over ice and top with 25 ml Orchard Cream."
+        for (heading, count, separator) in [
+            ("To build the Pear Tea", "Serves 2.", "\n"),
+            ("To assemble the Pear Tea", "Makes two cups.", " "),
+            ("To prepare the tea", "", "\n")
+        ] {
+            let caption = ["Pear Tea", "A treat for 2.", count, batch, heading + ":" + separator + method,
+                           "#afternoon"].joined(separator: "\n")
+            let result = SocialReader.read(source: source, caption: caption)
+            #expect(result.recipes.count == 1)
+            let draft = try #require(result.recipes.first)
+            let part = try #require(draft.selected.first)
+            #expect(draft.drink.name == "Pear Tea")
+            #expect(draft.drink.yield == count)
+            #expect(draft.drink.items.map(\.name) == ["tea", "Orchard Cream"])
+            #expect(draft.drink.items.map(\.amount) == [150, 25])
+            #expect(draft.drink.items.last?.componentID == part.id)
+            #expect(draft.drink.steps == [method])
+            #expect(part.items.map(\.amount) == [90, 20, 5])
+            #expect(part.steps == ["Whisk until thick."])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func assemblyHeadingsCannotEraseASeparateDrinkOrAPriorDose() {
+        let batch = "For the Apricot Cream:\n70 ml cream | 12 g jam\nWhisk until thick."
+        let serving = "To assemble the Meadow Mocha:\nPour 115 ml coffee and top with 15 ml Apricot Cream."
+        for (opening, expected) in [
+            ("Meadow Mocha", 1),
+            ("Meadow Mocha\nMakes one mocha with extra cream for tomorrow.", 1),
+            ("Meadow Mocha\nMakes ONE Meadow Mocha with enough cream to share.", 1),
+            ("Meadow Mocha\nMakes one Willow Mocha with extra cream.", 0),
+            ("Meadow Mocha\nMakes one mocha with 85 ml milk.", 0),
+            ("Willow Mocha", 0), ("Meadow Mocha\n85 ml milk", 0), ("Meadow Mocha\nStir in the cocoa.", 0)
+        ] {
+            let caption = [opening, batch, serving].joined(separator: "\n")
+            let drafts = SocialRecipeDrafts.read(source: source, caption: caption, evidence: []) ?? []
+            #expect(drafts.flatMap(\.selected).count == expected)
+        }
+    }
+
+    @Test func aBeveragePreparedBeforeAssemblyKeepsItsOwnIngredients() throws {
+        let caption = """
+        Cypress Tea
+        For the Mist Cream:
+        95 ml cream | 8 g sugar | 12 ml orange juice
+        Whisk until thick.
+        To prepare the tea:
+        Mix 120 ml water and 6 g leaves.
+        Steep for five minutes.
+        To build the Cypress Tea:
+        Pour 120 ml tea over ice and top with 20 ml Mist Cream.
+        """
+        let result = SocialReader.read(source: source, caption: caption)
+        let draft = try #require(result.recipes.first)
+        #expect(draft.drink.items.map(\.amount) == [120, 20])
+        #expect(draft.selected.count == 2)
+        let tea = try #require(draft.selected.first { $0.id == draft.drink.items.first?.componentID })
+        #expect(tea.items.map(\.name) == ["water", "leaves"])
+        #expect(tea.steps == ["Mix 120 ml water and 6 g leaves.", "Steep for five minutes."])
+        #expect(draft.drink.steps == ["Pour 120 ml tea over ice and top with 20 ml Mist Cream."])
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func aRepeatedLabelDirectionAppliesToTheWholeListWithinOneCard() throws {
+        // Change every value and the channel without changing either link.
+        for (name, liquid, amount) in [("Saffron Latte", "soy milk", 128), ("Poppy Tea", "plum juice", 73)] {
+            let first = "\(amount) ml"
+            let layouts = [
+                "\(liquid)\n\(first)\nhoney\n½ tsp\nlemon juice\n7 ml",
+                "\(liquid) (\(first))\nhoney (½ tsp)\nlemon juice (7 ml)",
+                "\(liquid) = \(first)\nhoney = ½ tsp\nlemon juice = 7 ml",
+                "\(liquid) \(first), honey ½ tsp, lemon juice 7 ml",
+                "\(liquid): \(first), honey: ½ tsp, lemon juice: 7 ml"
+            ]
+            for layout in layouts {
+                let text = "\(name)\nIngredients:\n\(layout)\nStir gently."
+                let results = [
+                    SocialReader.read(source: short, caption: text),
+                    SocialReader.read(source: short, caption: "", supplemental: [.init(kind: .frame, position: 12, text: text)]),
+                    read("", slides: [text])
+                ]
+                for result in results {
+                    let draft = try #require(result.recipes.first, "\(layout)")
+                    #expect(draft.drink.name == name)
+                    #expect(draft.drink.items.map(\.name) == [liquid, "honey", "lemon juice"])
+                    #expect(draft.drink.items.map(\.amount) == [Double(amount), 0.5, 7])
+                    #expect(draft.drink.items.map(\.unit) == ["ml", "tsp", "ml"])
+                    #expect(draft.drink.steps == ["Stir gently."])
+                    #expect(!draft.isCompleteForSocialSave)
+                }
+            }
+        }
+    }
+
+    @Test func brokenLabelsCannotMoveAQuantityToTheNextIngredient() {
+        let fields = ["cocoa", "7 g", "ginger", "2 g", "vanilla", "5 ml", "soy milk", "155 ml"]
+        let expected: [String: Double] = ["cocoa": 7, "ginger": 2, "vanilla": 5, "soy milk": 155]
+        var groups = fields.indices.map { missing in fields.indices.filter { $0 != missing }.map { fields[$0] } }
+        groups.append(["cocoa", "ginger", "vanilla", "soy milk", "7 g", "2 g", "5 ml", "155 ml"])
+        groups.append(["cocoa", "7 g", "ginger", "2 g", "250 ml", "vanilla", "5 ml", "soy milk", "155 ml"])
+        for group in groups {
+            let lines = (["Ginger Mocha"] + group + ["Whisk well."]).joined(separator: "\n")
+            let result = SocialReader.read(source: short, caption: lines)
+            for recipe in result.recipes {
+                #expect(!recipe.isCompleteForSocialSave)
+                for item in recipe.drink.items where item.amount != nil {
+                    #expect(expected[item.name] == item.amount, "\(group) yielded \(item.name)")
+                }
+            }
+        }
+    }
+
+    @Test func separateMeasuresStaySeparateFromPanelsAndReversedDosesKeepTheirDecimalCommas() throws {
+        for panel in ["per serving: 30 g\nprotein: 13 g\nsugar: 2 g",
+                      "large: 20 oz\nmedium: 16 oz\nsmall: 12 oz",
+                      "coffee bag\n375 g\nnet weight\n500 g",
+                      "mug (16 oz)\npitcher (18 oz)\nkettle (700 ml)"] {
+            let item = "Almond Coffee\n\(panel)\nStir briefly."
+            let found = SocialReader.read(source: short, caption: item)
+            #expect(found.recipes.flatMap(\.drink.items).allSatisfy { $0.amount == nil })
+            #expect(found.recipes.allSatisfy { !$0.isCompleteForSocialSave })
+        }
+        let recipe = "Almond Coffee\nalmond syrup: 12,5 ml, espresso: 35 ml\nStir briefly."
+        let draft = try #require(SocialReader.read(source: short, caption: recipe).recipes.first)
+        #expect(draft.drink.items.map(\.amount) == [12.5, 35])
+        #expect(draft.drink.items.map(\.name) == ["almond syrup", "espresso"])
+    }
+
+    @Test func spokenSequencesKeepTheirMeasuresAndDiscardRetractedPhrases() throws {
+        for words in ["I started with 80 ml hot tea, followed by 1 tsp sugar and 7 ml pineapple juice.",
+                      "Now I pour in 80 ml hot tea along with 1 tsp sugar and then 7 ml pineapple juice."] {
+            let cues = ["Citrus Tea", words, "Stir gently."].enumerated().map {
+                SocialEvidence(kind: .speech, position: $0.offset * 3, text: $0.element)
+            }
+            let result = SocialReader.read(source: short, caption: "", supplemental: cues)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["hot tea", "sugar", "pineapple juice"])
+            #expect(draft.drink.items.map(\.amount) == [80, 1, 7])
+        }
+        let words = "Lemon Latte\nI started with 1 tsp cocoa but that amount is wrong, followed by 130 ml milk.\nWhisk until smooth."
+        let uncertain = SocialReader.read(source: short, caption: words)
+        #expect(uncertain.recipes.flatMap(\.drink.items).allSatisfy { !$0.name.contains("wrong") })
+        #expect(uncertain.recipes.allSatisfy { !$0.isCompleteForSocialSave })
+    }
+
+    @Test func aCosmeticCardCannotSupplyADrinkThroughItsFirstIngredient() {
+        let list = "\nground coffee\n6 g\nmilk\n10 ml\nsugar\n3 g\nWhisk until smooth."
+        for heading in ["Mocha Lip Scrub", "Latte Body Scrub", "Mocha Hair Mask"] {
+            #expect(SocialReader.read(source: short, caption: heading + list).recipes.isEmpty)
+        }
+    }
+
+
+    @Test func aCardCanEndAtAPinOrAnIndependentRecipe() throws {
+        let body = "Orange Tea\nblack tea\n3 g\norange juice\n90 ml\nhoney\n1 tsp"
+        for extra in ["📍 Cafe Birch, Green River", "Cafe: Cafe Birch, Green River", "#teatime"] {
+            let result = SocialReader.read(source: short, caption: body + "\n" + extra)
+            let recipe = try #require(result.recipes.first)
+            #expect(recipe.drink.items.map(\.name) == ["black tea", "orange juice", "honey"])
+            #expect(recipe.drink.items.map(\.amount) == [3, 90, 1])
+        }
+        let panel = "Winter Latte\nsmall: 12 oz\nmedium: 16 oz\nlarge: 20 oz"
+        let actual = "Nutmeg Tea\n4 g loose tea\n125 ml water\nSteep and strain."
+        let result = SocialReader.read(source: short, caption: panel + "\n\n" + actual)
+        #expect(result.recipes.map(\.drink.name) == ["Nutmeg Tea"])
+        #expect(result.recipes.first?.drink.items.map(\.amount) == [4, 125])
+    }
+
+    @Test func anOrphanMeasureCannotShiftOntoAFollowingLabel() {
+        let label = "London Fog\nvanilla syrup\n12 ml\noat milk\nSteam and pour."
+        let result = SocialReader.read(source: short, caption: label)
+        #expect(!result.recipes.flatMap(\.drink.items).contains { $0.name == "oat milk" && $0.amount == 12 })
+        let other = "Cold Cocoa\n15 g\ncocoa powder\n150 ml\nalmond milk\nWhisk."
+        #expect(SocialReader.read(source: short, caption: other).recipes.first?.drink.items.map(\.amount) == [15, 150])
+    }
+
+    @Test func aDifferentExplicitTitleOrAnOmissionCannotAuthorizeTheOriginalRecipe() throws {
+        let written = "Garden Latte\n30 ml espresso\n155 ml oat milk\nWhisk until frothy."
+        let original = try #require(SocialReader.read(source: short, caption: written).recipes.first)
+        #expect(original.isCompleteForSocialSave)
+        for message in ["Title: Storm Tea", "Recipe: Coastal Coffee", "Recipe for Heather Tea",
+                        "Correction: omit the oat milk.", "Leave out the espresso.", "Use half the milk."] {
+            for kind in [SocialEvidence.Kind.speech, .frame, .slide] {
+                let extra = SocialEvidence(kind: kind, position: 1, text: message)
+                var originalCopy = original
+                SocialRecipeDrafts.flagConflicts(in: &originalCopy, evidence: [extra])
+                #expect(!originalCopy.isCompleteForSocialSave, "\(message)")
+                #expect(originalCopy.drink == original.drink)
+                let read = SocialReader.read(source: short, caption: written, supplemental: [extra])
+                let eligible = read.recipes.contains(where: \.isCompleteForSocialSave)
+                #expect(!eligible, "\(message)")
+            }
+        }
+        for message in ["Title: Garden Latte", "Recipe for the Garden Latte", "No ice needed.",
+                        "Make this without a whisk.", "A mug of tea on a table."] {
+            var copy = original
+            SocialRecipeDrafts.flagConflicts(in: &copy, evidence: [.init(kind: .frame, position: 5, text: message)])
+            #expect(copy.isCompleteForSocialSave, "\(message)")
+        }
+    }
+
+    @Test func alternateMeasurementOrderCannotHideANonFoodWarningOrVetoASeparateCard() {
+        for name in ["resin", "glue", "wax flakes"] {
+            let list = "Plum Tea\n\(name) (5 g)\nfruit juice (125 ml)\nStir well."
+            #expect(SocialReader.read(source: short, caption: list).recipes.isEmpty)
+            #expect(SocialReader.rejections("", [.init(kind: .frame, position: 6, text: list)]).recipes)
+        }
+        let lawful = "Bright Tea\n3 g loose tea\n110 ml hot water\nSteep until strong."
+        let side = SocialEvidence(kind: .frame, position: 16, text: "A new hair mask")
+        let result = SocialReader.read(source: short, caption: lawful, supplemental: [side])
+        #expect(result.recipes.map(\.drink.name) == ["Bright Tea"])
+    }
+
+    @Test func oneServingMayStateItsBatchDoseSeparatelyFromTheMeasuredPour() throws {
+        let batch = "For the Juniper Cream:\n90 ml cream\n5 g juniper\nWhisk until thick."
+        let list = "Harbor Tea\n15 ml Juniper Cream"
+        let method = "Pour 160 ml black tea over ice. Top with Juniper Cream."
+        for (caption, overlay, voice) in [(batch, list, method), (list, batch, method), (list, method, batch),
+                                           (batch, list, "Harbor Tea\nPour 160 ml black tea over ice.")] {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [
+                .init(kind: .frame, position: 5, text: overlay),
+                .init(kind: .speech, position: 6, text: voice, channel: .spoken)
+            ])
+            #expect(result.recipes.count == 1)
+            let draft = try #require(result.recipes.first)
+            let component = try #require(draft.selected.first)
+            #expect(draft.drink.name == "Harbor Tea")
+            #expect(draft.drink.items.map(\.name) == ["Juniper Cream", "black tea"])
+            #expect(draft.drink.items.map(\.amount) == [15, 160])
+            #expect(draft.drink.items.first?.componentID == component.id)
+            #expect(draft.drink.steps == (voice.hasPrefix("Harbor") ? ["Pour 160 ml black tea over ice."] :
+                ["Pour 160 ml black tea over ice.", "Top with Juniper Cream."]))
+            #expect(component.items.map(\.amount) == [90, 5])
+            #expect(component.steps == ["Whisk until thick."])
+            #expect(!draft.isCompleteForSocialSave)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            let decoded = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
+            #expect(decoded.valid && decoded.readyIDs(automatic: true).isEmpty && decoded.draftForConfirmation == nil)
+        }
+    }
+
+    @Test func aSplitServingNeedsOneSceneAndAnExactUncontestedLink() {
+        let batch = "For the Fig Syrup:\n50 g figs\n130 ml water\nSimmer gently."
+        let list = "Cliff Coffee\n12 ml Fig Syrup"
+        let pour = "Pour 125 ml coffee. Add Fig Syrup."
+        let frame = SocialEvidence(kind: .frame, position: 3, text: list)
+        let speech = SocialEvidence(kind: .speech, position: 5, text: pour, channel: .spoken)
+        func unlinked(_ caption: String, _ extra: [SocialEvidence]) {
+            let drafts = SocialRecipeDrafts.read(source: source, caption: caption, evidence: extra) ?? []
+            #expect(drafts.flatMap(\.selected).isEmpty)
+        }
+        for words in ["Pour 125 ml coffee.", "Pour 125 ml coffee. Add Spiced Fig Syrup.",
+                      "Trail Coffee\n" + pour, "Pour 125 ml coffee. Add Fig Syrup.\nA new scene",
+                      "Pour 1–2 cups coffee. Add Fig Syrup.", pour + " Add Fresh Blossom.",
+                      pour + " Serve at our next coffee stop.", "Cliff Coffee\nPour 1 oz tea and 135 ml milk over ice."] {
+            unlinked(batch, [frame, .init(kind: .speech, position: 5, text: words)])
+        }
+        unlinked(batch, [frame, .init(kind: .speech, position: 34, text: pour)])
+        unlinked(batch, [frame, speech, .init(kind: .speech, position: 6, text: "Add 25 g Fig Syrup.", channel: .timed)])
+        unlinked(batch, [frame, speech, .init(kind: .frame, position: 4, text: "Next stop on this coffee tour")])
+        unlinked(batch, [.init(kind: .frame, position: 0, text: list), speech])
+        unlinked(batch, [.init(kind: .frame, position: 3, text: "Cliff Coffee\nFig Syrup"), speech])
+        unlinked(batch, [.init(kind: .frame, position: 3, text: list + "\n14 g Fig Syrup"), speech])
+    }
+
+    @Test func aSinglePourCanUseAnExplicitlyNamedPreparationAcrossTracks() throws {
+        let list = "Moon Fizz\n½ tsp Blue Echo"
+        let batch = "For the Blue Echo:\n12 g lavender\n110 ml water\nSteep for three minutes."
+        let frame = SocialEvidence(kind: .frame, position: 4, text: "Pour 4 oz sparkling water over ice. Add Blue Echo.")
+        for caption in [list + "\n" + batch, batch + "\n" + list] {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [frame])
+            let draft = try #require(result.recipes.first)
+            let part = try #require(draft.selected.first)
+            #expect(draft.drink.name == "Moon Fizz")
+            #expect(draft.drink.items.map(\.name) == ["Blue Echo", "sparkling water"])
+            #expect(draft.drink.items.map(\.amount) == [0.5, 4])
+            #expect(draft.drink.items.map(\.unit) == ["tsp", "oz"])
+            #expect(draft.drink.items.first?.componentID == part.id)
+            #expect(part.items.map(\.amount) == [12, 110])
+            #expect(part.steps == ["Steep for three minutes."])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+}
+#endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func aDoseImmediatelyBeforeTheDrinkHeadingBelongsToTheServing() throws {
+        let batch = """
+        Quince syrup
+        90 ml water
+        20 g cane sugar
+        35 g quince
+        Simmer for 8 minutes.
+        Strain and cool.
+        """
+        let drink = """
+        Quince latte
+        1 shot espresso
+        120 ml oat milk
+        Pour over ice.
+        """
+        let source = "https://www.instagram.com/reel/TestingDose/"
+        let command = "Add 15 ml of the quince syrup to a glass."
+        for use in ["15 ml quince syrup", command] {
+            let result = SocialReader.read(source: source, caption: [batch, use, drink].joined(separator: "\n"))
+            try #require(result.recipes.count == 1)
+            let draft = try #require(result.recipes.first)
+            let syrup = try #require(draft.selected.first)
+            #expect(draft.drink.name == "Quince latte")
+            #expect(draft.drink.items.map(\.quantity) == ["15 ml", "1 shot", "120 ml"])
+            #expect(draft.drink.items.first?.componentID == syrup.id)
+            #expect(syrup.items.map(\.quantity) == ["90 ml", "20 g", "35 g"])
+            #expect(syrup.steps == ["Simmer for 8 minutes.", "Strain and cool."])
+            #expect(draft.drink.steps == (use == command ? [command, "Pour over ice."] : ["Pour over ice."]))
+            #expect(!draft.isCompleteForSocialSave)
+        }
+
+        let disputed = [batch, "Add 15 ml quince syrup to a glass.", drink, "Stir in 30 ml quince syrup."]
+        let result = SocialReader.read(source: source, caption: disputed.joined(separator: "\n"))
+        let revised = try #require(result.recipes.first)
+        #expect(revised.selected.first?.items.count == 3)
+        #expect(revised.warnings.contains { $0.contains("15 ml") && $0.contains("30 ml") })
+        #expect(SocialTicket(owner: "guest", source: source, findings: result).draftForConfirmation == nil)
+
+        for uncertain in ["Use 15 ml per glass.", "Heat 15 ml quince syrup.", "Correction: 20 ml quince syrup instead."] {
+            let caption = [batch, uncertain, drink].joined(separator: "\n")
+            let split = SocialReader.read(source: source, caption: caption)
+            #expect(split.recipes.count == 2)
+            #expect(split.recipes.allSatisfy { !$0.isCompleteForSocialSave && $0.selected.isEmpty })
+        }
+    }
+
+    @Test func aMeasuredReferenceCanNameTheOnlyPreparedFoam() throws {
+        let media = [
+            SocialEvidence(kind: .frame, position: 1, text: """
+            How to make the cardamom foam:
+            45 ml cream
+            10 ml milk
+            Whisk until thick.
+            """),
+            SocialEvidence(kind: .frame, position: 5, text: """
+            Cardamom mocha
+            1 shot espresso
+            140 ml oat milk
+            Spoon two tablespoons of this foam on top.
+            """)
+        ]
+        let result = SocialReader.read(source: "https://www.tiktok.com/@generated/video/990010303", caption: "", supplemental: media)
+        try #require(result.recipes.count == 1)
+        let draft = try #require(result.recipes.first)
+        let foam = try #require(draft.selected.first)
+        #expect(foam.name.ingredientKey == "cardamom foam")
+        #expect(foam.items.map(\.quantity) == ["45 ml", "10 ml"])
+        #expect(foam.steps == ["Whisk until thick."])
+        #expect(draft.drink.items.last?.quantity == "2 tablespoons")
+        #expect(draft.drink.items.last?.componentID == foam.id)
+        #expect(draft.drink.steps == ["Spoon two tablespoons of this foam on top."])
+        #expect(!draft.isCompleteForSocialSave)
+    }
+
+    @Test func separatePreparationCardsRequireReviewOnlyForRelatedServings() throws {
+        let source = "https://www.instagram.com/reel/TestingSeparate/"
+        let caption = """
+        Recipe: Pear syrup
+        60 g pear
+        90 ml water
+        Simmer for 5 minutes.
+        Drink: Meadow latte
+        1 shot espresso
+        110 ml milk
+        Pour over ice.
+        """
+        for use in ["Stir in 15 ml pear syrup.", "Stir in the pear syrup."] {
+            let result = SocialReader.read(source: source, caption: caption + "\n" + use)
+            #expect(result.recipes.map(\.drink.name) == ["Pear syrup", "Meadow latte"])
+            #expect(result.recipes.allSatisfy { !$0.isCompleteForSocialSave })
+            if !use.contains("15") {
+                #expect(result.recipes.last?.drink.items.compactMap(\.amount) == [1, 110])
+            }
+        }
+        let independent = caption.replacingOccurrences(of: "Pour over ice.", with: "15 ml apple syrup\nPour over ice.")
+        let separate = SocialReader.read(source: source, caption: independent)
+        #expect(separate.recipes.count == 2)
+        #expect(separate.recipes.allSatisfy { $0.isCompleteForSocialSave })
+        #expect(separate.recipes.last?.drink.items.last?.quantity == "15 ml")
+        #expect(separate.recipes.allSatisfy { $0.selected.isEmpty })
+    }
+}
+#endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func drinkCardsCanDescribeDependentPreparations() throws {
+        let source = "https://www.instagram.com/reel/OrchardSample/"
+        let tea = """
+        Recipe: Orchard tea
+        6 g tea leaves
+        240 ml hot water
+        Steep for 5 minutes.
+        Strain and cool.
+        """
+        let latte = """
+        Drink: Honey latte
+        2 shots espresso
+        130 ml oat milk
+        """
+        let third = """
+        Drink: Indigo mocha
+        2 shots espresso
+        100 ml milk
+        Stir over ice.
+        """
+        for use in ["40 ml Orchard tea\nPour over ice.", "40 ml of this batch\nPour over ice.",
+                    "35 ml the tea above\nStir briefly.",
+                    "15 ml blend\nPour over ice.", "Pour over ice.\nAdd the tea."] {
+            let result = SocialReader.read(source: source, caption: [tea, latte, use, third].joined(separator: "\n"))
+            try #require(result.recipes.count == 3)
+            #expect(result.recipes.allSatisfy { !$0.asComponent && $0.selected.isEmpty })
+            #expect(result.recipes.map(\.isCompleteForSocialSave) == [false, false, true])
+            #expect(result.recipes[0].drink.steps == ["Steep for 5 minutes.", "Strain and cool."])
+            #expect(result.recipes[1].drink.items.count == (use.first?.isNumber == true ? 3 : 2))
+        }
+        let misplaced = [third, "20 ml homemade blend", latte, "Pour over ice."].joined(separator: "\n")
+        let split = SocialReader.read(source: source, caption: misplaced)
+        #expect(split.recipes.map(\.isCompleteForSocialSave) == [false, false])
+
+        let ordinary = [tea, latte, "Pour 130 ml milk over ice.", third].joined(separator: "\n")
+        let independent = SocialReader.read(source: source, caption: ordinary)
+        #expect(independent.recipes.map(\.isCompleteForSocialSave) == [true, true, true])
+        let leaves = [tea, latte, "2 g tea leaves", "Add the tea leaves."].joined(separator: "\n")
+        let local = SocialReader.read(source: source, caption: leaves)
+        #expect(local.recipes.map(\.isCompleteForSocialSave) == [true, true])
+
+        let correction = ordinary.replacingOccurrences(of: "Pour 130 ml milk", with: "Pour 155 ml oat milk")
+        let disputed = SocialReader.read(source: source, caption: correction)
+        #expect(disputed.recipes.map(\.isCompleteForSocialSave) == [true, false, true])
+    }
+
+    @Test func finishedBatchCannotAbsorbServingMeasurementsAsSteps() throws {
+        let source = "https://www.tiktok.com/@generated/video/990013579"
+        let recipe = """
+        Autumn spice mix
+        16 g cinnamon
+        8 g clove
+        Stir until blended.
+        """
+        let standalone = SocialReader.read(source: source, caption: recipe)
+        #expect(standalone.recipes.first?.isCompleteForSocialSave == true)
+        for use in ["2 tsp autumn spice mix\n160 ml milk\n2 shots espresso\nStir over ice.",
+                    "Stir in 2 tsp autumn spice mix.", "160 ml milk\n2 shots espresso\nStir over ice."] {
+            let result = SocialReader.read(source: source, caption: recipe + "\nAssembly:\n" + use)
+            let batch = try #require(result.recipes.first)
+            #expect(batch.drink.items.map(\.quantity) == ["16 g", "8 g"])
+            #expect(batch.drink.steps.first == "Stir until blended.")
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @Test func aPreparationHeadingCannotBecomeAnIngredientInAnotherCard() throws {
+        let source = "https://www.instagram.com/reel/AutumnExample/"
+        let method = """
+        180 ml spring water
+        75 g cane sugar
+        5 mint leaves
+        Simmer until fragrant.
+        """
+        let serving = """
+        Field latte:
+        10 ml mint cordial
+        2 shots espresso
+        140 ml almond milk
+        Stir well.
+        """
+        let batch = "Coffee\n\nMint cordial:\n" + method
+        let post = [batch, serving].joined(separator: "\n\n")
+        let result = SocialReader.read(source: source, caption: post)
+        try #require(result.recipes.count == 1)
+        let glass = result.recipes[0]
+        let part = try #require(glass.selected.first)
+        #expect(glass.drink.name == "Field latte")
+        #expect(glass.drink.items.map(\.quantity) == ["10 ml", "2 shots", "140 ml"])
+        #expect(part.name == "Mint cordial")
+        #expect(part.items.map(\.name) == ["spring water", "cane sugar", "mint leaves"])
+        #expect(part.items.map(\.quantity) == ["180 ml", "75 g", "5"])
+        #expect(part.steps == ["Simmer until fragrant."])
+        #expect(glass.drink.items.map(\.componentID) == [part.id, nil, nil])
+        #expect(!glass.warnings.isEmpty && !glass.isCompleteForSocialSave)
+        #expect(result.captionRecipe == nil && result.draftSource == nil)
+        var again = result
+        SocialRecipeDrafts.checkReadings(in: &again, evidence: [])
+        #expect(again == result)
+
+        let conflict = "Rose iced tea\n\nMint cordial:\n" + method
+        for text in [
+            [serving, conflict], [conflict, serving], [conflict, serving.replacingOccurrences(of: "mint cordial", with: "the cordial")],
+            [conflict.replacingOccurrences(of: "cordial:", with: "cordial"), serving],
+            [batch, serving, serving.replacingOccurrences(of: "Field", with: "Brook")]
+        ] {
+            let findings = SocialReader.read(source: source, caption: text.joined(separator: "\n\n"))
+            #expect(!findings.recipes.isEmpty)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: findings)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+            #expect(findings.recipes.allSatisfy { !$0.isCompleteForSocialSave })
+        }
+
+        let other = "Mint tea\nMint cordial\n130 ml hot water\n5 g tea leaves\nStir together."
+        let ordinary = SocialReader.read(source: source, caption: other + "\n\n" + serving)
+        #expect(ordinary.recipes.count == 2)
+        #expect(ordinary.recipes.allSatisfy { $0.components.isEmpty })
+        #expect(ordinary.recipes.last?.isCompleteForSocialSave == true)
+
+        let finished = "Chestnut tea\nMaple syrup:\n30 ml espresso\n80 ml oat milk\nStir and serve."
+        let shared = serving.replacingOccurrences(of: "mint cordial", with: "maple syrup")
+        let separate = SocialReader.read(source: source, caption: finished + "\n\n" + shared)
+        #expect(separate.recipes.count == 2)
+        #expect(separate.recipes.last?.isCompleteForSocialSave == true)
+        let reversed = shared + "\n\n" + batch.replacingOccurrences(of: "Mint cordial", with: "Maple syrup")
+        let uncertain = SocialReader.read(source: source, caption: reversed)
+        #expect(uncertain.recipes.count == 1)
+        #expect(uncertain.recipes.first?.selected.first?.items.count == 3)
+        #expect(uncertain.recipes.first?.isCompleteForSocialSave == false)
+
+        let cards = [SocialEvidence(kind: .frame, position: 0, text: batch),
+                     SocialEvidence(kind: .frame, position: 3, text: serving)]
+        let images = SocialReader.read(source: source, caption: "", supplemental: cards)
+        #expect(images.recipes.count == 1)
+        #expect(images.recipes.first?.selected.first?.name == "Mint cordial")
+        #expect(images.recipes.first?.isCompleteForSocialSave == false)
+        #expect(images.draftSource == nil)
+        let missing = [SocialEvidence(kind: .slide, position: 1, text: batch),
+                       SocialEvidence(kind: .slide, position: 3, text: serving)]
+        let gap = SocialReader.read(source: source, caption: "", supplemental: missing)
+        #expect(gap.recipes.allSatisfy { $0.components.isEmpty && !$0.isCompleteForSocialSave })
+    }
+
+    @Test func measuredPreparationKeepsRestingStepsAcrossVisualCards() throws {
+        let source = "https://www.tiktok.com/@demo/video/500"
+        let preparation = """
+        Autumn mornings
+        Strawberry concentrate:
+        Ingredients:
+        160 ml water
+        100 g berries
+        Method:
+        Heat gently.
+        """
+        let glass = """
+        Garden tonic
+        Ingredients:
+        75 ml tonic water
+        1 shot espresso
+        12 ml strawberry concentrate
+        Instructions:
+        Combine over ice.
+        """
+        for step in ["Let it cool.", "Allow to stand for two minutes.", "Set the mixture aside.",
+                     "Leave until cold.", "Rest for 7 minutes.", "Wait 30 seconds."] {
+            let batch = preparation + "\n" + step
+            for cards in [
+                [SocialEvidence(kind: .frame, position: 0, text: batch + "\n\n" + glass)],
+                [.init(kind: .slide, position: 1, text: batch), .init(kind: .slide, position: 2, text: glass)]
+            ] {
+                let result = SocialReader.read(source: source, caption: "", supplemental: cards)
+                let drink = try #require(result.recipes.first)
+                let component = try #require(drink.selected.first)
+                #expect(result.recipes.count == 1 && !drink.isCompleteForSocialSave)
+                #expect(drink.drink.items.map(\.quantity) == ["75 ml", "1 shot", "12 ml"])
+                #expect(drink.drink.items.last?.componentID == component.id)
+                #expect(component.items.map(\.quantity) == ["160 ml", "100 g"])
+                #expect(component.steps == ["Heat gently.", step])
+                #expect(drink.drink.steps == ["Combine over ice."])
+            }
+        }
+        for aside in ["Leave a comment.", "Let me know.", "Set your location.", "Rest of the recipe below.",
+                      "Allow notifications.", "Wait for my next recipe.", "Set aside a table."] {
+            #expect(!SocialRecipeDrafts.isInstruction(aside))
+        }
+    }
+
+    @Test func interruptedCardsKeepTheirOwnListsAndRequireReview() throws {
+        let source = "https://www.tiktok.com/@demo/photo/922"
+        let batch = "Cozy drinks\nGinger syrup:\nIngredients:\n45 ml water\n25 g sugar\n3 g ginger\nMethod:\nHeat gently."
+        let serving = "North latte\nIngredients:\n2 shots espresso\n90 ml milk\n12 ml ginger syrup\nMethod:\nStir over ice."
+        let gap = [SocialEvidence(kind: .slide, position: 1, text: batch),
+                   SocialEvidence(kind: .slide, position: 2, text: ""),
+                   SocialEvidence(kind: .slide, position: 3, text: serving)]
+        let cut = [SocialEvidence(kind: .frame, position: 2, text: serving),
+                   SocialEvidence(kind: .frame, position: 48, text: batch)]
+        for blocks in [gap, [gap[0], gap[2]], cut] {
+            let result = SocialReader.read(source: source, caption: "", supplemental: blocks)
+            let glass = try #require(result.recipes.first { !$0.asComponent })
+            let preparation = try #require(result.recipes.first { $0.asComponent })
+            #expect(result.recipes.count == 2)
+            #expect(glass.drink.items.map(\.quantity) == ["2 shots", "90 ml", "12 ml"])
+            #expect(glass.drink.steps == ["Stir over ice."])
+            #expect(preparation.drink.name.placeWords == "ginger syrup")
+            #expect(preparation.drink.items.map(\.quantity) == ["45 ml", "25 g", "3 g"])
+            #expect(preparation.drink.steps == ["Heat gently."])
+            #expect(result.recipes.allSatisfy { $0.components.isEmpty && !$0.isCompleteForSocialSave })
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+        let partial = [gap[0], gap[1], SocialEvidence(kind: .slide, position: 3, text: "12 ml ginger syrup")]
+        let fragment = SocialReader.read(source: source, caption: "", supplemental: partial)
+        #expect(fragment.recipes.allSatisfy { $0.components.isEmpty && !$0.isCompleteForSocialSave })
+        let adjacent = SocialReader.read(source: source, caption: "", supplemental: [
+            gap[0], .init(kind: .slide, position: 2, text: serving)
+        ])
+        #expect(adjacent.recipes.count == 1 && adjacent.recipes.first?.selected.count == 1)
+    }
 }
 #endif

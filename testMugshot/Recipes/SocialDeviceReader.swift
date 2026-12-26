@@ -84,14 +84,53 @@ actor SocialDeviceReader {
         self.inspect = { post, _ in try await inspect(post) }
     }
 
+    /// One lookup per search mode and exact query during this invocation.
+    /// A tour can ask about two streets at once with the same safe query.
+    /// Share the response, including an empty result or a connection error,
+    /// but let each caller evaluate its own branch and ownership checks.
+    private actor Directory {
+        private struct Query: Hashable {
+            let terms: String
+            let mixedUse: Bool
+        }
+        private typealias Response = [SocialMapPlace]?
+        private var completed = [Query: Result<Response, Error>]()
+        private var waiting = [Query: [CheckedContinuation<Response, Error>]]()
+
+        func lookup(_ terms: String, mixedUse: Bool = false, using search: VenueSearch) async throws -> [SocialMapPlace]? {
+            try Task.checkCancellation()
+            let key = Query(terms: terms, mixedUse: mixedUse)
+            if let result = completed[key] { return try result.get() }
+            if waiting[key] != nil {
+                return try await withCheckedThrowingContinuation { waiting[key, default: []].append($0) }
+            }
+            waiting[key] = []
+            let result: Result<Response, Error>
+            do { result = .success(try await search(terms)) }
+            catch {
+                // Providers can report cancellation before the parent
+                // notices. Never convert that signal into an offline clue.
+                result = SocialTicket.isReadCancellation(error) ? .failure(error) : .success(nil)
+            }
+            completed[key] = result
+            for other in waiting.removeValue(forKey: key) ?? [] { other.resume(with: result) }
+            return try result.get()
+        }
+    }
+
     func read(_ link: SocialPostLink, owner: String, inbox: RecipeInbox, finalOnly: Bool,
-              matching prior: SocialPreviewCredit? = nil, progress: Progress? = nil) async throws -> Reading {
+              matching prior: SocialPreviewCredit? = nil, attempt: SocialTicket? = nil,
+              progress: Progress? = nil) async throws -> Reading {
         @Sendable func check() throws {
             try Task.checkCancellation()
             guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
         }
         try check()
         guard SocialPublicPost.supports(link) else { throw RecipeImportError.unsupported }
+        if let attempt {
+            guard attempt.owner == owner, attempt.source == link.url.absoluteString,
+                  attempt.findings.credit == prior else { throw RecipeImportError.changedAccount }
+        }
         if let prior, !prior.valid(for: link.url.absoluteString) { throw RecipeImportError.unreadable }
         var loaded: SocialPublicPost
         guard cached == nil || (cached?.owner == owner && cached?.link == link.identity) else {
@@ -105,14 +144,11 @@ actor SocialDeviceReader {
         else {
             do {
                 loaded = try await load(link, prior, check)
-            } catch RecipeImportError.changedAccount {
-                // Do not turn a failed owner check into a host-only preview
-                // even if the same account is already active again.
-                throw RecipeImportError.changedAccount
             } catch {
                 try check()
+                if SocialTicket.isReadCancellation(error) { throw error }
                 // Unverified host text cannot establish an earlier binding.
-                guard prior == nil, !(error is CancellationError), let host else { throw error }
+                guard prior == nil, let host else { throw error }
                 var available = SocialReader.read(source: link.url.absoluteString, caption: host.caption,
                                                   supplemental: host.evidence)
                 guard !available.isEmpty else { throw error }
@@ -130,6 +166,7 @@ actor SocialDeviceReader {
         // Also cover the in-memory preview and alternate loaders. Until the
         // creator matches, no place search or media work may start.
         if let prior, prior != loaded.credit { throw RecipeImportError.unreadable }
+        let directory = Directory()
         if rejections(loaded, evidence: []).cafes {
             loaded.taggedCafe = nil
             loaded.venueToCheck = nil
@@ -137,7 +174,7 @@ actor SocialDeviceReader {
         }
         // A place tag can refer to a district or a non-coffee business.
         // A failed supplemental lookup must never prevent reading the movie.
-        if var venue = loaded.venueToCheck, loaded.permitsCafe(venue.name) {
+        if var venue = loaded.venueToCheck, loaded.permitsCafe(venue.name), let terms = venue.directoryQuery {
             loaded.venueToCheck = nil
             let described = findings(loaded, source: source, evidence: [])
             let shopClue = SocialCafeTag.isShopName(venue.name) ||
@@ -146,7 +183,7 @@ actor SocialDeviceReader {
                 described.cafes.allSatisfy({ $0.name.placeWords == venue.name.placeWords }) {
                 await progress?(.location)
                 try check()
-                let results = try? await searchVenue(venue.query)
+                let results = try await directory.lookup(terms, using: searchVenue)
                 try check()
                 venue.resolve((results ?? []).filter {
                     $0.coffeeCategory && $0.name.placeWords == venue.name.placeWords
@@ -155,17 +192,22 @@ actor SocialDeviceReader {
             }
         }
         if let album = loaded.album {
-            let result = try await readPhotos(album, post: loaded, source: source, owner: owner, inbox: inbox,
-                                              progress: progress, check: check)
-            try check()
-            return result
+            do {
+                let result = try await readPhotos(directory, album, post: loaded, source: source, owner: owner, inbox: inbox,
+                                                  progress: progress, check: check)
+                try check()
+                return result
+            } catch {
+                try check()
+                throw attempt?.failedMedia(error, verified: loaded.credit) ?? error
+            }
         }
         var written = findings(loaded, source: source, evidence: [])
         if let namedPreview, written.isEmpty { written.cafes = [namedPreview] }
         let checkCounter = loaded.subtitles != nil && loaded.taggedCity != nil &&
             SocialVenueTimeline.describesCoffeeCounter(loaded.caption)
         if written.isEmpty, earlyStops.isEmpty, (!checkCounter || finalOnly || loaded.movie == nil),
-           let cafe = try await cityCafe(loaded, evidence: [], progress: progress, check: check) {
+           let cafe = try await cityCafe(directory, loaded, evidence: [], progress: progress, check: check) {
             loaded.taggedCafe = cafe
             written.includeTaggedCafe(cafe)
         }
@@ -176,26 +218,28 @@ actor SocialDeviceReader {
         if previewTrack {
             timedCaption = await subtitles(loaded)
             try check()
-            if let timedCaption, !timedCaption.isEmpty, !rejections(loaded, evidence: timedCaption).cafes {
+            if let timedCaption, !timedCaption.isEmpty {
+                // A venue veto must not delay a separately measured drink.
                 let track = SocialPostEvidence(caption: loaded.caption, media: [], cues: timedCaption)
+                let rejected = rejections(loaded, evidence: track.blocks).including(track.notices)
                 let spoken = findings(loaded, source: source, evidence: track.blocks)
-                if !track.truncated, !spoken.incomplete, spoken.cafes.isEmpty, spoken.recipes.count == 1,
+                if !rejected.recipes, !track.truncated, !spoken.incomplete, spoken.cafes.isEmpty, spoken.recipes.count == 1,
                    let drink = spoken.recipes.first, drink.hasMeasuredParts, !drink.warnings.isEmpty {
                     written = spoken
                     written.captionRecipe = nil
-                } else if spoken.recipes.isEmpty, SocialVenueTimeline.isTour(loaded.caption, track) {
+                } else if !rejected.cafes, spoken.recipes.isEmpty, SocialVenueTimeline.isTour(loaded.caption, track) {
                     // Give the reader a head start on long lists. Check a
                     // single batch, retaining only exact local matches for
                     // review while the complete video is still in flight.
                     let clues = Array(SocialVenueTimeline.candidates(loaded, track)
                         .filter { loaded.permitsCafe($0.name) }.prefix(3))
                     if clues.count > 1 {
-                        let matches = try await stops(clues, owner: owner, inbox: inbox, progress: progress)
+                        let matches = try await stops(directory, clues, owner: owner, inbox: inbox, progress: progress)
                             .filter { $0.choices.count == 1 }
                         try check()
                         if matches.count > 1 { earlyStops = matches }
                     }
-                } else if spoken.isEmpty, checkCounter {
+                } else if !rejected.cafes, spoken.isEmpty, checkCounter {
                     // For a venue with a coffee counter a tag may identify
                     // just the neighborhood. Reuse a single exact listing
                     // supported by both the author and the timed transcript.
@@ -203,15 +247,15 @@ actor SocialDeviceReader {
                         $0.supportedByAuthor && $0.introduced && $0.mixedUse && loaded.permitsCafe($0.name)
                     }
                     if proposals.count == 1,
-                       let match = try await stops(proposals, owner: owner, inbox: inbox, progress: progress).first,
+                       let match = try await stops(directory, proposals, owner: owner, inbox: inbox, progress: progress).first,
                        match.choices.count == 1 || match.differentDistrict != nil {
                         try check()
                         namedPreview = match
                         written.cafes = [match]
                     }
                 }
-                if spoken.isEmpty, written.isEmpty, earlyStops.isEmpty,
-                   let cafe = try await cityCafe(loaded, evidence: track.blocks, progress: progress, check: check,
+                if !rejected.cafes, spoken.isEmpty, written.isEmpty, earlyStops.isEmpty,
+                   let cafe = try await cityCafe(directory, loaded, evidence: track.blocks, progress: progress, check: check,
                                                  introductionOnly: true), cafe.taggedMatch != nil {
                     loaded.taggedCafe = cafe
                     written.includeTaggedCafe(cafe)
@@ -239,9 +283,11 @@ actor SocialDeviceReader {
         async let image = post.cover != nil ? cover(post) : nil
         let result: SocialMovieReader.Result
         var speechOnly = [SocialEvidence]()
+        var notices = SocialReader.Rejections()
         do {
             guard post.movie != nil else { throw RecipeImportError.unavailable }
             result = try await inspect(post, progress)
+            notices = result.notices
             guard result.framesDecoded > 0 else {
                 speechOnly = result.evidence.filter { $0.kind == .speech }
                 written.incomplete = written.incomplete || result.incomplete
@@ -249,17 +295,20 @@ actor SocialDeviceReader {
             }
         } catch {
             try check()
-            if error is CancellationError { throw error }
+            if SocialTicket.isReadCancellation(error) { throw error }
+            let failure = attempt?.failedMedia(error, verified: post.credit) ?? error
             let other = await SocialPostEvidence(caption: post.caption, media: speechOnly, cues: track,
-                                                 cover: image, description: post.accessibilityText)
+                                                 cover: image, description: post.accessibilityText,
+                                                 additionalDescription: post.additionalDescription)
             try check()
             // A missing movie cannot make a dropped description or cue
             // trustworthy, even if no readable supplemental block remains.
             written.incomplete = written.incomplete || other.truncated
-            if !other.blocks.isEmpty {
-                var partial = findings(post, source: source, evidence: other.blocks)
-                let rejected = rejections(post, evidence: other.blocks)
-                partial = try await resolveVenues(in: partial, post: post, written: written, observations: other,
+            let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
+            if !other.blocks.isEmpty || !rejected.isEmpty {
+                var partial = findings(post, source: source, evidence: other.blocks,
+                                       allowStreetRefinement: !other.truncated)
+                partial = try await resolveVenues(directory, in: partial, post: post, written: written, observations: other,
                                                   rejected: rejected, preview: earlyStops, named: namedPreview,
                                                   owner: owner, inbox: inbox, progress: progress, check: check)
                 try check()
@@ -267,8 +316,8 @@ actor SocialDeviceReader {
                     partial.incomplete = true
                     return Reading(findings: partial, stage: .details, rejected: rejected)
                 }
-                if !partial.isEmpty, !useful || !other.audio.isEmpty || partial.cafes.count > written.cafes.count ||
-                    partial.recipes.count > written.recipes.count || partial.recipes.map(\.warnings) != written.recipes.map(\.warnings) {
+                if !partial.isEmpty, !useful || !other.audio.isEmpty ||
+                    Self.addsDetails(partial, to: written) {
                     partial.incomplete = true
                     return Reading(findings: partial, stage: .details)
                 }
@@ -278,28 +327,52 @@ actor SocialDeviceReader {
                 written.incomplete = true
                 return Reading(findings: written, stage: .details)
             }
-            guard useful else { throw error }
-            return Reading(findings: written, stage: .captionOnly)
+            if useful {
+                // Keep a caption that already requires explicit confirmation
+                // actionable. A failed media read cannot clear an automatic
+                // drink or a directory guess for unattended filing.
+                if !written.cafes.isEmpty || written.recipes.contains(where: \.isCompleteForSocialSave) {
+                    written.incomplete = true
+                }
+                return Reading(findings: written, stage: .captionOnly)
+            }
+            // A failed film must not erase a separate shop or a written
+            // ingredient list. Keep the first queued connection retry.
+            guard !written.isEmpty, !other.truncated, attempt?.checkingConfirmedRecipe != true else { throw failure }
+            if finalOnly, attempt?.media == .preview, attempt?.waitingForConnection != true,
+               SocialTicket.isConnectionFailure(error) { throw failure }
+            rejected.apply(to: &written)
+            Self.keepWrittenDetails(&written, caption: post.caption)
+            try check()
+            guard !written.isEmpty else { throw failure }
+            return Reading(findings: written, stage: .details, rejected: rejected)
         }
         let observations = await SocialPostEvidence(caption: post.caption, media: result.evidence, cues: track,
-                                                     cover: image, description: post.accessibilityText)
+                                                     cover: image, description: post.accessibilityText,
+                                                     additionalDescription: post.additionalDescription)
         try check()
         let extra = observations.blocks
-        let rejected = rejections(post, evidence: extra)
-        var findings = self.findings(post, source: source, evidence: extra)
+        let rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
+        var findings = self.findings(post, source: source, evidence: extra,
+                                     allowStreetRefinement: !observations.truncated)
         if findings.isEmpty && !observations.subtitles.isEmpty && !observations.audio.isEmpty {
             // A machine translation can obscure the original narration.
             let local = SocialPostEvidence(caption: post.caption, media: result.evidence, cues: [])
-            findings = self.findings(post, source: source, evidence: local.blocks)
+            findings = self.findings(post, source: source, evidence: local.blocks,
+                                     allowStreetRefinement: !local.truncated && !observations.truncated)
             rejected.apply(to: &findings)
         }
         if !useful && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave)) {
             findings.incomplete = true
         }
-        findings = try await resolveVenues(in: findings, post: post, written: written, observations: observations,
+        findings = try await resolveVenues(directory, in: findings, post: post, written: written, observations: observations,
                                             rejected: rejected, preview: earlyStops, named: namedPreview,
                                             owner: owner, inbox: inbox, progress: progress, check: check)
-        findings.incomplete = findings.incomplete || result.incomplete || observations.truncated
+        // A published timed track may contain a correction missing from
+        // both the caption and local speech recognition.
+        let missedTrack = post.subtitles != nil && observations.subtitles.isEmpty
+        let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack
+        findings.incomplete = findings.incomplete || partial
         var signs = [String: String]()
         for place in findings.cafes {
             if let details = SocialPostReader.Post.sign(for: place.name, in: observations.frames) {
@@ -312,20 +385,141 @@ actor SocialDeviceReader {
             }
         }
         try check()
-        let stage: Reading.Stage = (result.incomplete || observations.truncated) ? .partial :
+        let stage: Reading.Stage = partial ? .partial :
             result.speechUnavailable && observations.subtitles.isEmpty ? .frames : .video
         return Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
+    }
+
+    /// Rows get fresh IDs on a second parse. Compare compatible business
+    /// details and a strictly extended method, never the new identifiers.
+    private static func addsDetails(_ next: SocialFindings, to prior: SocialFindings) -> Bool {
+        if next.cafes.count > prior.cafes.count || next.recipes.count > prior.recipes.count ||
+            next.recipes.map(\.warnings) != prior.recipes.map(\.warnings) { return true }
+        if next.cafes.count == prior.cafes.count,
+           next.cafes.contains(where: { place in prior.cafes.contains(where: place.refines) }) { return true }
+        return zip(prior.recipes, next.recipes).contains { before, after in
+            before.creator == after.creator && before.source == after.source &&
+                after.drink.steps.count == before.drink.steps.count + 1 && before.matchesVideo(after)
+        }
+    }
+
+    /// Without the movie, require a named card with two distinct measured
+    /// ingredients printed directly in the caption. One serving size, a
+    /// menu or an unattached thumbnail is not a recipe.
+    private static func keepWrittenDetails(_ result: inout SocialFindings, caption: String) {
+        let words = " " + caption.placeWords + " "
+        let lines = caption.split(whereSeparator: \.isNewline).map { String($0).recipeTrim }
+        result.cafes.removeAll { place in
+            place.tag == nil && (place.city.isEmpty || SocialCafeTag.businessLabel(place.name) == nil ||
+                !words.contains(" " + place.name.placeWords + " "))
+        }
+        for index in result.cafes.indices {
+            result.cafes[index].requiresLocationConfirmation = true
+            result.cafes[index].selectedID = nil
+        }
+        let pins = result.cafes.map { $0.name.placeWords }
+        let card = lines.filter { line in
+            guard line.hasPrefix("📍") else { return !line.isEmpty }
+            let label = line.placeWords + " "
+            return !pins.contains { label.hasPrefix($0 + " ") }
+        }
+        result.recipes.removeAll { draft in
+            if draft.hasMeasuredParts { return false }
+            let items = draft.drink.items
+            guard let heading = card.first, draft.components.isEmpty, !draft.drink.hasMethod,
+                  SocialReader.supportsAutomaticSave(draft),
+                  Set(items.map { $0.name.ingredientKey }).count >= 2,
+                  (SocialRecipeDrafts.explicitTitle(heading) ?? heading.socialTitleText).ingredientKey ==
+                    draft.drink.name.ingredientKey
+            else { return true }
+            var rows = card.dropFirst()
+            if rows.first?.recipeContains(#"^ingredients?\h*:?$"#) == true { rows = rows.dropFirst() }
+            return rows.count != items.count || !zip(rows, items).allSatisfy { row, item in
+                let text = row.replacingOccurrences(of: #"^[-•*]\h+"#, with: "", options: .regularExpression)
+                guard let portion = SocialRecipeDrafts.listedAmount(text), portion.amount != nil, !portion.unit.isEmpty,
+                      SocialRecipeDrafts.isIngredientLabel(portion.name) else { return false }
+                return portion.name == item.name && portion.unit == item.unit && portion.amount == item.amount
+            }
+        }
+        result.captionRecipe = nil
+        result.draftSource = nil
+        result.incomplete = true
+    }
+
+    /// A drink can share a post with a separate visit. Require the visit
+    /// itself, not a brand on a bottle, a repeated logo or an ingredient.
+    /// Only a town supplied by the post or a locally paired scene qualifies.
+    private static func visitBesideDrink(_ post: SocialPublicPost, _ evidence: SocialPostEvidence,
+                                         recipes: [RecipeImport]) -> SocialVenueTimeline.Candidate? {
+        guard !evidence.truncated, !post.missingDescription, post.album == nil, post.taggedCafe == nil else { return nil }
+        let blocks = [post.caption] + evidence.blocks.map(\.text)
+        let script = blocks.joined(separator: "\n")
+        guard script.recipeContains(#"\b(?:at|visit(?:ed|ing)?|stopped by|went to|headed to|checked out)\b"#),
+              !script.recipeContains(#"https?://|\b(?:ad|ads|contact|paid|sponsorship|shop online|use (?:my |the )?(?:code|coupon)|promo|discount|changed (?:our|my) minds?|another (?:cafe|shop))\b"#),
+              !SocialVenueTimeline.promotional(script), !SocialVenueTimeline.merchandise(script),
+              !SocialCafeTag.rejectsVisit(script) else { return nil }
+        var visits = Set<String>(), stores = Set<String>(), towns = Set<String>()
+        for text in blocks where !text.isEmpty {
+            guard !Task.isCancelled, SocialVenueTimeline.publicAddressContext(text) else { return nil }
+            for row in text.split(whereSeparator: \.isNewline) {
+                let line = String(row).recipeTrim
+                if let location = line.recipeGroups(#"^(?:📍|📌|city\h*:|location\h*:|(?:we are|we['’]re|i am|i['’]m) (?:here |now )?in )\h*(.{2,60}?)[.!]?$"#).first,
+                   let town = SocialCafeTag.printedTown(location) { towns.insert(town.townKey) }
+                if line.localizedCaseInsensitiveContains(" in "), let town = SocialVenueTimeline.visitTown(line) {
+                    towns.insert(town.townKey)
+                }
+                for title in SocialCafeTag.storefronts(in: line) {
+                    let suffix = " " + title.name.placeWords
+                    stores.insert(title.name.placeWords)
+                    let phrase = line.placeWords
+                    guard title.introduced, !line.recipeContains(#"[@＠#＃_]"#), phrase.hasSuffix(suffix) else { continue }
+                    let lead = String(phrase.dropLast(suffix.count))
+                    if lead.recipeContains(#"^(?:(?:today|then|finally|now|next) )?(?:(?:i|we) (?:am |are |just |finally )?)?(?:at|visit(?:ed|ing)?|went to|stopped (?:at|by)|headed to|checked out)$"#) {
+                        visits.insert(title.name.placeWords)
+                    }
+                }
+            }
+        }
+        guard towns.count <= 1, visits.count == 1, visits == stores, let key = visits.first else { return nil }
+        for recipe in recipes {
+            for part in [recipe.drink] + recipe.components {
+                let labels = [part.name] + part.items.map(\.name)
+                if labels.contains(where: { (" " + $0.placeWords + " ").contains(" " + key + " ") }) { return nil }
+            }
+        }
+        let candidates = SocialVenueTimeline.candidates(post, evidence)
+        guard candidates.count <= 1 else { return nil }
+        var candidate: SocialVenueTimeline.Candidate
+        if let clue = candidates.first {
+            candidate = clue
+        } else {
+            guard let city = post.taggedCity, let clue = SocialCafeTag.locationClue(city, caption: post.caption,
+                                                                                    evidence: evidence.blocks) else { return nil }
+            candidate = .init(name: clue.name, city: city, second: 0, supportedByAuthor: false, supportedBySign: false,
+                              introduced: true, district: clue.area, street: clue.tag?.street ?? "")
+        }
+        guard candidate.name.placeWords == key, post.permitsCafe(candidate.name), !candidate.mixedUse,
+              !candidate.city.isEmpty, towns.isEmpty || towns == [candidate.city.townKey],
+              post.taggedCity == nil || post.taggedCity?.townKey == candidate.city.townKey else { return nil }
+        candidate.exactListingOnly = true
+        candidate.canSearchCategory = false
+        candidate.reviewIfMissing = false
+        return candidate
     }
 
     /// The same venue rules apply to a full movie and a verified transcript
     /// whose movie could not be opened. Frame labels are added only by the
     /// caller that decoded real frames.
-    private func resolveVenues(in parsed: SocialFindings, post: SocialPublicPost, written: SocialFindings,
+    private func resolveVenues(_ directory: Directory, in parsed: SocialFindings, post: SocialPublicPost, written: SocialFindings,
                                observations: SocialPostEvidence, rejected: SocialReader.Rejections,
+                               allowStreetRefinement: Bool = true,
                                preview earlyStops: [SocialCafe], named namedPreview: SocialCafe?,
                                owner: String, inbox: RecipeInbox, progress: Progress?,
                                check: () throws -> Void) async throws -> SocialFindings {
         var findings = parsed
+        // A veto in an observation removed from the positive reading
+        // must cover both a late fallback and the original preview.
+        rejected.apply(to: &findings)
         let extra = observations.blocks
         let tour = SocialVenueTimeline.isTour(post.caption, observations)
         if rejected.cafes {
@@ -346,14 +540,23 @@ actor SocialDeviceReader {
                 findings.cafes = [storefront]
             }
         } else if (findings.recipes.isEmpty || findings.cafes.isEmpty) && !tour && written.cafes.isEmpty,
-                  let named = try await cityCafe(post, evidence: offeredDetails(post) + extra,
+                  let named = try await cityCafe(directory, post, evidence: offeredDetails(post) + extra,
                                                  progress: progress, check: check, introductionOnly: true) {
             findings.cafes = [named]
+        } else if !tour, !findings.recipes.isEmpty, findings.cafes.isEmpty, written.cafes.isEmpty,
+                  let visit = Self.visitBesideDrink(post, observations, recipes: findings.recipes) {
+            let shops = try await stops(directory, [visit], owner: owner, inbox: inbox, progress: progress)
+            try check()
+            if let shop = shops.first, shop.choices.count == 1, let place = shop.choices.first,
+               place.locality?.townKey == visit.city.townKey ||
+                (place.locality == nil && place.district?.townKey != visit.city.townKey && place.hasLocality(visit.city)) {
+                findings.cafes = [shop]
+            }
         } else if (findings.recipes.isEmpty || tour) && (written.cafes.isEmpty || tour) {
             let candidates = SocialVenueTimeline.candidates(post, observations).filter { clue in
                 post.permitsCafe(clue.name) && !written.cafes.contains { $0.name.placeWords == clue.name.placeWords }
             }
-            let supported = try await stops(candidates, owner: owner, inbox: inbox, progress: progress,
+            let supported = try await stops(directory, candidates, owner: owner, inbox: inbox, progress: progress,
                                             preview: earlyStops)
             try check()
             if !supported.isEmpty {
@@ -362,8 +565,10 @@ actor SocialDeviceReader {
                 findings.cafes = Array(merged.prefix(24))
                 findings.incomplete = findings.incomplete || supported.count != candidates.count || merged.count > 24
             } else if findings.isEmpty,
-                      let shop = try await cityCafe(post, evidence: extra, progress: progress, check: check) {
+                      let shop = try await cityCafe(directory, post, evidence: extra, progress: progress, check: check,
+                                                    retainVisit: !tour && !observations.truncated) {
                 findings.includeTaggedCafe(shop)
+                if shop.awaitsLookup { findings.incomplete = true }
             }
         }
         if !rejected.cafes, !findings.cafes.isEmpty,
@@ -384,7 +589,8 @@ actor SocialDeviceReader {
            let result = findings.cafes.first, !result.city.isEmpty,
            result.area.isEmpty || result.tag?.street.isEmpty != false,
            !parsed.cafes.contains(result) {
-            SocialVenueTimeline.refine(&findings, post: post, evidence: extra)
+            SocialVenueTimeline.refine(&findings, post: post, evidence: extra,
+                                       allowStreetRefinement: allowStreetRefinement && !observations.truncated && host?.incomplete != true)
         }
         findings.cafes.removeAll { !post.permitsCafe($0.name) }
         return findings
@@ -393,7 +599,7 @@ actor SocialDeviceReader {
     /// Check a bounded number of extracted names in parallel. Each result
     /// stays associated with its original timestamp even if requests finish
     /// out of order. No neighboring dialogue, link or handle leaves the device.
-    private func stops(_ clues: [SocialVenueTimeline.Candidate], owner: String, inbox: RecipeInbox,
+    private func stops(_ directory: Directory, _ clues: [SocialVenueTimeline.Candidate], owner: String, inbox: RecipeInbox,
                        progress: Progress?, preview: [SocialCafe] = []) async throws -> [SocialCafe] {
         guard !clues.isEmpty else { return [] }
         let limit = min(24, clues.count)
@@ -417,13 +623,17 @@ actor SocialDeviceReader {
                     group.addTask {
                         try Task.checkCancellation()
                         guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
-                        var places = item.city.isEmpty ? nil : try? await search(item.clue.query)
+                        var places: [SocialMapPlace]?
+                        if !item.city.isEmpty, let terms = item.clue.directoryQuery {
+                            places = try await directory.lookup(terms, mixedUse: item.mixedUse, using: search)
+                        }
                         if item.canSearchCategory, places?.isEmpty != false {
                             try Task.checkCancellation()
                             guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
                             var expanded = item.clue
                             expanded.name += " Coffee"
-                            if let more = try? await search(expanded.query) { places = more }
+                            if let terms = expanded.directoryQuery,
+                               let more = try await directory.lookup(terms, mixedUse: item.mixedUse, using: search) { places = more }
                         }
                         try Task.checkCancellation()
                         guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
@@ -444,25 +654,53 @@ actor SocialDeviceReader {
     /// Search only for an extracted business name and a locality from
     /// this same public post. Keep the results so the sheet needn't repeat
     /// the query. Even one exact address requires an explicit confirmation.
-    private func cityCafe(_ post: SocialPublicPost, evidence: [SocialEvidence],
-                          progress: Progress?, check: () throws -> Void, introductionOnly: Bool = false) async throws -> SocialCafe? {
-        guard post.taggedCafe == nil, !senderRejections.cafes, !SocialReader.describesFiction(post.caption, evidence),
+    private func cityCafe(_ directory: Directory, _ post: SocialPublicPost, evidence: [SocialEvidence],
+                          progress: Progress?, check: () throws -> Void, introductionOnly: Bool = false,
+                          retainVisit: Bool = false) async throws -> SocialCafe? {
+        guard post.taggedCafe == nil, !rejections(post, evidence: evidence).cafes,
               var shop = SocialCafeTag.locationClue(post.taggedCity, caption: post.caption,
                                                     evidence: evidence, introductionOnly: introductionOnly),
-              post.permitsCafe(shop.name)
+              post.permitsCafe(shop.name), let terms = shop.directoryQuery
         else { return nil }
         await progress?(.location)
         try check()
-        let matches = try? await searchVenue(shop.query)
+        let matches = try await directory.lookup(terms, using: searchVenue)
         try check()
         shop.resolve(matches ?? [])
-        return shop.choices.isEmpty ? nil : shop
+        if !shop.choices.isEmpty { return shop }
+        // Only a final, unambiguous, explicitly named visit can survive an
+        // unavailable directory or a completed search with no listings.
+        // Do not promote an inferred sign, nickname, or rejected match.
+        guard retainVisit, matches?.isEmpty != false, shop.area.isEmpty, shop.tag?.street.isEmpty == true,
+              host?.incomplete != true, !post.caption.contains("@"), !post.caption.contains("＠"),
+              SocialCafeTag.isShopName(shop.name), SocialCafeTag.displayName(shop.name),
+              let named = SocialCafeTag.locationClue(nil, caption: post.caption, evidence: [], introductionOnly: true),
+              named.query == shop.query else { return nil }
+        let reports = offeredDetails(post) + evidence
+        guard SocialVenueTimeline.sharedTown(post.caption, evidence: reports)?.townKey == shop.city.townKey else { return nil }
+        let words = post.caption.placeWords
+        let key = shop.name.placeWords
+        for report in [post.caption] + reports.map(\.text) {
+            guard !Task.isCancelled, !SocialCafeTag.rejectsVisit(report),
+                  !SocialVenueTimeline.promotional(report), !SocialVenueTimeline.merchandise(report),
+                  SocialCafeTag.storefronts(in: report).allSatisfy({ $0.name.placeWords == key }) else { return nil }
+            // A second place card for the same shop could name another branch.
+            if report.contains(where: \.isNewline), report.split(whereSeparator: \.isNewline).contains(where: {
+                (" " + String($0).placeWords).hasSuffix(" " + key)
+            }) { return nil }
+        }
+        guard let title = words.range(of: key + " in " + shop.city.placeWords),
+              String(words[..<title.lowerBound]).recipeTrim.recipeContains(
+                #"\b(?:at|visited|stopped by|went to|headed to|walked to)$"#) else { return nil }
+        shop.requiresLocationConfirmation = true
+        shop.directoryChecked = matches != nil
+        return shop
     }
 
     /// Read consecutive pairs to overlap transfers, then run Vision on one
     /// image at a time. Neither photo bytes nor slide text enter the inbox.
-    private func readPhotos(_ album: SocialPublicPost.Album, post: SocialPublicPost, source: String, owner: String, inbox: RecipeInbox,
-                            progress: Progress?, check: () throws -> Void) async throws -> Reading {
+    private func readPhotos(_ directory: Directory, _ album: SocialPublicPost.Album, post: SocialPublicPost, source: String,
+                            owner: String, inbox: RecipeInbox, progress: Progress?, check: () throws -> Void) async throws -> Reading {
         let pages = album.pages
         guard (1...10).contains(pages.count), post.movie == nil else { throw RecipeImportError.unsupported }
         let fetch = photo
@@ -477,7 +715,9 @@ actor SocialDeviceReader {
         }
         let deadline = ContinuousClock.now + .seconds(24)
         var evidence: [SocialEvidence] = []
+        var notices = SocialReader.Rejections()
         var checked = 0
+        var covered = Set<Int>()
         var failure: Error?
         for first in stride(from: 0, to: pages.count, by: 2) {
             try check()
@@ -493,11 +733,18 @@ actor SocialDeviceReader {
                 do {
                     guard let data = try result?.get() else { throw RecipeImportError.unavailable }
                     let text = try autoreleasepool { try SocialPostHTTP.slideText(data) }
-                    guard text.utf8.count <= 3200 else { throw RecipeImportError.tooLarge }
+                    guard text.utf8.count <= 3200 else {
+                        notices = notices.including(SocialReader.rejections("", [
+                            .init(kind: .slide, position: index + 1, text: text)
+                        ]))
+                        throw RecipeImportError.tooLarge
+                    }
                     checked += 1
+                    covered.insert(index)
                     if !text.isEmpty { evidence.append(.init(kind: .slide, position: index + 1, text: text)) }
                 } catch {
                     try check()
+                    if SocialTicket.isReadCancellation(error) { throw error }
                     failure = error
                 }
                 if offset == 0 { await progress?(.photos(done: index + 1, total: pages.count)) }
@@ -511,6 +758,7 @@ actor SocialDeviceReader {
         for index in pages.indices {
             guard let text = album.altText(at: index) else { continue }
             let page = index + 1
+            covered.insert(index)
             if let observed = evidence.first(where: { $0.position == page }) {
                 if observed.text != text { descriptions.append(.init(kind: .frame, position: page, text: text)) }
             } else {
@@ -520,8 +768,14 @@ actor SocialDeviceReader {
         }
         if filledGap { evidence.sort { $0.position < $1.position } }
         let details = evidence + descriptions
-        let rejected = rejections(post, evidence: details)
-        var found = findings(post, source: source, evidence: evidence, supporting: descriptions)
+        let rejected = rejections(post, evidence: details).including(notices)
+        // An address can distinguish two branches only if every page
+        // had a chance to supply a conflicting location. A verified
+        // description can stand in for an unavailable image.
+        let completePages = !album.truncated && !post.missingDescription && covered.count == pages.count
+        var found = findings(post, source: source, evidence: evidence, supporting: descriptions,
+                             allowStreetRefinement: completePages)
+        rejected.apply(to: &found)
         if !rejected.cafes && !details.isEmpty {
             // A photo sequence may be a tour or have both a drink and a
             // shop. Preserve card boundaries. A page number is never shown
@@ -529,8 +783,9 @@ actor SocialDeviceReader {
             let cards = details.map { SocialEvidence(kind: .frame, position: $0.position, text: $0.text) }
             let albumEvidence = SocialPostEvidence(caption: post.caption, media: cards, cues: [])
             let written = findings(post, source: source, evidence: [])
-            found = try await resolveVenues(in: found, post: post, written: written, observations: albumEvidence,
-                                            rejected: rejected, preview: [], named: nil, owner: owner, inbox: inbox,
+            found = try await resolveVenues(directory, in: found, post: post, written: written, observations: albumEvidence,
+                                            rejected: rejected, allowStreetRefinement: completePages, preview: [], named: nil,
+                                            owner: owner, inbox: inbox,
                                             progress: progress, check: check)
             try check()
             found.incomplete = found.incomplete || albumEvidence.truncated
@@ -540,7 +795,7 @@ actor SocialDeviceReader {
             found.incomplete = true
             return Reading(findings: found, stage: filledGap ? .details : .captionOnly, rejected: rejected)
         }
-        let partial = album.truncated || checked != pages.count || filledGap
+        let partial = album.truncated || post.missingDescription || checked != pages.count || filledGap
         found.incomplete = found.incomplete || partial
         return Reading(findings: found, stage: partial ? .partial : .photos, rejected: rejected)
     }
@@ -555,23 +810,349 @@ actor SocialDeviceReader {
     }
 
     private func rejections(_ post: SocialPublicPost, evidence: [SocialEvidence]) -> SocialReader.Rejections {
-        let current = SocialReader.rejections(post.caption, evidence + offeredDetails(post))
-        return .init(recipes: senderRejections.recipes || current.recipes,
-                     cafes: senderRejections.cafes || current.cafes)
+        // Verified descriptions can rule out a lookup before the first
+        // preview. Read them independently of the media block budget, but
+        // never promote a description to a caption or a decoded frame.
+        let hostDetails = offeredDetails(post)
+        var page = [SocialEvidence]()
+        for text in [post.accessibilityText, post.additionalDescription].compactMap({ $0 }) {
+            page.append(.init(kind: .frame, position: 0, text: text))
+        }
+        if let album = post.album {
+            for index in album.pages.indices {
+                if let text = album.altText(at: index) {
+                    page.append(.init(kind: .slide, position: index + 1, text: text))
+                }
+            }
+        }
+        let all = SocialReader.rejections(post.caption, page + hostDetails + evidence)
+        return all.including(senderRejections).including(.init(cafes: post.missingDescription))
+    }
+
+    // Comparing on a copy retains disagreements without replacing a
+    // complete list, an existing link, or an already displayed method.
+    private static func disagreements(_ a: RecipePart, _ b: RecipePart) -> [String] {
+        var copy = RecipeImport(drink: a)
+        SocialRecipeDrafts.compareCard(b, to: &copy)
+        return copy.warnings
+    }
+
+    private static func albumTitle(_ name: String) -> String {
+        name.placeWords.replacingOccurrences(of: #"^(?:our|my|the) "#, with: "", options: .regularExpression)
+    }
+
+    private static let albumTitleWarning = "Check the recipe name against the photo."
+
+    // Either side of a page can explicitly label its drink without
+    // giving the measures. Only compare it to titles on that same page.
+    private static func checkAlbumLabels(in result: inout SocialFindings, slides: [SocialEvidence],
+                                         descriptions: [SocialEvidence]) {
+        guard !result.recipes.isEmpty, !slides.isEmpty, !descriptions.isEmpty else { return }
+        for (labels, pages) in [(slides, descriptions), (descriptions, slides)] {
+            for block in labels where block.text.count <= 88 && !block.text.contains(where: \.isNewline) {
+                guard let label = SocialRecipeDrafts.explicitTitle(block.text),
+                      let page = pages.first(where: { $0.position == block.position }) else { continue }
+                let titles = Set(page.text.split(whereSeparator: \.isNewline).prefix(100).filter { $0.count <= 80 }
+                    .map { line in
+                        let text = String(line).recipeTrim
+                        return albumTitle(SocialRecipeDrafts.explicitTitle(text) ?? text.socialTitleText)
+                    })
+                guard !titles.contains(albumTitle(label)) else { continue }
+                for index in result.recipes.indices where titles.contains(albumTitle(result.recipes[index].drink.name)) {
+                    result.recipes[index].warn(albumTitleWarning)
+                }
+            }
+        }
+    }
+
+    // A continuous tutorial can supply one instruction per description.
+    // Require matching step numbers, or two sections where the second
+    // explicitly refers to a measured ingredient from the first.
+    private static func continuedRecipe(source: String, caption: String, slides: [SocialEvidence],
+                                        descriptions: [SocialEvidence]) -> SocialFindings? {
+        guard (3...10).contains(slides.count), let cover = slides.first, cover.position == 1,
+              !caption.contains(where: \.isNumber), !cover.text.contains(where: \.isNewline) else { return nil }
+        func heading(_ line: String) -> Bool {
+            let title = line.socialTitleText
+            return title.count <= 72 && (title.recipeContains(#"\b"# + SocialRecipeDrafts.preparation + "$") ||
+                title.recipeContains(SocialRecipeDrafts.drinkHeading))
+        }
+        // A photo description may identify the title with a short label.
+        // A second named recipe on the cover invalidates the sequence.
+        let intro = (descriptions.first(where: { $0.position == 1 })?.text ?? "")
+            .replacingOccurrences(of: #"(?i)^(?:(?:handwritten|printed|photo|cover|recipe)\h+){0,2}title[:,–—-]\h*"#,
+                                  with: "", options: .regularExpression)
+        let title = heading(cover.text) ? cover.text : intro
+        let key = albumTitle(title)
+        guard heading(title), !title.contains(where: \.isNewline),
+              (!heading(intro) || albumTitle(intro) == key) else { return nil }
+        if heading(caption), albumTitle(caption) != key {
+            guard albumTitle(intro) == key, caption.split(whereSeparator: \.isWhitespace).count > 7,
+                  !caption.recipeContains(#"(?m)^(?:recipe|drink)\b"#), !SocialRecipeDrafts.isInstruction(caption)
+            else { return nil }
+        }
+        var sequence = [SocialEvidence(kind: .slide, position: 1, text: title)]
+        let numbered = slides.enumerated().dropFirst().allSatisfy { index, page in
+            SocialRecipeDrafts.labelsStep(page.text, index: index, total: slides.count - 1)
+        }
+        // One concluding photograph can show the result. A correction,
+        // instruction or extra recipe must never be silently discarded.
+        var pages = slides
+        if !numbered, slides.count == 4, let closing = slides.last, closing.position == 4,
+           !heading(closing.text), let note = descriptions.first(where: { $0.position == closing.position }),
+           note.text.recipeContains(#"^(?:a|an|the)\h+(?:\p{L}+\h+){0,3}(?:glass|cup|mug|drink|beverage|photo|image|picture)\b"#) {
+            let harmless = [closing.text, note.text].allSatisfy { text in
+                text.count <= 120 && !text.contains(where: \.isNewline) && !text.contains(where: \.isNumber) &&
+                    !text.recipeContains(#"\b(?:correction|wrong|mistake|instead|update|optional|step|part|recipe|use|skip|omit|leave out|without|no|not|never|don['’]t|remove|only|add|more|less|extra|change|replace|swap)\b"#) &&
+                    !SocialRecipeDrafts.isInstruction(text) && !SocialRecipeDrafts.beginsMeasurement(text)
+            }
+            if harmless { pages.removeLast() }
+        }
+        guard numbered || (pages.count == 3 && pages.dropFirst().allSatisfy({
+            $0.text.count <= 40 && !$0.text.contains(where: \.isNewline) &&
+                !$0.text.contains(where: \.isNumber) && !heading($0.text)
+        })) else { return nil }
+        for (index, page) in pages.enumerated().dropFirst() {
+            guard page.position == index + 1,
+                  let text = descriptions.first(where: { $0.position == page.position })?.text.recipeTrim else { return nil }
+            // Consume a single label separator. A period immediately
+            // before a digit belongs to the dose, even after a colon.
+            let prefix = #"^(?:step|part)\h+0?"# + String(index) + #"\b(?![.,]\d)\s*(?:[:)]|[.\-–—](?!\d))?\s*"#
+            let body = text.replacingOccurrences(of: prefix, with: "", options: [.regularExpression, .caseInsensitive])
+            guard !body.isEmpty, !body.recipeContains(#"^(?:step\b|part\b|[−+\-–—])"#),
+                  body.split(whereSeparator: \.isNewline).allSatisfy({
+                let line = String($0).recipeTrim
+                return SocialRecipeDrafts.isInstruction(line) || SocialRecipeDrafts.beginsMeasurement(line)
+            }) else { return nil }
+            sequence.append(.init(kind: .slide, position: page.position, text: body))
+        }
+        var read = SocialReader.read(source: source, caption: "", supplemental: sequence)
+        guard read.cafes.isEmpty, read.recipes.count == 1, let recipe = read.recipes.first,
+              albumTitle(recipe.drink.name) == albumTitle(title) else { return nil }
+        if !numbered {
+            let first = " " + sequence[1].text.placeWords + " "
+            let label = " " + slides[1].text.placeWords + " "
+            let final = " " + sequence[2].text.placeWords + " "
+            let references = recipe.drink.items.filter { $0.amount != nil }.flatMap { item -> [String] in
+                let name = item.name.placeWords
+                guard !name.isEmpty, first.contains(" " + name + " ") else { return [] }
+                var names = label.contains(" " + name + " ") ? [name] : []
+                // A shorter reference needs the same modifier in the
+                // cover, the section label, its measured ingredient
+                // and the explicit instruction using that preparation.
+                if let head = name.split(separator: " ").first, head.count >= 3, head != name,
+                   (" " + key + " ").contains(" " + head + " "), label.contains(" " + head + " ") {
+                    names += [" mixture", " layer", " blend"].map { String(head) + $0 }
+                }
+                return names.flatMap { term in
+                    ["that ", "this ", "the "].map { $0 + term }.filter { final.contains(" " + $0 + " ") }
+                }
+            }
+            guard !references.isEmpty else { return nil }
+            // Keep the exact direction. The reference itself isn't another ingredient.
+            read.recipes[0].drink.items.removeAll {
+                $0.amount == nil && $0.componentID == nil && references.contains($0.name.placeWords)
+            }
+        }
+        return read
+    }
+
+    /// The ordered photos may have supplied a cafe or a different recipe.
+    /// Re-read each verified description on its own, never with a thumbnail,
+    /// another page's directions or an unverified host caption.
+    static func includeAlbumRecipes(in result: inout SocialFindings, source: String,
+                                    caption: String, descriptions: [SocialEvidence], slides: [SocialEvidence] = []) {
+        let before = result.recipes
+        let cards = descriptions.filter { $0.text.contains(where: \.isNumber) }
+        let captionHeading = result.isEmpty && cards.count == 1 && caption.count <= 72 &&
+            !caption.contains(where: \.isNewline) &&
+            !caption.contains(where: \.isNumber) && (caption.recipeContains(#"\b"# + SocialRecipeDrafts.preparation + "$") ||
+                caption.recipeContains(SocialRecipeDrafts.drinkHeading)) ? caption : ""
+        // Only authored headings retain page identity. An inferred
+        // name or an ingredient that happens to contain it is insufficient.
+        var pages = [String: Set<Int>]()
+        for slide in slides where !descriptions.isEmpty {
+            for line in slide.text.split(whereSeparator: \.isNewline).prefix(100) where line.count <= 80 {
+                pages[albumTitle(String(line).socialTitleText), default: []].insert(slide.position)
+            }
+        }
+        func measured(_ part: RecipePart) -> Set<String> {
+            Set(part.items.filter { $0.amount != nil && !$0.unit.isEmpty }.map { $0.name.ingredientKey })
+        }
+        // Two drinks can use the same ingredients in different ratios.
+        // Separate titled pages can share one dose. Without that page
+        // boundary, every amount must differ. Never convert unknown units.
+        func distinctFormula(_ card: RecipePart, from prior: RecipePart, count: Int, separate: Bool) -> Bool {
+            guard prior.hasMethod, card.items.count == count, prior.items.count == count,
+                  prior.steps.map(\.placeWords) != card.steps.map(\.placeWords) else { return false }
+            var ratios = Set<Double>()
+            for item in card.items {
+                guard let current = item.amount, let old = prior.items.first(where: {
+                    $0.name.ingredientKey == item.name.ingredientKey && $0.unit.ingredientKey == item.unit.ingredientKey
+                })?.amount, old > 0, separate || current != old else { return false }
+                // Scale uniformly for a larger serving and it is still one drink.
+                ratios.insert((current / old * 1_000_000).rounded())
+            }
+            return ratios.count > 1
+        }
+        func include(_ isolated: SocialFindings, page: SocialEvidence? = nil) {
+            guard !isolated.incomplete else { return }
+            for var draft in isolated.recipes where draft.source == source && SocialReader.supportsAutomaticSave(draft) {
+                let card = draft.drink
+                let title = albumTitle(card.name)
+                let items = measured(card)
+                // A second list can dispute a complete serving without
+                // supplying another method. Missing rows are not conflicts.
+                if !card.hasMethod, draft.components.isEmpty, items.count >= 2 {
+                    for index in result.recipes.indices {
+                        let prior = result.recipes[index]
+                        for part in [prior.drink] + prior.selected where part.hasMethod && albumTitle(part.name) == title {
+                            if !items.isSubset(of: Set(part.items.map { $0.name.ingredientKey })) {
+                                result.recipes[index].warn("Two cards use this name with different ingredients. Check the original.")
+                            }
+                        }
+                    }
+                    continue
+                }
+                guard draft.hasMeasuredParts else { continue }
+                guard draft.components.allSatisfy({ part in
+                    part.included && card.items.contains {
+                        $0.componentID == part.id && $0.amount != nil && !$0.unit.isEmpty &&
+                            $0.name.ingredientKey == part.name.ingredientKey
+                    }
+                }), ([card] + draft.components).allSatisfy({ part in
+                    measured(part).count >= 2 && part.steps.allSatisfy(SocialRecipeDrafts.isInstruction) &&
+                        !part.items.contains { $0.isMeasuredVessel || SocialRecipeDrafts.isNutrient($0) }
+                }) else { continue }
+
+                var repeated = false
+                for index in result.recipes.indices {
+                    let prior = result.recipes[index]
+                    let parts = [prior.drink] + prior.components
+                    if parts.contains(where: { albumTitle($0.name) == title }) {
+                        // Only an unfinished, unlinked list can be expanded.
+                        // A disagreement must never replace the prior method,
+                        // identifiers or component links.
+                        if prior.components.isEmpty && draft.components.isEmpty && !prior.drink.hasMethod &&
+                            prior.drink.items.allSatisfy({ $0.componentID == nil && $0.savedVersionID == nil }) {
+                            SocialRecipeDrafts.compareCard(card, to: &result.recipes[index])
+                        } else {
+                            for alternate in [card] + draft.components {
+                                if let original = parts.first(where: { albumTitle($0.name) == albumTitle(alternate.name) }) {
+                                    for warning in disagreements(original, alternate) { result.recipes[index].warn(warning) }
+                                }
+                            }
+                        }
+                        repeated = true
+                        continue
+                    }
+                    for part in parts {
+                        let priorTitle = albumTitle(part.name)
+                        let listed = measured(part)
+                        guard !listed.isDisjoint(with: items) else { continue }
+                        let priorPages = pages[priorTitle] ?? []
+                        let samePage = page.map { priorPages.contains($0.position) } == true
+                        let separate = !priorPages.isEmpty && !samePage && page?.text.split(whereSeparator: \.isNewline)
+                            .contains(where: { albumTitle(String($0)) == title }) == true
+                        let longerName = " \(title) ".contains(" \(priorTitle) ") ||
+                            " \(priorTitle) ".contains(" \(title) ")
+                        if (longerName && !separate) || ((longerName || items.isSubset(of: listed)) &&
+                            !distinctFormula(card, from: part, count: items.count, separate: separate)) {
+                            repeated = true
+                            if samePage { result.recipes[index].warn(albumTitleWarning) }
+                        }
+                    }
+                }
+                guard !repeated else { continue }
+                guard result.recipes.count < 8 else { result.incomplete = true; return }
+                if draft.warnings.isEmpty { draft.warn("Check the amounts and steps from the post.") }
+                result.recipes.append(draft)
+                if let page { pages[title, default: []].insert(page.position) }
+            }
+        }
+        if caption.contains(where: \.isNumber) {
+            include(SocialReader.read(source: source, caption: caption))
+        }
+        for block in cards {
+            // Parse a single, self-contained card as a one-page document.
+            // Retain its actual page number only for matching the original.
+            let local = SocialEvidence(kind: .slide, position: 1, text: block.text)
+            include(SocialReader.read(source: source, caption: captionHeading, supplemental: [local]), page: block)
+        }
+        if result.isEmpty, descriptions.count >= 2,
+           let sequence = continuedRecipe(source: source, caption: caption, slides: slides, descriptions: descriptions) {
+            include(sequence)
+        }
+        checkAlbumLabels(in: &result, slides: slides, descriptions: descriptions)
+        guard before != result.recipes else { return }
+        // A separately recovered page may depend on another card.
+        SocialRecipeDrafts.checkNestedPreparations(in: &result)
+        result.captionRecipe = nil
+        result.draftSource = nil
+        if result.recipes.count > 1 {
+            for index in result.recipes.indices { result.recipes[index].multipleFromPost = true }
+        }
+    }
+
+    /// An unverified host can corroborate a description, never complete
+    /// one. Keep the combined reading only when every recipe was already
+    /// complete on its own, with identical contents and no linked graph.
+    static func albumFallback(_ combined: SocialFindings, source: String, caption: String,
+                              descriptions: [SocialEvidence], host: [SocialEvidence]) -> SocialFindings {
+        guard !host.isEmpty else { return combined }
+        var verified = SocialReader.read(source: source, caption: caption, supplemental: descriptions)
+        let offered = SocialReader.read(source: source, caption: "", supplemental: host)
+        let cards = verified.recipes + offered.recipes
+        if host.count == 1, !verified.recipes.isEmpty, !offered.recipes.isEmpty, !offered.incomplete, !verified.incomplete,
+           cards.count == combined.recipes.count, Set(cards.map(\.drink.name.ingredientKey)).count == cards.count,
+           cards.allSatisfy({ card in
+               guard card.hasMeasuredParts, card.components.isEmpty, SocialReader.supportsAutomaticSave(card),
+                     let other = combined.recipes.first(where: { $0.drink.name == card.drink.name }),
+                     other.components.isEmpty, other.asComponent == card.asComponent,
+                     other.drink.yield == card.drink.yield, other.drink.tools == card.drink.tools,
+                     other.drink.alternatives == card.drink.alternatives else { return false }
+               return disagreements(card.drink, other.drink).isEmpty
+           }), !offered.recipes.contains(where: { extra in
+               verified.recipes.contains { disagreements($0.drink, extra.drink).isEmpty }
+           }) { return combined }
+        for index in verified.recipes.indices {
+            let original = verified.recipes[index].drink
+            for alternate in offered.recipes where alternate.hasMeasuredParts &&
+                alternate.drink.name.ingredientKey == original.name.ingredientKey {
+                for warning in disagreements(original, alternate.drink) { verified.recipes[index].warn(warning) }
+            }
+        }
+        verified.cafes = combined.cafes
+        SocialRecipeDrafts.checkReadings(in: &verified, evidence: host)
+        return verified
     }
 
     private func findings(_ post: SocialPublicPost, source: String, evidence: [SocialEvidence],
-                          supporting: [SocialEvidence] = []) -> SocialFindings {
-        let details = offeredDetails(post) + supporting
+                          supporting: [SocialEvidence] = [], allowStreetRefinement: Bool = true) -> SocialFindings {
+        let offered = offeredDetails(post)
+        let details = offered + supporting
         let combined = details + evidence
         // A host thumbnail is often numbered 1 too. First interpret the
         // verified sequence without adding a synthetic first slide.
-        let album = post.album != nil && !evidence.isEmpty && !details.isEmpty
+        let hasPages = post.album != nil && !evidence.isEmpty
+        let album = hasPages && !details.isEmpty
+        // A plain caption can contain a pin even after its tag was removed.
+        let rejected = rejections(post, evidence: evidence + supporting)
         var result = SocialReader.read(source: source, caption: post.caption, supplemental: album ? evidence : combined)
+        // Do not assemble one fallback drink from different descriptions.
+        // A separate recipe in each description can still be recovered.
+        let separatePages = result.isEmpty && supporting.count > 1
+        if separatePages { result.incomplete = true }
+        if hasPages, !result.isEmpty || separatePages, !rejected.recipes {
+            Self.includeAlbumRecipes(in: &result, source: source, caption: post.caption,
+                                     descriptions: supporting, slides: evidence)
+        }
         if album {
             let other = SocialReader.read(source: source, caption: post.caption, supplemental: details)
-            if result.isEmpty {
-                result = other
+            if result.isEmpty && !separatePages {
+                result = Self.albumFallback(other, source: source, caption: post.caption,
+                                            descriptions: supporting, host: offered)
+                Self.checkAlbumLabels(in: &result, slides: evidence, descriptions: supporting)
                 result.incomplete = true
             } else {
                 // Corrections from the host can apply to one card in
@@ -585,7 +1166,7 @@ actor SocialDeviceReader {
             }
         }
         if combined.count > SocialEvidence.blockLimit || (!details.isEmpty && host?.incomplete == true) { result.incomplete = true }
-        if result.isEmpty, let host, !details.isEmpty {
+        if result.isEmpty, let host, !details.isEmpty, supporting.isEmpty {
             result = SocialReader.read(source: source, caption: host.caption, supplemental: host.evidence)
             result.incomplete = true
         }
@@ -604,7 +1185,7 @@ actor SocialDeviceReader {
             }
         }
         // The fallback and platform tag must honor the original post, too.
-        if !details.isEmpty || post.taggedCafe != nil { rejections(post, evidence: evidence + supporting).apply(to: &result) }
+        rejected.apply(to: &result)
         if let town = post.taggedCity, result.cafes.count == 1, var listing = result.cafes.first,
            listing.tag == nil, listing.area.isEmpty, !listing.city.isEmpty,
            listing.city.townKey != town.townKey,
@@ -617,9 +1198,11 @@ actor SocialDeviceReader {
             listing.requiresLocationConfirmation = true
             result.cafes = [listing]
         }
-        SocialVenueTimeline.refine(&result, post: post, evidence: combined)
-        senderRejections.apply(to: &result)
+        SocialVenueTimeline.refine(&result, post: post, evidence: combined,
+                                   allowStreetRefinement: allowStreetRefinement && host?.incomplete != true)
+        rejected.apply(to: &result)
         result.cafes.removeAll { !post.permitsCafe($0.name) }
+        result.incomplete = result.incomplete || post.missingDescription
         result.credit = post.credit
         for index in result.recipes.indices { result.recipes[index].creator = post.credit.handle }
         return result

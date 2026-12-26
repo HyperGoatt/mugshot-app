@@ -66,8 +66,8 @@ enum SocialMapLookup {
                         search: @MainActor (String) async throws -> [SocialMapPlace]) async throws -> [SocialMapPlace] {
         // Older pending tickets and alternate names may predate the
         // field-level privacy check. Validate even an injected lookup.
-        guard SocialCafeTag.safeDirectoryText(clue.query) else { throw RecipeImportError.missingDetails }
-        let results = try await search(clue.query)
+        guard let terms = clue.directoryQuery else { throw RecipeImportError.missingDetails }
+        let results = try await search(terms)
         try Task.checkCancellation()
         if let tag = clue.tag {
             let direct = results.filter { $0.valid && tag.matches($0, for: clue) }
@@ -77,8 +77,8 @@ enum SocialMapLookup {
             guard let alternate = tag.alternateName else { return [] }
             var local = clue
             local.name = alternate
-            guard SocialCafeTag.safeDirectoryText(local.query) else { return [] }
-            let listings = try await search(local.query)
+            guard let alternateTerms = local.directoryQuery else { return [] }
+            let listings = try await search(alternateTerms)
             try Task.checkCancellation()
             return listings.filter { $0.valid && (tag.matches($0, for: clue) || clue.canReviewDistrict(of: $0)) }
         }
@@ -88,7 +88,8 @@ enum SocialMapLookup {
         probe.resolve(results)
         guard probe.choices.isEmpty else { return results }
         probe.name += " Coffee"
-        return try await search(probe.query)
+        guard let broader = probe.directoryQuery else { return [] }
+        return try await search(broader)
     }
 
     /// Both an initial query and each fallback must still belong to the
@@ -168,7 +169,7 @@ enum SocialMapLookup {
     /// actual place again before showing it. No GPS or sign text is used.
     @MainActor
     static func otherBranches(for clue: SocialCafe, current: @MainActor () -> Bool) async -> [SocialMapPlace] {
-        guard let anchor = clue.branchAnchor, SocialCafeTag.safeDirectoryText(clue.name),
+        guard let anchor = clue.branchAnchor, clue.directoryQuery != nil,
               !Task.isCancelled, current() else { return [] }
         let completer = BranchCompleter()
         let suggestions = await completer.find(clue.name, around: anchor)

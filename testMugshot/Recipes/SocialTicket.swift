@@ -208,10 +208,13 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     /// This button confirms only the draft currently displayed. Uncertain
     /// inputs never become eligible for automatic saving through this path.
+    /// A standalone photo sequence already asks about omitted quantities.
     var draftForConfirmation: RecipeImport? {
-        guard findings.draftSource != nil, !findings.incomplete, media == nil, findings.cafes.isEmpty,
+        guard let origin = findings.draftSource, findings.awaitingMedia != true,
+              !findings.incomplete, media == nil, findings.cafes.isEmpty,
               findings.recipes.count == 1, let draft = findings.recipes.first, pendingIDs.contains(draft.id),
-              draft.canSave, draft.drink.hasMethod, draft.warnings.count == 1,
+              draft.warnings.count == 1, draft.hasMeasuredParts,
+              (origin == .photos && draft.components.isEmpty) || draft.hasResolvedPortions,
               !reviewed.contains(draft.id) else { return nil }
         return draft
     }
@@ -228,7 +231,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard media == nil, !findings.incomplete, findings.cafes.isEmpty,
               findings.recipes.count == 1, let recipe = findings.recipes.first,
               findings.captionRecipe == recipe.id, recipe.warnings.count == 1,
-              recipe.hasMeasuredParts, !reviewed.contains(recipe.id), pendingIDs.contains(recipe.id)
+              recipe.hasMeasuredParts, recipe.hasResolvedPortions,
+              !reviewed.contains(recipe.id), pendingIDs.contains(recipe.id)
         else { return nil }
         return recipe
     }
@@ -269,7 +273,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let result = reading.findings
         guard !result.incomplete, result.cafes.isEmpty, result.recipes.count == 1,
               let checked = result.recipes.first, checked.source == source,
-              result.captionRecipe == checked.id, approved.matchesVideo(checked) else {
+              result.captionRecipe == checked.id, checked.warnings.allSatisfy(approved.warnings.contains),
+              approved.matchesVideo(checked) else {
             findings.captionRecipe = nil
             reviewed.remove(approved.id)
             findings.recipes[0].warn("Check the recipe against the video before saving.")
@@ -404,11 +409,51 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         media == .preview && readOnDevice == true && previewStatus == .unavailable
     }
 
+    // A verified page can outlive a failed media transfer. Carry only its
+    // stable identity and the retry classification. Never keep the media
+    // URL, the original network error or the unprocessed page.
+    private struct VerifiedInterruption: Error {
+        let owner: String
+        let source: String
+        let id: UUID
+        let revision: Int
+        let credit: SocialPreviewCredit
+        let transient: Bool
+    }
+
+    static func isReadCancellation(_ error: Error) -> Bool {
+        if case RecipeImportError.changedAccount = error { return true }
+        return error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+
+    static func isConnectionFailure(_ error: Error) -> Bool {
+        if let failure = error as? VerifiedInterruption { return failure.transient }
+        guard let error = error as? URLError else { return false }
+        return [URLError.Code.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
+                .cannotFindHost, .dnsLookupFailed, .dataNotAllowed].contains(error.code)
+    }
+
+    func failedMedia(_ error: Error, verified credit: SocialPreviewCredit) -> Error {
+        guard !Self.isReadCancellation(error),
+              findings.credit == nil, credit.valid(for: source) else { return error }
+        return VerifiedInterruption(owner: owner, source: source, id: id, revision: revision,
+                                    credit: credit, transient: Self.isConnectionFailure(error))
+    }
+
+    @discardableResult
+    mutating func retainVerifiedIdentity(from error: Error) -> Bool {
+        guard let failure = error as? VerifiedInterruption else { return true }
+        guard owner == failure.owner, id == failure.id, revision == failure.revision, source == failure.source,
+              canCheckLink || (media == .preview && readOnDevice == true && action == .whenReady),
+              findings.credit == nil || findings.credit == failure.credit else { return false }
+        findings.credit = failure.credit
+        return true
+    }
+
     mutating func interruptRead(_ error: Error) {
-        guard media == .preview, readOnDevice == true, action == .whenReady else { return }
-        guard !waitingForConnection, let error = error as? URLError,
-              [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
-               .cannotFindHost, .dnsLookupFailed, .dataNotAllowed].contains(error.code) else {
+        guard media == .preview, readOnDevice == true, action == .whenReady, !Self.isReadCancellation(error),
+              retainVerifiedIdentity(from: error) else { return }
+        guard !waitingForConnection, Self.isConnectionFailure(error) else {
             if findings.isEmpty { finishPreview(nil) }
             else { keepEarlyReview() }
             return
@@ -463,6 +508,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 if result.cafes.count < 24 { result.cafes.append(place) }
             }
         }
+        reconcilePreparation(shown: findings, into: &result, keepCard: false)
         let single = findings.recipes.count == 1 && result.recipes.count == 1
         for recipe in findings.recipes {
             if let index = result.recipes.firstIndex(where: { $0.sameDraft(as: recipe, single: single) }) {
@@ -497,15 +543,74 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         needsLookup = !result.cafes.isEmpty
     }
 
+    /// The caption may teach just the batch, with the serving introduced
+    /// by the film. Keep one copy only when the later drink contains that
+    /// exact preparation, including the original method and every measure.
+    private mutating func reconcilePreparation(shown: SocialFindings, into result: inout SocialFindings, keepCard: Bool) {
+        guard shown.recipes.count == 1, let early = shown.recipes.first,
+              findings.recipes.count == 1, findings.recipes.first?.id == early.id,
+              result.recipes.count == 1, let full = result.recipes.first, !full.asComponent,
+              early.source == source, early.creator == full.creator, early.creator == result.credit?.handle,
+              early.pendingText == nil, full.pendingText == nil, early.cover == nil || early.cover == full.cover,
+              early.components.isEmpty, early.hasMeasuredParts, full.hasMeasuredParts,
+              !full.sameDraft(as: early, single: true),
+              let section = early.asComponent ? early.drink : SocialRecipeDrafts.preparationSection(of: early.drink),
+              full.components.count == 1, var batch = full.selected.first,
+              batch.items.count == section.items.count,
+              batch.items.allSatisfy({ $0.componentID == nil && $0.savedVersionID == nil }),
+              full.drink.items.filter({ $0.componentID == batch.id }).count == 1,
+              let use = full.drink.items.first(where: { $0.componentID == batch.id }),
+              use.savedVersionID == nil, use.amount != nil, !use.unit.isEmpty,
+              use.name.ingredientKey == batch.name.ingredientKey,
+              full.drink.items.filter({ $0.name.ingredientKey == batch.name.ingredientKey }).count == 1,
+              batch.name.caseInsensitiveCompare(section.name) == .orderedSame else { return }
+        // Compare local copies. Preserve the full read's IDs and spelling.
+        batch.name = section.name
+        batch.id = section.id
+        for index in batch.items.indices {
+            let original = section.items[index]
+            batch.items[index].id = original.id
+            // A counted noun can be split into the unit field by the
+            // later reader. Keep every word and require the exact dose.
+            let item = batch.items[index]
+            if !early.asComponent, original.amount != nil, original.unit.isEmpty,
+               original.name == item.name + " " + item.unit,
+               item.unit.recipeContains(#"^(?:leaf|leaves|pods?|cubes?|sticks?|sprigs?|slices?|bags?)$"#) {
+                batch.items[index].name = original.name
+                batch.items[index].unit = ""
+            }
+        }
+        guard batch == section else { return }
+        if !keepCard, findings.recipes == shown.recipes, reviewed.isEmpty, excluded.isEmpty,
+           confirmed.isEmpty, completed.isEmpty {
+            findings.recipes.removeAll()
+            for warning in early.warnings { result.recipes[0].warn(warning) }
+        } else {
+            // Leave an editor, personal change or explicit choice in place.
+            // Do not opt that person into a second copy of the batch.
+            result.recipes[0].components[0].included = false
+        }
+        result.recipes[0].warn("Check the homemade components and how much goes into the drink.")
+        result.incomplete = true
+        result.captionRecipe = nil
+        result.draftSource = nil
+        findings.captionRecipe = nil
+        findings.draftSource = nil
+    }
+
     /// The first pass is already visible. Fold in warnings without replacing
     /// field bindings or touching a personal edit or a confirmed location.
-    mutating func checkVideo(_ checked: SocialPostReader.Reading, against first: SocialTicket, keepOrder: Bool = false) {
-        let result = checked.findings
+    mutating func checkVideo(_ checked: SocialPostReader.Reading, against first: SocialTicket,
+                             keepOrder: Bool = false, keepRecipeCard: Bool = false) {
+        var result = checked.findings
         guard id == first.id, owner == first.owner, source == first.source,
               revision == 0, action == nil, checked.stage != .caption,
               result.credit == first.findings.credit, result.credit?.valid(for: source) == true,
               result.recipes.allSatisfy({ $0.source == source }) else { return }
         let restoreOrder = !keepOrder && first.findings.cafes.count > 1 && canContinueReading(first)
+        if !checked.rejected.recipes {
+            reconcilePreparation(shown: first.findings, into: &result, keepCard: keepRecipeCard)
+        }
         findings.awaitingMedia = result.awaitingMedia
         findings.incomplete = findings.incomplete || result.incomplete || checked.stage == .partial || checked.stage == .details
         if checked.rejected.recipes {
@@ -547,9 +652,12 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             if !recipe.matchesVideo(next) {
                 findings.recipes[index].warn("Check the amounts and steps against the original post.")
                 findings.captionRecipe = nil
-            } else if (checked.stage == .video || checked.stage == .frames),
+            } else if (checked.stage == .video || checked.stage == .frames ||
+                       (checked.stage == .details && result.incomplete && recipe.creator == next.creator &&
+                        recipe.source == next.source && !excluded.contains(recipe.id))),
                       next.drink.steps.count == recipe.drink.steps.count + 1, let last = next.drink.steps.last {
                 findings.recipes[index].drink.steps.append(last)
+                if checked.stage == .details { findings.captionRecipe = nil }
             }
             if result.captionRecipe != next.id { findings.captionRecipe = nil }
         }
@@ -779,7 +887,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-private extension SocialCafe {
+extension SocialCafe {
     private var streetKey: String { SocialCafeTag.streetKey(tag?.street ?? "") }
 
     /// An early sign can give only a neighborhood. Reinterpret that
@@ -807,21 +915,29 @@ private extension SocialCafe {
               hint.city.isEmpty || city.townKey == hint.city.townKey || clarifiesDistrict(of: hint)
         else { return false }
         if let previous = hint.tag, previous.cityOnly != true {
-            guard let tag, tag.cityOnly != true,
-                  previous.district.isEmpty || previous.district.townKey == tag.district.townKey else { return false }
+            guard let tag, previous.district.isEmpty || previous.district.townKey == tag.district.townKey else { return false }
+            if tag.cityOnly == true {
+                // A printed address can refine a platform name. Keep its
+                // stricter match requirements. Never override a tagged
+                // street or transfer a branch across localities.
+                // The earlier area may be blank. A known area and district
+                // already had to match above, even when both arrive at once.
+                guard previous.street.isEmpty, !streetKey.isEmpty, !city.isEmpty,
+                      hint.city.townKey == city.townKey else { return false }
+            }
         }
         return (hint.city.isEmpty && !city.isEmpty) || (hint.area.isEmpty && !area.isEmpty) ||
             (hint.streetKey.isEmpty && !streetKey.isEmpty)
     }
 
-    func sameLocation(as other: SocialCafe) -> Bool {
+    fileprivate func sameLocation(as other: SocialCafe) -> Bool {
         name.placeWords == other.name.placeWords && city.townKey == other.city.townKey &&
             area.townKey == other.area.townKey && streetKey == other.streetKey
     }
 
     /// Reconcile one linked result without changing the row's identity.
     /// Never attach broad directory matches to a more specific branch.
-    mutating func reconcile(with next: SocialCafe) {
+    fileprivate mutating func reconcile(with next: SocialCafe) {
         guard !confirmedManually else { return }
         if tip.isEmpty { tip = next.tip }
         if refines(next) {
@@ -852,11 +968,27 @@ private extension SocialCafe {
     }
 }
 
-private extension RecipeImport {
+extension RecipeImport {
+    /// A measured row in each part does not resolve the other ingredients.
+    /// Keep explicit kitchen measures and optional garnishes as written.
+    fileprivate var hasResolvedPortions: Bool {
+        ([drink] + selected).allSatisfy { part in
+            part.items.allSatisfy { item in
+                if let amount = item.amount { return amount.isFinite && amount > 0 }
+                guard item.componentID == nil else { return false }
+                // For a manual tap an explicit unit can describe a spice
+                // outside the automatic reader’s ingredient vocabulary.
+                return SocialRecipeDrafts.isServingMeasure(item) ||
+                    item.unit.recipeContains(#"^(?:pinch|dash|splash|drizzle|handful|squeeze|spoonful)$"#) ||
+                    (item.unit.isEmpty && item.name.recipeContains(#"\(optional\)\s*$"#))
+            }
+        }
+    }
+
     /// A cover and caption can disagree on punctuation or decoration.
     /// Treat it as the same *draft* only for a single drink with shared
     /// measurements. Confirmation still requires the full comparison.
-    func sameDraft(as other: RecipeImport, single: Bool) -> Bool {
+    fileprivate func sameDraft(as other: RecipeImport, single: Bool) -> Bool {
         if drink.name.ingredientKey == other.drink.name.ingredientKey { return true }
         let title = drink.name.socialTitleText
         guard single, source == other.source, asComponent == other.asComponent,
@@ -872,7 +1004,7 @@ private extension RecipeImport {
     /// A later recipe can explain how to make a measured serving already
     /// on screen. Import only the new batches and links. Do not substitute
     /// a different serving, relink a saved version or rebind an editor.
-    func addingBatches(from next: RecipeImport) -> RecipeImport? {
+    fileprivate func addingBatches(from next: RecipeImport) -> RecipeImport? {
         guard !asComponent, !next.asComponent, components.isEmpty, !next.components.isEmpty,
               source == next.source, creator == next.creator, pendingText == nil, next.pendingText == nil,
               next.hasMeasuredParts, next.components.allSatisfy(\.included),

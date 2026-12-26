@@ -32,6 +32,8 @@ struct SocialPublicPost: Sendable {
     /// the movie was opened, or a replacement for a creator's caption.
     var cover: URL?
     var accessibilityText: String?
+    var additionalDescription: String?
+    var missingDescription = false
     var taggedCafe: SocialCafe?
     var venueToCheck: SocialCafe?
     /// A town can qualify a name in this post. It is never a venue itself.
@@ -222,28 +224,36 @@ struct SocialPublicPost: Sendable {
         return full
     }
 
-    private static func altText(_ value: Any?, excluding caption: String) -> String? {
-        guard let text = value as? String, text.utf8.count <= 2048, !text.recipeTrim.isEmpty,
-              text.recipeTrim != caption,
-              !text.recipeContains(#"[<>]|:\s*//|\bwww\.|[\p{Cc}&&[^\r\n\t]]|[\u202a-\u202e\u2066-\u2069]"#)
-        else { return nil }
+    private static func altText(_ value: Any?, excluding caption: String, dropped: inout Bool) -> String? {
+        guard let value, !(value is NSNull) else { return nil }
+        guard let text = value as? String else { dropped = true; return nil }
+        guard text.utf8.count <= 2048 else { dropped = true; return nil }
+        guard !text.recipeTrim.isEmpty, text.recipeTrim != caption else { return nil }
+        guard !text.recipeContains(#"[<>]|:\s*//|\bwww\.|[\p{Cc}&&[^\r\n\t]]|[\u202a-\u202e\u2066-\u2069]"#)
+        else { dropped = true; return nil }
         return text.recipeTrim
     }
 
     /// Only the directly labeled description on this image can fill this
     /// slot. Never search arbitrary fields or use another image's text.
     private static func slideDescriptions(_ images: ArraySlice<Any>, title: String, description: String,
-                                          caption: String) -> [String?] {
+                                          caption: String, dropped: inout Bool) -> [String?] {
         var remaining = 8192
         return images.map { image in
             guard let fields = image as? Object else { return nil }
             var result: String?
             for key in ["altText", "alt_text"] {
                 guard let value = fields[key], !(value is NSNull) else { continue }
-                guard let raw = value as? String, raw.utf8.count <= 2048 else { return nil }
-                if raw.recipeTrim.isEmpty { continue }
-                guard let text = altText(raw, excluding: caption), text != title, text != description,
-                      result == nil || text == result, text.utf8.count <= remaining else { return nil }
+                guard let raw = value as? String, raw.utf8.count <= 2048 else { dropped = true; return nil }
+                // Either spelling may be a copy of the album caption.
+                // The other field can still be specific to this slide.
+                let trimmed = raw.recipeTrim
+                if trimmed.isEmpty || trimmed == title || trimmed == caption || trimmed == description { continue }
+                guard let text = altText(raw, excluding: caption, dropped: &dropped) else { return nil }
+                guard result == nil || text == result, text.utf8.count <= remaining else {
+                    dropped = true
+                    return nil
+                }
                 result = text
             }
             remaining -= result?.utf8.count ?? 0
@@ -285,10 +295,13 @@ struct SocialPublicPost: Sendable {
             let title = try caption(album["title"])
             let text = [title, description].filter { !$0.isEmpty }.joined(separator: "\n")
             guard title.count <= 240, text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
-            let altTexts = slideDescriptions(slides, title: title, description: description, caption: text)
+            var dropped = false
+            let altTexts = slideDescriptions(slides, title: title, description: description, caption: text,
+                                             dropped: &dropped)
             return Self(page: page, credit: credit, caption: text, movie: nil,
-                        album: Album(pages: pages, truncated: images.count > pages.count, altTexts: altTexts), taggedCafe: cafe,
-                        venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
+                        album: Album(pages: pages, truncated: images.count > pages.count, altTexts: altTexts),
+                        missingDescription: dropped, taggedCafe: cafe, venueToCheck: venue, taggedCity: city,
+                        nonCafeTag: incompatible)
         }
         guard post["imagePost"] == nil, let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
@@ -300,12 +313,16 @@ struct SocialPublicPost: Sendable {
         // independently bounded track from the same verified public clip.
         let tracks = duration == nil ? [] : timedTracks(video, language: language)
         let cover = [video["originCover"], video["cover"]].compactMap { ($0 as? String).flatMap(photoURL) }.first
+        var dropped = false
+        let clipDetails = altText(video["altText"], excluding: description, dropped: &dropped)
+        let postDetails = altText(post["altText"], excluding: description, dropped: &dropped)
         return Self(page: page, credit: credit, caption: description, movie: files.first,
                     subtitles: tracks.first?.url, subtitleAlternate: tracks.dropFirst().first?.url,
                     movieAlternate: files.dropFirst().first, duration: duration,
                     languageHint: tracks.first?.spokenLanguage ?? language, cover: cover,
-                    accessibilityText: altText(video["altText"], excluding: description)
-                        ?? altText(post["altText"], excluding: description),
+                    accessibilityText: clipDetails ?? postDetails,
+                    additionalDescription: clipDetails != nil && postDetails != clipDetails ? postDetails : nil,
+                    missingDescription: dropped,
                     taggedCafe: cafe, venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
     }
 
@@ -350,10 +367,12 @@ struct SocialPublicPost: Sendable {
             guard let address = (option as? Object)?["url"] as? String else { return nil }
             return coverURL(address, for: .instagram)
         }.first
+        var dropped = false
+        let details = altText(post["accessibility_caption"], excluding: description, dropped: &dropped)
         var result = Self(page: page, credit: credit, caption: description, movie: files.first,
                           movieAlternate: files.dropFirst().first, duration: duration,
                           languageHint: localeHint(post["video_subtitles_language"]), cover: cover,
-                          accessibilityText: altText(post["accessibility_caption"], excluding: description))
+                          accessibilityText: details, missingDescription: dropped)
         if eligible, let subtitle = post["video_subtitles_uri"] as? String {
             result.subtitles = movieURL(subtitle, for: .instagram)
         }

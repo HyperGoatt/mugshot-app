@@ -41,6 +41,73 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56),
+an ingredient in a compact list can have an unstated amount, a
+range or a kitchen measure such as a pinch. Preserve the text of
+a range. Never choose the low end to fill an amount. A missing
+required dose in a drink or its preparation can block a quick
+confirmation. Check and edit the card to confirm it yourself.
+The dedicated photo sequence still allows explicit confirmation
+of its listed omissions. Automatic saving has separate requirements.
+
+Keep instructions to let a mixture stand, cool or rest with the
+correct batch. Compare a preparation with any explicit pour in
+another card. A marker that landed in the ingredient list can
+represent the title of a batch. Move it only with enough evidence to
+account for the rest of the list and a single matching dose. Ask for
+review when the title, link, method or amount is uncertain. Keep the
+measurements from a full batch separate from the serving size.
+
+In [build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55),
+check a creator's correction against the written amounts. When the
+ingredient and two readings are clear, show both amounts for review.
+Keep the original draft intact. Do not infer a missing unit, or
+apply a number to a different ingredient solely because its amount
+matches. If several ingredients could be affected, ask the person to
+check the quantities.
+
+A drink can itself be a preparation in another drink. An instruction
+can also contain another measured list that belongs to a serving.
+Hold related cards for review if the boundary is unclear. Independent
+cards keep their own decisions. A capitalization change alone does
+not turn an otherwise identical preparation into another saved copy.
+
+In [build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54),
+an independently measured caption with instructions can stay available
+for review when the first image is unreadable. Keep the gap between
+slides. Never connect an amount on one side of a missing image to an
+ingredient on the other. If the post advertises subtitles that Mugshot
+cannot read, check the original before accepting the recipe.
+
+An amount just before a drink heading can describe one serving from
+the batch above it. Keep the batch ingredients and method separate.
+A reference such as “add the syrup” does not supply a quantity. If
+Mugshot cannot link the two confidently, check both before saving.
+
+An untouched preparation preview can become a single drink with that
+preparation linked. Require an exact copy of the preparation, including
+its yield, ingredients and instructions, plus a measured serving.
+Carry warnings forward and require review. Preserve any edits and
+avoid replacing a card once its editor has opened. If that card must
+stay visible, leave the duplicate preparation off on the new drink.
+When a photo shows ingredient names and amounts in separate columns,
+repeated aligned rows can supply pairs. A fraction with a possible
+missing space needs a check against the original image.
+
+In [build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53),
+compare the drink, any homemade preparations and their instructions
+before saving. A titled card can put the ingredient above its amount.
+When Mugshot joins those lines, check the pairings. Separate cards can
+describe a drink and a cafe, or two different recipes. A photo description
+can also identify a conflict with an otherwise complete written recipe.
+Conflicting measures and names need review. If a preparation is linked,
+its own batch measures stay separate from the amount used in the drink.
+The name, a measured amount and an explicit reference can connect
+instructions to a preparation in another part of the same scene.
+Check the result before saving. If the video fails, a named list with
+two or more distinct measured ingredients can stay in review without
+inventing a method.
+
 In [build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52),
 check each proposed title against its measurements and steps. A
 creator can show a drink and describe only how to make its syrup.
