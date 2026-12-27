@@ -130,7 +130,7 @@ enum SocialVisualEvidence {
 
     private static func listedPortion(_ raw: String) -> RecipePortion? {
         guard raw.count <= 220 else { return nil }
-        var line = raw.recipeTrim
+        var line = SocialRecipeDrafts.measureText(raw.recipeTrim)
         // An approximate equivalent is not another serving. Keep the primary
         // measure exactly as listed. Never infer an amount from the name.
         line = line.replacingOccurrences(of: #"(?i),\s*(?:about|around|approx(?:imately)?\.?)\s*\d+(?:[.,]\d+)?\s*(?:g|grams?|ml|fl\.?\s*oz|oz|ounces?|tsp|tbsp)\.?$"#,
@@ -144,7 +144,8 @@ enum SocialVisualEvidence {
             else { return nil }
             line = String(line[..<boundary.lowerBound])
         }
-        line = line.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        // A leading decimal point is part of the amount.
+        line = line.replacingOccurrences(of: #"[. ]+$"#, with: "", options: .regularExpression)
         guard !isInterfaceLabel(line),
               !line.recipeContains(#"(?:https?://|@|[:!?;]|\b(?:follow|promo|caption|subscribe|recipe|instructions|instead)\b)"#)
         else { return nil }
@@ -156,7 +157,7 @@ enum SocialVisualEvidence {
             let double = line.recipeContains(#"\bdouble\b"#)
             item = RecipePortion(name: "espresso", amount: double ? 2 : 1, unit: double ? "shots" : "shot")
         } else {
-            item = RecipePortion.parse(line)
+            item = SocialRecipeDrafts.listedAmount(line) ?? RecipePortion.parse(line)
             guard (item.amount != nil && !item.unit.isEmpty) ||
                     line.recipeContains(#"(?:^ice(?: to fill)?$| \(optional\)$)"#) else { return nil }
         }

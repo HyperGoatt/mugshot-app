@@ -218,6 +218,24 @@ enum SocialMeasuredRecipe {
         #"cub(?:os?|itos?|ett[oi]|es?)|rodajas?|rodelas?|fatias?|tranches?|fett[ae]|hojas?|folhas?|fogli[ae]|ramos?|brins?|rametti)\b"#,
         options: [.caseInsensitive])
 
+    /// Use this same grammar for a detached amount on a labeled recipe
+    /// card. A heading and a direction must support the same language
+    /// family. Only a whole box can be used as a measure.
+    static func localizedVisualAmounts(in rows: [String]) -> Set<Int> {
+        guard (4...128).contains(rows.count), let measure, let heading = rows.first,
+              heading.utf8.count <= 156, hasDrinkHeading(heading), !otherUse(heading),
+              heading.recipeContains(#"\b(?:de|di|du|da|do|del|della|das|dos|des|con|com|avec|d['’])\b"#),
+              rows.contains(where: { $0.utf8.count <= 512 && $0.ingredientKey.recipeContains(method) })
+        else { return [] }
+        return Set(rows.indices.filter { index in
+            let text = rows[index]
+            guard text.utf8.count <= 64, text.contains(where: \.isNumber) else { return false }
+            let range = NSRange(text.startIndex..., in: text)
+            return measure.firstMatch(in: text, range: range)?.range == range
+        })
+    }
+
+
     static func otherUse(_ title: String) -> Bool {
         let key = title.ingredientKey
         if key.recipeContains(#"\b(?:per il viso|para (?:el |o )?(?:pelo|cabello|rostro|piel|corpo|cabelo)|pour (?:le visage|les cheveux))\b"#) { return true }

@@ -49,6 +49,16 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60),
+the local speech reader can use the timing and confidence of
+individual words to compare a visit with a sign. These details
+end with the read. They never enter the saved ticket, library or
+directory. A list of names under an explicit coffee guide can
+supply business and town queries to Apple Maps. Stop when a list
+changes subject or a privacy warning spans caption fields. Check
+Reel caption ownership, including identifiable public coauthors.
+There is no change to storage, backend contracts or distribution.
+
 In [build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59),
 inspect alternate caption fields only on the verified public post.
 Ignore records with conflicting post or creator identifiers.

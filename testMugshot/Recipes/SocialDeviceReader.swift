@@ -608,7 +608,8 @@ actor SocialDeviceReader {
             let clues = (segments.isEmpty ? extra : extra.filter { $0.kind != .speech } + segments)
                 .sorted { $0.position < $1.position }
             let (mentioned, omitted) = SocialVenueTimeline.statedStores(post, evidence: offeredDetails(post) + clues,
-                                                                        found: findings, tour: tour)
+                                                                        found: findings, tour: tour,
+                                                                        allowGuide: offeredDetails(post).isEmpty)
             if omitted { findings.incomplete = true }
             if !mentioned.isEmpty {
                 let needed = mentioned.filter { item in

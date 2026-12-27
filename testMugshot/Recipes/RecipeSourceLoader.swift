@@ -67,20 +67,6 @@ enum RecipeSourceLoader {
         var confidence: Float = 1
     }
 
-    // Vision sometimes drops the space in a mixed fraction. Only hold
-    // a multi-digit improper fraction if splitting its numerator could
-    // yield a whole number and a nonzero proper fraction.
-    private static func mayBeMixedFraction(_ dose: String) -> Bool {
-        guard dose.contains("/") else { return false }
-        let parts = dose.recipeGroups(#"^(\d{2,4})/(\d{1,3})"#)
-        guard parts.count == 2, let numerator = Int(parts[0]),
-              let denominator = Int(parts[1]), numerator > denominator else { return false }
-        return parts[0].indices.dropFirst().contains { index in
-            guard let remainder = Int(parts[0][index...]) else { return false }
-            return remainder > 0 && remainder < denominator
-        }
-    }
-
     /// Vision sometimes returns a whole column before the next one.
     /// Pair only repeated, aligned ingredient and measure columns in
     /// this image. Preserve reading order everywhere else.
@@ -88,16 +74,42 @@ enum RecipeSourceLoader {
         let original = boxes.map(\.text)
         guard (4...128).contains(boxes.count) else { return original }
         let number = #"(?:\d{1,4}(?:[.,]\d{1,3})?|(?:\d{1,4}\h+)?\d{1,4}/[1-9]\d{0,2}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])"#
-        let measure = "^" + number + #"\h*(?:fl\.? oz|oz|ml|g|cups?|tsp|tbsp|shots?|dash(?:es)?|pinch(?:es)?|drops?|scoops?|pumps?|grams?|ounces?|teaspoons?|tablespoons?)\.?$"#
-        let amounts = boxes.indices.filter { boxes[$0].text.recipeContains(measure) }
+        let unit = #"(?:fl\.?\h*oz|oz|ml|g|cups?|tsp|tbsp|shots?|dash(?:es)?|pinch(?:es)?|drops?|scoops?|pumps?|"# +
+            #"grams?|ounces?|teaspoons?|tablespoons?|millilit(?:er|re)s?|lit(?:er|re)s?|slices?|sprigs?|sticks?|parts?|cubes?|bags?|pods?)\.?"#
+        let measure = "^" + number + #"\h*"# + unit + "$"
+        let separate = boxes.indices.filter { boxes[$0].text.recipeContains("^" + number + "$") }
+        let international = SocialMeasuredRecipe.localizedVisualAmounts(in: original)
+        let amounts = boxes.indices.filter { international.contains($0) || boxes[$0].text.recipeContains(measure) } + separate
         guard amounts.count >= 2 else { return original }
-        var pairs: [(amount: Int, label: Int, name: String)] = []
+        // Nutrition panels and size charts also align names and amounts.
+        let nutrient = #"^(?:energy|saturated fat|unsaturated fat|total fat|trans fat|protein|carbohydrates?|total carbohydrates?|"# +
+            #"sodium|cholesterol|total sugars|dietary (?:fiber|fibre))\h*:?$"#
+        let table = #"^(?:nutrition(?: facts| information)?|supplement facts|daily value|serving size|menu|sizes?(?: (?:and|&) prices)?)\h*:?$"#
+        guard !original.contains(where: { $0.recipeContains(table) }),
+              original.filter({ $0.recipeContains(nutrient) }).count < 2 else { return original }
+        // A detached unit with no recognized number makes the column
+        // incomplete. Do not present the remaining rows as a full list.
+        let detachedUnits = separate.isEmpty ? Set<Int>() : Set(boxes.indices.filter {
+            boxes[$0].text.recipeContains("^" + unit + "$")
+        })
+        var pairs: [(amount: Int, label: Int, name: String, suffix: Int?)] = []
         for index in amounts {
             let amount = boxes[index]
             guard amount.confidence >= 0.5 else { continue }
-            let row = boxes.indices.filter { other in
+            var row = boxes.indices.filter { other in
                 let delta = abs(amount.box.midY - boxes[other].box.midY)
                 return other != index && delta < 0.55 * min(amount.box.height, boxes[other].box.height)
+            }
+            // Some layouts put the number and unit in separate columns.
+            // Consume both only on an unambiguous row, in reading order.
+            var suffix: Int?
+            if separate.contains(index) {
+                let units = row.filter { detachedUnits.contains($0) }
+                guard row.count == 2, units.count == 1, let i = units.first,
+                      boxes[i].confidence >= 0.5, amount.box.maxX < boxes[i].box.minX,
+                      boxes[i].box.minX - amount.box.maxX < 0.14 else { continue }
+                suffix = i
+                row.removeAll { $0 == i }
             }
             guard row.count == 1, let label = row.first else { continue }
             let name = boxes[label]
@@ -109,18 +121,17 @@ enum RecipeSourceLoader {
                 else { continue }
             }
             guard name.confidence >= 0.5,
-                  name.box.maxX < amount.box.minX || amount.box.maxX < name.box.minX,
+                  name.box.maxX < amount.box.minX || boxes[suffix ?? index].box.maxX < name.box.minX,
                   labelText.recipeContains(#"^\p{L}[\p{L}\p{M} '’-]{1,52}$"#),
-                  !labelText.recipeContains(#"\b(?:menu|price|order|buy|shop|sale|free|sponsored|follow|off|small|medium|large|step)\b"#),
+                  !labelText.recipeContains(#"\b(?:menu|price|order|buy|shop|sale|free|sponsored|follow|off|small|medium|large|step|calories|nutrition|servings?)\b"#),
+                  !labelText.recipeContains(#"^(?:mini|petite|regular|standard|tall|extra large|jumbo|family|single|double|triple|size|volume|net|total|weight|serves?|yields?|ingredients?|method|directions?|address|location)$"#),
                   !SocialRecipeDrafts.isInstruction(labelText) else { continue }
-            pairs.append((index, label, labelText))
+            pairs.append((index, label, labelText, suffix))
         }
         // A single colon may belong to a section heading.
         if pairs.filter({ boxes[$0.label].text.hasSuffix(":") }).count == 1 {
             pairs.removeAll { boxes[$0.label].text.hasSuffix(":") }
         }
-        guard pairs.count >= 2, Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
-        let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
         // The same edge has to line up across the whole column. An
         // unrelated subtitle opposite a quantity is not an ingredient.
         func aligned(_ column: [CGRect]) -> Bool {
@@ -131,6 +142,13 @@ enum RecipeSourceLoader {
             }
             return close(\.minX) || close(\.maxX) || close(\.midX)
         }
+        let units = pairs.compactMap(\.suffix)
+        if !units.isEmpty && (units.count < 2 || units.count != separate.count || units.count != detachedUnits.count ||
+            Set(units).count != units.count || !aligned(units.map { boxes[$0].box })) {
+            pairs.removeAll { $0.suffix != nil }
+        }
+        guard pairs.count >= 2, Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
+        let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
         guard pairs.allSatisfy({ (boxes[$0.amount].box.midX < boxes[$0.label].box.midX) == leading }),
               aligned(pairs.map { boxes[$0.amount].box }),
               aligned(pairs.map { boxes[$0.label].box }) else { return original }
@@ -138,8 +156,12 @@ enum RecipeSourceLoader {
         for pair in pairs {
             // Preserve both fields of an uncertain dose as a raw row for
             // review. A detached amount may otherwise end up in the method.
-            let dose = original[pair.amount]
-            lines[min(pair.label, pair.amount)] = mayBeMixedFraction(dose)
+            var dose = original[pair.amount]
+            if let unit = pair.suffix {
+                dose += " " + original[unit]
+                lines[unit] = ""
+            }
+            lines[min(pair.label, pair.amount)] = SocialRecipeDrafts.mayBeMixedFraction(dose)
                 ? pair.name + " | " + dose : dose + " " + pair.name
             lines[max(pair.label, pair.amount)] = ""
         }

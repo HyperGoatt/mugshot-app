@@ -510,6 +510,7 @@ struct SocialRecipeDraftTests {
                 let draft = try #require(SocialReader.read(source: short, caption: text).recipes.first)
                 #expect(draft.drink.items.map(\.name) == ["water", "fruit", "basil"])
                 #expect(draft.drink.items.last?.amount == RecipePortion.parse(fraction + " tsp basil").amount)
+                #expect(draft.drink.items.last?.unit == "tsp")
                 #expect(draft.drink.steps.count == 2 && !draft.isCompleteForSocialSave)
             }
         }
@@ -4442,6 +4443,151 @@ extension SocialRecipeDraftTests {
             .init(kind: .speech, position: 40, text: "Pour 120 ml black tea. Add 12 ml peach syrup.")
         ], allowDirectionAdditions: true)
         #expect(distant.recipes.first?.drink.items.map(\.amount) == [120, 5])
+    }
+}
+#endif
+
+#if DEBUG
+struct SocialRecipeMeasureTests {
+    private let base = "Silk Road Coffee\n61 ml brewed coffee\n118 ml macadamia milk"
+    private let method = "Shake and serve chilled."
+
+    private func ticket(_ caption: String, extra: [SocialEvidence] = []) -> SocialTicket {
+        let url = "https://www.tiktok.com/@kettlelab/video/650358393"
+        return SocialTicket(owner: "guest", source: url, findings:
+            SocialReader.read(source: url, caption: caption, supplemental: extra))
+    }
+
+    private func permitsShortcut(_ ticket: SocialTicket) -> Bool {
+        var copy = ticket
+        if copy.draftForConfirmation != nil || copy.captionForConfirmation != nil { return true }
+        copy.confirm(.whenReady)
+        copy.minimize()
+        return !copy.readyIDs(automatic: true).isEmpty
+    }
+
+    @Test func leadingDecimalAndAbbreviationSurviveANumberedCaption() throws {
+        let flat = "Rainforest Mocha: • 2.25 oz espresso • 35 g white chocolate • 4.75 fl oz soy milk • "
+        let method = " 1) Melt the white chocolate into the espresso. Add the soy milk and stir."
+        for (raw, expected) in [(".078 oz", "oz"), (".078 tsps.", "tsp"), (".078 fl. oz.", "fl oz")] {
+            let read = ticket(flat + raw + " anise syrup" + method)
+            let item = try #require(read.findings.recipes.first?.drink.items.last)
+            #expect(item.name == "anise syrup")
+            #expect(item.amount == 0.078)
+            #expect(item.unit == expected)
+            #expect(permitsShortcut(read))
+        }
+    }
+
+    @Test func pluralAndMetricUnitsStayWithTheDoseOnEveryTrack() throws {
+        for (raw, value, unit) in [("1.8 cl", 1.8, "cl"), ("11 mls", 11, "ml"), ("6 gms", 6, "g"),
+                                   ("3 fluid ounces", 3, "fl oz"), ("2 tsps.", 2, "tsp"), ("2 tbsps", 2, "tbsp")] {
+            let row = raw + " apple cordial"
+            let caption = [base, row, method].joined(separator: "\n")
+            let narration = "Start with 61 ml brewed coffee. Combine with 118 ml macadamia milk. Add " + row + ". " + method
+            for read in [ticket(caption), ticket("", extra: [.init(kind: .frame, position: 1, text: caption)]),
+                         ticket("Silk Road Coffee", extra: [.init(kind: .speech, position: 1, text: narration)])] {
+                let draft = try #require(read.findings.recipes.first)
+                #expect(draft.drink.items.contains { $0.amount == value && $0.unit == unit && $0.name == "apple cordial" })
+            }
+        }
+    }
+
+    @Test func unresolvedMarksAndSplitAmountsNeedReview() throws {
+        for row in ["3? ml date syrup", "1 tbsp? grape jam", "~9g carob powder", "≈18ml fig syrup",
+                    "4 ml + 3 ml date syrup", "3 g plus extra ground cinnamon", "2 * 6 g ginger"] {
+            let caption = [base, row, method].joined(separator: "\n")
+            for read in [ticket(caption), ticket("", extra: [.init(kind: .frame, position: 1, text: caption)]),
+                         ticket(base + "\n" + method, extra: [.init(kind: .speech, position: 1, text: "Add " + row + ".")])] {
+                #expect(read.findings.recipes.count == 1)
+                #expect(!permitsShortcut(read), "Unresolved dose \(row)")
+            }
+        }
+    }
+
+    @Test func anUnlistedIngredientInTheMethodNeedsReview() {
+        let caption = base + "\n" + method
+        for addition in ["Stir in some plum jam.", "Whisk in grated nutmeg.", "Add a bit of guava nectar."] {
+            for read in [ticket(caption + "\n" + addition), ticket(caption, extra: [.init(kind: .speech, position: 1, text: addition)])] {
+                #expect(read.findings.recipes.count == 1)
+                #expect(!permitsShortcut(read), "Missing ingredient \(addition)")
+            }
+        }
+    }
+
+    @Test func alternateUnitsForOneDoseAndLinkedBatchesStillConfirm() throws {
+        let ordinary = ticket("Garden Tonic • 2 oz brewed coffee, approx. 59 ml • 6 g dark cocoa • 4 fl oz hazelnut milk, about 118 ml 1. Whisk until smooth. 2. Pour into a glass.")
+        #expect(permitsShortcut(ordinary))
+        #expect(ordinary.findings.recipes.first?.drink.items.map(\.quantity) == ["2 oz", "6 g", "4 fl oz"])
+        let recipe = [base, "9 ml sage syrup", method, "Sage syrup", "78 g brown sugar", "124 ml water", "Simmer and strain."]
+            .joined(separator: "\n")
+        let linked = ticket(recipe)
+        let draft = try #require(linked.findings.recipes.first)
+        #expect(draft.selected.count == 1)
+        #expect(draft.drink.items.last?.componentID == draft.selected.first?.id)
+        #expect(permitsShortcut(linked))
+    }
+
+    @Test func celsiusInstructionsAndLinkedReferencesStayAvailable() {
+        let hot = [base, method, "Heat to 81 C before serving."].joined(separator: "\n")
+        #expect(permitsShortcut(ticket(hot)))
+        let foamed = [base, "Steam the milk.", "Pour in steamed milk.", "Stir until smooth."].joined(separator: "\n")
+        #expect(permitsShortcut(ticket(foamed)))
+        let uncertain = [base, "1½ C coconut cream", method].joined(separator: "\n")
+        #expect(!permitsShortcut(ticket(uncertain)))
+    }
+
+    @Test func keepNonstandardAndSplitMeasuresLiteral() throws {
+        for (measure, label) in [("3 mini scoops", "ginger powder"), ("1 small capful", "almond extract"),
+                                 ("2 sachets", "lavender sugar"), ("1–2 heaping tbsp", "honey"),
+                                 ("4 ml + 3 ml", "date syrup"), ("1 tsp (adjust to taste)", "nutmeg")] {
+            let caption = [base, measure + " " + label, method].joined(separator: "\n")
+            for read in [ticket(caption), ticket("", extra: [.init(kind: .frame, position: 1, text: caption)])] {
+                let draft = try #require(read.findings.recipes.first)
+                #expect(draft.drink.items.contains { $0.name == label && $0.amount == nil && $0.unit == measure })
+                #expect(!permitsShortcut(read))
+            }
+        }
+    }
+
+    @Test func directionWithAnEstimateCannotLoseAnUnlistedIngredient() throws {
+        let caption = base + "\n" + method
+        for cue in ["Add about 4 ml peach syrup.", "Add one spoon of tahini.", "Add 5 dashes grape bitters."] {
+            let draft = ticket(caption, extra: [.init(kind: .speech, position: 4, text: cue)])
+            #expect(!permitsShortcut(draft))
+            let items = try #require(draft.findings.recipes.first?.drink.items)
+            #expect(items.map(\.quantity) == ["61 ml", "118 ml"])
+        }
+        let same = ticket(caption, extra: [.init(kind: .speech, position: 4, text: "Add about 118 ml milk.")])
+        #expect(permitsShortcut(same))
+    }
+
+    @Test func condensedOrCompoundInstructionsStillNeedTheirIngredients() {
+        let flat = "Silk Road Coffee: • 61 ml brewed coffee • 118 ml macadamia milk 1. Stir in some plum jam. 2. Shake and serve chilled."
+        #expect(!permitsShortcut(ticket(flat)))
+        for addition in ["For my glass, add ginger juice.", "Shake with honey and cardamom.", "Combine with fresh thyme leaves."] {
+            let read = ticket([base, method, addition].joined(separator: "\n"))
+            #expect(read.findings.recipes.count == 1)
+            #expect(!permitsShortcut(read))
+        }
+        let repeatBase = ticket(base + "\nCombine with the coffee and milk.")
+        #expect(permitsShortcut(repeatBase))
+    }
+
+    @Test func distinctCuesKeepTheirOwnDosesAndInstructions() throws {
+        let name = "Rainforest Mocha"
+        for word in ["Use the soy milk.", "Set to 94 °C.", "Never stir over heat.", "1.2 c honey"] {
+            let rows = ["2.25 oz espresso", "35 g white chocolate", "4.75 fl oz soy milk", word, "Melt the white chocolate into the espresso. Add the soy milk and stir."]
+            let cues = rows.enumerated().map { SocialEvidence(kind: .speech, position: $0.offset * 2 + 1, text: $0.element) }
+            let observations = SocialPostEvidence(caption: name, media: [], cues: cues)
+            let drink = try #require(ticket(name, extra: observations.blocks).findings.recipes.first?.drink)
+            #expect(drink.items.contains { $0.name == "soy milk" && $0.amount == 4.75 && $0.unit == "fl oz" })
+            if word == "1.2 c honey" {
+                #expect(drink.items.contains { $0.name == "honey" && $0.amount == 1.2 && $0.unit == "cup" })
+            }
+        }
+        #expect(!SocialRecipeDrafts.separateMeasuredRows("4.75 fl oz", "soy milk"))
+        #expect(!SocialRecipeDrafts.separateMeasuredRows("2 tbsp of", "macadamia cream"))
     }
 }
 #endif

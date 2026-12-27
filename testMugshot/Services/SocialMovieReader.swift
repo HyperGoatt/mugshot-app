@@ -42,7 +42,11 @@ enum SocialMovieReader {
                 if !publicPost { return }
                 notices = notices.including(speech.notices)
             }
-            evidence.append(contentsOf: speech.lines)
+            if !publicPost || incomplete {
+                evidence += speech.lines.map { .init(kind: .speech, position: $0.position, text: $0.text) }
+            } else {
+                evidence.append(contentsOf: speech.lines)
+            }
             if publicPost && speech.lines.isEmpty { speechUnavailable = true }
         }
     }
@@ -53,7 +57,8 @@ enum SocialMovieReader {
         private var remaining = RecipeReader.limit
         var interrupted = false
 
-        mutating func receive(_ text: String, final: Bool, start: Double, limit: Double) {
+        mutating func receive(_ text: String, final: Bool, start: Double, limit: Double,
+                              timing: [SocialEvidence.WordTime]? = nil) {
             guard final, !text.recipeTrim.isEmpty else { return }
             guard start.isFinite, start >= 0, start <= limit, start <= SocialPublicPost.maxSeconds else {
                 interrupted = true
@@ -67,7 +72,17 @@ enum SocialMovieReader {
                 return
             }
             remaining -= text.utf8.count
-            lines.append(.init(kind: .speech, position: Int(start), text: text))
+            var line = SocialEvidence(kind: .speech, position: Int(start), text: text)
+            if let timing, text.utf8.count <= 900, (3...128).contains(timing.count),
+               timing.count == text.split(whereSeparator: \.isWhitespace).count,
+               let first = timing.first, let last = timing.last,
+               first.start >= start, last.end <= limit, last.end <= SocialPublicPost.maxSeconds,
+               timing.allSatisfy({ $0.start.isFinite && $0.end.isFinite && $0.start < $0.end &&
+                   (0...1).contains($0.confidence) }),
+               zip(timing, timing.dropFirst()).allSatisfy({ $0.end <= $1.start }) {
+                line.speechTimes = timing
+            }
+            lines.append(line)
         }
     }
 
@@ -290,7 +305,8 @@ enum SocialMovieReader {
             await progress?(.speech)
             try Task.checkCancellation()
             if #available(iOS 26.0, *), let speech = try? await spokenWords(
-                asset, languageHint: languageHint, limit: publicPost ? SocialPublicPost.maxSeconds : localDurationLimit) {
+                asset, languageHint: languageHint, limit: publicPost ? SocialPublicPost.maxSeconds : localDurationLimit,
+                includeTiming: publicPost) {
                 result.incorporate(speech, publicPost: publicPost)
             } else if publicPost {
                 result.speechUnavailable = true
@@ -350,8 +366,28 @@ enum SocialMovieReader {
             ?? installed.first(where: { $0.language.languageCode == requested.language.languageCode })
     }
 
+    /// Keep correspondence only when every spoken word is one timed run.
+    /// Missing marks, scripts without token boundaries and short clips
+    /// retain the original whole utterance and its timestamp.
     @available(iOS 26.0, *)
-    private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double) async throws -> Transcript {
+    static func speechTimes(_ text: AttributedString) -> [SocialEvidence.WordTime]? {
+        let raw = String(text.characters)
+        guard raw.utf8.count <= 900, raw.contains(where: { ".!?。！？".contains($0) }) else { return nil }
+        let words = raw.split(whereSeparator: \.isWhitespace)
+        guard (3...128).contains(words.count) else { return nil }
+        var clocks = [SocialEvidence.WordTime]()
+        for run in text.runs {
+            guard clocks.count < words.count,
+                  String(text[run.range].characters).recipeTrim == words[clocks.count],
+                  let time = run.audioTimeRange, let confidence = run.transcriptionConfidence else { return nil }
+            clocks.append(.init(start: time.start.seconds, end: time.end.seconds, confidence: confidence))
+        }
+        return clocks.count == words.count ? clocks : nil
+    }
+
+    @available(iOS 26.0, *)
+    private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double,
+                                    includeTiming: Bool) async throws -> Transcript {
         guard SpeechTranscriber.isAvailable else { throw RecipeImportError.unsupported }
         let installed = await SpeechTranscriber.installedLocales
         guard let language = speechLocale(languageHint, installed: installed),
@@ -368,7 +404,8 @@ enum SocialMovieReader {
         try Task.checkCancellation()
         let file = try AVAudioFile(forReading: audio)
         let module = SpeechTranscriber(locale: language, transcriptionOptions: [],
-                                       reportingOptions: [], attributeOptions: [])
+                                       reportingOptions: [], attributeOptions: includeTiming ?
+                                           [.audioTimeRange, .transcriptionConfidence] : [])
         let analyzer = SpeechAnalyzer(modules: [module])
         let collect = Task { () -> Transcript in
             var transcript = Transcript()
@@ -376,7 +413,8 @@ enum SocialMovieReader {
                 for try await word in module.results {
                     try Task.checkCancellation()
                     transcript.receive(String(word.text.characters), final: word.isFinal,
-                                       start: word.range.start.seconds, limit: limit)
+                                       start: word.range.start.seconds, limit: limit,
+                                       timing: includeTiming && word.isFinal ? speechTimes(word.text) : nil)
                 }
             } catch {
                 transcript.interrupted = true

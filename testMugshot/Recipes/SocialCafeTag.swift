@@ -341,6 +341,22 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return text
     }
 
+    /// In a guide the creator can put a short order where a district
+    /// would normally appear. It can be kept as a tip, never a search term.
+    static func guideOrder(_ value: String) -> Bool {
+        guard value.utf8.count <= 64 else { return false }
+        let size = #"(?:(?:iced|hot|large|small|double|single|oat|milk|vanilla|almond|coconut|decaf|honey|caramel|dirty|matcha|chai)\h+){0,3}"#
+        let drink = #"(?:latte|cappuccino|americano|espresso(?:\h+tonic)?|cortado|flat\h+white|cold\h+brew|mocha|macchiato|matcha|chai|pour[- ]over|drip\h+coffee)"#
+        return value.recipeContains(#"^(?:(?:try|order|my order|we got)\h*:?\h+)?"# + size + drink + #"[.!]?\z"#)
+    }
+
+    static func guideProduct(_ value: String) -> Bool {
+        // Preserve proper business titles ending in a word like “Beans”.
+        // A product description following the name is a different claim.
+        guideOrder(value) || value.range(of: #"\h(?:beans?|blend|grounds|roast profile|roasted beans|coffee pods?|coffee capsules?|syrup)\z"#,
+                                         options: .regularExpression) != nil
+    }
+
     static func hasCoffeeContext(_ text: String) -> Bool {
         text.utf8.count <= RecipeReader.limit && text.asciiCafe.recipeContains(
             #"\b(?:cafes?|coffee(?:house|shop)?s?|roaster(?:s|y)?|cappuccino|capuchino|espresso|cold brew|latte|matcha|cortado|kaffee|cafeter[ií]as?)\b"#)
@@ -559,6 +575,14 @@ extension SocialCafeTag {
     // A second line on a receipt, order, staff list or photo credit
     // doesn't identify either a municipality or a storefront.
     private static let documentRole = #"(?:customer|visitor|staff|employee|user|cardholder|recipient|guest|contact|account|member|cashier|barista|chef|order|payment|e-?mail|paid|credit|edited|photos?|video|filmed|made|deliver(?:ed)?|billed|sold|produced|music|author|attribution|written|photograph|image|characters|employed|manager|business contact|store manager|thanks|name|by)(?:\s+(?:name|holder|id|no|number|by|to|for|from|credit|courtesy)){0,3}"#
+
+    /// A list of names can have its own heading inside a post about a
+    /// trip. Stop borrowing the trip's town and business category there.
+    static func anotherList(_ line: String) -> Bool {
+        guard line.utf8.count <= 160 else { return false }
+        return line.recipeContains(#"^(?:(?:the|our|my|favou?rite)\h+){0,2}"# + documentRole +
+                                  #"s?(?:\h+(?:names?|list|details|information|credits?|members?|contacts?))?\h*[:–—-]?\z"#)
+    }
 
     /// A place inferred from prose or a title needs a much stronger shape
     /// than a typed city field. Never treat an order, schedule or call to
@@ -1412,6 +1436,11 @@ extension SocialCafeTag {
                       let name = businessLabel(String(text[label])), isShopName(name) || coffee,
                       describesVisit(text, name: name, span: label) else { continue }
                 let locality = Range(match.range(withName: "town"), in: text)
+                // An unqualified stop in a list is not evidence for a
+                // single venue. Evaluate it with its heading and peers.
+                if locality == nil, !isShopName(name),
+                   text[..<label.lowerBound].suffix(40).range(of: #"(?i)\b(?:first|next|last|final) stop\h*[:—–-]\h*$"#,
+                                                              options: .regularExpression) != nil { continue }
                 if locality == nil, let invitation, name.townKey == invitation.townKey { continue }
                 // A literal, multiword display title after a visit can be
                 // followed by the same town as the post's city tag. Never

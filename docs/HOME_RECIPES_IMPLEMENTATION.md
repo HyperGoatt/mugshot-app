@@ -41,6 +41,15 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60),
+match a detached quantity and unit only on a clear ingredient row.
+An unreadable fraction can leave the ingredient in the review
+without an amount. Keep the first written measure when the creator
+supplies an equivalent. Compare compatible units for the same
+serving. Check the method for missing ingredients and keep
+disagreements out of quick confirmation. The reader cannot
+determine the weight of an ingredient from its volume.
+
 In [build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59),
 a continuous set of directions can identify an extra measured
 ingredient in a single serving. Require the same title and at least

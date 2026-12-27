@@ -328,6 +328,53 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Reading coffee guides and recipe cards in build 60
+
+**One list, one destination.** A creator can name the town and
+describe a list of cafes once. Check the order of the stops within
+each source. Require agreement between lists and a matching coffee
+business in the stated town. Keep a drink recommendation apart from
+the location. A change of subject, competing town or possible private
+address can withhold the search. A list can still miss a business.
+An inferred guide entry alone cannot select a branch.
+
+**Signs and speech.** When local speech recognition returns reliable
+word times, match a named visit within a longer utterance to a nearby
+sign. Require the words of the shop name in order. An old sign or
+a disagreement about the town cannot establish the location. Use
+the whole utterance when word times are unavailable. The extra
+timing and confidence values stay in memory for this read.
+
+**Caption ownership.** Check claims about the post and creator
+separately from the caption's own identifier. A public Reel can
+identify a coauthor. A warning about a private place can span
+multiple runs of the TikTok caption. Do not join those runs to
+create a recipe or a place.
+
+**Recipe cards.** A card can have separate columns for ingredients,
+numbers and units. Check their alignment and the context of the
+card. Preserve a legible ingredient without a number if digits
+could have merged with a fraction. Compare a second measurement
+for the same serving with the original. Use 5 ml per teaspoon and
+15 ml per tablespoon for this comparison. Keep the creator's
+measure. A conflict, an uncertain amount or an unmatched addition
+can require private review.
+
+**Verification.** The development candidate passed 996 tests in
+22 iOS Simulator suites. In a separate macOS replay of 33 rendered
+cards, both platform readers kept 134 of 138 amounts exactly and
+left four blank. A separate comparison of two generated movies
+varied the timing of the sign. Across ten local replays, the six
+aligned visits added a matching listing for review. The other
+four added no late match. These are controlled examples.
+
+The independent 48-post exercise still included an unrelated
+suggestion, missed stops and incomplete recipes. A successful
+read does not guarantee that every ingredient, address or
+instruction was captured. The direct reader is still limited
+to the private development pilot. No release or iPhone
+acceptance is implied.
+
 ### Reading alternate descriptions in build 59
 
 **What belongs to this post.** TikTok can split one caption into many

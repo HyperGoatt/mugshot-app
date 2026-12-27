@@ -226,6 +226,13 @@ struct SocialPublicPost: Sendable {
         }
     }
 
+    private static func visibleOnTikTok(_ post: Object) -> Bool {
+        (post["takeDown"] == nil || (post["takeDown"] as? Int == 0 && boolean(post["takeDown"]) == nil)) &&
+        ["secret", "forFriend", "isReviewing", "isContentClassified", "isProhibited"].allSatisfy {
+            post[$0] == nil || boolean(post[$0]) == false
+        }
+    }
+
     /// A plain description belongs to the enclosing post. A separately
     /// attributed record must not contradict that verified binding.
     private static func belongsToPost(_ fields: Object, post: Object) -> Bool {
@@ -237,7 +244,7 @@ struct SocialPublicPost: Sendable {
         let author = post["author"] as? Object
         guard ["id", "itemId", "item_id"].allSatisfy({ matches(fields[$0], post["id"]) }),
               ["authorId", "author_id"].allSatisfy({ matches(fields[$0], author?["id"]) }),
-              fields["privateItem"] == nil || boolean(fields["privateItem"]) == false else { return false }
+              visibleOnTikTok(fields), fields["privateItem"] == nil || boolean(fields["privateItem"]) == false else { return false }
         guard let raw = fields["author"] else { return true }
         guard let byline = raw as? Object, byline["uniqueId"] != nil || byline["id"] != nil else { return false }
         return matches(byline["uniqueId"], author?["uniqueId"]) && matches(byline["id"], author?["id"]) &&
@@ -258,11 +265,18 @@ struct SocialPublicPost: Sendable {
         let complete = !primary.isEmpty && suffixLength(primary) == 0
         var budget = 8 * 8192
         var texts = Set<String>()
+        var noticeBudget = budget
+        var notices = [primary]
         for item in items {
             guard let fields = item as? Object else { checks.dropped = true; continue }
             guard let value = fields["desc"], !(value is NSNull), belongsToPost(fields, post: post) else { continue }
             guard value is String, let text = try? caption(value) else { checks.dropped = true; continue }
-            guard !text.isEmpty, text != primary, !texts.contains(text) else { continue }
+            guard !text.isEmpty, text != primary else { continue }
+            // Retain the order of ordinary formatting runs and repeats
+            // only for the veto below. Never promote joined descriptions.
+            noticeBudget -= text.utf8.count
+            if noticeBudget >= 0 { notices.append(text) }
+            guard !texts.contains(text) else { continue }
             budget -= text.utf8.count
             guard budget >= 0 else { checks.dropped = true; break }
             if complete && primary.contains(text) { continue }
@@ -282,6 +296,12 @@ struct SocialPublicPost: Sendable {
         // A valid primary remains authoritative. A missing or shortened
         // primary with no unique completion must not look complete.
         for text in texts where text != primary { checks.check(text) }
+        // A residence label and its address, or a refusal and its
+        // subject, may span fields. An incomplete safety scan cannot
+        // authorize a directory query, even with a complete recipe.
+        if noticeBudget < 0 || SocialCafeTag.hasPrivateAddress(notices.joined(separator: "\n"), evidence: []) {
+            checks.rejected.cafes = true
+        }
         if primary.isEmpty || suffixLength(primary) > 0 {
             checks.dropped = true
         } else if !checks.dropped {
@@ -355,10 +375,7 @@ struct SocialPublicPost: Sendable {
               let author = post["author"] as? Object, let creator = author["uniqueId"] as? String,
               "@" + creator == page.url.pathComponents[1],
               boolean(author["privateAccount"]) == false, boolean(post["privateItem"]) == false,
-              post["takeDown"] == nil || (post["takeDown"] as? Int == 0 && boolean(post["takeDown"]) == nil),
-              ["secret", "forFriend", "isReviewing", "isContentClassified", "isProhibited"].allSatisfy({
-                  post[$0] == nil || boolean(post[$0]) == false
-              }),
+              visibleOnTikTok(post),
               let credit = SocialPreviewCredit(request: requested, original: requested.url.absoluteString, resolved: page.identity)
         else { throw RecipeImportError.unsupported }
         var checks = DescriptionChecks()
@@ -440,6 +457,64 @@ struct SocialPublicPost: Sendable {
         return nil
     }
 
+    /// The caption has its own id. Check only claims about the enclosing
+    /// media or a named author. A foreign record cannot supply a warning.
+    private static func reelCaption(_ post: Object, user: Object, checks: inout DescriptionChecks) throws -> String {
+        guard let raw = post["caption"], !(raw is NSNull) else { return "" }
+        if raw is String { return try caption(raw) }
+        guard let fields = raw as? Object else { checks.dropped = true; return "" }
+
+        func visible(_ value: Object) -> Bool {
+            ["is_private", "is_unpublished"].allSatisfy { value[$0] == nil || boolean(value[$0]) == false }
+        }
+        func identifier(_ value: Any?) -> String? {
+            guard boolean(value) == nil, let text = value as? String ?? (value as? NSNumber)?.stringValue,
+                  !text.isEmpty, text.utf8.count <= 128 else { return nil }
+            return text
+        }
+        if let claim = fields["media_id"], !(claim is NSNull) {
+            guard let media = identifier(claim) else { return "" }
+            let key = identifier(post["pk"])
+            let full = identifier(post["id"])
+            if key != nil || full != nil {
+                let short = key ?? full?.components(separatedBy: "_").first
+                guard media == full || media == short else { return "" }
+            }
+        }
+        guard visible(fields) else { return "" }
+        let author = fields["user"] as? Object ?? [:]
+        guard fields["user"] == nil || fields["user"] is NSNull || fields["user"] is Object,
+              visible(author) else { return "" }
+        func agrees(_ raw: Any?, with key: String?) -> Bool {
+            guard let raw, !(raw is NSNull) else { return true }
+            guard let id = identifier(raw) else { return false }
+            return key == nil || id == key
+        }
+        guard agrees(fields["user_id"], with: identifier(author["pk"])) else { return "" }
+        var handle: String?
+        if let raw = author["username"], !(raw is NSNull) {
+            guard let name = raw as? String, (1...30).contains(name.utf8.count), name.allSatisfy(\.isASCII) else { return "" }
+            handle = name.lowercased()
+        }
+        func matches(_ candidate: Object, primary: Bool) -> Bool {
+            let key = identifier(candidate["pk"]) ?? identifier(candidate["id"])
+            guard agrees(fields["user_id"], with: key), agrees(author["pk"], with: key),
+                  agrees(author["id"], with: identifier(candidate["id"]) ?? key) else { return false }
+            if let handle { return handle == (candidate["username"] as? String)?.lowercased() }
+            return primary || (key != nil && [fields["user_id"], author["pk"], author["id"]].contains { identifier($0) != nil })
+        }
+        if !matches(user, primary: true) {
+            let collaborators = post["coauthor_producers"] as? [Any] ?? []
+            guard collaborators.prefix(16).contains(where: { item in
+                guard let person = item as? Object, boolean(person["is_private"]) == false, visible(person) else { return false }
+                return matches(person, primary: false)
+            }) else { return "" }
+        }
+        guard let text = fields["text"], !(text is NSNull) else { return "" }
+        guard text is String else { checks.dropped = true; return "" }
+        return try caption(text)
+    }
+
     private static func instagram(_ media: Object, page: SocialPostLink, requested: SocialPostLink) throws -> Self {
         guard let code = media["code"] as? String, code == page.url.lastPathComponent,
               media["gating_ruling"] == nil || media["gating_ruling"] is NSNull,
@@ -458,13 +533,13 @@ struct SocialPublicPost: Sendable {
         let duration = allowedDuration(post["video_duration"])
         let eligible = post["video_duration"] == nil || duration != nil
         let files = eligible ? playback(post, for: .instagram) : []
-        let description = try caption((post["caption"] as? Object)?["text"] ?? post["caption"])
+        var checks = DescriptionChecks()
+        let description = try reelCaption(post, user: user, checks: &checks)
         let pictures = (post["image_versions2"] as? Object)?["candidates"] as? [Any] ?? []
         let cover = pictures.prefix(8).compactMap { option -> URL? in
             guard let address = (option as? Object)?["url"] as? String else { return nil }
             return coverURL(address, for: .instagram)
         }.first
-        var checks = DescriptionChecks()
         let details = altText(post, keys: ["accessibility_caption"], excluding: [description], checks: &checks)
         var result = Self(page: page, credit: credit, caption: description, movie: files.first,
                           movieAlternate: files.dropFirst().first, duration: duration,

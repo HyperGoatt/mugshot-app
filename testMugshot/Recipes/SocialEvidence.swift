@@ -287,6 +287,15 @@ struct SocialEvidence: Sendable {
     let position: Int
     let text: String
     var channel: Channel?
+
+    /// Only local, final speech can supply a clock. These word times are
+    /// transient, bounded by the transcript and never part of a ticket.
+    struct WordTime: Sendable {
+        let start: Double
+        let end: Double
+        let confidence: Double
+    }
+    var speechTimes: [WordTime]?
 }
 
 struct SocialFindings: Equatable, Codable, Sendable {
@@ -512,8 +521,11 @@ enum SocialReader {
             supplemental.reduce(caption.utf8.count, { $0 + $1.text.utf8.count }) <= RecipeReader.limit
         var adjusted = Set<String>()
         let caption = fits ? SocialRecipeDrafts.labelledCard(caption, adjusted: &adjusted) ?? caption : caption
+        var unclearFraction = false
         let supplemental = fits ? supplemental.map { item -> SocialEvidence in
-            guard let text = SocialRecipeDrafts.labelledCard(item.text, adjusted: &adjusted) else { return item }
+            let lines = SocialRecipeDrafts.visualFractions(item, unresolved: &unclearFraction)
+            let text = SocialRecipeDrafts.labelledCard(lines, adjusted: &adjusted) ?? lines
+            guard text != item.text else { return item }
             return SocialEvidence(kind: item.kind, position: item.position, text: text, channel: item.channel)
         } : supplemental
         var result = extract(source: source, caption: caption, supplemental: supplemental)
@@ -552,6 +564,13 @@ enum SocialReader {
                 }
             }
         }
+        if unclearFraction {
+            for index in result.recipes.indices {
+                result.recipes[index].warn("A fraction was hard to read. Check the amount in the original.")
+            }
+            result.draftSource = nil
+            result.captionRecipe = nil
+        }
         if !adjusted.isEmpty {
             for index in result.recipes.indices {
                 let draft = result.recipes[index]
@@ -563,6 +582,14 @@ enum SocialReader {
         }
         if fits, !originalCaption.isEmpty {
             checkCorrections(in: &result, evidence: [], caption: originalCaption)
+        }
+        if fits, !result.recipes.isEmpty, SocialRecipeDrafts.disputedEquivalent(originalCaption) ||
+            originalBlocks.contains(where: { SocialRecipeDrafts.disputedEquivalent($0.text) }) {
+            for index in result.recipes.indices {
+                result.recipes[index].warn("The two amounts may not be equivalent. Check the original post.")
+            }
+            result.captionRecipe = nil
+            result.draftSource = nil
         }
         return result
     }
@@ -1034,6 +1061,12 @@ enum SocialReader {
                 lastCafe = nil
                 continue
             }
+            if inRoundup, SocialCafeTag.anotherList(line) {
+                lastCafe = nil
+                context = ""
+                inRoundup = false
+                continue
+            }
             if line.recipeContains(#"^(?:restaurant|bar|hotel|cocktails?)\s*[:—-]"#) {
                 lastCafe = nil
                 continue
@@ -1370,6 +1403,13 @@ enum SocialReader {
         }
         guard (1...4).contains(pieces.count) else { return nil }
         let title = pieces.removeFirst()
+        var order = ""
+        if inRoundup, listed || explicit {
+            guard !SocialCafeTag.guideProduct(title) else { return nil }
+            if !city.isEmpty, let last = pieces.last, SocialCafeTag.guideOrder(last) {
+                order = pieces.removeLast()
+            }
+        }
         let business = SocialCafeTag.businessLabel(title)
         guard let name = business ?? SocialCafeTag.businessLabel(title, labeledStop: true) else { return nil }
         // A generic title can survive in a structured, located stop for
@@ -1398,9 +1438,10 @@ enum SocialReader {
         let location = city.isEmpty ? pieces.popLast() ?? "" : city
         if pieces.last?.placeWords == location.placeWords { pieces.removeLast() }
         guard name.placeWords != location.placeWords else { return nil }
-        var result = SocialCafe(name: name, city: location, area: pieces.joined(separator: ", "))
+        var result = SocialCafe(name: name, city: location, area: pieces.joined(separator: ", "), tip: order)
         if location.isEmpty { result.directoryChecked = true }
-        if business == nil || location.isEmpty || pinInGuide || (listed && (!inRoundup || !line.recipeContains(#"^\d"#))) || (explicit && !shopMarker && !shopName) ||
+        if business == nil || location.isEmpty || pinInGuide || !order.isEmpty ||
+            (listed && (!inRoundup || !line.recipeContains(#"^\d"#))) || (explicit && !shopMarker && !shopName) ||
             (marker?.lowerBound ?? line.startIndex) != line.startIndex {
             result.requiresLocationConfirmation = true
         }

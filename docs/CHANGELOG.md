@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Check each coffee stop and each ingredient
+
+- [Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60)
+  can check a list of cafes under one town heading. A spoken visit
+  can support a matching sign later in the same recording. Mixed
+  lists, conflicting places and private details can block a search.
+- Check the labels, numbers and units across a recipe card. A
+  hard-to-read fraction can leave the ingredient without an amount.
+  Compare equivalent measures before asking for confirmation.
+- The direct reader remains in the private development pilot.
+
 ## 2026-12-26 — Check alternate descriptions and spoken additions
 
 - [Build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59)

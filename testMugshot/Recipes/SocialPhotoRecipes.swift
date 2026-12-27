@@ -174,11 +174,21 @@ enum SocialPhotoRecipes {
                   heading.split(separator: " ").count <= 6, !isAction(heading)
             else { continue }
             var items: [RecipePortion] = []
+            var heldFraction = false
             for line in rows.dropFirst(start).prefix(24) {
+                // Keep a legible ingredient without its amount. Do not
+                // let the missing number establish a card or cut it short.
+                if line.hasPrefix("?"), let held = SocialRecipeDrafts.compactPortion(line),
+                   !held.unit.isEmpty, held.amount == nil {
+                    items.append(held)
+                    heldFraction = true
+                    continue
+                }
                 guard let item = portion(line) else { break }
                 items.append(item)
             }
             guard items.count >= 2, items.contains(where: { !$0.unit.isEmpty }) else { continue }
+            if heldFraction, items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count < 2 { continue }
             var suffix = ""
             if let kind, !heading.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#) {
                 suffix = " " + kind

@@ -18,6 +18,13 @@ two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
 
+[Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60)
+looks for a shared town in an explicit guide to coffee stops. A
+matching sign and spoken visit can suggest a cafe for review. Check
+each branch before saving. An unclear quantity on a recipe card can
+leave the amount blank. Unavailable audio, short appearances and
+unclear headings can still leave a post incomplete.
+
 [Build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59)
 checks alternate post descriptions for missing text, conflicting
 amounts and instructions to leave a place out. A completed read
