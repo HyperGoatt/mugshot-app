@@ -1,8 +1,22 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
+
+## 2026-12-27 — Keep the source of each shared detail
+
+- [Build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63) can retain a public business tag for review when
+  a video shows the matching sign, street and town as the speaker
+  points out the address. A different street or a request to
+  withhold the address still blocks the suggestion.
+- Read a longer structured title and keep the original place
+  search boundary. A title or attached thumbnail can also
+  add a warning on a repeat share of a pending link.
+- Check a printed dose for a missed fraction. Let one correction
+  name several recipes with different amounts. The reader can
+  ask the person to review a dose without changing its value.
+  This remains a private development feature.
 
 ## 2026-12-26 — Check each recipe and place before saving
 

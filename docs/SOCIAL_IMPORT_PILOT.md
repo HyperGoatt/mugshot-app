@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
 
 # Saving a cafe or recipe from a social post
@@ -327,6 +327,172 @@ access, automated analysis and temporary media copies, including [Apple
 App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
+
+### Checking shared titles, signs and recipe cards in build 63
+
+**Keep the business tag separate from a private address.**
+The speaker can point to a shop’s posted address. Keep the
+original cafe for review only if a video frame shows the shop,
+numbered street and town together within five seconds of each
+reference. Repeated speech and subtitles count as one source.
+A thumbnail alone is insufficient. An explicit request to
+withhold the location, residential language or a conflicting
+street can still rule out the shop. The disputed text must
+never become a new Maps search. A region after the town can
+disqualify a different listing with the same name. Check the whole town,
+even on a sign that starts with words before the street number.
+A number such as a follower count cannot supply the street.
+
+**Follow the movie and the share separately.** A thumbnail has
+no timestamp in the movie. It can disagree with an amount or
+warn against a save. A second recipe needs measurements and a
+method of its own. A heading alone cannot borrow the movie’s
+ingredients. A complete recipe in a long title can appear beside
+a cafe in the post. Check the entire accepted title for a
+warning. Never use a later address in the title to extend the
+place search. A repeat can bring new warnings.
+Choose **Update check** to apply
+them or **Keep current check** to leave the request alone.
+Completed and edited items keep their previous choices.
+
+**Treat a possible fraction as a question.** Two text readings
+can agree on a whole number and miss a printed fraction.
+The reader can inspect a small crop in memory for a diagonal
+between offset figures. It can flag the original reading for
+review. It cannot supply a new amount. A correction can also
+mention several preparations and doses in one sentence. Compare
+each with the named recipe before applying a warning.
+
+When a printed card tilts, the reader can measure the slope
+across several aligned rows before pairing each item with its
+amount. Keep the original location of the row on the frame.
+Check the recovered reading even if the columns line up. A
+correct pair can still contain the wrong digit. Localized
+measurements need the same heading and direction cues as
+straight cards. Keep the internal review mark out of the
+ingredient name.
+
+**Checks on controlled examples.** The original iPhone miss
+was reproducible by adding a spoken reference to a tagged
+address and a matching business sign. In a private replay,
+all eight combinations of frames, speech and subtitles kept
+the tag. On 744 synthetic variations, all 160 matching business
+examples kept a suggestion. All 576 cases with a warning or
+missing corroboration withheld it. Eight ordinary controls
+remained unchanged. Another 192 checks paired plain and
+prefaced addresses. The reader kept all 80 matching signs for
+review and withheld 112 with a different town or region. These
+checks supplied observations directly.
+
+A separate Mac trial used the same OCR readings before and
+after the fraction check on 900 new synthetic images of 180
+recipes. Among drafts offered for quick confirmation, wrong
+quantities fell from ten to seven on the Instagram route and
+from eleven to nine on TikTok. Each route kept 326 correct
+quick drafts. The changed results went to review. This
+comparison measured the extra fraction check in isolation.
+The same cards went through both routes. Faint text and
+rotated cards remain difficult.
+
+Across 1,224 synthetic cards, all 441 newly aligned rows paired
+with the intended amount column. Of those cards, 448 were set
+aside before evaluating the alignment rule. Those 448 included
+176 recovered rows, with no pair across an empty row or into a
+neighboring column in the negative examples. The same cards
+later helped diagnose reading errors. In 72 further formatted
+controls, all 216 ingredient, amount and unit combinations were
+correct on each of the frame and photo paths. A printed mixed
+number can still be read as a smaller fraction. These changes
+alone never qualify a card for direct confirmation.
+
+**New blind check.** A separate reviewer wrote 56 fictional
+posts and an answer key before seeing results. On prepared
+text, observations and fictional map listings, 38 of 48
+relevant posts returned a useful result. Thirty-five had all
+requested leads. Twenty-nine had all portions with no extra
+rows and 27 also had complete methods. The eight unrelated
+posts stayed blank. Only 12 of 48 also met a stricter rule that
+required choosing every uniquely resolvable branch. Of 32 places,
+25 had a useful suggestion. Of 29 definite listings, 22 appeared
+in the options and 18 were recommended. None was selected. One
+shortlist contained only a different city. Of 30 recipes,
+22 were useful, 16 had exact portions and 14 also had complete
+methods. None of the posts qualified to save automatically.
+This does not establish the error rate of unattended saves.
+The check did not exercise platform access or media recognition.
+
+Of the 48 relevant cases, 10 of 16 with only the caption
+gave a useful result. Eight also had every lead, portion and
+step. With more clues, the corresponding counts were 28 and
+19 of 32. These are different examples. They cannot establish
+the effect of adding a particular source. Across all recipes,
+69 of 91 measurements retained the correct amount and unit.
+The drafts kept 31 of 55 preparation actions. Six cards picked
+up extra ingredient rows. These scores include a disputed
+measurement that received provisional credit.
+
+**Media checks on Mac.** Apple speech recognition and Vision
+returned useful suggestions for seven relevant short movies
+and none for two unrelated ones. The recognizer missed a
+steeping step. On 33 rendered recipe cards, 133 of 138 measured
+portions were exact on each platform path. Five remained blank.
+Twenty-nine cards had all portions correct. A harder diagnostic
+card kept five of nine portions. Three remained blank and one
+ingredient was missing. These tests supplied files locally.
+
+**What ran on iOS Simulator.** The 1,133 focused tests passed
+in 23 suites. Three separate UI runs checked a repeated share
+with a new warning. Declining left the pending request unchanged.
+Accepting updated it once. Repeating reopened the same revision.
+
+A test sender opened the iOS share sheet with only one public
+link at a time. Five new TikToks returned four individual cafe
+suggestions and one list of 16 possible stops. First status
+took 5.6 to 5.8 seconds from tapping Mugshot. A result screen
+after checking the video took about 19 to 140 seconds from
+the same tap, including the test's own delays. The first two
+places on the tour grew to 16 both in the sheet and after
+**Save when ready**. The app resumed the request on opening.
+Choosing one location left the other 15 unselected. The test
+kept this list in review. One name lacked a map result,
+another had two plausible branches and a suggested street
+number differed from a city record. The listings were checked
+separately and never supplied to the reader.
+
+The two Instagram Reels produced a tagged cafe and a syrup.
+The Simulator checked frames and missed the spoken step
+after cooling. The saved syrup had six measured ingredients,
+one instruction, one version and the creator credit. Two
+photo posts produced four syrup drafts and one latte. An
+uncertain amount in the latte remained open.
+
+Six more TikToks returned suggestions for recipes, components,
+individual places and a tour. The slowest first result, a
+syrup, took about 44 seconds. This brings the total to 13
+TikToks and two Reels. Two confirmed cafes and the syrup
+each survived relaunch and a second share without duplicates.
+The isolated guest libraries were restored. The tests found no
+pairing, requests to a Mac service or leftover movies. The
+sender and reader never received an expected answer. A
+suggestion is not proof of a complete or correct result.
+
+**Two further caption checks.** In a separate set of invented
+examples a direction after a measured list and a comma could
+disappear. A town followed by a two-letter region could lead
+to a listing in a different region. Both issues need separate
+checks. The remaining uncertainty can be visible only when
+comparing the result with the post.
+
+**iPhone status at this checkpoint.** Development 0.5.3 (63)
+passed local signing and configuration checks. This build has
+not yet run on the physical phone. The last verified development
+installation was build 62. The on-device comparison below still
+belongs to that earlier build.
+
+The tests do not establish what the original apps supplied on
+a new share, full extraction, physical acceptance, release access
+or TestFlight readiness. The direct reader remains a private
+development test.
 
 ### Checking the evidence for each recipe and place in build 62
 

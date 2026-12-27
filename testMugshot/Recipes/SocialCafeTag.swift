@@ -49,6 +49,17 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return Self.region(in: address, city: city, forReview: forReview).map { $0 == regionCode } ?? true
     }
 
+    /// Evidence that can clear an address warning has to be more
+    /// precise than a search candidate. Only a postcode or a complete,
+    /// compatible region field may follow the normalized town.
+    func acceptsTownSuffix(_ suffix: String, in line: String, city: String) -> Bool {
+        let postal = #"(?:\d{4,6}(?: \d{4})?|[a-z]\d[a-z] ?\d[a-z]\d)"#
+        if suffix.isEmpty || suffix.recipeContains("^" + postal + "$") { return true }
+        guard let printed = Self.region(in: line, city: city),
+              suffix.recipeContains("^" + printed.lowercased() + "(?: " + postal + ")?$") else { return false }
+        return regionCode == nil || regionCode == printed
+    }
+
     private static let coffeeTypes: Set<String> = [
         "coffee shop", "cafe", "coffee house", "coffeehouse", "espresso bar",
         "coffee roaster", "coffee roasters", "coffee tea", "coffee tea shop", "cafeteria", "coffee and tea",
@@ -349,15 +360,21 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         pattern: #"(?:^|[.!?]\s+)\h*(?:[🏠🏡]|(?:(?:this|that|it|here)(?:['’]s|\s+is)\s+)?(?:where\s+(?:i|we)\s+live|(?:my|our|his|her|their)\s+(?:(?:new|old|own|actual)\s+)?(?:home|house|apartment|residence|address)))\h*(?=$|[.:,!?]|\d)"#,
         options: [.caseInsensitive, .anchorsMatchLines])
 
+    enum AddressNotice { case none, possibleReference, withheld }
+
     static func hasPrivateAddress(_ caption: String, evidence: [SocialEvidence]) -> Bool {
+        addressNotice(caption, evidence: evidence) != .none
+    }
+
+    static func addressNotice(_ caption: String, evidence: [SocialEvidence]) -> AddressNotice {
         guard let privateAddress, let withheldPlace, let privateBuilding, let residence,
-              SocialEvidence.withinNoticeLimit(caption, evidence) else { return true }
+              SocialEvidence.withinNoticeLimit(caption, evidence) else { return .withheld }
         let text = ([caption] + evidence.map(\.text)).joined(separator: "\n")
         let range = NSRange(text.startIndex..., in: text)
         if privateAddress.firstMatch(in: text, range: range) != nil ||
-            withheldPlace.firstMatch(in: text, range: range) != nil { return true }
+            withheldPlace.firstMatch(in: text, range: range) != nil { return .withheld }
         let building = privateBuilding.firstMatch(in: text, range: range) != nil
-        guard building || residence.firstMatch(in: text, range: range) != nil else { return false }
+        guard building || residence.firstMatch(in: text, range: range) != nil else { return .none }
         // A residence label in an image cannot qualify as a street. A
         // separate spoken visit can still identify a public shop when the
         // post has neither an address nor a written or spoken warning.
@@ -365,24 +382,62 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
             let authored = ([caption] + evidence.filter { $0.kind == .speech }.map(\.text))
                 .joined(separator: "\n")
             if privateBuilding.firstMatch(in: authored, range: NSRange(authored.startIndex..., in: authored)) != nil {
-                return true
+                return .withheld
             }
         }
         // Use the address parser itself so a separated house number or
         // international street title cannot bypass a residence warning.
         let fields = text.split { $0.isNewline || ",|·•—–:📍📌".contains($0) }.map { String($0).recipeTrim }
+        var firstStreet: String?
         for i in fields.indices where fields[i].contains(where: \.isNumber) {
             // A separate number may belong to the residence even if
             // public street syntax cannot be established for it.
             if building, privateBuilding.firstMatch(in: fields[i], range: NSRange(fields[i].startIndex..., in: fields[i])) == nil {
-                return true
+                return .withheld
             }
             for start in max(0, i - 1)...i {
                 var parts = Array(fields[start...].prefix(3))
-                if takeStreet(from: &parts) != nil { return true }
+                var printed = takeStreet(from: &parts)
+                // A sign may introduce a street with prose. Check that
+                // numbered part as well before dismissing a reference to
+                // a residence. Never use this substring as a search.
+                if printed == nil, start == i, let number = fields[i].firstIndex(where: \.isNumber),
+                   fields[i][..<number].last?.isWhitespace == true {
+                    parts[0] = String(fields[i][number...])
+                    // A numbered phrase in prose is weak evidence.
+                    // Require street syntax here, never a guessed
+                    // locality borrowed from another OCR line.
+                    printed = takeStreet(from: &parts, explicit: true)
+                }
+                guard let street = printed else { continue }
+                let key = streetKey(street)
+                guard !building, firstStreet == nil || firstStreet == key else { return .withheld }
+                firstStreet = key
             }
         }
-        return false
+        // A spoken pointer to a number may accompany an abbreviated
+        // street or an unreadable town. Even when the address parser
+        // abstains, require a timed, matching sign before a suggestion.
+        let pointer = text.recipeContains(#"\btheir\h+address\b"#) &&
+            text.recipeContains(#"(?:^|\s)\d{1,5}[a-z]?\h+\p{L}[\p{L}\p{M} .’'-]{0,64},\h*\p{L}"#)
+        guard firstStreet != nil || pointer else { return .none }
+        // A speaker pointing at a sign is different from giving out a
+        // second address. A neutral pointer still blocks discovery until
+        // the full movie independently corroborates the business tag.
+        guard !text.recipeContains(
+            #"\b(?:home|house|live[sd]?\s+at|apartment|residence|residential|roommate|personal|private|mailing|shipping|billing)\b|\baddress\h*[.:,–—-]?\h*\d"#)
+        else { return .withheld }
+        // A spoken line can also appear in a published subtitle.
+        // Every reference must qualify, including the last one.
+        var rest = range
+        for _ in 0..<12 {
+            guard let hit = residence.firstMatch(in: text, options: .withoutAnchoringBounds, range: rest)
+            else { return .possibleReference }
+            guard let span = Range(hit.range, in: text),
+                  String(text[span]).placeWords.hasSuffix("their address") else { return .withheld }
+            rest = NSRange(location: NSMaxRange(hit.range), length: range.length - NSMaxRange(hit.range))
+        }
+        return .withheld
     }
 
     private static func field(_ value: Any?, limit: Int) -> String? {

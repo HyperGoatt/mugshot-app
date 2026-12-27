@@ -2264,7 +2264,10 @@ extension SocialVenueTimeline {
         static let start = #"(?m)(?:^|[.!?;]\h+|[|•·→]\h*)[📌📍☕\uFE0F\h]*"#
         static let end = #"(?=\h*(?:$|[.!?;:|–—·•→)＠@#＃\p{So}]|,\h*(?:[A-Z]{2}\b|(?!(?i:or|and|in|not|but)\b)\p{Ll}|$)|"# +
             #"(?i:for|where|when|then|today|yesterday|this (?:morning|weekend)|which|and (?:we|i|ordered|tried|had|got|it)|to (?:try|visit|check))\b))"#
-        static let afterStreet = try? NSRegularExpression(pattern: #"^(?:,\h*| (?i:in) )"# + town + end)
+        // Keep the town boundary. A complete adjacent code can also
+        // precede a comma and country, but never take a later field.
+        static let afterStreet = try? NSRegularExpression(
+            pattern: #"^(?:,\h*| (?i:in) )"# + town + end + #"(?:\h*,\h*([A-Z]{2})(?=\h*,|"# + end + "))?")
         static let inTown = #"(?i:in|en|em|dans|à|im|nel) (?:(?i:the (?:city|town|heart|(?:historic )?cent(?:er|re)) of|downtown) )?"#
         static let field = #"(?i:city|town|ciudad|cidade|ville)\h*[:–—-]\h*"#
         static let label = try? NSRegularExpression(pattern: start + field + "(" + Geography.proper +
@@ -2869,16 +2872,18 @@ extension SocialVenueTimeline {
                   !after.contains(where: \.isNumber) else { return nil }
             var towns = Geography(caption: text, evidence: [], namedStores: true).labels
             var nearby = visitTown(clauses.suffix(startsSentence ? 1 : 2).joined(separator: ". "))
+            var region: String?
             if let regex = TownPhrase.afterStreet,
                let match = regex.firstMatch(in: after, range: NSRange(after.startIndex..., in: after)),
                let location = Range(match.range(at: 1), in: after),
                let town = SocialCafeTag.printedTown(String(after[location])) {
                 towns[town.townKey] = town
                 nearby = town
+                region = Range(match.range(at: 2), in: after).map { String(after[$0]) }
             }
             guard let town = nearby, towns.count == 1, towns[town.townKey] != nil,
                   !TownPhrase.months.contains(town.lowercased()), town.townKey != shop.name.townKey else { return nil }
-            return (shop.name, town, street, nil)
+            return (shop.name, town, street, region)
         }
         return nil
     }
@@ -2982,8 +2987,10 @@ extension SocialVenueTimeline {
                                    supportedBySign: i > 0 && block.kind != .speech, introduced: false,
                                    exactListingOnly: true, requiresCity: true, street: stop.street, regionCode: stop.region))
             }
-            if let first = stops.first, stops.allSatisfy({ $0.clue.query.placeWords == first.clue.query.placeWords }) {
-                guard Set(stops.compactMap(\.regionCode)).count <= 1 else { return ([], false) }
+            if var first = stops.first, stops.allSatisfy({ $0.clue.query.placeWords == first.clue.query.placeWords }) {
+                let regions = Set(stops.compactMap(\.regionCode))
+                guard regions.count <= 1 else { return ([], false) }
+                first.regionCode = regions.first
                 return ([first], false)
             }
         }

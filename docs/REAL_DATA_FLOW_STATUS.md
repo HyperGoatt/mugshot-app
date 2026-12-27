@@ -1,10 +1,10 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
 
-## Social shares in Debug — 2026-12-26
+## Social shares in Debug — 2026-12-27
 
 The extension and Saved use a development-only owner folder under the
 existing recipe inbox. Source links lose tracking parameters. The protected
@@ -48,6 +48,22 @@ extension asks for a retry. It does not search Maps with a neighboring
 note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
+
+In [build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63), a structured title can supply a warning or a
+measured recipe for review within 1,024 UTF-8 bytes. A longer
+label cannot extend the original 200-character place search
+window. A repeat can check one thumbnail from the same verified
+link provider within a shared 2.5-second limit. Recheck the owner,
+revision, lifetime and untouched state before applying an update.
+A timeout must not clear a warning. No new request fields.
+
+A reference to a business address can leave the original tag
+for review when the same scene shows the name, numbered street
+and town. Keep this decision local. Do not search with the
+disputed text. A region code printed after a town is another
+local check on the listing. Pixel checks for fractions run in
+memory. The image and intermediate readings stay out of the
+receipt. The Supabase and distribution contracts are unchanged.
 
 In [build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62), a public post can carry a song, book or other
 title that looks like a cafe. The share extension can use a

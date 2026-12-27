@@ -388,15 +388,18 @@ struct SocialPostRequest: Sendable {
     private let senderRejections: SocialReader.Rejections
     private let senderIncomplete: Bool
 
+    static func canCorrectPending(_ prior: SocialTicket, owner: String, link: SocialPostLink) -> Bool {
+        !Task.isCancelled && prior.owner == owner && prior.source == link.url.absoluteString &&
+            prior.revision > 0 && prior.expires > Date() && prior.media == .preview && prior.readOnDevice == true &&
+            prior.reviewed.isEmpty && prior.excluded.isEmpty && prior.confirmed.isEmpty && prior.valid
+    }
+
     /// A second share can contradict a pending read before any page has
     /// loaded. Offer only the new exclusions. This never starts a reader
     /// or writes to the inbox, and a stale proposal cannot replace an edit.
     static func pendingCorrection(_ prior: SocialTicket, owner: String, link: SocialPostLink,
                                   host: SocialHostEvidence?) -> SocialTicket? {
-        guard let host, prior.owner == owner, prior.source == link.url.absoluteString,
-              prior.revision > 0, prior.expires > Date(), prior.media == .preview, prior.readOnDevice == true,
-              prior.valid, prior.reviewed.isEmpty, prior.excluded.isEmpty, prior.confirmed.isEmpty,
-              !Task.isCancelled else { return nil }
+        guard let host, canCorrectPending(prior, owner: owner, link: link) else { return nil }
         let known = prior.senderRejections
         var notice = SocialReader.rejections(host.caption, host.evidence)
         // Unrelated song credits do not need a prompt. A title that could

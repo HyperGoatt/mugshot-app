@@ -436,6 +436,80 @@ struct SocialRecipeDraftTests {
         #expect(extra.recipes.map { $0.warnings.joined().contains("56 ml") } == [false, false, true, false])
     }
 
+    @Test func aCorrectionCanNameDifferentServingsOnEitherSideOfEachDose() throws {
+        let names = ["Blue Fern", "Blue Fern Gold", "Hazel & Fig", "Scarlet Bark"]
+        let amounts = [71, 83, 97, 109]
+        let cards = names.indices.map { "\(names[$0])\n\(amounts[$0]) ml water\n11 g sugar\nStir until smooth." }
+        let cover = "Syrups for winter drinks"
+        for note in ["Correction: for Blue Fern Gold, use 42 ml water and 68 ml water for Hazel & Fig.",
+                     "Correction: use 42 ml water for Blue Fern Gold. Use 68 ml water for Hazel & Fig.",
+                     "Correction: Blue Fern Gold, use 42 ml water. Hazel & Fig, use 68 ml water.",
+                     "Correction: use 68 ml water in Hazel & Fig Syrup; for Blue Fern Gold Syrup, use 42 ml water."] {
+            var edited = cards
+            edited[3] += "\n" + note
+            for result in [read(cover + "\n" + note, slides: cards), read(cover, slides: edited)] {
+                let warnings = result.recipes.map { $0.warnings.joined(separator: " ") }
+                #expect(warnings.map { $0.contains("42 ml") } == [false, true, false, false], "\(note)")
+                #expect(warnings.map { $0.contains("68 ml") } == [false, false, true, false], "\(note)")
+                #expect(result.recipes.map { $0.drink.items.first?.amount } == amounts.map { Double($0) })
+                var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                ticket.confirm(.whenReady)
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+        // A later correction has its own dose. It cannot divide the
+        // preceding list of cards that share a single measurement.
+        for ending in [". Use 68 ml water for Scarlet Bark.", "; for Scarlet Bark, use 68 ml water."] {
+            let note = "Correction: use 42 ml water for Blue Fern Gold and Hazel & Fig" + ending
+            for result in [read(cover + "\n" + note, slides: cards), read(cover, slides: cards + [note])] {
+                let warnings = result.recipes.map { $0.warnings.joined(separator: " ") }
+                #expect(warnings.map { $0.contains("42 ml") } == [false, true, true, false])
+                #expect(warnings.map { $0.contains("68 ml") } == [false, false, false, true])
+            }
+        }
+    }
+
+    @Test func sharedFlavorWordsAndAmbiguousDosePairsNeverAssignAnotherCardDose() throws {
+        let names = ["Pink Willow", "Pink Willow Mist", "Honey Orchard", "Ground Cinnamon"]
+        let cards = names.indices.map { "\(names[$0])\n\(60 + 10 * $0) ml water\n8 g sugar\nStir until clear." }
+        let cover = "Sauces for cold drinks"
+        let original = read(cover, slides: cards)
+        try #require(original.recipes.count == 4)
+        for (note, expected) in [
+            ("Correction: for Pink Willow Mist, use 37 ml water.", [false, true, false, false]),
+            ("Correction: use 37 ml water for Pink Willow Mist only.", [false, true, false, false]),
+            ("Correction: for the Pink Willow Sauce ONLY, use 37 ml water.", [true, false, false, false]),
+            ("Correction: use 37 ml water for Pink Willow Mist and Honey Orchard only.", [false, true, true, false]),
+            ("Correction: use 37 ml water for Pink Willow Mist Reserve Sauce only.", [false, false, false, false]),
+            ("Correction: use 37 ml water for Pink Willow Only Reserve Sauce.", [false, false, false, false]),
+            ("Correction: use 37 ml water for Violet Pine Sauce only.", [false, false, false, false]),
+            ("Correction: use 37 ml water for Pink Willow Mist and Honey Orchard.", [false, true, true, false]),
+            ("Correction: for Honey Orchard, use 37 ml water and ground cinnamon.", [false, false, true, false]),
+            ("Correction: use 37 ml water for Pink Willow Reserve Sauce.", [false, false, false, false]),
+            ("Correction: use 37 ml water for Violet Pine Sauce.", [false, false, false, false])
+        ] {
+            var edited = cards
+            edited[3] += "\n" + note
+            for result in [read(cover + "\n" + note, slides: cards), read(cover, slides: edited)] {
+                #expect(result.recipes.map { $0.warnings.joined().contains("37 ml") } == expected, "\(note)")
+                #expect(result.recipes.map { $0.drink.items.map(\.quantity) } == original.recipes.map { $0.drink.items.map(\.quantity) })
+            }
+        }
+        // A number happens to equal an existing dose. That cannot prove
+        // which of the two cards either number corrected.
+        let note = "Correction: use 70 ml and 43 ml water for Pink Willow Mist and Honey Orchard."
+        let unnamed = "Correction: use 70 ml for Pink Willow Mist and 43 ml for Honey Orchard."
+        let unclear = "Correction: use 43 ml water for Pink Willow Mist or Honey Orchard."
+        for result in [read(cover + "\n" + note, slides: cards), read(cover, slides: cards + [note]),
+                       read(cover + "\n" + unnamed, slides: cards), read(cover, slides: cards + [unclear])] {
+            let warnings = result.recipes.map { $0.warnings.joined(separator: " ") }
+            #expect(warnings.map { $0.contains("mentions a correction") } == [false, true, true, false])
+            #expect(warnings.allSatisfy { !$0.contains("43 ml") && !$0.contains("70 ml") })
+            #expect(result.recipes.map { $0.drink.items.map(\.quantity) } == original.recipes.map { $0.drink.items.map(\.quantity) })
+            #expect(result.recipes.map { $0.drink.items.map(\.name) } == original.recipes.map { $0.drink.items.map(\.name) })
+        }
+    }
+
     @Test func aLabelBetweenTheNameAndTheListStaysWithItsOwnPhotoCard() throws {
         let names = ["Pine Bloom", "Fig Frost", "Mint Leaf", "Autumn Bark"]
         let yields = ["Makes one batch", "Serves: 3", "Yield: 120 ml", "4 servings"]

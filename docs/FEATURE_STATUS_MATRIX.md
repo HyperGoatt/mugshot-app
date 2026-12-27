@@ -1,13 +1,14 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
 
-## Shared posts — development preview, 2026-12-26
+## Shared posts — development preview, 2026-12-27
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
+| Shared titles and signs | [Build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63) checks a tagged address against a timed sign and a printed amount against the shape of a possible fraction. A repeat can bring a new warning. | Unreadable content, incomplete lists, incorrect numbers, voice and street matches still need review. |
 | Recipe collections and place checks | [Build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62) keeps separate yields and directed corrections with their cards. A second reading can challenge a printed amount. Pending private reads preserve excluded names. | Check incomplete lists, signs, measurements and addresses. A result can still be wrong or missing. Native source app shares and owner acceptance remain separate. |
 | Tagged names and unclear measures | [Build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61) keeps the tagged name visible beside a different listing, checks numbered stops and marks missing quantities. A richer result from a second link can require review. | A post can still omit a stop or leave an incorrect measurement. Verify the saved listing and instructions. Direct imports remain a private pilot. |
 | Coffee guides and recipe cards | [Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60) can connect a guide to a single town, compare speech timing with signs and read separate columns of ingredients and amounts. | Mixed lists, competing towns and crowded cards can be incomplete. Check the business, branch and every amount before saving. |

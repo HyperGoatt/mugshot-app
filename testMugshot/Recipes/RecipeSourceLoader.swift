@@ -56,10 +56,11 @@ enum RecipeSourceLoader {
                 return TextBox(text: text.string, box: observation.boundingBox, confidence: text.confidence,
                                alternatives: numeric ? readings.dropFirst().compactMap {
                                    $0.string.utf8.count <= 40 ? $0.string : nil
-                               } : [])
+                               } : [], slope: TextBox.slope(topLeft: observation.topLeft, topRight: observation.topRight,
+                                                          bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight))
             }
             guard !boxes.isEmpty else { throw RecipeImportError.unreadable }
-            let lines = alignedRows(boxes) { column in
+            let lines = alignedRows(boxes, image: image) { column in
                 recheckColumn(column, in: image, words: request.customWords)
             }
             try Task.checkCancellation()
@@ -79,6 +80,15 @@ enum RecipeSourceLoader {
         // The alternatives live for this image only. A different reading
         // may challenge a quantity but never supplies one.
         var alternatives: [String] = []
+        var slope: CGFloat = 0
+
+        static func slope(topLeft: CGPoint, topRight: CGPoint, bottomLeft: CGPoint, bottomRight: CGPoint) -> CGFloat {
+            guard topRight.x > topLeft.x, bottomRight.x > bottomLeft.x else { return 0 }
+            let top = (topRight.y - topLeft.y) / (topRight.x - topLeft.x)
+            let bottom = (bottomRight.y - bottomLeft.y) / (bottomRight.x - bottomLeft.x)
+            guard abs(top - bottom) <= 0.025 else { return 0 }
+            return (top + bottom) / 2
+        }
     }
 
     private enum DisputedDose {
@@ -225,12 +235,64 @@ enum RecipeSourceLoader {
         return check ? .checkAmount : nil
     }
 
+    /// Vision can quantize short words to horizontal rectangles. Require
+    /// multiple longer, tilted edges to agree in pixel space before using
+    /// that angle for a second pass. Do not estimate it from row offsets.
+    private static func projectedRows(_ boxes: [TextBox], aspect: CGFloat) -> [CGRect]? {
+        let slopes = boxes.compactMap { item -> CGFloat? in
+            let value = item.slope / aspect
+            guard item.confidence >= 0.5, item.box.width * aspect >= 1.75 * item.box.height,
+                  abs(value) > 0.035, abs(value) < 0.25 else { return nil }
+            return value
+        }.sorted()
+        guard slopes.count >= 3 else { return nil }
+        func middle(_ values: [CGFloat]) -> CGFloat {
+            (values[(values.count - 1) / 2] + values[values.count / 2]) / 2
+        }
+        let center = middle(slopes)
+        let stable = slopes.filter { abs($0 - center) <= 0.025 }
+        guard abs(center) >= 0.05, stable.count >= 3, stable.count * 2 > slopes.count,
+              slopes.allSatisfy({ $0.sign == center.sign }) else { return nil }
+        let slope = middle(stable)
+        // Shift centers onto common axes. Keep the original height test
+        // and the unmodified image boxes for every pixel or crop check.
+        return boxes.map {
+            $0.box.offsetBy(dx: slope * ($0.box.midY - 0.5) / aspect,
+                            dy: -slope * ($0.box.midX - 0.5) * aspect)
+        }
+    }
+
     /// Vision sometimes returns a whole column before the next one.
     /// Pair only repeated, aligned ingredient and measure columns in
     /// this image. Preserve reading order everywhere else.
-    static func alignedRows(_ boxes: [TextBox], recheck: (([CGRect]) -> [TextBox])? = nil) -> [String] {
+    static func alignedRows(_ boxes: [TextBox], image: CGImage? = nil,
+                            recheck: (([CGRect]) -> [TextBox])? = nil) -> [String] {
+        let ordinary = matchedRows(boxes, image: image, projected: nil, recheck: recheck)
+        guard (6...128).contains(boxes.count), let image, !Task.isCancelled,
+              let projected = projectedRows(boxes, aspect: CGFloat(image.width) / CGFloat(image.height)) else { return ordinary }
+        let original = boxes.map(\.text)
+        if ordinary != original {
+            // A middle column can look horizontal beside a tilted measure.
+            // Never pick between two label columns repeated on these rows.
+            let crowded = boxes.indices.filter { index in
+                let text = boxes[index].text
+                guard text.first?.isNumber == true, text.contains(where: { $0.isLetter }) else { return false }
+                let labels = boxes.indices.filter { other in
+                    boxes[other].text.first?.isLetter == true &&
+                    abs(projected[index].midY - projected[other].midY) < 0.55 * min(projected[index].height, projected[other].height)
+                }
+                return labels.count > 1
+            }
+            return crowded.count >= 2 ? original : ordinary
+        }
+        return matchedRows(boxes, image: image, projected: projected, recheck: recheck)
+    }
+
+    private static func matchedRows(_ boxes: [TextBox], image: CGImage?, projected: [CGRect]?,
+                                    recheck: (([CGRect]) -> [TextBox])?) -> [String] {
         let original = boxes.map(\.text)
         guard (4...128).contains(boxes.count) else { return original }
+        func layout(_ index: Int) -> CGRect { projected?[index] ?? boxes[index].box }
         let number = #"(?:\d{1,4}(?:[.,]\d{1,3})?|(?:\d{1,4}\h+)?\d{1,4}/[1-9]\d{0,2}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])"#
         let unit = #"(?:fl\.?\h*oz|oz|ml|g|cups?|tsp|tbsp|shots?|dash(?:es)?|pinch(?:es)?|drops?|scoops?|pumps?|"# +
             #"grams?|ounces?|teaspoons?|tablespoons?|millilit(?:er|re)s?|lit(?:er|re)s?|slices?|sprigs?|sticks?|parts?|cubes?|bags?|pods?)\.?"#
@@ -268,7 +330,7 @@ enum RecipeSourceLoader {
             let amount = boxes[index]
             guard amount.confidence >= 0.5 else { continue }
             var row = boxes.indices.filter { other in
-                let delta = abs(amount.box.midY - boxes[other].box.midY)
+                let delta = abs(layout(index).midY - layout(other).midY)
                 return other != index && delta < 0.55 * min(amount.box.height, boxes[other].box.height)
             }
             // Some layouts put the number and unit in separate columns.
@@ -315,15 +377,29 @@ enum RecipeSourceLoader {
         }
         let units = pairs.compactMap(\.suffix)
         if !units.isEmpty && (units.count < 2 || units.count != separate.count || units.count != detachedUnits.count ||
-            Set(units).count != units.count || !aligned(units.map { boxes[$0].box })) {
+            Set(units).count != units.count || !aligned(units.map(layout))) {
             pairs.removeAll { $0.suffix != nil }
         }
         guard pairs.filter({ unclearUnits[$0.amount] == nil }).count >= 2,
               Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
         let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
         guard pairs.allSatisfy({ (boxes[$0.amount].box.midX < boxes[$0.label].box.midX) == leading }),
-              aligned(pairs.map { boxes[$0.amount].box }),
-              aligned(pairs.map { boxes[$0.label].box }) else { return original }
+              aligned(pairs.map { layout($0.amount) }),
+              aligned(pairs.map { layout($0.label) }) else { return original }
+        if projected != nil {
+            // A tilted table can only produce a review draft. All measured
+            // rows must participate. Keep consecutive reading order intact.
+            guard pairs.count >= 3, unclearUnits.isEmpty, pairs.count == amounts.count,
+                  pairs.contains(where: { abs($0.amount - $0.label) > 1 }) else { return original }
+            // An unpaired line inside the table or several unmatched
+            // lines beyond either end may hide gaps or adjacent columns.
+            let used = Set(amounts + units + pairs.map { $0.label })
+            let table = used.reduce(CGRect.null) { $0.union(layout($1)) }
+            let other = boxes.indices.filter { !used.contains($0) }.map(layout)
+            guard other.allSatisfy({ $0.minY > table.maxY || $0.maxY < table.minY }),
+                  other.filter({ $0.minY > table.maxY }).count <= 1,
+                  other.filter({ $0.maxY < table.minY }).count <= 1 else { return original }
+        }
         let readings = units.isEmpty ? columnReadings(boxes, at: pairs.map(\.amount), unit: unit, recheck: recheck) : [:]
         var lines = original
         for pair in pairs {
@@ -339,9 +415,15 @@ enum RecipeSourceLoader {
             if let amount = unclearUnits[pair.amount] {
                 lines[output] = pair.name + " | " + amount + " ?"
             } else {
-                let primary = disputedDose(dose, alternatives: boxes[pair.amount].alternatives, suffix: suffix, unit: unit)
+                var primary = disputedDose(dose, alternatives: boxes[pair.amount].alternatives, suffix: suffix, unit: unit)
                 let secondary = readings[pair.amount].flatMap {
                     disputedDose(dose, alternatives: [$0], suffix: suffix, unit: unit, fromColumn: true)
+                }
+                if projected != nil, primary == nil { primary = .checkAmount }
+                if primary == nil, secondary == nil, let image, pairs.count <= 32, dose.utf8.count <= 40,
+                   let digits = dose.recipeGroups(#"^([0-9]{1,4})\h*"# + unit + "$").first,
+                   FractionInk.present(in: image, box: boxes[pair.amount].box, digits: digits.count) {
+                    primary = .checkAmount
                 }
                 // A weaker warning must never restore a withheld number.
                 switch (primary, secondary) {
@@ -357,6 +439,176 @@ enum RecipeSourceLoader {
             lines[max(pair.label, pair.amount)] = ""
         }
         return lines.filter { !$0.isEmpty }
+    }
+
+    /// A small diagonal with two offset figures can survive in the image
+    /// after both text readings have dropped a fraction. This check is
+    /// local to a measured row and can only request review.
+    private enum FractionInk {
+        static func present(in image: CGImage, box: CGRect, digits: Int) -> Bool {
+            guard (1...4).contains(digits), !Task.isCancelled, !box.isEmpty,
+                  CGRect(x: 0, y: 0, width: 1, height: 1).contains(box) else { return false }
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            let line = CGRect(x: box.minX * w, y: (1 - box.maxY) * h, width: box.width * w, height: box.height * h)
+            guard line.width >= 5, line.height >= 6, line.height < line.width * 2.5 else { return false }
+            let pad = 0.24 * line.height
+            let rect = line.insetBy(dx: -pad, dy: -pad).integral.intersection(CGRect(x: 0, y: 0, width: w, height: h))
+            let scale = min(1, 60 / line.height, 520 / rect.width)
+            let width = Int((rect.width * scale).rounded()), height = Int((rect.height * scale).rounded())
+            let em = Double(line.height * scale)
+            guard width >= 6, em >= 7, width * height < 60_000, let crop = image.cropping(to: rect) else { return false }
+            var pixels = [UInt8](repeating: 0, count: width * height)
+            guard pixels.withUnsafeMutableBytes({ bytes in
+                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+                context.interpolationQuality = .medium
+                context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }) else { return false }
+
+            // Estimate the background from the border. Use the opposite
+            // end of the histogram for ink, ignoring a few extreme pixels.
+            var histogram = [Int](repeating: 0, count: 256), border = histogram
+            for (i, value) in pixels.enumerated() {
+                histogram[Int(value)] += 1
+                if i < width || i >= pixels.count - width || i % width == 0 || i % width == width - 1 {
+                    border[Int(value)] += 1
+                }
+            }
+            func tone(_ counts: [Int], _ quantile: Double) -> Double {
+                var left = Int(Double(counts.reduce(0, +)) * quantile)
+                for (i, count) in counts.enumerated() {
+                    left -= count
+                    if left < 0 { return Double(i) }
+                }
+                return 255
+            }
+            let paper = tone(border, 0.5), low = tone(histogram, 0.035), high = tone(histogram, 0.965)
+            let contrast = (paper - low > high - paper ? low : high) - paper
+            guard abs(contrast) >= 40 else { return false }
+            func matches(_ level: Double) -> Bool {
+                let threshold = paper + level * contrast
+                let mask = pixels.map { contrast > 0 ? Double($0) > threshold : Double($0) < threshold }
+                let marks = components(mask, width: width, minimum: max(2, Int(0.0025 * em * em)))
+                return fraction(in: marks, line: em, start: Double((line.minX - rect.minX) * scale), digits: digits)
+            }
+            // Require a stable shape at two thresholds. Thin type and
+            // shadows can fragment ordinary digits at a single threshold.
+            let first = matches(0.5), second = matches(0.4)
+            return first == second ? first : matches(0.7)
+        }
+
+        private static func components(_ mask: [Bool], width: Int, minimum: Int) -> [Mark] {
+            var pending = mask, stack = [Int](), marks = [Mark]()
+            let height = mask.count / width
+            for i in pending.indices where pending[i] {
+                var mark = Mark()
+                stack.append(i)
+                pending[i] = false
+                while let index = stack.popLast() {
+                    let x = index % width, y = index / width
+                    mark.add(x, y)
+                    for row in max(0, y - 1)...min(y + 1, height - 1) {
+                        for column in max(0, x - 1)...min(x + 1, width - 1) {
+                            let next = row * width + column
+                            if pending[next] {
+                                stack.append(next)
+                                pending[next] = false
+                            }
+                        }
+                    }
+                }
+                if mark.count >= minimum { marks.append(mark) }
+                if marks.count > 36 { return [] }
+            }
+            return marks
+        }
+
+        // Connected ink only. Pixel moments give the component's
+        // principal direction and width without a template or a font.
+        private struct Mark {
+            var left = Int.max, top = Int.max, right = 0, bottom = 0, count = 0
+            var sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0
+            var width: Double { Double(right - left + 1) }
+            var height: Double { Double(bottom - top + 1) }
+            var x: Double { sx / Double(count) }
+            var y: Double { sy / Double(count) }
+            mutating func add(_ x: Int, _ y: Int) {
+                left = min(left, x)
+                right = max(right, x)
+                top = min(top, y)
+                bottom = max(bottom, y)
+                count += 1
+                sx += Double(x)
+                sy += Double(y)
+                sxx += Double(x * x)
+                syy += Double(y * y)
+                sxy += Double(x * y)
+            }
+            var axes: (rise: Double, run: Double, length: Double, spread: Double) {
+                let xx = sxx / Double(count) - x * x, yy = syy / Double(count) - y * y
+                let xy = sxy / Double(count) - x * y
+                let angle = atan2(-2 * xy, xx - yy) / 2
+                let span = hypot(xx - yy, 2 * xy)
+                let length = sqrt(max(0, 6 * (xx + yy + span)))
+                let thickness = sqrt(max(0, 6 * (xx + yy - span)))
+                return (sin(angle), cos(angle), length, thickness / max(1, length))
+            }
+        }
+
+        private static func fraction(in marks: [Mark], line: Double, start: Double, digits: Int) -> Bool {
+            guard marks.count >= 3 else { return false }
+            for bar in marks where bar.width >= 3 && bar.height >= 3 {
+                let axis = bar.axes
+                guard axis.rise > 0.16, axis.run > 0.18, axis.spread <= 1 / 3.6,
+                      axis.length >= max(5, 0.25 * line), axis.length <= 1.68 * line else { continue }
+                // One small figure on either side of the same rising slash.
+                func beside(_ mark: Mark, _ side: Double) -> Bool {
+                    let dx = side * (mark.x - bar.x), dy = side * (mark.y - bar.y)
+                    let distance = axis.rise * dx + axis.run * dy
+                    return distance >= max(1.3, axis.spread * axis.length) && distance <= axis.length &&
+                        dy > 0 && dx >= -bar.height / 8 && mark.height >= 3 && mark.count >= 4 &&
+                        mark.height < line * 0.98 && mark.width < line * 0.88
+                }
+                let uppers = marks.filter { beside($0, -1) }
+                guard !uppers.isEmpty else { continue }
+                for lower in marks where beside(lower, 1) {
+                    for upper in uppers {
+                        let size = Double(max(lower.bottom, bar.bottom) - min(upper.top, bar.top) + 1)
+                        let dy = (lower.y - upper.y) / size, dx = (lower.x - upper.x) / size
+                        // Measure the figures relative to the whole cluster.
+                        // Exclude adjacent full-height letters, isolated
+                        // hairlines and shapes outside the number.
+                        guard size >= 6, (0.44...1.4).contains(size / line),
+                              (0.23...0.8).contains(upper.height / size), (0.23...0.8).contains(lower.height / size),
+                              (0.5...2).contains(upper.height / lower.height),
+                              min(lower.width, upper.width) > 0.05 * size, max(lower.width, upper.width) < 0.8 * size,
+                              (0.22...0.8).contains(dy), (0.02...1.3).contains(dx), dx + dy > 0.4,
+                              (0.4...1.65).contains(axis.length / size),
+                              abs((upper.y + lower.y) * 0.5 - bar.y) < 0.2 * size,
+                              abs((upper.x + lower.x) * 0.5 - bar.x) < 0.28 * size,
+                              bar.x <= start + size * (Double(digits) + 1.2),
+                              max(upper.axes.spread, lower.axes.spread) >= 1 / 3,
+                              min(lower.count, upper.count) * 4 >= max(lower.count, upper.count)
+                        else { continue }
+                        let trio = [upper, lower, bar]
+                        let x0 = min(upper.left, lower.left, bar.left), x1 = max(upper.right, lower.right, bar.right)
+                        let y0 = min(upper.top, lower.top, bar.top), y1 = max(upper.bottom, lower.bottom, bar.bottom)
+                        guard Double(x1 - x0 + 1) <= 1.6 * size else { continue }
+                        let clutter = marks.contains { mark in
+                            mark.count >= max(3, min(upper.count, lower.count) / 4) &&
+                            !trio.contains { $0.x == mark.x && $0.y == mark.y } &&
+                            mark.x >= Double(x0) && mark.x <= Double(x1) && mark.y >= Double(y0) && mark.y <= Double(y1)
+                        }
+                        if !clutter, marks.filter({ $0.x < upper.x && $0.height >= 0.6 * size }).count <= digits {
+                            return true
+                        }
+                    }
+                }
+            }
+            return false
+        }
     }
     #endif
 

@@ -1,22 +1,28 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
 
-## Private post imports — development only, 2026-12-26
+## Private post imports — development only, 2026-12-27
 
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (62) can check eligible public TikTok videos,
+in development 0.5.3 (63) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
+
+[Build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63) can match a spoken reference to a public address
+shown in the same scene. The tagged cafe goes to review.
+A title or thumbnail can reveal a new warning when a person
+shares the same link again. A printed fraction can still be
+misread. Check the post before using an uncertain quantity.
 
 [Build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62) checks which picture, portion and instruction belong
 to each recipe. A clear heading can keep one ingredient from

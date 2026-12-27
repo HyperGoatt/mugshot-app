@@ -603,6 +603,9 @@ enum SocialReader {
         // Transient disagreement about the one returned shop's city.
         // Never veto its name or a separately extracted recipe.
         var conflictingLocation = false
+        // This is still a location veto. A hard refusal from any channel
+        // takes precedence. Never store this distinction on a ticket.
+        var possibleAddressReference = false
         var objects = Set<String>()
         // Only pending requests need to recognize a sender-only title
         // after relaunch. Scope comparisons to the request UUID. Aliases
@@ -646,6 +649,8 @@ enum SocialReader {
         func including(_ other: Self) -> Self {
             .init(recipes: recipes || other.recipes, cafes: cafes || other.cafes,
                   conflictingLocation: conflictingLocation || other.conflictingLocation,
+                  possibleAddressReference: (cafes || other.cafes) &&
+                    (!cafes || possibleAddressReference) && (!other.cafes || other.possibleAddressReference),
                   objects: objects.union(other.objects), titleChecks: titleChecks.merging(other.titleChecks) { $0.union($1) })
         }
 
@@ -662,8 +667,11 @@ enum SocialReader {
     static func rejections(_ caption: String, _ evidence: [SocialEvidence]) -> Rejections {
         guard SocialEvidence.withinNoticeLimit(caption, evidence) else { return .init(recipes: true, cafes: true) }
         let text = ([caption] + evidence.map(\.text)).joined(separator: "\n")
+        let privacy = SocialCafeTag.addressNotice(caption, evidence: evidence)
+        let fiction = fictionalVenue(text)
         return .init(recipes: nonfoodInstructions(text),
-                     cafes: fictionalVenue(text) || SocialCafeTag.hasPrivateAddress(caption, evidence: evidence),
+                     cafes: fiction || privacy != .none,
+                     possibleAddressReference: !fiction && privacy == .possibleReference,
                      objects: objectNames(text))
     }
 
@@ -823,24 +831,28 @@ enum SocialReader {
         return result
     }
 
+    @discardableResult
     static func checkCorrections(in result: inout SocialFindings, evidence: [SocialEvidence], caption: String = "",
-                                 collection: String? = nil) {
+                                 collection: String? = nil) -> Set<String> {
         guard !result.recipes.isEmpty,
               evidence.count <= SocialEvidence.blockLimit,
-              evidence.reduce(caption.utf8.count, { $0 + $1.text.utf8.count }) <= RecipeReader.limit else { return }
+              evidence.reduce(caption.utf8.count, { $0 + $1.text.utf8.count }) <= RecipeReader.limit else { return [] }
         let text = ([caption] + evidence.map(\.text)).joined(separator: "\n")
-        guard text.recipeContains(correctionCue) else { return }
-        let scopes = SocialRecipeDrafts.correctionTargets(result.recipes, caption: caption, evidence: evidence,
-                                                          collection: collection, cue: correctionCue)
+        guard text.recipeContains(correctionCue) else { return [] }
+        let notes = SocialRecipeDrafts.correctionTargets(result.recipes, caption: caption, evidence: evidence,
+                                                         collection: collection, cue: correctionCue) {
+            !correctedMeasures($0).isEmpty
+        }
         let lists = result.recipes.map { ([$0.drink] + $0.selected).flatMap(\.items).filter {
             $0.amount != nil && !$0.unit.isEmpty && $0.name.recipeContains(#"^\p{L}[\p{L} '’-]{1,47}$"#) &&
                 $0.name.split(separator: " ").count <= 4 && !$0.name.recipeContains(correctionCue)
         } }
-        var seen = Set<String>()
-        for row in text.split(whereSeparator: \.isNewline) {
-            guard !Task.isCancelled else { return }
-            let line = String(row)
-            guard seen.insert(line).inserted, line.recipeContains(correctionCue) else { continue }
+        var seen = Set<SocialRecipeDrafts.Correction>()
+        var directed = Set<String>()
+        for note in notes where seen.insert(note).inserted {
+            guard !Task.isCancelled else { return directed }
+            if let row = note.directedRow { directed.insert(row) }
+            let line = note.text
             let words = " " + line.placeWords + " "
             let doses = correctedMeasures(line)
             // A single mention of a cup or a correction to the opening
@@ -850,13 +862,17 @@ enum SocialReader {
             // A matching number on another card cannot overrule a named ingredient.
             let names = lists.map { items in items.filter { words.contains(" " + $0.name.placeWords + " ") } }
             let unnamed = names.allSatisfy(\.isEmpty)
-            for index in lists.indices where result.recipes[index].warnings.count < 10 && scopes[line]?.contains(index) != false {
+            // A title alone cannot identify an ingredient. Never pair
+            // alternatives with several cards by order or coincidence.
+            let ambiguous = note.directedRow != nil && (unnamed ||
+                (note.targets.count > 1 && (doses.count > 1 || line.recipeContains(#"\bor\b"#))))
+            for index in note.targets where result.recipes[index].warnings.count < 10 {
                 let targets = unnamed && doses.count == 2 ? lists[index].filter { item in
                     doses.contains { $0.unit == unitKey(item.unit) && ($0.amount == nil || $0.amount == item.amount) }
                 } : names[index]
-                guard !targets.isEmpty else { continue }
+                guard !targets.isEmpty || (ambiguous && unnamed) else { continue }
                 var warning = "The creator mentions a correction. Verify the measurements before saving."
-                if targets.count == 1, let prior = targets.first, (1...2).contains(doses.count) {
+                if !ambiguous, targets.count == 1, let prior = targets.first, (1...2).contains(doses.count) {
                     let alternatives = doses.filter {
                         $0.unit != unitKey(prior.unit) || ($0.amount != nil && $0.amount != prior.amount)
                     }
@@ -878,7 +894,7 @@ enum SocialReader {
                             warning = "Check \(prior.name). The list says \(prior.quantity). The correction says \(number) without a unit."
                         }
                     }
-                } else if !line.recipeContains(#"\b(?:correction|typo|wrong|mistake|meant|make that|sorry.{0,32}(?:double|half))\b"#) && doses.count < 2 {
+                } else if !ambiguous, !line.recipeContains(#"\b(?:correction|typo|wrong|mistake|meant|make that|sorry.{0,32}(?:double|half))\b"#) && doses.count < 2 {
                     continue
                 }
                 result.recipes[index].warn(warning)
@@ -886,6 +902,7 @@ enum SocialReader {
                 result.draftSource = nil
             }
         }
+        return directed
     }
 
     /// A short note about when someone had tea or coffee is not

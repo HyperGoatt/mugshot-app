@@ -157,8 +157,7 @@ actor SocialDeviceReader {
                 if SocialTicket.isReadCancellation(error) { throw error }
                 // Unverified host text cannot establish an earlier binding.
                 guard prior == nil, let host else { throw error }
-                var available = SocialReader.read(source: link.url.absoluteString, caption: host.caption,
-                                                  supplemental: host.evidence)
+                var available = host.read(source: link.url.absoluteString)
                 guard !available.isEmpty else { throw error }
                 available.incomplete = true
                 try check()
@@ -430,7 +429,7 @@ actor SocialDeviceReader {
                                                      additionalDescription: post.additionalDescription)
         try check()
         let extra = observations.blocks
-        let rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
+        var rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
         // A published timed track may contain a correction missing from
         // both the caption and local speech recognition. Only use a finished
         // reading to expand a serving. A partial one can still dispute it.
@@ -452,6 +451,22 @@ actor SocialDeviceReader {
         findings = try await resolveVenues(directory, in: findings, post: post, written: written, observations: observations,
                                             rejected: rejected, preview: earlyStops, named: namedPreview,
                                             owner: owner, inbox: inbox, progress: progress, check: check)
+        // An ambiguous address remains blocked during discovery. When
+        // the published sign explains it, keep only the original tag.
+        // Never turn words from the disputed passage into a map query.
+        if rejected.cafes, rejected.possibleAddressReference, !rejected.hasTitles,
+           !senderRejections.cafes, !post.secondaryRejections.cafes, !notices.cafes,
+           written.cafes.count == 1, let original = post.taggedCafe,
+           written.cafes.first?.id == original.id,
+           Self.showsBusinessAddress(original, in: observations) {
+            var store = original
+            store.selectedID = nil
+            store.requiresLocationConfirmation = true
+            findings.cafes = [store]
+            findings.incomplete = true
+            rejected.cafes = false
+            rejected.possibleAddressReference = false
+        }
         // A film with no audio track is silent. An unreadable track can
         // contain corrections even when the written recipe is complete.
         // Keep the visual result and explicit choices, but do not commit
@@ -475,6 +490,50 @@ actor SocialDeviceReader {
             unheard ? .frames : .video
         let reading = Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
         return locationChecked(reading, post: post, observations: observations)
+    }
+
+    /// A speaker can point to a shop's published contact card.
+    /// Require the name, numbered street and town together in a real
+    /// frame near the speaker's reference. A cover alone cannot qualify.
+    private static func showsBusinessAddress(_ cafe: SocialCafe, in reading: SocialPostEvidence) -> Bool {
+        guard let tag = cafe.tag, tag.cityOnly != true, !tag.street.isEmpty, !cafe.city.isEmpty,
+              SocialCafeTag.hasCoffeeContext(cafe.name),
+              SocialEvidence.withinNoticeLimit("", reading.frames + reading.subtitles + reading.audio) else { return false }
+        let street = SocialCafeTag.streetKey(tag.street)
+        guard street.first?.isNumber == true, street.contains(" ") else { return false }
+        let city = " " + cafe.city.placeWords + " "
+        let shop = cafe.name.placeWords
+        let shorter = shop.replacingOccurrences(of: #" (?:coffee shop|cafe|coffee)$"#, with: "", options: .regularExpression)
+        let reference = (reading.audio + reading.subtitles).filter { $0.text.recipeContains(#"\btheir\h+address\b"#) }
+        guard (1...12).contains(reference.count) else { return false }
+        var shown = [Int]()
+        for frame in reading.frames where frame.text.utf8.count <= 8192 && frame.text.contains(where: \.isNumber) {
+            let words = " " + frame.text.placeWords + " "
+            // A separate "coffee" line can describe the menu of an
+            // unrelated business with a similar name. A shortened name
+            // must contain its own coffee clue or occupy the whole line.
+            let shortLabel = shorter != shop && shorter.contains(" ") &&
+                ((SocialCafeTag.hasCoffeeContext(shorter) && words.contains(" " + shorter + " ")) ||
+                 (SocialCafeTag.hasCoffeeContext(words) &&
+                  frame.text.split(whereSeparator: \.isNewline).contains { String($0).placeWords == shorter }))
+            guard words.contains(" " + shop + " ") || shortLabel
+            else { continue }
+            for line in frame.text.split(whereSeparator: \.isNewline) {
+                let field = " " + String(line).placeWords + " "
+                guard let boundary = field.range(of: city, options: .backwards),
+                      let start = field[..<boundary.lowerBound].firstIndex(where: \.isNumber) else { continue }
+                // Match the whole town. A street in a longer locality
+                // that starts with the same words is not corroboration.
+                let suffix = String(field[boundary.upperBound...]).recipeTrim
+                guard tag.acceptsTownSuffix(suffix, in: String(line), city: cafe.city) else { return false }
+                let sign = SocialCafeTag.streetKey(String(field[start..<boundary.lowerBound]))
+                guard street == sign || (sign.contains(" ") && street.hasPrefix(sign + " ") &&
+                      ["street", "lane", "road", "avenue", "drive", "place", "boulevard", "way"].contains(
+                          String(street.dropFirst(sign.count + 1)))) else { return false }
+                shown.append(frame.position)
+            }
+        }
+        return reference.allSatisfy { clue in shown.contains { abs($0 - clue.position) <= 5 } }
     }
 
     /// Preserve the named shop while leaving a contradictory address
@@ -968,8 +1027,8 @@ actor SocialDeviceReader {
         return reading(partial ? .partial : .photos)
     }
 
-    private func offeredDetails(_ post: SocialPublicPost) -> [SocialEvidence] {
-        var details = host?.evidence ?? []
+    private func offeredDetails(_ post: SocialPublicPost, forNotices: Bool = false) -> [SocialEvidence] {
+        var details = (forNotices ? host?.evidence : host?.placeEvidence) ?? []
         let offered = host?.caption.recipeTrim ?? ""
         if !offered.isEmpty && !post.caption.contains(offered) && offered.utf8.count <= 8192 {
             details.insert(.init(kind: .frame, position: 0, text: offered), at: 0)
@@ -981,7 +1040,7 @@ actor SocialDeviceReader {
         // Verified descriptions can rule out a lookup before the first
         // preview. Read them independently of the media block budget, but
         // never promote a description to a caption or a decoded frame.
-        let hostDetails = offeredDetails(post)
+        let hostDetails = offeredDetails(post, forNotices: true)
         var page = [SocialEvidence]()
         for text in [post.accessibilityText, post.additionalDescription].compactMap({ $0 }) {
             page.append(.init(kind: .frame, position: 0, text: text))
@@ -1312,6 +1371,51 @@ actor SocialDeviceReader {
         let canExpand = allowDirectionAdditions && details.isEmpty && host?.incomplete != true
         var result = SocialReader.read(source: source, caption: post.caption, supplemental: album ? evidence : combined,
                                        allowDirectionAdditions: canExpand)
+        // A share thumbnail has no place on the movie's timeline. Read
+        // one measured serving from the movie alone, then let the share
+        // challenge it. Leave the existing location evidence untouched.
+        if !Task.isCancelled, !rejected.recipes, post.album == nil, post.movie != nil,
+           !evidence.isEmpty, offered.contains(where: { $0.kind == .slide }) {
+            var film = SocialReader.read(source: source, caption: post.caption, supplemental: evidence)
+            SocialRecipeDrafts.checkReadings(in: &film, evidence: offered, caption: post.caption)
+            if film.recipes.count == 1, var serving = film.recipes.first, serving.hasMeasuredParts {
+                let previous = result.recipes.first
+                // A label can introduce several rows. A different title
+                // needs review even when every measurement agrees.
+                let shareTitles = Set(offeredDetails(post, forNotices: true).compactMap { block -> String? in
+                    let first = String(block.text.recipeTrim.prefix(while: { !$0.isNewline }))
+                    return SocialRecipeDrafts.separateServingTitle(first)?.placeWords
+                })
+                let otherTitles = shareTitles.subtracting([serving.drink.name.placeWords])
+                let differentTitle = !otherTitles.isEmpty
+                if differentTitle || (result.recipes.count <= 1 && previous?.matchesVideo(serving) != true) {
+                    // A single dose cannot displace an existing method.
+                    if result.recipes.count == 1, let previous, previous.hasMeasuredParts,
+                       serving.drink.items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count < 2 {
+                        serving = previous
+                    }
+                    serving.warn(differentTitle ? "Check the drink name against the post." : SocialRecipeDrafts.mediaWarning)
+                    // A label without an independent method can borrow
+                    // the movie's ingredients and create a phantom card.
+                    // Only keep a second recipe that also stands alone.
+                    var verified = [serving]
+                    if differentTitle, result.recipes.count > 1, let host {
+                        let separate = host.read(source: source)
+                        for var draft in separate.recipes where draft.hasMeasuredParts &&
+                            otherTitles.contains(draft.drink.name.placeWords) &&
+                            !verified.contains(where: { $0.drink.name.placeWords == draft.drink.name.placeWords }) {
+                            draft.warn(SocialRecipeDrafts.mediaWarning)
+                            verified.append(draft)
+                        }
+                    }
+                    result.recipes = verified
+                    result.captionRecipe = nil
+                    result.draftSource = nil
+                    result.earlierCardItems = nil
+                    result.incomplete = true
+                }
+            }
+        }
         // Do not assemble one fallback drink from different descriptions.
         // A separate recipe in each description can still be recovered.
         let separatePages = result.isEmpty && supporting.count > 1
@@ -1339,8 +1443,18 @@ actor SocialDeviceReader {
             }
         }
         if combined.count > SocialEvidence.blockLimit || (!details.isEmpty && host?.incomplete == true) { result.incomplete = true }
-        if result.isEmpty, let host, !details.isEmpty, supporting.isEmpty {
-            result = SocialReader.read(source: source, caption: host.caption, supplemental: host.evidence)
+        if result.isEmpty, let host, !details.isEmpty || host.extendedTitle != nil, supporting.isEmpty {
+            result = host.read(source: source)
+            result.incomplete = true
+        } else if let label = host?.extendedTitle {
+            if !rejected.recipes, result.recipes.isEmpty, !result.cafes.isEmpty {
+                // The original caption can identify the cafe while the
+                // host provides a complete, independent drink recipe.
+                SocialHostEvidence.includeTitleRecipe(label, source: source, in: &result)
+                SocialRecipeDrafts.checkReadings(in: &result, evidence: combined + [label], caption: post.caption)
+            } else {
+                SocialRecipeDrafts.checkReadings(in: &result, evidence: [label])
+            }
             result.incomplete = true
         }
         if let tagged = post.taggedCafe {

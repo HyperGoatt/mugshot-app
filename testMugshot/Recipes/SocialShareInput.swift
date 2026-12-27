@@ -153,17 +153,28 @@ struct SocialShareInput {
     private var unambiguousShare = false
     private var exactPostPath = true
 
+    var titleEvidence: SocialEvidence? {
+        let text = SocialReader.labelledTitle(title)
+        guard !text.isEmpty, !caption.contains(text) else { return nil }
+        return .init(kind: .slide, position: 0, text: title)
+    }
+
     func freshPost(evidence: [SocialEvidence] = [], incomplete: Bool = false, forRepeat: Bool = false)
         -> (link: SocialPostLink, host: SocialHostEvidence?)? {
         guard !Task.isCancelled, unambiguousShare, !observation.multipleLinks, let link,
               !forRepeat || exactPostPath,
               SocialPublicPost.supports(link), movies.isEmpty, observation.audioCount == 0,
-              caption.utf8.count <= 8192, !caption.contains("://"), evidence.count <= 2,
-              evidence.allSatisfy({ $0.kind == .slide && $0.text.utf8.count <= 3200 && !$0.text.recipeTrim.isEmpty })
+              caption.utf8.count <= 8192, !caption.contains("://"), evidence.count <= 2
+        else { return nil }
+        var evidence = evidence
+        if forRepeat, !evidence.contains(where: { $0.position == 0 }), let label = titleEvidence {
+            evidence.append(label)
+        }
+        guard evidence.allSatisfy({ $0.kind == .slide && $0.text.utf8.count <= 3200 && !$0.text.recipeTrim.isEmpty })
         else { return nil }
         let labels = evidence.filter { $0.position != 1 }
         guard labels.isEmpty || (labels.count == 1 && labels.first?.position == 0 &&
-            labels.first?.text == title.recipeTrim && !title.contains("://")) else { return nil }
+            labels.first?.text == titleEvidence?.text && !title.contains("://")) else { return nil }
         // A thumbnail on the URL provider can be unreadable or contain no
         // text. Never require OCR to establish the URL's identity. A separate
         // image, a second image or a fabricated observation is still invalid.
@@ -173,9 +184,55 @@ struct SocialShareInput {
             guard images.count == 1, images.first === linkedProvider else { return nil }
         }
         if caption.isEmpty && evidence.isEmpty { return (link, nil) }
-        let host = SocialHostEvidence(caption: caption, evidence: evidence,
-                                      incomplete: incomplete || observation.incomplete || thumbnails < images.count)
+        let partial = incomplete || observation.incomplete || !labels.isEmpty || thumbnails < images.count
+        let host = SocialHostEvidence(caption: caption, evidence: evidence, incomplete: partial)
         return (link, host)
+    }
+
+    /// Reuse only this share's labelled title and the verified URL provider's
+    /// own image. No link preview, cover or second public read is needed.
+    func repeatCorrection(for prior: SocialTicket, owner: String, inbox: RecipeInbox,
+                          recognize: @escaping @MainActor (Data) async throws -> String = {
+                              try await RecipeSourceLoader.text(in: $0)
+                          }) async throws -> SocialTicket? {
+        guard let offered = freshPost(forRepeat: true),
+              SocialPostRequest.canCorrectPending(prior, owner: owner, link: offered.link) else { return nil }
+        try await Self.verifyPending(prior, in: inbox)
+        var host = offered.host
+        if let provider = images.first {
+            let deadline = ProcessInfo.processInfo.systemUptime + 2.5
+            if let bytes = await Self.image(provider, until: deadline) {
+                try await Self.verifyPending(prior, in: inbox)
+                // Bound the whole operation, including recognition. A slow,
+                // unreadable or oversized slide cannot erase a known warning.
+                let text = await ShareItemRead<String>().load(until: deadline) { complete in
+                    let work = Task { @MainActor in
+                        guard !Task.isCancelled else { return }
+                        complete(try? await recognize(bytes))
+                    }
+                    let progress = Progress(totalUnitCount: 1)
+                    progress.cancellationHandler = { work.cancel() }
+                    return progress
+                }
+                if let text {
+                    let slide = SocialEvidence(kind: .slide, position: 1, text: text)
+                    host = freshPost(evidence: [slide], forRepeat: true)?.host ?? host
+                }
+            }
+            try await Self.verifyPending(prior, in: inbox)
+        }
+        return SocialPostRequest.pendingCorrection(prior, owner: owner, link: offered.link, host: host)
+    }
+
+    /// Read one ticket under the active owner's lock without running queue
+    /// maintenance. A change during either asynchronous step ends the offer.
+    private nonisolated static func verifyPending(_ prior: SocialTicket, in inbox: RecipeInbox) async throws {
+        try Task.checkCancellation()
+        try inbox.socialDirectory(owner: prior.owner, fromShare: true) { directory in
+            guard try SocialFiles.read(prior.id, in: directory, owner: prior.owner) == prior,
+                  prior.expires > Date() else { throw RecipeImportError.unavailable }
+        }
+        try Task.checkCancellation()
     }
 
     static func pasted(_ text: String) -> Self {
@@ -202,9 +259,16 @@ struct SocialShareInput {
             }
             if let value = item.attributedTitle?.string, !value.isEmpty {
                 result.observation.title = true
-                if result.title.isEmpty { result.title = String(value.prefix(200)) }
+                // Never submit a clipped label as the entire observation.
+                // A warning or a final instruction can follow the first row.
                 if value.utf8.count > 8192 || (value.count > 200 && value.contains("://")) {
-                    result.unambiguousShare = false
+                    result.missingAttachment()
+                } else if result.title.isEmpty {
+                    if value.utf8.count <= 1024 {
+                        result.title = value
+                    } else if !SocialReader.labelledTitle(String(value.prefix(200))).isEmpty {
+                        result.missingAttachment()
+                    }
                 }
             }
             for provider in item.attachments ?? [] {
@@ -359,7 +423,9 @@ struct SocialShareInput {
             checkPath(token, against: link)
             label.removeSubrange(range)
         }
-        title = label.recipeTrim
+        // Preserve the original character offsets of longer titles so
+        // trimming cannot move a place inside the search boundary.
+        title = label.count > 200 ? label : label.recipeTrim
         caption = clean.joined(separator: "\n")
         observation.platform = link?.platform
         observation.shortLink = link?.isShort == true

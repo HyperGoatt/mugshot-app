@@ -2251,16 +2251,28 @@ enum SocialRecipeDrafts {
             (block.text.contains("/") && block.text.recipeContains(#"\d{2}/\d"#))
         else { return block.text }
         let dose = #"(\d{2,4}/[1-9]\d{0,2})\h*("# + unit + #")\.?"#
-        return block.text.components(separatedBy: "\n").map { raw in
+        let rows = block.text.components(separatedBy: "\n")
+        let marked = rows.map { $0.utf8.count <= 512 ? $0.recipeTrim.recipeGroups(#"^(.+) \| (.+) \?$"#) : [] }
+        let local = SocialMeasuredRecipe.localizedVisualAmounts(in: zip(rows, marked).map { $1.last ?? $0 })
+        return rows.enumerated().map { index, raw in
             guard raw.utf8.count <= 512 else { return raw }
             let line = raw.recipeTrim
             if line.contains(" | "), line.contains("?") {
                 // A disputed reading can preserve the printed dose for
                 // review. Never supply the alternate value.
-                let printed = line.recipeGroups(#"^(.+) \| ((?:[0-9]{1,4}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])\h*"# + unit + #"\.?) \?$"#)
-                if printed.count == 2, plausibleName(printed[0]), !isInstruction(printed[0]) {
+                let value = #"(?:[0-9]{1,4}(?:[.,][0-9]{1,3})?|(?:[0-9]{1,4}\h+)?[0-9]{1,4}/[1-9][0-9]{0,2}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])"#
+                let printed = line.recipeGroups(#"^(.+) \| ("# + value + #")\h*("# + unit + #"\.?) \?$"#)
+                if printed.count == 3, plausibleName(printed[0]), !isInstruction(printed[0]) {
                     unresolved = true
-                    return printed[1] + " " + printed[0]
+                    if mayBeMixedFraction(printed[1]) || hasAmbiguousScale(printed[1]) {
+                        return "?" + printed[2] + " " + printed[0]
+                    }
+                    return printed[1] + " " + printed[2] + " " + printed[0]
+                }
+                if local.contains(index), marked[index].count == 2, plausibleName(marked[index][0]),
+                   !isInstruction(marked[index][0]), !mayBeMixedFraction(marked[index][1]) {
+                    unresolved = true
+                    return marked[index][1] + " " + marked[index][0]
                 }
                 let pair = line.recipeGroups(#"^(.+) \| ([0-9]{1,4} \?|\? "# + unit + #"\.?)$"#)
                 guard pair.count == 2, plausibleName(pair[0]), !isInstruction(pair[0]) else { return raw }
@@ -4118,49 +4130,117 @@ extension SocialRecipeDrafts {
         return matches.isEmpty && (containsNumber || SocialPhotoRecipes.isCardNote(line, afterTitle: true)) ? nil : matches
     }
 
-    // The second pass also checks corrections involving units alone.
-    // Bind them to the same slide as the title. If a correction
-    // repeats, retain every affected recipe, including unscoped uses.
+    struct Correction: Hashable {
+        let text: String
+        let targets: Set<Int>
+        // A directed row is checked here as a whole, before the ordinary
+        // portion reader can split its sentences and lose their subjects.
+        var directedRow: String?
+    }
+
+    private static let correctionBreak = try? NSRegularExpression(
+        pattern: #"(?i)[;!?]\h*|\.\h+(?!oz\b)|,\h+|\h+(?:and|but)\h+"#)
+
+    /// Keep each explicit subject attached to its own dose. An unlabeled
+    /// correction still belongs to its slide, or to all plausible lists.
     static func correctionTargets(_ recipes: [RecipeImport], caption: String, evidence: [SocialEvidence],
-                                  collection: String?, cue: String) -> [String: Set<Int>] {
-        guard recipes.count > 1 else { return [:] }
-        let titles = recipes.map(heading)
-        let labels = titles.map { title -> String in
+                                  collection: String?, cue: String, hasDose: (String) -> Bool) -> [Correction] {
+        let all = Set(recipes.indices)
+        let titles = recipes.count > 1 ? recipes.map(heading) : []
+        var names = [String: Set<Int>]()
+        for (i, title) in titles.enumerated() {
+            names[title.placeWords, default: []].insert(i)
             if let collection, title.hasSuffix(" " + collection.ingredientKey) {
-                return String(title.dropLast(collection.count + 1)).placeWords
+                let short = String(title.dropLast(collection.ingredientKey.count + 1)).placeWords
+                names[short, default: []].insert(i)
             }
-            return title.placeWords
         }
-        var result = [String: Set<Int>]()
+        let labels = names.keys.filter { !$0.isEmpty }.map { $0.components(separatedBy: " ") }
+            .sorted { $0.count > $1.count }
+
+        func subjects(_ line: String) -> Set<Int>? {
+            // A known title may be a prefix of a different preparation.
+            // Keep field boundaries while normalizing punctuation in names.
+            let words = line.components(separatedBy: CharacterSet(charactersIn: ",;.!?"))
+                .flatMap { $0.placeWords.components(separatedBy: " ") + [""] }
+            var found = Set<Int>()
+            var partial = false
+            var lastEnd = -1
+            for i in words.indices where i >= lastEnd {
+                // A conjunction only extends a list of adjacent titles.
+                // It cannot turn a later ingredient into a second subject.
+                let linked = i > 0 && (["in", "into", "for"].contains(words[i - 1]) ||
+                    (i - 1 == lastEnd && ["and", "or"].contains(words[i - 1])))
+                let initial = i == 0 || (i == 1 && ["correction", "typo", "edit"].contains(words[0]))
+                guard linked || initial else { continue }
+                let start = ["my", "our", "an", "a", "the", "that", "this"].contains(words[i]) ? i + 1 : i
+                guard let match = labels.first(where: { words[start...].starts(with: $0) }),
+                      linked || match.count > 1 else { continue }
+                let end = start + match.count
+                // “Only” can close a subject at a field boundary. Inside a
+                // longer name it cannot turn a prefix into a known card.
+                if end < words.count, !words[end].isEmpty, words[end].first?.isNumber != true,
+                   !words[end...].starts(with: ["only", ""]),
+                   !["and", "or", "use", "add", "needs", "takes", "is", "was", "should", "not", "instead"].contains(words[end]) {
+                    partial = partial || linked
+                    continue
+                }
+                lastEnd = end
+                found.formUnion(names[match.joined(separator: " ")] ?? [])
+            }
+            if partial || !found.isEmpty { return found }
+            let directed = measurement(line, for: titles, collection: collection).targets
+            if !directed.isEmpty { return Set(directed) }
+            // An explicitly named, absent preparation is not an anonymous
+            // correction to every other card in the collection.
+            if let collection, let name = line.recipeGroups(#"\b(?:for|in|into)\h+([\p{L}\p{M} &'’-]{2,75})\h+"# +
+                NSRegularExpression.escapedPattern(for: collection) + #"(?=(?:\h+only)?\h*(?:[.,;:!?]|$))"#).first,
+               !["this", "that", "the", "our", "my", "your"].contains(name.placeWords) { return [] }
+            return nil
+        }
+
+        var result = [Correction]()
         let blocks = [(caption, false)] + evidence.map { ($0.text, $0.kind == .slide) }
         for (text, card) in blocks where text.recipeContains(cue) {
             var scope = [Int]()
             for row in text.split(whereSeparator: \.isNewline) {
-                let line = String(row).recipeTrim
-                if line.recipeContains(cue) {
-                    var explicit = measurement(line, for: titles, collection: collection).targets
-                    if explicit.isEmpty {
-                        // A correction may refer to another card before
-                        // the dose, or name more than one recipe.
-                        let words = " " + line.placeWords + " "
-                        let subject = line.split(separator: ":").last.map { String($0).placeWords + " " } ?? ""
-                        explicit = labels.indices.filter { i in
-                            let label = labels[i] + " "
-                            return !labels[i].isEmpty &&
-                                ([" for ", " in ", " into "].contains { words.contains($0 + label) } ||
-                                 (labels[i].contains(" ") && subject.hasPrefix(label)))
-                        }
-                        // A conjunction alone can introduce another
-                        // ingredient whose name overlaps a card label.
-                        if !explicit.isEmpty {
-                            explicit += labels.indices.filter { words.contains(" and " + labels[$0] + " ") }
-                        }
+                guard !Task.isCancelled else { return [] }
+                let raw = String(row), line = raw.recipeTrim
+                guard line.recipeContains(cue) else {
+                    if card, !titles.isEmpty, let indices = cardScope(line, in: titles, collection: collection) {
+                        scope = indices
                     }
-                    let indices = explicit.isEmpty ? scope : explicit
-                    result[String(row), default: []].formUnion(indices.isEmpty ? Array(titles.indices) : indices)
-                } else if card, let indices = cardScope(line, in: titles, collection: collection) {
-                    scope = indices
+                    continue
                 }
+                guard !titles.isEmpty, let named = subjects(line) else {
+                    result.append(.init(text: raw, targets: scope.isEmpty ? all : Set(scope)))
+                    continue
+                }
+                // Split only between two independently named measures.
+                // Otherwise preserve the joint statement for review.
+                var start = line.startIndex
+                var remaining = named
+                if line.utf8.count <= 1024, let correctionBreak {
+                    let cuts = correctionBreak.matches(in: line, range: NSRange(line.startIndex..., in: line))
+                        .compactMap { Range($0.range, in: line) }
+                    let ends = cuts.map(\.lowerBound).filter { ".!?;".contains(line[$0]) }
+                    for span in cuts.prefix(16) where span.lowerBound > start {
+                        let sentence = ends.contains(span.lowerBound)
+                        // A conjunction can join titles with a shared dose.
+                        // A later sentence cannot supply the missing pair.
+                        if !sentence, let end = ends.first(where: { $0 > span.lowerBound }) {
+                            let nearby = String(line[span.upperBound..<end])
+                            guard hasDose(nearby), subjects(nearby) != nil else { continue }
+                        }
+                        let left = String(line[start..<span.lowerBound]), right = String(line[span.upperBound...])
+                        guard hasDose(left), hasDose(right), let before = subjects(left), let after = subjects(right),
+                              before.union(after) == remaining || sentence else { continue }
+                        result.append(.init(text: left, targets: before, directedRow: raw))
+                        start = span.upperBound
+                        remaining = after
+                    }
+                }
+                result.append(.init(text: String(line[start...]), targets: remaining, directedRow: raw))
             }
         }
         return result
@@ -4175,7 +4255,9 @@ extension SocialRecipeDrafts {
             $0.kind == .slide ? SocialPhotoRecipes.collectionKind(caption, cover: $0.text) : nil
         } : nil
         defer {
-            SocialReader.checkCorrections(in: &result, evidence: evidence, collection: collection)
+            if result.recipes.count == 1 {
+                SocialReader.checkCorrections(in: &result, evidence: evidence, collection: collection)
+            }
             for index in result.recipes.indices {
                 preferMeasuredPortions(in: &result.recipes[index])
                 checkInformalPortions(in: &result.recipes[index])
@@ -4304,12 +4386,15 @@ extension SocialRecipeDrafts {
         // Keep the heading local to its card or utterance. A dose without
         // a title can challenge every matching list but cannot insert,
         // remove or move an ingredient or step in any of them.
+        let directed = SocialReader.checkCorrections(in: &result, evidence: evidence, collection: collection)
         let titles = result.recipes.map(heading)
         let lists = result.recipes.map { $0.drink.items + $0.selected.flatMap(\.items) }
         var seen = Set<String>()
         for block in ordered(evidence) where seen.insert(block.text).inserted && block.text.recipeContains(number) {
             var scope: [Int] = []
-            for line in rows(block.text) {
+            let ordinary = directed.isEmpty ? block.text : block.text.split(whereSeparator: \.isNewline)
+                .filter { !directed.contains(String($0)) }.joined(separator: "\n")
+            for line in rows(ordinary) {
                 if line.recipeContains(listHeading) || line.recipeContains(methodHeading) { continue }
                 if let indices = cardScope(line, in: titles, collection: collection) {
                     scope = indices

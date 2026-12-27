@@ -111,6 +111,56 @@ struct SocialDeviceReaderTests {
         }
     }
 
+    @Test func aRegionPrintedAfterAProseAddressOnlyFiltersTheLocalReview() throws {
+        let name = "Copper Lark Coffee", town = "Alder Hollow", street = "68 Willow Road"
+        let country = try #require(Locale.Region.isoRegions.map(\.identifier).first { $0.count == 2 && !$0.hasPrefix("X") })
+        for (ending, code) in [(", \(town), XA.", "XA"), (" in \(town),XB!", "XB"),
+                               (", \(town)  ,   XC?", "XC"), (", \(town), XD, Northland.", "XD")] {
+            let story = "We visited \(name). You can find them at \(street)\(ending)"
+            let item = try tiktok(["desc": story])
+            let clues = SocialVenueTimeline.statedStores(item, evidence: [], found: .init(), tour: false).0
+            let stop = try #require(clues.first, "\(story)")
+            #expect(clues.count == 1 && stop.clue.tag?.regionCode == code)
+            #expect(stop.clue.directoryQuery == "\(name), \(town)")
+            let local = SocialMapPlace(id: "here", name: name, address: "\(street), \(town), \(code) 12789, Northland",
+                                       latitude: 4, longitude: 5, coffeeCategory: true, locality: town)
+            var other = local
+            other.id = "other"
+            other.address = "\(street), \(town), \(country) 12789, \(code)"
+            #expect(stop.checked([other]) == nil)
+            let row = try #require(stop.checked([other, local]))
+            #expect(row.choices == [local] && row.requiresLocationConfirmation == true && row.chosen == nil)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: .init(cafes: [row], credit: item.credit))
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+
+            // A bare country in a listing can still be reviewed, but
+            // it cannot stand in for a different printed region.
+            other.address = "\(street), \(town), \(country)"
+            let ambiguous = try #require(stop.checked([other]))
+            #expect(ambiguous.choices == [other] && ambiguous.taggedMatch == nil && ambiguous.chosen == nil)
+        }
+    }
+
+    @Test func repeatedProseAddressesKeepOnlyAConsistentAdjacentCode() throws {
+        let visit = "We visited Silver Oak Cafe. You can find them at 49 Ash Road, Willow Ridge"
+        let bare = visit + ".", coded = visit + ", XE."
+        for (first, next) in [(bare, coded), (coded, bare), (coded, coded)] {
+            let item = try tiktok(["desc": first])
+            let frames = [SocialEvidence(kind: .frame, position: 1, text: next)]
+            let stops = SocialVenueTimeline.statedStores(item, evidence: frames, found: .init(), tour: false).0
+            #expect(stops.count == 1 && stops.first?.clue.tag?.regionCode == "XE")
+        }
+        let item = try tiktok(["desc": coded])
+        let conflict = [SocialEvidence(kind: .speech, position: 1, text: visit + ", XF.")]
+        #expect(SocialVenueTimeline.statedStores(item, evidence: conflict, found: .init(), tour: false).0.isEmpty)
+        for suffix in [". XE.", ", xe.", ", Xe.", ", XER.", ", XE Market.", ", Northland, XE."] {
+            let post = try tiktok(["desc": visit + suffix])
+            let stops = SocialVenueTimeline.statedStores(post, evidence: [], found: .init(), tour: false).0
+            #expect(stops.allSatisfy { $0.clue.tag?.regionCode == nil }, "\(suffix)")
+        }
+    }
+
     @Test func aProseAddressNeedsOneEligiblePublicStopAndAConsistentTown() throws {
         let stop = "Granite Finch Coffee on 52 Violet Road."
         for story in ["Our coffee break. We stopped at " + stop,
@@ -2746,6 +2796,127 @@ struct SocialDeviceReaderTests {
         #expect(outcome.findings.cafes.first?.city == "Pine Harbor")
         #expect(outcome.findings.cafes.first?.chosen == nil && outcome.findings.recipes.isEmpty)
         #expect(queries.allSatisfy { $0 == "Summer Tide, Pine Harbor" })
+    }
+
+    @Test func aPublishedStorefrontCanExplainAnAddressReferenceInTheSameScene() async throws {
+        let numbers = SocialEvidence(kind: .speech, position: 1,
+                                     text: "Here is their address. Five years ago they had 16,500 members.")
+        #expect(!SocialCafeTag.hasPrivateAddress("Weekend coffee", evidence: [numbers]))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let posts = [
+            (try tiktok(["desc": "My favorite coffee shop.", "poi": taggedShop]), source,
+             "Studio Orchard Cafe", "27 Birch Ln, River City", "Birch Lane 27"),
+            (try instagram(["location": reelTag, "caption": NSNull(),
+                            "video_subtitles_uri": igMovie + "?text"]), reel,
+             "Paper Finch Coffee", "15 River Rd, Forest Hill", "15 River Road")
+        ]
+        for (clip, url, shop, address, street) in posts {
+            let link = try #require(SocialPostLink(url))
+            for reference in ["Here is their address.", "Their address:", "That’s their address."] {
+                let details: [SocialEvidence] = [
+                    .init(kind: .speech, position: 13, text: reference),
+                    .init(kind: .frame, position: 14, text: "\(shop)\n\(address)\nOpening hours"),
+                    .init(kind: .speech, position: 16, text: "They open early for breakfast.")
+                ]
+                let reader = SocialDeviceReader(load: { _ in clip }, subtitles: { post in
+                    post.subtitles == nil ? [] : [details[0]]
+                }, inspect: { _ in
+                    .init(evidence: details, incomplete: true, framesDecoded: 18)
+                })
+                let preview = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(checked.findings.cafes.map(\.name) == [shop])
+                #expect(checked.findings.cafes.first?.tag?.street == street)
+                #expect(!checked.rejected.cafes && checked.findings.incomplete)
+                let original = SocialTicket(owner: "guest", source: url, findings: preview.findings)
+                var updated = original
+                updated.checkVideo(checked, against: original)
+                #expect(updated.findings.cafes.map(\.name) == [shop])
+                #expect(updated.findings.cafes.first?.chosen == nil)
+                var pending = original
+                pending.saveWhenReady(continuing: original)
+                pending.finishPost(checked.findings, rejected: checked.rejected)
+                pending.minimize()
+                #expect(pending.findings.cafes.map(\.name) == [shop])
+                #expect(pending.valid && pending.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func evenAStoreSignCannotExplainAResidenceOrAnUnrelatedStreet() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        let clip = try instagram(["location": reelTag, "caption": NSNull()])
+        let posted = "Paper Finch Coffee\n15 River Rd, Forest Hill\nOpening hours"
+        let reference = "This is their address."
+        let miss: [(String, String, Int, String)] = [
+            ("This is their home.", posted, 6, ""),
+            ("Here is our address.", posted, 6, ""),
+            ("This is her address.", posted, 6, ""),
+            ("Here is their address: 99 Aspen Avenue, Stone Harbor.", posted, 6, ""),
+            ("That’s their address. 23 Heath Road.", posted, 6, ""),
+            (reference, posted, 6, "19 Fern Way, Sun Plain"),
+            (reference, posted + "\n18 Perry Road", 6, ""),
+            (reference, posted + "\nMailing address: 98 Birch Avenue", 6, ""),
+            (reference, posted, 6, "Their apartment is across the hall."),
+            (reference, posted, 6, "This is my apartment."),
+            (reference, posted, 6, "Never share this address."),
+            (reference, posted, 6, "Leave this place private."),
+            (reference, posted, 6, "This is a fictional cafe."),
+            (reference, posted, 6, "Their home is just upstairs."),
+            (reference, posted, 45, ""),
+            (reference, "Our hours\n15 River Rd, Forest Hill", 6, ""),
+            (reference, "Paper Finch Coffee\n7 River Rd, Forest Hill", 6, ""),
+            (reference, "Paper Finch Coffee\n15 River Rd, Forest Hill Heights", 6, ""),
+            (reference, "Paper Finch Coffee\nVisit us at 15 River Rd, Forest Hill Heights", 6, ""),
+            (reference, "Paper Finch Coffee\nVisit us at 15 River Rd, Dawn Vale", 6, ""),
+            (reference, "Paper Finch Coffee\nJoin us at 15 River, Forest Hill garden", 6, ""),
+            (reference, posted + "\nWe are at 23 Willow Way, Willow Bay", 6, ""),
+            (reference, "Paper Finch Coffee\n15 River Rd, Forest Hill Village, XA 15550", 6, ""),
+            (reference, "Paper Finch Gallery\nCoffee menu\n15 River Rd, Forest Hill", 6, ""),
+            (reference, "Paper Finch Coffee\n15 River Rd, Dawn Vale", 6, ""),
+            (reference, "Paper Finch Coffee\n15 River Rd, Forest Hillcrest", 6, "")
+        ]
+        for (line, text, at, notice) in miss {
+            let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+                .init(evidence: [.init(kind: .frame, position: at, text: text),
+                                 .init(kind: .speech, position: 5, text: line),
+                                 .init(kind: .speech, position: 48, text: notice)], framesDecoded: 5)
+            })
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(checked.findings.cafes.isEmpty, "\(line) \(text) \(notice)")
+            #expect(checked.rejected.cafes, "\(line) \(text) \(notice)")
+        }
+    }
+
+    @Test func aSignForAnotherRegionCannotResolveAnAddressNotice() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = RecipeInbox(root: root.appendingPathComponent("inbox"))
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        var tagged = reelTag
+        tagged["city"] = "Forest Hill, XA"
+        let clip = try instagram(["location": tagged, "caption": NSNull()])
+        for (end, matches) in [(", XA", true), (", XA 15550", true), (", XB", false),
+                               (", XB 15550", false), (" Heights 15550", false), (" Point", false)] {
+            let text = "Paper Finch Coffee\nOur shop at 15 River Rd, Forest Hill" + end
+            let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+                .init(evidence: [.init(kind: .frame, position: 3, text: text),
+                                 .init(kind: .speech, position: 3, text: "This is their address.")],
+                      framesDecoded: 6)
+            })
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(checked.findings.cafes.count == (matches ? 1 : 0), "\(end)")
+            #expect(checked.rejected.cafes != matches, "\(end)")
+            #expect(checked.findings.cafes.first?.chosen == nil)
+        }
     }
 
     @Test func aStrongShopTagSurvivesAmbientBrandingAndNarration() async throws {

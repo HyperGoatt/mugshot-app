@@ -361,9 +361,18 @@ final class ShareImportViewModel: ObservableObject {
                     social = request.applyingSenderChecks(to: retry)
                     return
                 }
-                if SocialDeviceReader.enabled, previous.media == .preview, let offered = input.freshPost(forRepeat: true) {
-                    pendingCorrection = SocialPostRequest.pendingCorrection(previous, owner: owner,
-                        link: offered.link, host: offered.host)
+                if SocialDeviceReader.enabled, previous.media == .preview {
+                    do {
+                        let correction = try await input.repeatCorrection(for: previous, owner: owner, inbox: inbox)
+                        guard !Task.isCancelled, (try? inbox.activeOwner()) == owner else {
+                            throw RecipeImportError.changedAccount
+                        }
+                        pendingCorrection = correction
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        unavailable = "Open Saved in Mugshot to see the latest details for this post."
+                        return
+                    }
                 }
                 recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
                 social = previous
@@ -387,13 +396,12 @@ final class ShareImportViewModel: ObservableObject {
                 } else { incomplete = true }
             }
         }
-        let title = SocialReader.labelledTitle(input.title)
-        if !title.isEmpty && !input.caption.contains(title) {
-            supplementary.append(.init(kind: .slide, position: 0, text: title))
+        if let label = input.titleEvidence {
+            supplementary.append(label)
             incomplete = true
         }
-        var findings = await Task.detached(priority: .userInitiated) { [supplementary] in
-            SocialReader.read(source: source, caption: caption, supplemental: supplementary)
+        var findings = await Task.detached(priority: .userInitiated) { [supplementary, incomplete] in
+            SocialHostEvidence(caption: caption, evidence: supplementary, incomplete: incomplete).read(source: source)
         }.value
         // The host can name one stop in a longer tour, or provide part of a
         // recipe. Keep that evidence in this share while the device checks
@@ -423,6 +431,7 @@ final class ShareImportViewModel: ObservableObject {
                     SocialReader.read(source: source, caption: caption,
                                       supplemental: [.init(kind: .slide, position: 1, text: text)])
                 }.value
+                SocialReader.rejections(caption, supplementary).apply(to: &findings)
                 incomplete = true
             }
         }

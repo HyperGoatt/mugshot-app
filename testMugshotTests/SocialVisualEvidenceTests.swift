@@ -1,4 +1,6 @@
 #if DEBUG
+import CoreGraphics
+import CoreText
 import Foundation
 import Testing
 @testable import testMugshot
@@ -587,6 +589,104 @@ struct SocialVisualEvidenceTests {
         .init(text: text, box: CGRect(x: right ? 0.65 : 0.1, y: y, width: 0.24, height: 0.04))
     }
 
+    // Keep the observed columns apart in reading order. Their vertical
+    // separation exceeds the ordinary same-row threshold in both directions.
+    private func tiltedRows(_ slope: CGFloat, leading: Bool = false) -> [RecipeSourceLoader.TextBox] {
+        let names = [visualBox("black tea", 0.68, right: leading), visualBox("pear juice", 0.56, right: leading),
+                     visualBox("honey", 0.44, right: leading)]
+        let amounts = [visualBox("180 ml", 0.68, right: !leading), visualBox("2 oz", 0.56, right: !leading),
+                       visualBox("1 tsp", 0.44, right: !leading)]
+        let rows = [visualBox("Pear Tea", 0.86)] + names + amounts + [visualBox("Stir well.", 0.24)]
+        return rows.map { row in
+            let r = row.box
+            func corner(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: x, y: y + slope * (x - 0.5))
+            }
+            let angle = RecipeSourceLoader.TextBox.slope(
+                topLeft: corner(r.minX, r.maxY), topRight: corner(r.maxX, r.maxY),
+                bottomLeft: corner(r.minX, r.minY), bottomRight: corner(r.maxX, r.minY)
+            )
+            return .init(text: row.text, box: r.offsetBy(dx: 0, dy: slope * (r.midX - 0.5)), slope: angle)
+        }
+    }
+
+    private func tiltCanvas() throws -> CGImage {
+        let context = try #require(CGContext(data: nil, width: 400, height: 640, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        return try #require(context.makeImage())
+    }
+
+    @Test func tiltedColumnsNeedObservedEdgesAndAlwaysStayInReview() throws {
+        let image = try tiltCanvas()
+        for slope: CGFloat in [-0.064, 0.078] {
+            for leading in [true, false] {
+                let rows = tiltedRows(slope, leading: leading)
+                #expect(RecipeSourceLoader.alignedRows(rows) == rows.map(\.text))
+                let lines = RecipeSourceLoader.alignedRows(rows, image: image) { column in
+                    #expect(column == Array(rows[4...6]).map(\.box))
+                    return []
+                }
+                #expect(lines == ["Pear Tea", "black tea | 180 ml ?", "pear juice | 2 oz ?", "honey | 1 tsp ?", "Stir well."])
+                for kind in [SocialEvidence.Kind.frame, .slide] {
+                    let result = SocialReader.read(source: source, caption: "", supplemental: [
+                        .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+                    ])
+                    let draft = try #require(result.recipes.first)
+                    #expect(draft.drink.items.map(\.name) == ["black tea", "pear juice", "honey"])
+                    #expect(draft.drink.items.compactMap(\.amount) == [180, 2, 1])
+                    var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                    #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                    ticket.confirm(.whenReady)
+                    #expect(ticket.readyIDs(automatic: true).isEmpty)
+                }
+            }
+        }
+    }
+
+    @Test func ambiguousTiltAndIncompleteColumnsCannotMoveADose() throws {
+        let image = try tiltCanvas()
+        let rows = tiltedRows(0.066)
+        var sparse = rows, opposed = rows, missing = rows, crowded = rows, allClear = tiltedRows(0)
+        for index in rows.indices {
+            if index >= 2 { sparse[index].slope = 0 }
+            if index >= 4 { opposed[index].slope *= -1 }
+            allClear[index].slope = rows[index].slope
+        }
+        missing.remove(at: 2)
+        crowded.append(rows[2])
+        for page in [sparse, opposed, missing, crowded] {
+            #expect(RecipeSourceLoader.alignedRows(page, image: image) == page.map(\.text))
+        }
+        #expect(RecipeSourceLoader.alignedRows(allClear, image: image) == RecipeSourceLoader.alignedRows(allClear))
+        var disputed = rows
+        disputed[5].alternatives = ["2½ oz"]
+        #expect(RecipeSourceLoader.alignedRows(disputed, image: image)[2] == "pear juice | ? oz")
+    }
+
+    @Test func extraColumnsAndUnpairedRowsCannotBecomeTiltedIngredients() throws {
+        let image = try tiltCanvas()
+        let rows = tiltedRows(0.066)
+        var reversed = rows
+        for index in reversed.indices { reversed[index].slope *= -1 }
+        var opposed = rows
+        opposed[4].slope *= -1
+        var neighboring = rows
+        for label in rows[1...3] {
+            let other = label.box.offsetBy(dx: 0.275, dy: 0.275 * label.slope)
+            neighboring.append(.init(text: "salt", box: other, slope: label.slope))
+        }
+        var spaced = rows
+        let gap = rows[1].box.offsetBy(dx: 0, dy: -0.06)
+        spaced.insert(.init(text: "ginger", box: gap, slope: rows[1].slope), at: 2)
+        var edge = rows
+        edge.insert(.init(text: "mint", box: rows[1].box.offsetBy(dx: 0, dy: 0.08)), at: 1)
+        var broken = rows
+        broken[5] = .init(text: "2 0z", box: rows[5].box, alternatives: ["2 oz"], slope: rows[5].slope)
+        for page in [reversed, opposed, neighboring, spaced, edge, broken] {
+            #expect(RecipeSourceLoader.alignedRows(page, image: image) == page.map(\.text))
+        }
+    }
+
     @Test func alignedColonLabelsKeepExplicitMixedFractionsAndUnitsWithTheirOwnRow() throws {
         let card = [visualBox("Spiced Tea", 0.9), visualBox("black tea:", 0.75), visualBox("milk:", 0.6),
                     visualBox("nutmeg:", 0.45), visualBox("Stir and serve.", 0.3),
@@ -731,6 +831,11 @@ struct SocialVisualEvidenceTests {
             }
             let lines = RecipeSourceLoader.alignedRows(titleOnly + [visualBox(step, 0.4)])
             #expect(lines == [title, "2 " + units[0] + " " + left, "3 " + units[1] + " " + right, step])
+            let marked = [title, left + " | 2 " + units[0] + " ?", right + " | 3 " + units[1] + " ?", step]
+            var unresolved = false
+            let evidence = SocialEvidence(kind: .frame, position: 1, text: marked.joined(separator: "\n"))
+            let cleaned = SocialRecipeDrafts.visualFractions(evidence, unresolved: &unresolved)
+            #expect(unresolved && cleaned == lines.joined(separator: "\n"))
             for kind in [SocialEvidence.Kind.frame, .slide] {
                 let found = SocialReader.read(source: source, caption: "", supplemental: [
                     .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
@@ -912,6 +1017,115 @@ struct SocialVisualEvidenceTests {
             [visualBox("4 ½ g", 0.54, right: true)]
         }
         #expect(uncertain[1] == "honey | ? g")
+    }
+
+    // Render just the measured row. Supply observations separately so a
+    // change in Vision's first choice cannot turn a test into a no-op.
+    private func doseCard(_ printed: String, read: String, inverse: Bool = false, alternatives: [String] = [],
+                          moveInk: Bool = false, size: CGFloat = 44) throws -> [String] {
+        let canvas = try #require(CGContext(data: nil, width: 720, height: 440, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        canvas.setFillColor(gray: inverse ? 0 : 1, alpha: 1)
+        canvas.fill(CGRect(x: 0, y: 0, width: 720, height: 440))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: printed, attributes: [
+            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): CTFontCreateWithName("HelveticaNeue" as CFString, size, nil),
+            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): CGColor(gray: inverse ? 1 : 0, alpha: 1)
+        ]))
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        canvas.textPosition = CGPoint(x: 468 - bounds.minX, y: (moveInk ? 370 : 220) - bounds.midY)
+        CTLineDraw(line, canvas)
+        let box = CGRect(x: 0.65, y: 0.5 - bounds.height / 880, width: bounds.width / 720, height: bounds.height / 440)
+        let dose = RecipeSourceLoader.TextBox(text: read, box: box, alternatives: alternatives)
+        let rows = [visualBox("Pear Tea", 0.9), visualBox("black tea", 0.68), visualBox("pear juice", 0.48),
+                    visualBox("honey", 0.28), visualBox("Stir well.", 0.1),
+                    visualBox("180 ml", 0.68, right: true), dose, visualBox("1 tsp", 0.28, right: true)]
+        let image: CGImage = try #require(canvas.makeImage())
+        return RecipeSourceLoader.alignedRows(rows, image: image)
+    }
+
+    @Test func reviewedVisualMeasuresKeepTheWholeAmountOutOfTheIngredientName() throws {
+        let readings: [(String, Double)] = [
+            ("1.75 oz", 1.75), ("0,625 oz", 0.625), ("3/4 oz", 0.75), ("1 1/2 oz", 1.5), ("3½ oz", 3.5)
+        ]
+        for (dose, expected) in readings {
+            let lines = ["Pear Tea", "black tea | 180 ml ?", "pear juice | \(dose) ?", "honey | 1 tsp ?", "Stir well."]
+            for kind in [SocialEvidence.Kind.frame, .slide] {
+                let evidence = SocialEvidence(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+                var unresolved = false
+                let cleaned = SocialRecipeDrafts.visualFractions(evidence, unresolved: &unresolved)
+                #expect(unresolved && cleaned.contains("\(dose) pear juice") && !cleaned.contains("|"))
+                let result = SocialReader.read(source: source, caption: "", supplemental: [evidence])
+                let draft = try #require(result.recipes.first)
+                #expect(draft.drink.items.map(\.name) == ["black tea", "pear juice", "honey"])
+                #expect(draft.drink.items.compactMap(\.amount) == [180, expected, 1])
+                #expect(draft.drink.items.map(\.unit) == ["ml", "oz", "tsp"])
+                var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                ticket.confirm(.whenReady)
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func markedFractionsKeepAmbiguityAndLeaveUnrelatedTextAlone() {
+        for text in ["11/2", "31/4", "1,000"] {
+            var unresolved = false
+            let image = SocialEvidence(kind: .frame, position: 1, text: "maple syrup | \(text) tsp ?")
+            let cleaned = SocialRecipeDrafts.visualFractions(image, unresolved: &unresolved)
+            #expect(unresolved && cleaned == "?tsp maple syrup")
+        }
+        for text in ["pear juice | 1/0 oz ?", "pear juice | 3.5.2 oz ?", "pear juice | 1.5 oz"] {
+            var unresolved = false
+            let image = SocialEvidence(kind: .slide, position: 1, text: text)
+            #expect(SocialRecipeDrafts.visualFractions(image, unresolved: &unresolved) == text)
+            #expect(!unresolved)
+        }
+        var unresolved = false
+        let speech = SocialEvidence(kind: .speech, position: 1, text: "pear juice | 1.75 oz ?")
+        #expect(SocialRecipeDrafts.visualFractions(speech, unresolved: &unresolved) == speech.text)
+        #expect(!unresolved)
+    }
+
+    @Test func aPrintedFractionCanChallengeAnOtherwiseAgreedInteger() throws {
+        for (printed, read, number) in [("3½ tbsp", "3 tbsp", 3.0), ("⅔ oz", "23 oz", 23.0)] {
+            for inverse in [false, true] {
+                // Some font sizes join the numerator and slash. A joined
+                // mark may be inconclusive. Never synthesize a correction.
+                var flagged: [String]?
+                for size in stride(from: CGFloat(20), through: 68, by: 12) {
+                    let rows = try doseCard(printed, read: read, inverse: inverse, alternatives: [read, read], size: size)
+                    if rows[2] == "pear juice | \(read) ?" {
+                        flagged = rows
+                    } else {
+                        #expect(rows[2] == "\(read) pear juice")
+                    }
+                }
+                let lines = try #require(flagged, "Expected a visible fraction in \(printed), inverse \(inverse)")
+                for kind in [SocialEvidence.Kind.frame, .slide] {
+                    let result = SocialReader.read(source: source, caption: "", supplemental: [
+                        .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+                    ])
+                    let draft = try #require(result.recipes.first)
+                    #expect(draft.drink.items.map(\.name) == ["black tea", "pear juice", "honey"])
+                    #expect(draft.drink.items.compactMap(\.amount) == [180, number, 1])
+                    var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                    #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                    ticket.confirm(.whenReady)
+                    #expect(ticket.readyIDs(automatic: true).isEmpty)
+                }
+            }
+        }
+    }
+
+    @Test func inkEvidenceIsLocalToWholeNumbersAndCannotRecoverAWithheldAmount() throws {
+        for clear in ["47 ml", "2 cups", "1.25 tsp", "3½ tbsp"] {
+            let lines = try doseCard(clear, read: clear)
+            #expect(lines[2] == clear + " pear juice")
+        }
+        let away = try doseCard("3½ tbsp", read: "3 tbsp", moveInk: true)
+        #expect(away[2] == "3 tbsp pear juice")
+        let disputed = try doseCard("3½ tbsp", read: "3 tbsp", alternatives: ["3½ tbsp"])
+        #expect(disputed[2] == "pear juice | ? tbsp")
     }
 
     @Test func harmlessDifferencesDoNotOverrideClearVisualDoses() {

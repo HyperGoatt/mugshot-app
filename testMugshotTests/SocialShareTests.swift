@@ -228,6 +228,43 @@ struct SocialShareTests {
         #expect(unresolved.freshPost() == nil)
     }
 
+    @MainActor @Test func aShareThumbnailCannotEraseTheTimedMethodOrSupplyAMissingStep() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/125"
+        let link = try #require(SocialPostLink(source))
+        let credit = try #require(SocialPreviewCredit(request: link, original: source, resolved: source))
+        let drink = "Cinnamon latte\n2 shots espresso\n15 ml cinnamon syrup\nStir over ice."
+        let page = SocialPublicPost(page: link, credit: credit, caption: drink, movie: link.url, subtitles: link.url)
+        let track = ["For cinnamon syrup:", "80 g sugar", "100 ml water", "Simmer until dissolved."].enumerated().map {
+            SocialEvidence(kind: .speech, position: $0.offset * 2, text: $0.element)
+        }
+        func read(_ extra: String?, cues: [SocialEvidence]) async throws -> SocialPostReader.Reading {
+            let host = extra.map { text in
+                SocialHostEvidence(caption: "", evidence: [.init(kind: .slide, position: 1, text: text)], incomplete: false)
+            }
+            let reader = SocialDeviceReader(load: { _ in page }, host: host, subtitles: { _ in cues },
+                                            inspect: { _ in .init(framesDecoded: 1) })
+            return try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+        let plain = try await read(nil, cues: track)
+        let original = try #require(plain.findings.recipes.first?.selected.first)
+        #expect(original.name.lowercased() == "cinnamon syrup" && original.items.count == 2 && original.hasMethod)
+        let shared = try await read("Song: Copper Valley Cafe", cues: track)
+        #expect(shared.rejected.excludes("Copper Valley Cafe") && shared.findings.cafes.isEmpty)
+        let recipe = try #require(shared.findings.recipes.first)
+        let batch = try #require(recipe.selected.first)
+        #expect(batch.name == original.name && batch.steps == original.steps)
+        #expect(batch.items.map(\.quantity) == original.items.map(\.quantity))
+        #expect(recipe.drink.items.contains { $0.componentID == batch.id && $0.amount == 15 })
+        #expect(shared.signs.isEmpty)
+        let partial = try await read("Simmer until dissolved.", cues: Array(track.dropLast()))
+        #expect(partial.findings.recipes.allSatisfy { $0.selected.isEmpty })
+        let denied = try await read("External use only", cues: track)
+        #expect(denied.rejected.recipes && denied.findings.recipes.isEmpty)
+    }
+
     @MainActor @Test func aTextlessThumbnailOnTheVerifiedURLCannotPreventReadingThatPost() async throws {
         let item = NSExtensionItem()
         let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
@@ -263,6 +300,299 @@ struct SocialShareTests {
         item.attachments = [provider, NSItemProvider(item: NSData(), typeIdentifier: UTType.jpeg.identifier)]
         let independentImage = await SocialShareInput.read([item])
         #expect(independentImage.freshPost(incomplete: true) == nil)
+    }
+
+    @MainActor @Test func aHostThumbnailPreservesThePublicRecipeCardAndSpokenTitle() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/852"
+        let link = try #require(SocialPostLink(source))
+        let credit = try #require(SocialPreviewCredit(request: link, original: source, resolved: source))
+        func read(_ caption: String, frame: String? = nil, narration: [String] = [],
+                  image: String? = nil) async throws -> SocialPostReader.Reading {
+            let page = SocialPublicPost(page: link, credit: credit, caption: caption, movie: link.url,
+                                        subtitles: narration.isEmpty ? nil : link.url)
+            let host = image.map {
+                SocialHostEvidence(caption: "", evidence: [.init(kind: .slide, position: 1, text: $0)], incomplete: false)
+            }
+            let cues = narration.enumerated().map { SocialEvidence(kind: .speech, position: 2 * $0.offset, text: $0.element) }
+            let reader = SocialDeviceReader(load: { _ in page }, host: host, subtitles: { _ in cues }, inspect: { _ in
+                var movie = SocialMovieReader.Result(framesDecoded: 1)
+                if let frame { movie.evidence = [.init(kind: .frame, position: 1, text: frame)] }
+                return movie
+            })
+            return try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        }
+        let title = "Song: Copper Valley Cafe"
+        let caption = "Maple latte\n2 shots espresso\n120 ml milk\nStir over ice."
+        let card = "Maple latte\n2 shots espresso\n120 ml milk\n15 ml maple syrup"
+        let plain = try await read(caption, frame: card)
+        let printed = try #require(plain.findings.recipes.first)
+        #expect(printed.drink.items.contains { $0.name.placeWords == "maple syrup" && $0.amount == 15 })
+        let shared = try await read(caption, frame: card, image: title)
+        #expect(shared.rejected.excludes("Copper Valley Cafe") && shared.signs.isEmpty)
+        let retained = try #require(shared.findings.recipes.first)
+        #expect(retained.drink.items.map(\.quantity) == printed.drink.items.map(\.quantity))
+        #expect(retained.drink.steps == printed.drink.steps && !retained.isCompleteForSocialSave)
+        let changed = try await read(caption, frame: card, image: "30 ml maple syrup")
+        let disputed = try #require(changed.findings.recipes.first)
+        #expect(disputed.drink.items.map(\.quantity) == printed.drink.items.map(\.quantity))
+        #expect(disputed.warnings.contains { $0.contains("15") && $0.contains("30") })
+        #expect(changed.findings.captionRecipe == nil && changed.findings.draftSource == nil)
+        let shortCard = "Maple latte\n2 shots espresso\n120 ml milk"
+        let competing = try await read(caption, frame: shortCard, image: "Recipe: Honey latte\nServes one")
+        let uncertain = try #require(competing.findings.recipes.first)
+        #expect(!uncertain.isCompleteForSocialSave && competing.findings.incomplete)
+        #expect(competing.findings.recipes.map { $0.drink.name.placeWords } == ["maple latte"])
+        #expect(competing.findings.captionRecipe == nil && competing.findings.draftSource == nil)
+        let secondRecipe = "Recipe: Winter tea\n150 ml water\n8 g ginger\nSteep for three minutes."
+        let both = try await read(caption, frame: shortCard, image: secondRecipe)
+        #expect(both.findings.incomplete && both.findings.recipes.count == 2)
+        #expect(both.findings.recipes.allSatisfy { $0.hasMeasuredParts && !$0.isCompleteForSocialSave })
+        #expect(both.findings.recipes.map { $0.drink.items.map(\.name) } == [["espresso", "milk"], ["water", "ginger"]])
+        let thumbnail = try await read(caption, frame: shortCard, image: card)
+        let separate = try #require(thumbnail.findings.recipes.first)
+        #expect(!separate.drink.items.contains { $0.name.placeWords == "maple syrup" })
+        #expect(!separate.isCompleteForSocialSave)
+        let privatePlace = try await read(caption, frame: card,
+                                          image: "📍 Willow Coffee | South Bay\nDo not share the address.")
+        #expect(privatePlace.rejected.cafes && privatePlace.findings.cafes.isEmpty && privatePlace.signs.isEmpty)
+        #expect(privatePlace.findings.recipes.first?.drink.items.count == printed.drink.items.count)
+        let track = ["Make a cinnamon latte with me!", "2 shots espresso", "120 ml oat milk", "Stir over ice."]
+        let spoken = try await read("Coffee time", narration: track)
+        let named = try #require(spoken.findings.recipes.first)
+        #expect(named.drink.name.placeWords == "cinnamon latte" && named.hasMeasuredParts)
+        let again = try await read("Coffee time", narration: track, image: title)
+        let served = try #require(again.findings.recipes.first)
+        #expect(served.drink.name == named.drink.name && served.drink.steps == named.drink.steps)
+        #expect(served.drink.items.map(\.quantity) == named.drink.items.map(\.quantity))
+        let other = "Recipe: Mint tea\n200 ml water\n5 g mint\nSteep for three minutes."
+        let competingCard = try await read("Coffee time", narration: track, image: other)
+        #expect(competingCard.findings.incomplete && !competingCard.findings.recipes.isEmpty)
+        #expect(competingCard.findings.recipes.allSatisfy { !$0.isCompleteForSocialSave })
+        #expect(competingCard.findings.captionRecipe == nil && competingCard.findings.draftSource == nil)
+        for draft in competingCard.findings.recipes {
+            let names = Set(draft.drink.items.map { $0.name.placeWords })
+            #expect(!(names.contains("mint") && names.contains("espresso")))
+        }
+        let withheld = try await read("Coffee time", narration: track, image: "External use only")
+        #expect(withheld.rejected.recipes && withheld.findings.recipes.isEmpty)
+    }
+
+    @MainActor @Test func aRepeatRetainsTheLabelledWarningUsedByTheFirstShare() async throws {
+        let item = NSExtensionItem()
+        let warning = "Recipe: Cinnamon cloud\nExternal use only"
+        item.attributedTitle = NSAttributedString(string: warning)
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let input = await SocialShareInput.read([item])
+        let label = SocialEvidence(kind: .slide, position: 0, text: SocialReader.labelledTitle(input.title))
+        let first = try #require(input.freshPost(evidence: [label], incomplete: true)?.host)
+        #expect(first.caption.isEmpty && SocialReader.rejections(first.caption, first.evidence).recipes)
+
+        let again = try #require(input.freshPost(forRepeat: true))
+        var prior = SocialTicket(owner: "guest", source: reel, findings: .init())
+        prior.requestPreview()
+        prior.readOnDevice = true
+        prior.revision = 1
+        #expect(prior.valid && prior.senderRejections.isEmpty)
+        let update = try #require(SocialPostRequest.pendingCorrection(prior, owner: prior.owner,
+                                                                      link: again.link, host: again.host))
+        #expect(again.host?.evidence.map(\.position) == [0])
+        #expect(update.senderRejections.recipes && !update.senderRejections.cafes)
+        #expect(update.findings.incomplete && update.findings.isEmpty)
+        #expect(update.id == prior.id && update.revision == prior.revision)
+        #expect(SocialPostRequest.pendingCorrection(update, owner: prior.owner, link: again.link, host: again.host) == nil)
+
+        item.attributedContentText = NSAttributedString(string: warning)
+        let repeated = await SocialShareInput.read([item])
+        #expect(repeated.freshPost(forRepeat: true)?.host?.evidence.isEmpty == true)
+        item.attributedContentText = nil
+        item.attributedTitle = NSAttributedString(string: "External use only")
+        let unlabelled = await SocialShareInput.read([item])
+        #expect(unlabelled.freshPost(forRepeat: true)?.host == nil)
+    }
+
+    @MainActor private func pendingThumbnail(in inbox: RecipeInbox, allowImage: Bool)
+        throws -> (SocialTicket, NSExtensionItem) {
+        try inbox.activate("guest")
+        var prior = SocialTicket(owner: "guest", source: reel, findings: .init())
+        prior.requestPreview()
+        prior.readOnDevice = true
+        let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        let file = inbox.root.appendingPathComponent("attachment.png")
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier,
+                                            fileOptions: [], visibility: .all) { reply in
+            guard allowImage else {
+                Issue.record("An ineligible repeat requested the image.")
+                reply(nil, false, nil)
+                return nil
+            }
+            do {
+                try image.write(to: file)
+                reply(file, false, nil)
+            } catch { reply(nil, false, error) }
+            return nil
+        }
+        provider.previewImageHandler = { reply, _, _ in
+            Issue.record("A repeat requested a separate preview.")
+            reply?(nil, nil)
+        }
+        let item = NSExtensionItem()
+        item.attachments = [provider]
+        return (try inbox.submitSocial(prior), item)
+    }
+
+    @MainActor @Test func aRepeatUsesOneLinkedThumbnailAndOnlyOffersItsExclusions() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let (prior, item) = try pendingThumbnail(in: inbox, allowImage: true)
+        item.attributedTitle = NSAttributedString(string: "Recipe: Cinnamon cloud\nExternal use only")
+        let input = await SocialShareInput.read([item])
+        let source = try #require(input.link)
+        let song = "Song: Copper Valley Cafe"
+        let slide = SocialEvidence(kind: .slide, position: 1, text: song)
+        let label = try #require(input.titleEvidence)
+        let first = try #require(input.freshPost(evidence: [slide, label], incomplete: true)?.host)
+        let original = SocialReader.rejections(first.caption, first.evidence)
+        #expect(original.recipes && original.excludes("Copper Valley Cafe") && !original.cafes)
+        var reads = 0
+        let offered = try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox) { bytes in
+            reads += 1
+            #expect(UIImage(data: bytes) != nil)
+            return song
+        }
+        let proposal = try #require(offered)
+        #expect(reads == 1 && proposal.findings.isEmpty && proposal.findings.incomplete)
+        #expect(proposal.senderRejections.recipes && proposal.senderRejections.excludes("Copper Valley Cafe"))
+        #expect(!proposal.senderRejections.excludes("Copper Valley Cafe Annex"))
+        item.attributedTitle = nil
+        let thumbnailOnly = await SocialShareInput.read([item])
+        let single = try await thumbnailOnly.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox) { _ in song }
+        #expect(single?.senderRejections.excludes("Copper Valley Cafe") == true && single?.senderRejections.recipes == false)
+        #expect(try inbox.sharedPost(owner: prior.owner, link: source) == prior)
+        let accepted = try inbox.replaceSocial(proposal)
+        #expect(accepted.id == prior.id && accepted.revision == prior.revision + 1)
+        let encoded = String(decoding: try JSONEncoder().encode(accepted), as: UTF8.self).lowercased()
+        #expect(!encoded.contains("copper") && !encoded.contains("cinnamon") && !encoded.contains("external"))
+        #expect(throws: RecipeImportError.self) { try inbox.replaceSocial(proposal) }
+    }
+
+    @MainActor @Test func aRepeatDiscardsRecognitionWhenTheAccountOrRevisionChanges() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let (prior, item) = try pendingThumbnail(in: inbox, allowImage: true)
+        item.attributedContentText = NSAttributedString(string: "External use only")
+        let input = await SocialShareInput.read([item])
+        let source = try #require(input.link)
+        let partial = try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox) { _ in
+            "Song: Copper Valley Cafe\n" + String(repeating: "a", count: 3201)
+        }
+        #expect(partial?.senderRejections.recipes == true && partial?.senderRejections.hasTitles == false)
+        #expect(partial?.findings.incomplete == true)
+        await #expect(throws: RecipeImportError.self) {
+            try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox) { _ in
+                try inbox.activate("user." + UUID().uuidString.lowercased())
+                return "Song: Copper Valley Cafe"
+            }
+        }
+        try inbox.activate(prior.owner)
+        #expect(try inbox.sharedPost(owner: prior.owner, link: source) == prior)
+        await #expect(throws: RecipeImportError.self) {
+            try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox) { _ in
+                _ = try inbox.replaceSocial(prior)
+                return "Song: Copper Valley Cafe"
+            }
+        }
+        let changed = try #require(try inbox.sharedPost(owner: prior.owner, link: source))
+        #expect(changed.revision == prior.revision + 1 && changed.senderRejections.isEmpty)
+    }
+
+    @MainActor @Test func anIneligibleRepeatNeverLoadsTheThumbnail() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let (prior, item) = try pendingThumbnail(in: inbox, allowImage: false)
+        item.attributedTitle = NSAttributedString(string: "Recipe: Cinnamon cloud\nExternal use only")
+        let input = await SocialShareInput.read([item])
+        #expect(input.images.count == 1 && input.freshPost(forRepeat: true) != nil)
+        var reviewed = prior
+        reviewed.reviewed.insert(UUID())
+        var excluded = prior
+        excluded.excluded.insert(UUID())
+        var paired = prior
+        paired.readOnDevice = nil
+        paired.sharedReadSession = UUID()
+        var completed = prior
+        let cafe = SocialCafe(name: "Hazel Coffee")
+        completed.findings.cafes = [cafe]
+        completed.complete(cafe.id, record: UUID())
+        completed.media = nil
+        completed.readOnDevice = nil
+        #expect(completed.isFinished)
+        func other(_ link: String, created: Date = Date()) -> SocialTicket {
+            var ticket = SocialTicket(owner: prior.owner, source: link, findings: .init(), created: created)
+            ticket.requestPreview()
+            ticket.readOnDevice = true
+            ticket.revision = 1
+            return ticket
+        }
+        for ticket in [reviewed, excluded, paired, completed, other(reel, created: .distantPast), other(short)] {
+            let update = try await input.repeatCorrection(for: ticket, owner: prior.owner, inbox: inbox)
+            #expect(update == nil)
+        }
+        let wrongOwner = try await input.repeatCorrection(for: prior, owner: "different", inbox: inbox)
+        #expect(wrongOwner == nil)
+        item.attributedContentText = NSAttributedString(string: "https://www.instagram.com/another/reel/Ab_7-d/")
+        let alias = await SocialShareInput.read([item])
+        item.attributedContentText = nil
+        item.attachments?.append(NSItemProvider(item: NSData(), typeIdentifier: UTType.jpeg.identifier))
+        let unrelated = await SocialShareInput.read([item])
+        for share in [alias, unrelated, SocialShareInput.pasted(reel)] {
+            let update = try await share.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox)
+            #expect(update == nil)
+        }
+        let cancelled = Task { @MainActor in
+            try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox)
+        }
+        cancelled.cancel()
+        let result = try await cancelled.value
+        #expect(result == nil)
+        try inbox.activate(prior.owner, sharesEnabled: false)
+        await #expect(throws: RecipeImportError.self) {
+            try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox)
+        }
+        try inbox.activate(prior.owner)
+        _ = try inbox.replaceSocial(prior)
+        await #expect(throws: RecipeImportError.self) {
+            try await input.repeatCorrection(for: prior, owner: prior.owner, inbox: inbox)
+        }
+    }
+
+    @MainActor @Test func trimmingATitleCannotMoveANewPlaceInsideTheSearchBoundary() async throws {
+        let item = NSExtensionItem()
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let place = "Cafe: Juniper Coffee, North Bay"
+        for padding in [190, 205] {
+            let title = String(repeating: " ", count: padding) + place + "\nDo not share the address."
+            item.attributedTitle = NSAttributedString(string: title)
+            let read = await SocialShareInput.read([item])
+            let label = try #require(read.titleEvidence)
+            let host = try #require(read.freshPost(evidence: [label])?.host)
+            #expect(host.placeEvidence.isEmpty)
+            #expect(SocialReader.rejections(host.caption, host.evidence).cafes)
+        }
+        item.attributedTitle = NSAttributedString(string: " \n" + place + "\n" + String(repeating: "Text. ", count: 35))
+        let pinned = await SocialShareInput.read([item])
+        let host = try #require(pinned.freshPost(forRepeat: true)?.host)
+        #expect(host.placeEvidence.map(\.text) == [place])
+        item.attributedTitle = NSAttributedString(string: place + "\n" + String(repeating: "🎨", count: 300))
+        let large = await SocialShareInput.read([item])
+        #expect(large.observation.incomplete && large.titleEvidence == nil)
+        #expect(large.freshPost() == nil && large.freshPost(forRepeat: true) == nil)
     }
 
     @MainActor @Test func aRepeatWarningRequiresAnExactPostPathFromEveryRepresentation() async throws {
@@ -383,6 +713,86 @@ struct SocialShareTests {
         note.attachments = [photo]
         let album = await SocialShareInput.read([note, second])
         #expect(album.link == nil && album.images.count == 2 && album.caption == caption)
+    }
+
+    @MainActor @Test func aStructuredTitleKeepsItsFinalExclusionsOnFirstAndRepeatShares() async throws {
+        let item = NSExtensionItem()
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let header = "Recipe: Velvet mocha\n120 ml milk\n" + String(repeating: "Fine print. ", count: 17)
+        let title = header + "\nExternal use only\nSong: Copper Valley Cafe"
+        #expect(header.count > 200 && title.utf8.count <= 1024)
+        item.attributedTitle = NSAttributedString(string: title)
+        let input = await SocialShareInput.read([item])
+        let label = try #require(input.titleEvidence)
+        let first = try #require(input.freshPost(evidence: [label])?.host)
+        let notices = SocialReader.rejections(first.caption, first.evidence)
+        #expect(notices.recipes && notices.excludes("Copper Valley Cafe") && !notices.cafes)
+        var prior = SocialTicket(owner: "guest", source: reel, findings: .init())
+        prior.requestPreview()
+        prior.readOnDevice = true
+        prior.revision = 1
+        let again = try #require(input.freshPost(forRepeat: true))
+        let changed = try #require(SocialPostRequest.pendingCorrection(prior, owner: prior.owner,
+                                                                       link: again.link, host: again.host))
+        #expect(changed.senderRejections.recipes && changed.senderRejections.excludes("Copper Valley Cafe"))
+        let saved = String(decoding: try JSONEncoder().encode(changed), as: UTF8.self).lowercased()
+        #expect(!saved.contains("copper") && !saved.contains("velvet") && !saved.contains("external"))
+        item.attributedTitle = NSAttributedString(string: header + "\nDo not share the address.")
+        let withheld = await SocialShareInput.read([item])
+        let privateHost = try #require(withheld.freshPost(forRepeat: true)?.host)
+        #expect(SocialReader.rejections(privateHost.caption, privateHost.evidence).cafes)
+        item.attributedTitle = NSAttributedString(string: header + "\n" + short)
+        let mixed = await SocialShareInput.read([item])
+        #expect(mixed.freshPost() == nil && mixed.freshPost(forRepeat: true) == nil)
+    }
+
+    @MainActor @Test func aLongRecipeTitleCanFinishItsMethodWithoutExtendingThePlaceSearch() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let item = NSExtensionItem()
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let rows = "Recipe: Maple latte\n2 shots espresso\n15 ml maple syrup\n" + String(repeating: " ", count: 205)
+        item.attributedTitle = NSAttributedString(string: rows + "\nStir over ice.\n📍 Foxglove Coffee | West Bay")
+        let input = await SocialShareInput.read([item])
+        let label = try #require(input.titleEvidence)
+        let offered = try #require(input.freshPost(evidence: [label]))
+        let reader = SocialDeviceReader(load: { _ in throw RecipeImportError.unavailable }, host: offered.host,
+                                        searchVenue: { _ in
+                                            Issue.record("Sent a title to Maps.")
+                                            return []
+                                        },
+                                        inspect: { _ in throw RecipeImportError.unavailable })
+        let result = try await reader.read(offered.link, owner: "guest", inbox: inbox, finalOnly: false)
+        #expect(result.findings.incomplete && result.findings.cafes.isEmpty)
+        let recipe = try #require(result.findings.recipes.first)
+        #expect(recipe.hasMeasuredParts && recipe.drink.steps.contains("Stir over ice."))
+        #expect(!recipe.isCompleteForSocialSave)
+
+        // A cafe found in the original caption must not hide a separate,
+        // complete serving in the title. A veto still takes precedence.
+        let source = offered.link.url.absoluteString
+        let credited = source.replacingOccurrences(of: "/reel/", with: "/guestbaker/reel/")
+        let credit = try #require(SocialPreviewCredit(request: offered.link, original: source, resolved: credited))
+        for (notice, count) in [("", 1), ("\nExternal use only.", 0)] {
+            let page = SocialPublicPost(page: offered.link, credit: credit,
+                                        caption: "📍 Juniper Coffee | Austin\nTry their oat latte." + notice,
+                                        movie: offered.link.url)
+            let loaded = SocialDeviceReader(load: { _ in page }, host: offered.host, searchVenue: { query in
+                #expect(!query.contains("Foxglove"))
+                return []
+            }, inspect: { _ in .init(framesDecoded: 4) })
+            for final in [false, true] {
+                let read = try await loaded.read(offered.link, owner: "guest", inbox: inbox, finalOnly: final)
+                #expect(read.findings.cafes.map(\.name) == ["Juniper Coffee"])
+                #expect(read.findings.recipes.count == count)
+                if count == 1, let serving = read.findings.recipes.first {
+                    #expect(serving.hasMeasuredParts && serving.drink.steps.contains("Stir over ice."))
+                    #expect(!serving.isCompleteForSocialSave && read.findings.incomplete)
+                    #expect(serving.sourceText.isEmpty && serving.pendingText == nil)
+                }
+            }
+        }
     }
 
     @MainActor @Test func aHostTitleMustReferToTheSameSharedPost() async throws {

@@ -7,6 +7,54 @@ struct SocialHostEvidence: Sendable {
     let caption: String
     let evidence: [SocialEvidence]
     let incomplete: Bool
+
+    var extendedTitle: SocialEvidence? {
+        evidence.first { $0.kind == .slide && $0.position == 0 && $0.text.count > 200 }
+    }
+
+    /// Keep the existing place search boundary. An extended title can
+    /// supply its first complete place label, never an extra address.
+    var placeEvidence: [SocialEvidence] {
+        guard extendedTitle != nil else { return evidence }
+        return evidence.compactMap { block in
+            guard block.kind == .slide, block.position == 0 else { return block }
+            let line = String(block.text.recipeTrim.prefix(while: { !$0.isNewline })).recipeTrim
+            guard String(block.text.prefix(200)).recipeTrim.hasPrefix(line),
+                  !SocialReader.labelledTitle(line).isEmpty else { return nil }
+            return .init(kind: .slide, position: 0, text: line)
+        }
+    }
+
+    func read(source: String) -> SocialFindings {
+        var result = SocialReader.read(source: source, caption: caption, supplemental: placeEvidence)
+        guard let label = extendedTitle else { return result }
+        let notices = SocialReader.rejections(caption, evidence)
+        notices.apply(to: &result)
+        result.incomplete = true
+        guard !notices.recipes else { return result }
+        Self.includeTitleRecipe(label, source: source, in: &result)
+        SocialRecipeDrafts.checkReadings(in: &result, evidence: evidence, caption: caption)
+        return result
+    }
+
+    /// Review a complete labelled serving on its own. Never splice the
+    /// end of a title onto a different recipe or send its rows to Maps.
+    static func includeTitleRecipe(_ label: SocialEvidence, source: String, in result: inout SocialFindings) {
+        if result.recipes.isEmpty,
+           let title = SocialRecipeDrafts.explicitTitle(String(label.text.recipeTrim.prefix(while: { !$0.isNewline }))) {
+            let isolated = SocialReader.read(source: source, caption: label.text.recipeTrim)
+            if isolated.recipes.count == 1, var recipe = isolated.recipes.first, recipe.hasMeasuredParts,
+               recipe.drink.name.placeWords == title.placeWords {
+                recipe.sourceText = ""
+                recipe.pendingText = nil
+                recipe.warn(SocialRecipeDrafts.mediaWarning)
+                result.recipes = [recipe]
+                result.captionRecipe = nil
+                result.draftSource = nil
+                result.earlierCardItems = nil
+            }
+        }
+    }
 }
 
 extension String {

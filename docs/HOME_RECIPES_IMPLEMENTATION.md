@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 ---
 
 # Native Home and Recipes implementation
@@ -40,6 +40,15 @@ components. **Save when ready** hands the request to the active library.
 If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
+
+In [build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63), the private reader can keep separate corrections
+for more than one recipe on the same line. If more than one
+preparation is plausible, check each one. Keep the original
+measured amounts. A small diagonal and two offset digits in
+the printed amount column can flag a fraction even when two
+text readings agree on a whole number. The image check cannot
+supply a replacement quantity. Close, tilted or faint type
+can still lead to a wrong amount without a warning.
 
 In [build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62), a card in a photo collection can have one short
 description and a stated yield between the title and the measured
