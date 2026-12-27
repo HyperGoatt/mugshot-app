@@ -317,7 +317,7 @@ actor SocialDeviceReader {
             cached = Preview(owner: owner, link: link.identity, post: post, cues: timedCaption,
                              named: namedPreview, stops: earlyStops)
             let preview = Reading(findings: written, stage: .caption, rejected: rejections(post, evidence: timedCaption ?? []))
-            guard post.taggedCity != nil, !written.cafes.isEmpty else { return preview }
+            guard !written.cafes.isEmpty else { return preview }
             let evidence = SocialPostEvidence(caption: post.caption, media: [], cues: timedCaption ?? [],
                                               description: post.accessibilityText,
                                               additionalDescription: post.additionalDescription)
@@ -541,9 +541,11 @@ actor SocialDeviceReader {
     private func locationChecked(_ reading: Reading, post: SocialPublicPost,
                                  observations: SocialPostEvidence) -> Reading {
         var found = reading.findings
-        guard post.taggedCity != nil, !reading.rejected.cafes,
+        guard !reading.rejected.cafes,
               var shop = SocialVenueTimeline.disputedCity(post, observations: observations, found: found,
-                                                         supporting: offeredDetails(post)),
+                                                         supporting: offeredDetails(post)) ??
+                SocialVenueTimeline.disputedRegion(post, observations: observations, found: found,
+                                                   supporting: offeredDetails(post)),
               !reading.rejected.excludes(shop.name) else { return reading }
         shop.withholdLocation()
         found.cafes = [shop]
@@ -686,6 +688,11 @@ actor SocialDeviceReader {
         rejected.apply(to: &findings)
         let extra = observations.blocks
         let tour = SocialVenueTimeline.isTour(post.caption, observations)
+        // A complete spoken visit may already be in the line reader.
+        // Carry a completed lookup back to that row even if every
+        // directory result was in another region.
+        let regionalVisit = !observations.truncated && findings.cafes.count == 1 &&
+            findings.cafes.first?.tag?.regionCode != nil && findings.cafes.first?.awaitsLookup == true
         if rejected.cafes {
             findings.cafes = []
         } else if let namedPreview, !tour {
@@ -705,7 +712,8 @@ actor SocialDeviceReader {
             }
         } else if (findings.recipes.isEmpty || findings.cafes.isEmpty) && !tour && written.cafes.isEmpty,
                   let named = try await cityCafe(directory, post, evidence: offeredDetails(post) + extra,
-                                                 progress: progress, check: check, introductionOnly: true) {
+                                                 progress: progress, check: check, introductionOnly: true,
+                                                 retainVisit: regionalVisit) {
             findings.cafes = [named]
         } else if !tour, !findings.recipes.isEmpty, findings.cafes.isEmpty, written.cafes.isEmpty,
                   let visit = Self.visitBesideDrink(post, observations, recipes: findings.recipes) {
@@ -887,20 +895,30 @@ actor SocialDeviceReader {
         try check()
         shop.resolve(matches ?? [])
         if !shop.choices.isEmpty { return shop }
-        // Only a final, unambiguous, explicitly named visit can survive an
-        // unavailable directory or a completed search with no listings.
-        // Do not promote an inferred sign, nickname, or rejected match.
-        guard retainVisit, matches?.isEmpty != false, shop.area.isEmpty, shop.tag?.street.isEmpty == true,
+        // Keep a visit on its own evidence, never on the strength of a
+        // rejected listing. A namesake in another region is no different
+        // from an empty directory. Do not surface its address.
+        guard retainVisit, shop.area.isEmpty, let tag = shop.tag, tag.street.isEmpty,
               host?.incomplete != true, !post.caption.contains("@"), !post.caption.contains("＠"),
-              SocialCafeTag.isShopName(shop.name), SocialCafeTag.displayName(shop.name),
-              let named = SocialCafeTag.locationClue(nil, caption: post.caption, evidence: [], introductionOnly: true),
-              named.query == shop.query else { return nil }
+              SocialCafeTag.isShopName(shop.name), SocialCafeTag.displayName(shop.name) else { return nil }
         let reports = offeredDetails(post) + evidence
-        guard SocialVenueTimeline.sharedTown(post.caption, evidence: reports)?.townKey == shop.city.townKey else { return nil }
-        let words = post.caption.placeWords
         let key = shop.name.placeWords
-        for report in [post.caption] + reports.map(\.text) {
+        if let matches, !matches.isEmpty {
+            guard tag.regionCode != nil, tag.validRegion, matches.allSatisfy({ place in
+                guard place.valid, place.coffeeCategory, place.name.placeWords == key,
+                      let locality = place.locality, !locality.isEmpty else { return false }
+                if locality.townKey != shop.city.townKey {
+                    // The town in the visit is only a neighborhood of
+                    // this other city. Never adopt that neighborhood.
+                    return place.district?.townKey == shop.city.townKey
+                }
+                return !tag.permitsRegion(of: place.address, city: shop.city, forReview: true)
+            }) else { return nil }
+        }
+        let blocks = [post.caption] + reports.map(\.text)
+        for report in blocks {
             guard !Task.isCancelled, !SocialCafeTag.rejectsVisit(report),
+                  !report.recipeContains(#"\b(?:another|a different) (?:cafe|coffee shop|place) instead\b"#),
                   !SocialVenueTimeline.promotional(report), !SocialVenueTimeline.merchandise(report),
                   SocialCafeTag.storefronts(in: report).allSatisfy({ $0.name.placeWords == key }) else { return nil }
             // A second place card for the same shop could name another branch.
@@ -908,9 +926,17 @@ actor SocialDeviceReader {
                 (" " + String($0).placeWords).hasSuffix(" " + key)
             }) { return nil }
         }
-        guard let title = words.range(of: key + " in " + shop.city.placeWords),
-              String(words[..<title.lowerBound]).recipeTrim.recipeContains(
-                #"\b(?:at|visited|stopped by|went to|headed to|walked to)$"#) else { return nil }
+        let statements = tag.regionCode == nil ? [post.caption] : blocks
+        guard let visit = statements.first(where: { line in
+            let words = line.placeWords
+            guard let title = words.range(of: key + " in " + shop.city.placeWords),
+                  String(words[..<title.lowerBound]).recipeTrim.recipeContains(
+                    #"\b(?:at|visited|stopped by|went to|headed to|walked to)$"#),
+                  let named = SocialCafeTag.locationClue(nil, caption: line, evidence: [], introductionOnly: true)
+            else { return false }
+            return named.query == shop.query && named.tag?.regionCode == tag.regionCode
+        }), SocialVenueTimeline.sharedTown(visit == post.caption ? visit : post.caption + "\n" + visit,
+                                           evidence: reports)?.townKey == shop.city.townKey else { return nil }
         shop.requiresLocationConfirmation = true
         shop.directoryChecked = matches != nil
         return shop

@@ -5363,5 +5363,103 @@ extension SocialRecipeDraftTests {
             }
         }
     }
+
+    @Test func aMethodCanBeginOnTheLastMeasuredCaptionRow() throws {
+        let mixtures = ["60 ml espresso, 150 ml milk, 1,5 tsp maple syrup",
+                        "60 ml espresso\n150 ml milk\n1,5 tsp maple syrup",
+                        "60 ml espresso + 150 ml milk + 1,5 tsp maple syrup"]
+        for mixture in mixtures {
+            for (join, step) in [(", ", "then shake for 20 seconds."), (" and ", "whisk until smooth.")] {
+                let caption = "Maple Latte\n" + mixture + join + step + "\nServe cold."
+                let result = SocialReader.read(source: short, caption: caption)
+                let draft = try #require(result.recipes.first)
+                #expect(result.recipes.count == 1)
+                #expect(draft.drink.items.map(\.name) == ["espresso", "milk", "maple syrup"])
+                #expect(draft.drink.items.map(\.amount) == [60, 150, 1.5])
+                #expect(draft.drink.steps == [step, "Serve cold."])
+                var ticket = SocialTicket(owner: "guest", source: short, findings: result)
+                ticket.confirm(.whenReady)
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func aMeasuredCaptionCommandKeepsItsDoseAndConflicts() throws {
+        let list = "Pear Tea\n100 ml black tea, 20 ml pear juice, then "
+        let step = "add 1/2 tsp honey."
+        let result = SocialReader.read(source: short, caption: list + step)
+        let draft = try #require(result.recipes.first)
+        #expect(draft.drink.items.map(\.name) == ["black tea", "pear juice", "honey"])
+        #expect(draft.drink.items.map(\.amount) == [100, 20, 0.5])
+        #expect(draft.drink.steps == ["then " + step])
+        #expect(!draft.isCompleteForSocialSave)
+        for extra in ["add 15 ml pear juice.", "stir well.\nCorrection: 15 ml pear juice."] {
+            let conflict = SocialReader.read(source: short, caption: list + extra + "\nServe cold.")
+            let recipe = try #require(conflict.recipes.first)
+            #expect(recipe.drink.items.map(\.amount) == [100, 20])
+            #expect(recipe.warnings.contains { $0.contains("15 ml") && $0.contains("20 ml") })
+            var ticket = SocialTicket(owner: "guest", source: short, findings: conflict)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @Test func aJoinedDirectionCannotHideADoseAndEnableQuickConfirmation() throws {
+        let list = "Birch Latte\n60 ml espresso, 150 ml milk, "
+        for ending in ["1 tbsp honey and crushed nuts, then stir well.",
+                       "2 tsp vanilla syrup or 3 tsp honey, then stir well.",
+                       "then stir for 20 seconds then add 30 ml milk.",
+                       "then stir for 1 minute and add 2 tsp vanilla syrup.",
+                       "then add 1 tsp syrup or 2 tsp cinnamon."] {
+            let result = SocialReader.read(source: short, caption: list + ending)
+            var ticket = SocialTicket(owner: "guest", source: short, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(ending)")
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty, "\(ending)")
+        }
+    }
+
+    @Test func aCaptionListDoesNotTurnAnAsideIntoAMethod() throws {
+        let list = "Cedar Coffee\n60 ml espresso, 150 ml milk"
+        for phrase in [", then add this to your favorites.", ", then stir?", ", then add cream if desired.",
+                       ", then don't whisk.", ", then add 10 ml honey instead of 5 ml.", ", then add 3 tsp.",
+                       " and shake mix.", " and blend of spices.", ", then stir the other drink.",
+                       ", then add to saved posts."] {
+            let result = SocialReader.read(source: short, caption: list + phrase)
+            #expect(result.recipes.allSatisfy { !$0.drink.hasMethod && !$0.isCompleteForSocialSave })
+        }
+        let command = "Mix 60 ml espresso with 150 ml milk, then shake for 15 seconds."
+        let result = SocialReader.read(source: short, caption: "Cedar Coffee\n" + command)
+        let drink = try #require(result.recipes.first?.drink)
+        #expect(drink.steps == [command])
+    }
+
+    @Test func aVerbAfterAMeasuredListNeedsAPreparationTarget() throws {
+        let header = "Fennel Tea\n1/2 tsp sugar, 100 ml iced tea"
+        for tail in ["blend into our audience.", "add my sister to the group.", "serve as an example.",
+                     "add some pictures for the blog.", "shake mix", "stir up excitement for the event."] {
+            for join in [", then ", " and "] {
+                let result = SocialReader.read(source: short, caption: header + join + tail)
+                #expect(result.recipes.allSatisfy { $0.drink.steps.isEmpty && !$0.isCompleteForSocialSave }, "\(join)\(tail)")
+                let ticket = SocialTicket(owner: "guest", source: short, findings: result)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            }
+        }
+    }
+
+    @Test func aSeparatedListKeepsFractionsAndDirectionsInTheirOwnFields() throws {
+        let header = "Cocoa Latte\n1/2 tsp cinnamon / 25 ml espresso / 160 ml oat milk"
+        for tail in ["stir for 10 seconds.", "whisk until frothy.", "pour into a glass.", "mix well.",
+                     "serve over ice.", "add the cinnamon."] {
+            let result = SocialReader.read(source: short, caption: header + ", then " + tail + "\nServe chilled.")
+            let only = try #require(result.recipes.first)
+            #expect(only.drink.steps == ["then " + tail, "Serve chilled."], "\(tail)")
+            #expect(only.drink.items.map(\.amount) == [0.5, 25, 160])
+            var ticket = SocialTicket(owner: "guest", source: short, findings: result)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
 }
 #endif

@@ -328,6 +328,131 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking directions and regions in build 64
+
+**What to look for.** Share a public post with an active private
+library. If the steps start on the same line as the ingredients,
+check that the first action and its timing made it into the
+method. Try a post that names a shop and its town in one place.
+If two regions disagree, check the location before saving. A link
+in Saved alone is still a bookmark.
+
+**How it works.** A transition within a measured caption can
+introduce a preparation. This path requires a distinct heading,
+at least two different measured ingredients, a recognized action
+and evidence of preparation. It checks that the list accounts
+for the stated measurements. A timer is separate from the
+amounts. A clearly measured addition uses the normal ingredient
+and conflict checks. A phrase with alternatives or an unaccounted
+dose can still lose detail and require editing. Recovering an
+instruction this way never authorizes automatic saving.
+
+For a single shop, the reader can use a two-letter region
+immediately after the stated town. The store, town and region
+must occur together. A caption, subtitle, spoken line or sign
+can supply that visit. The code only filters results locally.
+A listing for another city does not qualify because a district
+there shares the town name. A confirmed disagreement between
+two references to the same visit can take an early address
+out of consideration, including after **Save when ready**.
+The reader does not replace a manual choice. If only a namesake
+survives in another region, a clear visit can still leave
+the name and town for review. A request to withhold a location
+takes priority.
+
+**Controlled checks.** In the iOS Simulator, 1,146 tests passed
+in 23 suites. In separate offline checks, the same reader
+processed fictional observations and listings through both
+platform paths. The counts below include variations on the same
+material. None estimates accuracy on a random public post.
+
+| Controlled input | Build 63 | Build 64 |
+|---|---|---|
+| Both steps and the expected amounts when a command ends the list | 0 of 240 | 240 of 240 |
+| Same content with a period separating the sentences | 240 of 240 | 240 of 240 |
+| Unrelated endings added as a step | 0 of 108 | 0 of 108 |
+| Correct name, town and exact set of eligible listings across four sources | 120 of 360 | 360 of 360 |
+
+All 192 ambiguous caption variations stayed out of quick
+confirmation. In 24 region conflicts the new reader kept a name
+without suggesting an address. Another 18 same-name businesses in
+different cities lost the ineligible address while keeping the
+visit. Forty-eight requests to withhold an address or statements
+about a residence produced no place.
+
+An unchanged replay of the prior 56-post blind set still had
+38 useful results among 48 relevant posts, 27 with all leads,
+portions and instructions. All eight unrelated posts stayed empty.
+The earlier failures, including a wrong-city shortlist, remain
+possible. A Mac run on nine test movies with local speech and
+Vision returned suggestions on all seven relevant movies and
+neither unrelated one. It still missed a preparation step.
+
+**New independent check.** A reviewer wrote and sealed 64
+fictional posts, expected answers and grading rules before
+running this build. The test used supplied observations and
+fictional directory entries. The sample and rubric differ from
+the prior blind sets, so the percentages cannot measure a trend.
+
+Of 52 relevant posts, 48 produced a useful lead, 45 had every
+shop and measured portion and 41 also had every instruction.
+Forty met the complete standard without extras. Of 109 expected
+portions, 102 were correct. Three were missing, three stayed
+embedded in the ingredient name and one kept an earlier measure
+with a conflict warning. Five of 14 quick confirmation buttons
+appeared on incomplete drafts. Four unrelated posts and four
+textual privacy controls stayed empty. Three of four withdrawals
+still produced suggestions for review, one shop and two recipe
+drafts with warnings. No row was selected automatically. This
+does not establish private-account access or platform coverage.
+
+**Links in the iOS share sheet.** A test sender passed only a
+public URL to Mugshot in a dedicated iOS Simulator with no Mac
+reader. The five recent TikToks produced four individual places
+and a tour. First status appeared in 4.8 to 6.6 seconds after
+tapping Mugshot. Capturing the checked screen took around
+20 to 144 seconds from the same tap, including automation time.
+The tour grew from two suggestions to 16. An unresolved address,
+a choice between branches and a street-number disagreement remain
+reasons to check the original.
+
+One Instagram Reel produced a location and the other a syrup.
+The saved component had six measured ingredients, a single
+simmering instruction and a creator credit. The Simulator missed
+the later spoken instruction. A pair of TikTok photo posts
+produced four separate syrup drafts and a latte. The saved
+component and one chosen cafe survived relaunch and repeat sharing.
+
+
+Choosing **Save when ready** during a second read of the tour
+kept the request in Saved. Reopening the app took the same
+request from two suggestions to 16 in **To review**. None was
+selected until the test picked one. That choice left the
+other 15 unchecked. The tour added no places to the library.
+
+Six earlier TikToks also returned suggestions. One recipe needed
+around 48 seconds for the first result. The waiting screen has
+its own **Save when ready** action. In the separate test library,
+a second cafe kept its chosen listing after a restart and a
+repeat share. These 16 Simulator checks used an isolated sender.
+No movie remained in the test inbox. The development app and
+share extension passed signing and configuration checks. An
+iPhone run of this build, owner acceptance, shares from the
+actual social apps and TestFlight remain unverified.
+
+**Privacy and scope.** This change uses the existing private
+review rows and the same bounded directory queries. It adds no
+paid provider, media storage, new field in the saved format or
+distribution entitlement. An audit of the change and the signed
+reader binaries found no literal identifiers from the 15 test
+links. Matching general observations still cannot ensure a
+complete result. The source may supply only part of a caption,
+omit the location, refuse a request or return inaccessible
+media. Text recognition can miss a sign or read a digit
+incorrectly. Background artwork alone may be insufficient
+to identify a business or ingredient. The availability of
+local speech recognition also affects the result.
+
 ### Checking shared titles, signs and recipe cards in build 63
 
 **Keep the business tag separate from a private address.**

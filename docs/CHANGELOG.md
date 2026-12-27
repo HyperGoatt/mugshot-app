@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-27
 ---
 
+## 2026-12-27 — Check the last ingredient and the town
+
+- [Build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64) can read a preparation step that starts on the
+  same line as the last ingredient. Alternatives, missing
+  amounts and contradictory instructions still need review.
+- A two-letter region printed with a single shop and town can
+  rule out an address. If later evidence disagrees, Mugshot
+  can take the suggestion back while keeping the shop name.
+  No location is chosen on the strength of a region alone.
+- Private development checks only. The distribution setting,
+  saved formats and external services are unchanged.
+
 ## 2026-12-27 — Keep the source of each shared detail
 
 - [Build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63) can retain a public business tag for review when

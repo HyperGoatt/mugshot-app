@@ -132,7 +132,7 @@ enum SocialRecipeDrafts {
         // mark as a sentence ending could make the noun a second title.
         let written = caption.contains("?") ? caption.replacingOccurrences(
             of: #"(?i)(?<![\p{L}\d])\?+\h+(?="# + unit + #"\b)"#, with: "?", options: .regularExpression) : caption
-        observations.read(written, attachedRecipe: !evidence.isEmpty)
+        observations.read(written, attachedRecipe: !evidence.isEmpty, writtenList: purpose == .ordinary)
         observations.resolveHeading()
         observations.checkWrittenList(caption)
         let completeCaption = observations.hasIngredients && observations.part.hasMethod
@@ -846,7 +846,7 @@ enum SocialRecipeDrafts {
 
         mutating func read(_ block: String, position: Int = -1, comparingOnly: Bool = false,
                            namedServing: Bool = false, allowHeading: Bool = true, videoFrame: Bool = false,
-                           attachedRecipe: Bool = false) {
+                           attachedRecipe: Bool = false, writtenList: Bool = false) {
             guard !ambiguous else { return }
             // A closed written recipe accepts only a conflicting measure.
             // Skip unrelated frames before tokenizing every line. Explicit
@@ -857,6 +857,9 @@ enum SocialRecipeDrafts {
             var lines = rows(block)
             if attachedRecipe, let first = lines.first, let heading = invitationTitle(first) {
                 lines[0] = heading
+            }
+            if writtenList, block.recipeContains(#"\b(?:then|and)\h+"#), separateListCommand(&lines) {
+                recoveredCommand = true
             }
             // An attachment can provide a general introduction followed
             // by a more specific card heading. Use adjacency to the list
@@ -1310,6 +1313,82 @@ enum SocialRecipeDrafts {
         line.recipeContains(action) || introductoryDirection(line) != nil
     }
 
+    private static let disallowedContinuation = #"\b(?:favou?rites?|bookmarks?|playlist|folder|collection|instead|not|if)\b"#
+
+    // A caption may change from quantities to instructions on the same
+    // line. Split before quantity cleanup discards the verb or the timer.
+    // Require a title and a complete measured list, independent of any dose
+    // in the instruction. Keep action-led sentences as a single step.
+    private static let listCommand = try? NSRegularExpression(
+        pattern: #"(?i)(?:,\h*|\h+)(?:and\h+|(?=then\h+))(?="# + action.dropFirst() + ")")
+
+    private static func separateListCommand(_ lines: inout [String]) -> Bool {
+        guard let listCommand, let cueMeasure, let first = lines.first,
+              Observations.isStandaloneHeading(first) else { return false }
+        for index in lines.indices.dropFirst().prefix(34) {
+            let line = lines[index]
+            if line.recipeContains(listHeading) || line.recipeContains(servingSize) { continue }
+            guard beginsMeasurement(line) else { return false }
+            guard let match = listCommand.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                  let cut = Range(match.range, in: line) else { continue }
+            let command = String(line[cut.upperBound...])
+            guard command.count <= 192, !command.contains("?"), !command.recipeContains(audience),
+                  !command.recipeContains(disallowedContinuation), !differentServing(line, []),
+                  !needsMethodReview(RecipePart(steps: [command])),
+                  !command.recipeContains(measurePattern + #"[.!]?$"#) else { return false }
+            let prefix = String(line[..<cut.lowerBound])
+            var names = Set<String>()
+            for row in lines[1..<index] + [prefix] {
+                if row.recipeContains(listHeading) || row.recipeContains(servingSize) { continue }
+                // Reuse the same dose boundaries as the actual import, including
+                // lists using slashes next to fractional amounts.
+                var uncertain = false
+                let items = quantities(row, isAction: false, unmeasured: { _ in uncertain = true },
+                                       unresolved: { uncertain = true })
+                // Reading some doses doesn't establish that the whole list
+                // survived. An alternative or omitted clause needs review.
+                let normalized = measureText(row)
+                guard !uncertain, !items.isEmpty, !row.recipeContains(#"\b(?:or|either|instead)\b"#),
+                      cueMeasure.numberOfMatches(in: normalized, range: NSRange(normalized.startIndex..., in: normalized)) == items.count
+                else { return false }
+                for item in items {
+                    guard names.count < 32, item.amount != nil, statedMeasure(item) else { return false }
+                    names.insert(ingredientIdentity(item.name))
+                }
+            }
+            guard names.count >= 2, preparationCommand(command, matching: names) else { return false }
+            lines[index] = prefix
+            lines.insert(command, at: index + 1)
+            return true
+        }
+        return false
+    }
+
+    /// A transition can introduce an aside just as easily as a direction.
+    /// Require a kitchen object, a measured addition, or a preparation cue.
+    private static func preparationCommand(_ command: String, matching names: Set<String>) -> Bool {
+        guard let verb = command.range(of: action, options: [.regularExpression, .caseInsensitive]) else { return false }
+        let object = String(command[verb.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
+        if object.isEmpty { return command.recipeContains(#"^then\h+(?:stir|whisk|blend|mix|shake|strain|chill|serve)[.!]?$"#) }
+        if beginsMeasurement(object) {
+            let measures = measureText(object)
+            guard !object.recipeContains(#"\b(?:or|either|instead)\b"#),
+                  cueMeasure?.numberOfMatches(in: measures, range: NSRange(measures.startIndex..., in: measures)) == 1
+            else { return false }
+            let items = quantities(command, isAction: true)
+            return items.count == 1 && items.allSatisfy { $0.amount != nil && statedMeasure($0) }
+        }
+        guard !object.recipeContains(measurePattern) else { return false }
+        let target = object.recipeReplacing(#"^(?:(?:it|this)\h+)?(?:(?:into|over|in|through|with|on)\h+)?(?:(?:the|an?|your)\h+)?"#, with: "")
+        if names.contains(ingredientIdentity(target)) || isIngredientLabel(target) ||
+            target.recipeContains("^" + vessel + "$") { return true }
+        // A bare conjunction often describes a noun instead. Do not use a
+        // preposition alone or a word like "mix" as evidence of preparation.
+        return object.recipeContains(#"^(?:(?:it|everything|together|well|gently|vigorously|thoroughly)\h+)?(?:for\h+)?"# +
+            numericMeasure + #"\h*(?:s|sec(?:ond)?s?|min(?:ute)?s?|hours?|°\h*[fc])$"#) ||
+            object.recipeContains(#"^(?:(?:it|this|everything|together)\h+)?(?:well|gently|vigorously|thoroughly|together|immediately|cold|warm|hot|chilled|until\h+(?:smooth|frothy|foamy|combined|dissolved|thick|thickened|creamy|fluffy|cool|cold|warm|hot))$"#)
+    }
+
     // Only after the recipe and its method have started. A narrator
     // can qualify the next command. Keep the full line as the step and
     // compare its object with the same doses as an unqualified command.
@@ -1319,7 +1398,7 @@ enum SocialRecipeDrafts {
             #"give it a(?: gentle| quick| good)?(?= (?:shake|stir|mix|whisk)\b))\h+(.+)$"#
         guard line.count <= 192, !line.contains("?"), let command = line.recipeGroups(lead).first,
               command.recipeContains(action),
-              !command.recipeContains(#"\b(?:favou?rites?|bookmarks?|playlist|folder|collection|instead|not|if)\b"#) else { return nil }
+              !command.recipeContains(disallowedContinuation) else { return nil }
         return command
     }
 

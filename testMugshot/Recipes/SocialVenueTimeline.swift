@@ -2266,7 +2266,8 @@ extension SocialVenueTimeline {
             #"(?i:for|where|when|then|today|yesterday|this (?:morning|weekend)|which|and (?:we|i|ordered|tried|had|got|it)|to (?:try|visit|check))\b))"#
         // Keep the town boundary. A complete adjacent code can also
         // precede a comma and country, but never take a later field.
-        static let afterStreet = try? NSRegularExpression(
+        static let regionField = try? NSRegularExpression(pattern: #",\h*[A-Z]{2}\b"#)
+        static let townAndRegion = try? NSRegularExpression(
             pattern: #"^(?:,\h*| (?i:in) )"# + town + end + #"(?:\h*,\h*([A-Z]{2})(?=\h*,|"# + end + "))?")
         static let inTown = #"(?i:in|en|em|dans|à|im|nel) (?:(?i:the (?:city|town|heart|(?:historic )?cent(?:er|re)) of|downtown) )?"#
         static let field = #"(?i:city|town|ciudad|cidade|ville)\h*[:–—-]\h*"#
@@ -2344,6 +2345,61 @@ extension SocialVenueTimeline {
             calendar.locale = Locale(identifier: "en_US_POSIX")
             return Set((calendar.monthSymbols + calendar.shortMonthSymbols).map { $0.lowercased() })
         }()
+    }
+
+    /// Narrow an already identified visit, never infer a new shop. Read
+    /// the code only from the town attached to this one storefront.
+    static func regionalVisit(_ caption: String, name: String, town: String) -> SocialCafe? {
+        guard town.count > 2, caption.utf8.count <= 900, caption.contains(","),
+              let pair = TownPhrase.townAndRegion, let field = TownPhrase.regionField,
+              field.numberOfMatches(in: caption, range: NSRange(caption.startIndex..., in: caption)) == 1 else { return nil }
+        let text = caption.asciiCafe
+        guard let title = text.range(of: name), !SocialCafeTag.movesToAnotherTown(text) else { return nil }
+        let before = text[..<title.lowerBound].split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last
+        let tail = String(text[title.upperBound...].prefix { !$0.isNewline })
+        guard let match = pair.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)),
+              let city = Range(match.range(at: 1), in: tail), let code = Range(match.range(at: 2), in: tail),
+              before?.contains(where: { "@#＠＃".contains($0) }) != true,
+              !String(tail[code.upperBound...]).recipeContains(#"^(?:[@＠]|\.[\p{L}\d]|\h*,)"#),
+              SocialCafeTag.storefronts(in: text).map(\.name) == [name]
+        else { return nil }
+        let location = String(tail[city.lowerBound..<code.upperBound])
+        return SocialCafeTag.addressCard([name, location], city: town, coffeeContext: false)
+    }
+
+    /// Two incompatible region fields for the same visit withdraw the
+    /// directory suggestion, including one shown in a fast preview. A
+    /// bare code, a different business or a longer town is not a correction.
+    static func disputedRegion(_ post: SocialPublicPost, observations: SocialPostEvidence,
+                               found: SocialFindings, supporting: [SocialEvidence]) -> SocialCafe? {
+        guard found.cafes.count == 1, let shop = found.cafes.first, !shop.confirmedManually,
+              !shop.name.isEmpty, shop.city.count > 2, let field = TownPhrase.regionField,
+              !Task.isCancelled else { return nil }
+        let sources = [post.caption] + (observations.blocks + supporting.prefix(SocialEvidence.blockLimit)).map(\.text)
+        let lines = sources.filter { $0.utf8.count <= 900 && $0.contains(",") }
+        guard lines.reduce(0, { $0 + field.numberOfMatches(in: $1, range: NSRange($1.startIndex..., in: $1)) }) > 1,
+              !isTour(post.caption, observations) else { return nil }
+        let name = NSRegularExpression.escapedPattern(for: shop.name.asciiCafe)
+        let town = NSRegularExpression.escapedPattern(for: shop.city)
+        let store = #"(?<![\p{L}\p{N}@＠#＃])"# + name + #"(?:\h+in\h+|\h*,\h*|\h*\R\h*)"#
+        let correction = #"(?:^|[.!?;]\h+)(?:correction\h*:\h*(?:(?:i|we) meant )?|(?:i|we) meant )"#
+        let pattern = "(?m)(?i:(?:" + store + "|" + correction + ")" + town +
+            #")\h*,\h*([A-Z]{2})(?![@＠]|\.[\p{L}\d])"# + TownPhrase.end
+        guard let pair = try? NSRegularExpression(pattern: pattern) else { return nil }
+        var codes = Set<String>()
+        for line in lines {
+            guard !Task.isCancelled else { return nil }
+            let text = line.asciiCafe
+            let stores = SocialCafeTag.explicitStores(in: text)
+            for match in pair.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let whole = Range(match.range, in: text),
+                      !stores.contains(where: { $0.span.lowerBound < whole.lowerBound && $0.span.contains(whole.lowerBound) }),
+                      let span = Range(match.range(at: 1), in: text) else { continue }
+                codes.insert(String(text[span]))
+                if codes.count > 1 { return shop }
+            }
+        }
+        return nil
     }
 
     enum TownContext: Equatable {
@@ -2873,7 +2929,7 @@ extension SocialVenueTimeline {
             var towns = Geography(caption: text, evidence: [], namedStores: true).labels
             var nearby = visitTown(clauses.suffix(startsSentence ? 1 : 2).joined(separator: ". "))
             var region: String?
-            if let regex = TownPhrase.afterStreet,
+            if let regex = TownPhrase.townAndRegion,
                let match = regex.firstMatch(in: after, range: NSRange(after.startIndex..., in: after)),
                let location = Range(match.range(at: 1), in: after),
                let town = SocialCafeTag.printedTown(String(after[location])) {
@@ -3033,9 +3089,12 @@ extension SocialVenueTimeline {
                 guard remaining > 0 else { omitted = true; continue }
                 remaining -= 1
             }
+            // A rejected regional listing must not return via the fallback.
+            let region = !tour && names.count == 1 && local != nil
+                ? regionalVisit(item.text, name: name, town: city)?.tag?.regionCode : nil
             result.append(.init(name: name, city: city, second: item.position, supportedByAuthor: index == 0,
                                 supportedBySign: index > 0 && item.kind != .speech, introduced: false,
-                                exactListingOnly: true, requiresCity: true))
+                                exactListingOnly: true, requiresCity: true, regionCode: region))
         }
         return (result, omitted)
     }

@@ -1268,7 +1268,7 @@ enum SocialReader {
             }
             for line in rows where line.utf8.count <= 900 &&
                 line.recipeContains(#"📍|^(?:location|cafe|coffee shop)\s*:|\b(?:cafe|coffee|roasters|roastery|coffeehouse)(?:\s+in\s+|\s*[,|·—–])"#) {
-                if let place = cafe(line: line, city: "", inRoundup: false, coffeeContext: true) { include(place) }
+                if let place = cafe(line: line, city: "", inRoundup: false, coffeeContext: true, context: text) { include(place) }
             }
         }
         inspect(caption, kind: nil)
@@ -1429,7 +1429,8 @@ enum SocialReader {
                 lastCafe = nil
                 continue
             }
-            if var place = cafe(line: line, city: context, inRoundup: inRoundup, coffeeContext: coffeeContext) {
+            if var place = cafe(line: line, city: context, inRoundup: inRoundup, coffeeContext: coffeeContext,
+                                context: fromMedia ? supplemental[block - 1].text : caption) {
                 if fromMedia { place.requiresLocationConfirmation = true }
                 finishDrink()
                 guard findings.cafes.count < 24 else { findings.incomplete = true; continue }
@@ -1711,7 +1712,8 @@ enum SocialReader {
             ?? SocialVenueTimeline.guideHeading(line)
     }
 
-    private static func cafe(line: String, city: String, inRoundup: Bool, coffeeContext: Bool) -> SocialCafe? {
+    private static func cafe(line: String, city: String, inRoundup: Bool, coffeeContext: Bool,
+                             context: String) -> SocialCafe? {
         let line = line.asciiCafe
         // A numbered guide can introduce the location before the shop.
         // Bind it to this entry only. It is not a city heading for other
@@ -1783,6 +1785,8 @@ enum SocialReader {
         guard listItem || shopMarker || pinInGuide || (shopName && (explicit || !pieces.isEmpty)) ||
                 (explicit && !pieces.isEmpty && (inRoundup || coffeeContext))
         else { return nil }
+        if !inRoundup, !listed, city.isEmpty, pieces.count == 2,
+           let visit = SocialVenueTimeline.regionalVisit(context, name: name, town: pieces[0]) { return visit }
         // An unlabeled sentence has no pin or list structure vouching
         // for either field. Never forward its trailing prose as a town.
         if !explicit && !listItem {

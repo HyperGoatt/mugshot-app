@@ -111,6 +111,216 @@ struct SocialDeviceReaderTests {
         }
     }
 
+    @Test func aTownSuffixWithoutAStreetOnlyFiltersTheSameStore() throws {
+        let name = "Alder Vellum Coffee", town = "West Amberleaf"
+        let local = SocialMapPlace(id: "local", name: name, address: "91 Meadow St, \(town), XG 78471",
+                                   latitude: 5, longitude: 8, coffeeCategory: true, locality: town)
+        var other = local
+        other.id = "other"
+        other.address = "14 Reed St, \(town), XB 90871"
+        for caption in ["We stopped at \(name) in \(town), XG.", "We visited \(name) in \(town),XG!",
+                        "\(name) in \(town), XG", "📍 \(name), \(town), XG"] {
+            let post = try tiktok(["desc": caption])
+            let initial = SocialReader.read(source: source, caption: caption)
+            let visit = initial.cafes.first ?? SocialCafeTag.locationClue(nil, caption: caption, evidence: [])
+            var shop = try #require(visit, "\(caption)")
+            #expect(shop.name == name && shop.city == town && shop.area.isEmpty, "\(caption)")
+            #expect(shop.tag?.regionCode == "XG" && shop.directoryQuery == "\(name), \(town)", "\(caption)")
+            shop.resolve([other, local])
+            #expect(shop.choices == [local] && shop.chosen == nil && shop.requiresLocationConfirmation == true)
+            shop.resolve([other])
+            #expect(shop.choices.isEmpty && shop.taggedMatch == nil)
+            let fallback = SocialVenueTimeline.statedStores(post, evidence: [], found: .init(), tour: false).0
+            for stop in fallback {
+                #expect(stop.clue.directoryQuery == "\(name), \(town)" && stop.checked([other]) == nil)
+            }
+        }
+    }
+
+    @Test func aTownWithARegionCannotMatchJustTheDistrictOfAnotherCity() throws {
+        let title = "Pine Window Coffee", town = "Swallow Ridge"
+        let caption = "📍 \(title), \(town), XA"
+        let result = SocialReader.read(source: source, caption: caption)
+        var shop = try #require(result.cafes.first)
+        #expect(shop.tag?.regionCode == "XA" && shop.city == town)
+        for suffix in ["XA", "XB"] {
+            let namesake = SocialMapPlace(id: "other", name: title,
+                                          address: "44 Grove Ln, \(town), Rosefield, \(suffix) 97391",
+                                          latitude: 5, longitude: 7, coffeeCategory: true,
+                                          locality: "Rosefield", district: town)
+            shop.resolve([namesake])
+            #expect(shop.choices.isEmpty && shop.chosen == nil && shop.taggedMatch == nil)
+        }
+        let local = SocialMapPlace(id: "here", name: title, address: "3 Ocean St, \(town), XA 80736",
+                                   latitude: 1, longitude: 8, coffeeCategory: true, locality: town, district: "Old Port")
+        shop.resolve([local])
+        #expect(shop.choices == [local] && shop.chosen == nil)
+    }
+
+    @Test func aRegionMustFollowTheSameTownAndCannotBePartOfAnotherLabel() throws {
+        let name = "Birch Drop Cafe", town = "Thornvale"
+        let visit = "We stopped at \(name) in \(town)"
+        for ending in [". XG.", ", xg.", ", Xg.", ", XGR.", ", XG Market.", ", Northland, XG.",
+                       ", XG.example", ", XG@social.example", ", XG. Correction: \(town), XB.",
+                       ". Coffee in Westmere, XG.", ". We visited another cafe in \(town), XG."] {
+            let text = visit + ending
+            let candidate = SocialCafeTag.locationClue(nil, caption: text, evidence: [])
+            #expect(candidate?.tag?.regionCode == nil, "\(text)")
+            let post = try tiktok(["desc": text])
+            let stops = SocialVenueTimeline.statedStores(post, evidence: [], found: .init(), tour: false).0
+            #expect(stops.allSatisfy { $0.clue.tag?.regionCode == nil }, "\(text)")
+        }
+        let ordinary = SocialReader.read(source: source, caption: "📍 \(name), Garnet Hill, \(town)")
+        let shop = try #require(ordinary.cafes.first)
+        #expect(shop.city == town && shop.area == "Garnet Hill" && shop.tag?.regionCode == nil)
+        let coded = visit + ", XG."
+        #expect(SocialCafeTag.locationClue("Other Town", caption: coded, evidence: []) == nil)
+        #expect(SocialCafeTag.locationClue(nil, caption: coded + " Please keep the location private.", evidence: []) == nil)
+    }
+
+    @Test func aSingleCaptionRegionSurvivesDecorationsAndAnAgreeingCityTag() throws {
+        let name = "Birch Drop Cafe", town = "Thornvale"
+        for ending in [" today.", " and we tried their latte.", ". Great coffee!", "\n✨\n#coffeestop #travel"] {
+            let caption = "We stopped at \(name) in \(town),XG" + ending
+            let clue = try #require(SocialCafeTag.locationClue(town, caption: caption, evidence: []), "\(caption)")
+            #expect(clue.tag?.regionCode == "XG" && clue.directoryQuery == "\(name), \(town)", "\(caption)")
+        }
+        let pin = "📍 \(name), \(town),XG"
+        let decorated = SocialReader.read(source: source, caption: "#coffee\n" + pin + "\n🌿\n#coffeestop")
+        #expect(decorated.cafes.first?.tag?.regionCode == "XG")
+        let separate = SocialReader.read(source: source, caption: pin + "\n📍 \(name), \(town), XB")
+        #expect(separate.cafes.count == 2)
+        #expect(separate.cafes.allSatisfy { $0.chosen == nil })
+    }
+
+    @MainActor
+    @Test func aCompleteVisitInAnObservationCanNarrowTheListingWithoutNamingANewPlace() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let name = "Plum Bell Coffee", town = "West Grove"
+        let line = "We stopped at \(name) in \(town), XE."
+        let here = SocialMapPlace(id: "local", name: name, address: "9 Red Rd, \(town), XE 82479",
+                                  latitude: 3, longitude: 5, coffeeCategory: true, locality: town)
+        let away = SocialMapPlace(id: "away", name: name, address: "33 Coast St, \(town), XC 16387",
+                                  latitude: 5, longitude: 6, coffeeCategory: true, locality: town)
+        let link = try #require(SocialPostLink(source))
+        for kind in ["subtitles", "voice", "screen"] {
+            var page = try tiktok(["desc": "My new cafe stop!"])
+            if kind == "subtitles" { page.subtitles = URL(string: movie) }
+            let post = page
+            let observation = SocialEvidence(kind: kind == "screen" ? .frame : .speech, position: 3, text: line)
+            for matches in [[away, here], [away]] {
+                let reader = SocialDeviceReader(load: { _ in post }, subtitles: { _ in kind == "subtitles" ? [observation] : [] },
+                    searchVenue: { _ in matches }, inspect: { _ in
+                        .init(evidence: kind == "subtitles" ? [] : [observation], framesDecoded: 1,
+                              speechUnavailable: kind != "voice")
+                    })
+                let final = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let places = final.findings.cafes
+                #expect(places.allSatisfy { $0.chosen == nil && !$0.choices.contains(away) && $0.taggedMatch != away }, "\(kind)")
+                if matches.contains(here) {
+                    let shop = try #require(places.first, "\(kind)")
+                    #expect(shop.city == town && shop.choices == [here], "\(kind)")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test func aRejectedRegionLeavesOnlyAnIndependentlyNamedVisitForReview() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let title = "Cedar Tab Coffee", town = "Penny Cove"
+        let line = "We went to \(title) in \(town), XO."
+        let link = try #require(SocialPostLink(source))
+        let away = SocialMapPlace(id: "far", name: title, address: "17 Mill Way, \(town), XE 30481",
+                                  latitude: 4, longitude: 2, coffeeCategory: true, locality: town)
+        for channel in ["caption", "speech", "frame", "subtitles"] {
+            let observation = SocialEvidence(kind: channel == "frame" ? .frame : .speech, position: 2, text: line)
+            var page = try tiktok(["desc": channel == "caption" ? line : "Coffee break"])
+            if channel == "subtitles" { page.subtitles = URL(string: movie) }
+            let input = page
+            var terms = [String]()
+            let reader = SocialDeviceReader(load: { _ in input },
+                subtitles: { _ in channel == "subtitles" ? [observation] : [] },
+                searchVenue: { terms.append($0); return [away] }, inspect: { _ in
+                    let media = channel == "speech" || channel == "frame"
+                    return .init(evidence: media ? [observation] : [], framesDecoded: 2)
+                })
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(terms == ["\(title), \(town)"], "\(channel)")
+            let shop = try #require(result.findings.cafes.first, "\(channel)")
+            #expect(shop.name == title && shop.city == town && shop.tag?.regionCode == "XO", "\(channel)")
+            #expect(shop.choices.isEmpty && shop.chosen == nil && shop.differentDistrict == nil)
+            #expect(shop.directoryChecked == true && !shop.awaitsLookup && shop.requiresLocationConfirmation == true, "\(channel)")
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result.findings)
+            ticket.confirm(.whenReady)
+            #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+        }
+        let otherCity = SocialMapPlace(id: "other", name: title,
+                                       address: "4 View Rd, \(town), Downham, XO 91214",
+                                       latitude: 4, longitude: 1, coffeeCategory: true,
+                                       locality: "Downham", district: town)
+        let caption = try tiktok(["desc": line])
+        for matches in [[otherCity], [away, otherCity]] {
+            let reader = SocialDeviceReader(load: { _ in caption }, searchVenue: { _ in matches },
+                                            inspect: { _ in .init(framesDecoded: 2) })
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            let shop = try #require(result.findings.cafes.first)
+            #expect(shop.name == title && shop.city == town && shop.tag?.regionCode == "XO")
+            #expect(shop.directoryChecked == true && !shop.awaitsLookup && !shop.hasAddressToReview && shop.chosen == nil)
+        }
+        for message in ["We never went to \(title) in \(town), XO.", line + " Don't share this location.",
+                        line + " We went to a different cafe instead."] {
+            let input = try tiktok(["desc": message])
+            let reader = SocialDeviceReader(load: { _ in input }, searchVenue: { _ in [away] },
+                                            inspect: { _ in .init(framesDecoded: 2) })
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(result.findings.cafes.isEmpty, "\(message)")
+        }
+    }
+
+    @MainActor
+    @Test func aConflictingRegionForTheSameTownCannotConfirmAnEarlyListing() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let title = "Linen Star Cafe", town = "North Glen"
+        let original = "We visited \(title) in \(town), XZ."
+        let link = try #require(SocialPostLink(source))
+        let originalListing = SocialMapPlace(id: "first", name: title, address: "13 Rose Rd, \(town), XZ 12487",
+                                             latitude: 3, longitude: 9, coffeeCategory: true, locality: town)
+        for (extra, conflict) in [("Correction: we meant \(town), XY.", true),
+                                  ("We visited \(title) in \(town), XY.", true),
+                                  ("We visited Atlas \(title) in \(town), XY.", false),
+                                  ("Another stop in West \(town), XY.", false), ("We were there in May, XY.", false),
+                                  ("My favorite place in \(town), XZ.", false), ("Other notes: XY.", false)] {
+            for inCaption in [false, true] {
+                let post = try tiktok(["desc": inCaption ? original + " " + extra : original])
+                let items = inCaption ? [] : [SocialEvidence(kind: .frame, position: 4, text: extra)]
+                let reader = SocialDeviceReader(load: { _ in post }, searchVenue: { _ in [originalListing] },
+                                                inspect: { _ in .init(evidence: items, framesDecoded: 2) })
+                let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let final = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                var ticket = SocialTicket(owner: "guest", source: source, findings: first.findings)
+                if first.stage == .caption { ticket.media = .preview }
+                ticket.confirm(.whenReady)
+                if first.stage == .caption { ticket.finishPost(final.findings, rejected: final.rejected) }
+                if conflict {
+                    #expect(final.findings.cafes.map(\.name) == [title] && final.rejected.conflictingLocation, "\(extra)")
+                    #expect(ticket.findings.cafes.map(\.name) == [title], "\(extra)")
+                    #expect(final.findings.cafes.allSatisfy { $0.choices.isEmpty && $0.taggedMatch == nil }, "\(extra)")
+                    #expect(ticket.findings.cafes.allSatisfy { $0.choices.isEmpty && $0.chosen == nil }, "\(extra)")
+                    #expect(ticket.readyIDs(automatic: true).isEmpty)
+                } else {
+                    #expect(!final.rejected.conflictingLocation, "\(extra)")
+                }
+            }
+        }
+    }
+
     @Test func aRegionPrintedAfterAProseAddressOnlyFiltersTheLocalReview() throws {
         let name = "Copper Lark Coffee", town = "Alder Hollow", street = "68 Willow Road"
         let country = try #require(Locale.Region.isoRegions.map(\.identifier).first { $0.count == 2 && !$0.hasPrefix("X") })

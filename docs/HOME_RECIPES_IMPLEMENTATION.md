@@ -41,6 +41,17 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64), an ordinary written caption with a standalone
+recipe title and at least two distinct measured ingredients
+can also start its method on the final list row. The reader
+checks that the list still accounts for each measured portion
+before treating a transition as an instruction. A timer belongs
+to the step. An additional measured ingredient uses the same
+conflict checks as a separate direction. Ambiguous alternatives,
+unresolved amounts or multiple actions with a second dose can
+still require a manual check. Recovering a step this way does
+not authorize saving without review.
+
 In [build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63), the private reader can keep separate corrections
 for more than one recipe on the same line. If more than one
 preparation is plausible, check each one. Keep the original

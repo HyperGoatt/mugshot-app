@@ -49,6 +49,16 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64), a single complete visit can supply a region
+from the caption, speech, a subtitle or on-screen text. The
+reader compares it locally with directory results. It does
+not add the code or surrounding prose to a Maps request. A
+conflict can clear the suggested location on the private
+review row, including one shown before the video finished.
+An explicitly chosen address is preserved. Existing local
+fields carry the result. No new table, upload or tracking
+event is involved.
+
 In [build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63), a structured title can supply a warning or a
 measured recipe for review within 1,024 UTF-8 bytes. A longer
 label cannot extend the original 200-character place search

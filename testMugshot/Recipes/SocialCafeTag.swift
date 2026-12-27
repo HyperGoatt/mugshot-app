@@ -634,6 +634,7 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         if cityOnly == true, street.isEmpty {
             // A town on its own is weaker than a tagged storefront. Do not
             // accept the town as part of a street or a neighboring town.
+            if regionCode != nil, let town = place.locality, town.townKey != cafe.city.townKey { return false }
             return exact && place.coffeeCategory && place.hasLocality(cafe.city.placeWords) &&
                 (cafe.area.isEmpty || place.hasLocality(cafe.area.placeWords))
         }
@@ -1750,6 +1751,14 @@ extension SocialCafeTag {
             cafe.area = area
         }
         cafe.tag = Self(street: adjoiningStreet(name, evidence: evidence) ?? "", district: "", alternateName: nil, cityOnly: true)
+        if cafe.area.isEmpty, cafe.tag?.street.isEmpty == true {
+            // Require the complete visit within a single observation. Never
+            // attach a code on its own, or mix places across scenes.
+            let visits = blocks.compactMap { SocialVenueTimeline.regionalVisit($0, name: name, town: town) }
+            if let one = visits.first, visits.allSatisfy({ $0.tag?.regionCode == one.tag?.regionCode }) {
+                cafe.includeRegion(from: one)
+            }
+        }
         cafe.requiresLocationConfirmation = true
         return cafe
     }
