@@ -41,6 +41,17 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59),
+a continuous set of directions can identify an extra measured
+ingredient in a single serving. Require the same title and at least
+one matching amount, or two independent matching ingredients with
+their amounts. Every line must fit that serving. Keep the original
+method and require private review. Preserve the earlier ingredient
+list if someone starts editing, the read is interrupted or the
+directions may describe a separate preparation. When two complete
+versions disagree about a dose in a named recipe, keep the primary
+version and ask for review. A separate cafe can remain available.
+
 In [build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58),
 keep more units with the ingredient in French, Italian, Portuguese
 and Spanish, including drops and spoonfuls. Preserve an ambiguous number

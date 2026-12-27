@@ -49,6 +49,17 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59),
+inspect alternate caption fields only on the verified public post.
+Ignore records with conflicting post or creator identifiers.
+The reading can retain a decision to withhold a place or recipe
+even when the field itself was unsuitable for display. Check
+those decisions before a lookup and on the final read. Compare
+amounts for the same named preparation on the device. Keep
+discarded alternatives out of the draft, queue and directory.
+No new service, account, network destination or saved data field
+is required.
+
 In [build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58),
 the final pass can also send a named coffee business and town
 from a visit, photo, subtitle or transcript to Apple Maps.

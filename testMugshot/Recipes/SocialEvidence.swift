@@ -504,7 +504,8 @@ enum SocialReader {
                      cafes: fictionalVenue(text) || SocialCafeTag.hasPrivateAddress(caption, evidence: evidence))
     }
 
-    static func read(source: String, caption: String, supplemental: [SocialEvidence] = []) -> SocialFindings {
+    static func read(source: String, caption: String, supplemental: [SocialEvidence] = [],
+                     allowDirectionAdditions: Bool = false) -> SocialFindings {
         let originalCaption = caption
         let originalBlocks = supplemental
         let fits = supplemental.count <= SocialEvidence.blockLimit &&
@@ -528,7 +529,8 @@ enum SocialReader {
             let rejected = rejections(originalCaption, originalBlocks)
             rejected.apply(to: &result)
             result.recipes.removeAll(where: unrelatedProduct)
-            SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental, caption: caption)
+            SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental, caption: caption,
+                                              allowDirectionAdditions: allowDirectionAdditions && fits)
             // A label's net weight can be the only parseable quantity
             // in a post. A package can also appear inside a real recipe.
             if result.recipes.contains(where: { !$0.drink.hasMethod }) {

@@ -34,6 +34,12 @@ struct SocialPublicPost: Sendable {
     var accessibilityText: String?
     var additionalDescription: String?
     var missingDescription = false
+    /// A warning on this post survives even when its description cannot
+    /// safely contribute a name or an ingredient. Keep no discarded text.
+    var secondaryRejections = SocialReader.Rejections()
+    /// Conflicts are scoped to a named preparation on this post. They do
+    /// not invalidate a place tag or promote a second recipe.
+    var captionDoseConflicts = Set<String>()
     var taggedCafe: SocialCafe?
     var venueToCheck: SocialCafe?
     /// A town can qualify a name in this post. It is never a venue itself.
@@ -210,55 +216,134 @@ struct SocialPublicPost: Sendable {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// TikTok may supply the complete written description in contents.
-    /// Never concatenate conflicting variants, translations or quantities.
-    private static func writtenDescription(_ post: Object) throws -> String {
-        let primary = try caption(post["desc"])
-        guard let contents = post["contents"] as? [Object], (1...8).contains(contents.count) else { return primary }
-        let texts = Set(contents.compactMap { try? caption($0["desc"]) }.filter { !$0.isEmpty })
-        guard texts.count == 1, let full = texts.first else { return primary }
-        if primary.isEmpty { return full }
-        let suffix = primary.hasSuffix("…") ? 1 : (primary.hasSuffix("...") ? 3 : 0)
-        let prefix = primary.dropLast(suffix)
-        guard suffix > 0, prefix.count >= 4, full.count > primary.count, full.hasPrefix(prefix) else { return primary }
-        return full
+    private struct DescriptionChecks {
+        var dropped = false
+        var rejected = SocialReader.Rejections()
+        var captionDoseConflicts = Set<String>()
+
+        mutating func check(_ text: String) {
+            rejected = rejected.including(SocialReader.rejections(text, []))
+        }
     }
 
-    private static func altText(_ value: Any?, excluding caption: String, dropped: inout Bool) -> String? {
-        guard let value, !(value is NSNull) else { return nil }
-        guard let text = value as? String else { dropped = true; return nil }
-        guard text.utf8.count <= 2048 else { dropped = true; return nil }
-        guard !text.recipeTrim.isEmpty, text.recipeTrim != caption else { return nil }
-        guard !text.recipeContains(#"[<>]|:\s*//|\bwww\.|[\p{Cc}&&[^\r\n\t]]|[\u202a-\u202e\u2066-\u2069]"#)
-        else { dropped = true; return nil }
-        return text.recipeTrim
+    /// A plain description belongs to the enclosing post. A separately
+    /// attributed record must not contradict that verified binding.
+    private static func belongsToPost(_ fields: Object, post: Object) -> Bool {
+        func matches(_ claim: Any?, _ known: Any?) -> Bool {
+            guard let claim else { return true }
+            guard let id = claim as? String, !id.isEmpty, id.utf8.count <= 128 else { return false }
+            return id == known as? String
+        }
+        let author = post["author"] as? Object
+        guard ["id", "itemId", "item_id"].allSatisfy({ matches(fields[$0], post["id"]) }),
+              ["authorId", "author_id"].allSatisfy({ matches(fields[$0], author?["id"]) }),
+              fields["privateItem"] == nil || boolean(fields["privateItem"]) == false else { return false }
+        guard let raw = fields["author"] else { return true }
+        guard let byline = raw as? Object, byline["uniqueId"] != nil || byline["id"] != nil else { return false }
+        return matches(byline["uniqueId"], author?["uniqueId"]) && matches(byline["id"], author?["id"]) &&
+            (byline["privateAccount"] == nil || boolean(byline["privateAccount"]) == false)
+    }
+
+    /// Only complete a shortened caption when every distinct version on
+    /// this post is a copy or an explicitly truncated prefix of one text.
+    private static func writtenDescription(_ post: Object, checks: inout DescriptionChecks) throws -> String {
+        let primary = try caption(post["desc"])
+        if let raw = post["desc"], !(raw is NSNull || raw is String) { checks.dropped = true }
+        guard let raw = post["contents"], !(raw is NSNull) else { return primary }
+        // A post can split one description into runs around links, tags
+        // and mentions. Limit the number of independent alternatives,
+        // not the number of formatting runs in an ordinary caption.
+        guard let items = raw as? [Any], items.count <= 1024 else { checks.dropped = true; return primary }
+        func suffixLength(_ text: String) -> Int { text.hasSuffix("…") ? 1 : (text.hasSuffix("...") ? 3 : 0) }
+        let complete = !primary.isEmpty && suffixLength(primary) == 0
+        var budget = 8 * 8192
+        var texts = Set<String>()
+        for item in items {
+            guard let fields = item as? Object else { checks.dropped = true; continue }
+            guard let value = fields["desc"], !(value is NSNull), belongsToPost(fields, post: post) else { continue }
+            guard value is String, let text = try? caption(value) else { checks.dropped = true; continue }
+            guard !text.isEmpty, text != primary, !texts.contains(text) else { continue }
+            budget -= text.utf8.count
+            guard budget >= 0 else { checks.dropped = true; break }
+            if complete && primary.contains(text) { continue }
+            guard texts.count < 8 else { checks.dropped = true; break }
+            texts.insert(text)
+        }
+        if !primary.isEmpty { texts.insert(primary) }
+        guard let full = texts.max(by: { $0.count < $1.count }) else { return primary }
+        let compatible = texts.allSatisfy { text in
+            if text == full { return true }
+            let suffix = suffixLength(text)
+            let prefix = text.dropLast(suffix)
+            return suffix > 0 && prefix.count >= 4 && full.count > text.count && full.hasPrefix(prefix)
+        }
+        if compatible && !checks.dropped { return full }
+        // Alternate languages and conflicting doses are never combined.
+        // A valid primary remains authoritative. A missing or shortened
+        // primary with no unique completion must not look complete.
+        for text in texts where text != primary { checks.check(text) }
+        if primary.isEmpty || suffixLength(primary) > 0 {
+            checks.dropped = true
+        } else if !checks.dropped {
+            let others = texts.filter { $0 != primary && suffixLength($0) == 0 }
+            checks.captionDoseConflicts = SocialRecipeDrafts.captionDoseConflicts(primary, variants: others)
+        }
+        return primary
+    }
+
+    private static func altText(_ owner: Object, keys: [String] = ["altText", "alt_text"],
+                                excluding copies: [String], checks: inout DescriptionChecks) -> String? {
+        var texts = Set<String>()
+        var invalid = false
+        for key in keys {
+            guard let value = owner[key], !(value is NSNull) else { continue }
+            guard let raw = value as? String, raw.utf8.count <= 2048 else { invalid = true; continue }
+            let text = raw.recipeTrim
+            if text.isEmpty || copies.contains(text) { continue }
+            guard !raw.recipeContains(#"[<>]|:\s*//|\bwww\.|[\p{Cc}&&[^\r\n\t]]|[\u202a-\u202e\u2066-\u2069]"#)
+            else {
+                // A link or markup cannot supply an ingredient. An
+                // accompanying warning can still rule one out.
+                checks.check(text)
+                invalid = true
+                continue
+            }
+            texts.insert(text)
+        }
+        guard !invalid, texts.count <= 1 else {
+            checks.dropped = true
+            for text in texts { checks.check(text) }
+            return nil
+        }
+        return texts.first
     }
 
     /// Only the directly labeled description on this image can fill this
     /// slot. Never search arbitrary fields or use another image's text.
     private static func slideDescriptions(_ images: ArraySlice<Any>, title: String, description: String,
-                                          caption: String, dropped: inout Bool) -> [String?] {
+                                          caption: String, checks: inout DescriptionChecks) -> [String?] {
         var remaining = 8192
         return images.map { image in
-            guard let fields = image as? Object else { return nil }
-            var result: String?
-            for key in ["altText", "alt_text"] {
-                guard let value = fields[key], !(value is NSNull) else { continue }
-                guard let raw = value as? String, raw.utf8.count <= 2048 else { dropped = true; return nil }
-                // Either spelling may be a copy of the album caption.
-                // The other field can still be specific to this slide.
-                let trimmed = raw.recipeTrim
-                if trimmed.isEmpty || trimmed == title || trimmed == caption || trimmed == description { continue }
-                guard let text = altText(raw, excluding: caption, dropped: &dropped) else { return nil }
-                guard result == nil || text == result, text.utf8.count <= remaining else {
-                    dropped = true
-                    return nil
-                }
-                result = text
+            guard let fields = image as? Object,
+                  let text = altText(fields, excluding: [title, description, caption], checks: &checks) else { return nil }
+            guard text.utf8.count <= remaining else {
+                checks.dropped = true
+                checks.check(text)
+                return nil
             }
-            remaining -= result?.utf8.count ?? 0
-            return result
+            remaining -= text.utf8.count
+            return text
         }
+    }
+
+    /// The platform-specific category wins when present. Null and blank
+    /// labels should not hide an explicit category on the same place.
+    private static func locationFields(_ raw: Any?, primary: String) -> Object? {
+        guard var fields = raw as? Object else { return nil }
+        if fields[primary] is NSNull || (fields[primary] as? String)?.recipeTrim.isEmpty == true {
+            fields[primary] = nil
+        }
+        return fields
     }
 
     private static func tikTok(_ root: Object, page: SocialPostLink, requested: SocialPostLink) throws -> Self {
@@ -276,11 +361,13 @@ struct SocialPublicPost: Sendable {
               }),
               let credit = SocialPreviewCredit(request: requested, original: requested.url.absoluteString, resolved: page.identity)
         else { throw RecipeImportError.unsupported }
-        let description = try writtenDescription(post)
-        let poi = post["poi"] as? Object
+        var checks = DescriptionChecks()
+        let description = try writtenDescription(post, checks: &checks)
+        let poi = locationFields(post["poi"], primary: "ttTypeNameTiny")
+        let type = poi?["ttTypeNameTiny"] ?? poi?["category"]
         let cafe = SocialCafeTag.read(poi, caption: description)
-        let city = SocialCafeTag.town(poi, type: poi?["ttTypeNameTiny"])
-        let incompatible = SocialCafeTag.incompatibleName(poi, type: poi?["ttTypeNameTiny"])
+        let city = SocialCafeTag.town(poi, type: type)
+        let incompatible = SocialCafeTag.incompatibleName(poi, type: type)
         let venue = cafe == nil && city == nil ? SocialCafeTag.venueToCheck(poi, caption: description) : nil
         if page.url.path.contains("/photo/") {
             guard let album = post["imagePost"] as? Object, let images = album["images"] as? [Any],
@@ -295,13 +382,20 @@ struct SocialPublicPost: Sendable {
             let title = try caption(album["title"])
             let text = [title, description].filter { !$0.isEmpty }.joined(separator: "\n")
             guard title.count <= 240, text.utf8.count <= 8192 else { throw RecipeImportError.tooLarge }
-            var dropped = false
+            // Whole-album descriptions cannot be attributed to a slide.
+            // Honor an explicit warning without inventing a slide number.
+            for owner in [post, album] {
+                if let detail = altText(owner, excluding: [title, description, text], checks: &checks) {
+                    checks.check(detail)
+                }
+            }
             let altTexts = slideDescriptions(slides, title: title, description: description, caption: text,
-                                             dropped: &dropped)
+                                             checks: &checks)
             return Self(page: page, credit: credit, caption: text, movie: nil,
                         album: Album(pages: pages, truncated: images.count > pages.count, altTexts: altTexts),
-                        missingDescription: dropped, taggedCafe: cafe, venueToCheck: venue, taggedCity: city,
-                        nonCafeTag: incompatible)
+                        missingDescription: checks.dropped, secondaryRejections: checks.rejected,
+                        captionDoseConflicts: checks.captionDoseConflicts,
+                        taggedCafe: cafe, venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
         }
         guard post["imagePost"] == nil, let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
@@ -313,25 +407,28 @@ struct SocialPublicPost: Sendable {
         // independently bounded track from the same verified public clip.
         let tracks = duration == nil ? [] : timedTracks(video, language: language)
         let cover = [video["originCover"], video["cover"]].compactMap { ($0 as? String).flatMap(photoURL) }.first
-        var dropped = false
-        let clipDetails = altText(video["altText"], excluding: description, dropped: &dropped)
-        let postDetails = altText(post["altText"], excluding: description, dropped: &dropped)
+        let clipDetails = altText(video, excluding: [description], checks: &checks)
+        let postDetails = altText(post, excluding: [description], checks: &checks)
         return Self(page: page, credit: credit, caption: description, movie: files.first,
                     subtitles: tracks.first?.url, subtitleAlternate: tracks.dropFirst().first?.url,
                     movieAlternate: files.dropFirst().first, duration: duration,
                     languageHint: tracks.first?.spokenLanguage ?? language, cover: cover,
                     accessibilityText: clipDetails ?? postDetails,
                     additionalDescription: clipDetails != nil && postDetails != clipDetails ? postDetails : nil,
-                    missingDescription: dropped,
+                    missingDescription: checks.dropped, secondaryRejections: checks.rejected,
+                    captionDoseConflicts: checks.captionDoseConflicts,
                     taggedCafe: cafe, venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
     }
 
     private static func instagramMedia(in root: Object, code: String) -> Object? {
-        func entries(_ value: Object) -> [[Any]] { value["require"] as? [[Any]] ?? [] }
-        for top in entries(root).prefix(100) {
+        // Bound the original array before skipping unrelated values. A
+        // non-array neighbor must not hide an earlier gated match.
+        func entries(_ value: Object) -> [Any] { value["require"] as? [Any] ?? [] }
+        for case let top as [Any] in entries(root).prefix(100) {
             guard let fields = top.last as? [Any], let container = fields.first as? Object,
                   let box = container["__bbox"] as? Object else { continue }
-            for entry in entries(box).prefix(300) where entry.first as? String == "RelayPrefetchedStreamCache" {
+            for case let entry as [Any] in entries(box).prefix(300)
+                where entry.first as? String == "RelayPrefetchedStreamCache" {
                 guard let payload = entry.last as? [Any] else { continue }
                 for part in payload.prefix(8) {
                     guard let chunk = part as? Object, let section = chunk["__bbox"] as? Object,
@@ -367,16 +464,17 @@ struct SocialPublicPost: Sendable {
             guard let address = (option as? Object)?["url"] as? String else { return nil }
             return coverURL(address, for: .instagram)
         }.first
-        var dropped = false
-        let details = altText(post["accessibility_caption"], excluding: description, dropped: &dropped)
+        var checks = DescriptionChecks()
+        let details = altText(post, keys: ["accessibility_caption"], excluding: [description], checks: &checks)
         var result = Self(page: page, credit: credit, caption: description, movie: files.first,
                           movieAlternate: files.dropFirst().first, duration: duration,
                           languageHint: localeHint(post["video_subtitles_language"]), cover: cover,
-                          accessibilityText: details, missingDescription: dropped)
+                          accessibilityText: details, missingDescription: checks.dropped,
+                          secondaryRejections: checks.rejected)
         if eligible, let subtitle = post["video_subtitles_uri"] as? String {
             result.subtitles = movieURL(subtitle, for: .instagram)
         }
-        let location = post["location"] as? Object
+        let location = locationFields(post["location"], primary: "category_name")
         result.taggedCity = SocialCafeTag.town(location, type: location?["category_name"] ?? location?["category"])
         result.nonCafeTag = SocialCafeTag.incompatibleName(location, type: location?["category_name"])
         if let venue = SocialCafeTag.instagram(location, caption: description) {

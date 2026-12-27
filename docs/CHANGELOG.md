@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Check alternate descriptions and spoken additions
+
+- [Build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59)
+  can complete a shortened TikTok caption from matching versions and
+  read more image and video descriptions. A location can still have a
+  useful category when the platform leaves its first field blank.
+- A complete account of making a drink can add a measured ingredient
+  to the written list for private review. Retain the original method.
+  Keep conflicting caption amounts out of quick confirmation.
+- The direct reader remains in the private pilot.
+
 ## 2026-12-26 — Keep cafe visits and drink amounts in context
 
 - [Build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58)

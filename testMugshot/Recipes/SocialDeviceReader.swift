@@ -380,8 +380,14 @@ actor SocialDeviceReader {
         try check()
         let extra = observations.blocks
         let rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
+        // A published timed track may contain a correction missing from
+        // both the caption and local speech recognition. Only use a finished
+        // reading to expand a serving. A partial one can still dispute it.
+        let missedTrack = post.subtitles != nil && observations.subtitles.isEmpty
+        let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack
         var findings = self.findings(post, source: source, evidence: extra,
-                                     allowStreetRefinement: !observations.truncated)
+                                     allowStreetRefinement: !observations.truncated,
+                                     allowDirectionAdditions: useful && !partial)
         if findings.isEmpty && !observations.subtitles.isEmpty && !observations.audio.isEmpty {
             // A machine translation can obscure the original narration.
             let local = SocialPostEvidence(caption: post.caption, media: result.evidence, cues: [])
@@ -395,10 +401,6 @@ actor SocialDeviceReader {
         findings = try await resolveVenues(directory, in: findings, post: post, written: written, observations: observations,
                                             rejected: rejected, preview: earlyStops, named: namedPreview,
                                             owner: owner, inbox: inbox, progress: progress, check: check)
-        // A published timed track may contain a correction missing from
-        // both the caption and local speech recognition.
-        let missedTrack = post.subtitles != nil && observations.subtitles.isEmpty
-        let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack
         findings.incomplete = findings.incomplete || partial
         var signs = [String: String]()
         for place in findings.cafes {
@@ -854,8 +856,9 @@ actor SocialDeviceReader {
         // had a chance to supply a conflicting location. A verified
         // description can stand in for an unavailable image.
         let completePages = !album.truncated && !post.missingDescription && covered.count == pages.count
+        let completePictures = completePages && !filledGap && checked == pages.count && descriptions.isEmpty
         var found = findings(post, source: source, evidence: evidence, supporting: descriptions,
-                             allowStreetRefinement: completePages)
+                             allowStreetRefinement: completePages, allowDirectionAdditions: completePictures)
         rejected.apply(to: &found)
         if !rejected.cafes && (!details.isEmpty || !SocialCafeTag.explicitStores(in: post.caption).isEmpty) {
             // A photo sequence may be a tour or have both a drink and a
@@ -907,7 +910,7 @@ actor SocialDeviceReader {
             }
         }
         let all = SocialReader.rejections(post.caption, page + hostDetails + evidence)
-        return all.including(senderRejections).including(.init(cafes: post.missingDescription))
+        return all.including(post.secondaryRejections).including(senderRejections).including(.init(cafes: post.missingDescription))
     }
 
     // Comparing on a copy retains disagreements without replacing a
@@ -1209,7 +1212,8 @@ actor SocialDeviceReader {
     }
 
     private func findings(_ post: SocialPublicPost, source: String, evidence: [SocialEvidence],
-                          supporting: [SocialEvidence] = [], allowStreetRefinement: Bool = true) -> SocialFindings {
+                          supporting: [SocialEvidence] = [], allowStreetRefinement: Bool = true,
+                          allowDirectionAdditions: Bool = false) -> SocialFindings {
         let offered = offeredDetails(post)
         let details = offered + supporting
         let combined = details + evidence
@@ -1219,7 +1223,11 @@ actor SocialDeviceReader {
         let album = hasPages && !details.isEmpty
         // A plain caption can contain a pin even after its tag was removed.
         let rejected = rejections(post, evidence: evidence + supporting)
-        var result = SocialReader.read(source: source, caption: post.caption, supplemental: album ? evidence : combined)
+        // A host thumbnail, note, or unrelated album caption is not a
+        // second observation of the quantities on the requested post.
+        let canExpand = allowDirectionAdditions && details.isEmpty && host?.incomplete != true
+        var result = SocialReader.read(source: source, caption: post.caption, supplemental: album ? evidence : combined,
+                                       allowDirectionAdditions: canExpand)
         // Do not assemble one fallback drink from different descriptions.
         // A separate recipe in each description can still be recovered.
         let separatePages = result.isEmpty && supporting.count > 1
@@ -1285,7 +1293,15 @@ actor SocialDeviceReader {
         result.cafes.removeAll { !post.permitsCafe($0.name) }
         result.incomplete = result.incomplete || post.missingDescription
         result.credit = post.credit
-        for index in result.recipes.indices { result.recipes[index].creator = post.credit.handle }
+        for index in result.recipes.indices {
+            result.recipes[index].creator = post.credit.handle
+            guard !post.captionDoseConflicts.isEmpty else { continue }
+            let parts = [result.recipes[index].drink] + result.recipes[index].components
+            guard parts.contains(where: { post.captionDoseConflicts.contains($0.name.placeWords) }) else { continue }
+            result.recipes[index].warn("Two versions of the caption give different amounts. Check the recipe before saving.")
+            result.captionRecipe = nil
+            result.draftSource = nil
+        }
         return result
     }
 

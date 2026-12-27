@@ -328,6 +328,49 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Reading alternate descriptions in build 59
+
+**What belongs to this post.** TikTok can split one caption into many
+text runs. Repeated words, blank entries and runs already present in
+the complete caption do not consume the eight available alternate
+versions. A unique longer version can complete an explicitly shortened
+caption. A claim about a different author or post cannot complete it.
+Keep a full original when translations differ and never combine their
+ingredient lists. Check conflicting doses for the same preparation
+and serving size. A conflict requires review.
+
+Keep a visual description with its own video, cover or slide. A
+description that contains a link cannot add a location or ingredient.
+A warning in that text can still withhold a result. If a description
+is too large, malformed or ambiguous, keep the read incomplete and
+withhold inferred place searches. A blank category on a location
+can fall back to another category on the same tag.
+
+**Directions.** A complete reading can recover measured additions to
+a single written serving from its directions. Require shared measures
+or a matching title with a shared measure. Do not transfer ingredients
+between separate preparations, change the written instructions or offer
+the expanded drink for automatic saving. An interrupted read cannot
+authorize additions. These changes use the existing private review
+flow and require no new network destination or persistent media.
+
+**Verification.** An earlier candidate lost a location when a complete
+caption had more than eight formatting runs. The corrected candidate
+passed 967 tests in 21 iOS Simulator suites. The new cases include a
+late privacy request, a shortened caption with competing completions
+and different doses after many empty fields. A fresh URL-only
+Simulator share of the failed post yielded a place in 5.8 seconds.
+After 56.4 seconds, the matching sign and different neighborhood
+labels were visible for review. No address was selected. The test
+used an isolated guest with no paired Mac reader and left no movie.
+
+In an isolated replay of generated posts, the reader recovered all
+96 supported additions and 102 controls kept their previous behavior.
+The separate 48-post
+challenge still included missed information and one unrelated
+suggestion. Compact decimal doses remain a reason to check the source.
+These checks do not establish iPhone acceptance or broad coverage.
+
 ### Checking visits and amounts in build 58
 
 **Coffee stops.** On the final read, look for a named coffee business

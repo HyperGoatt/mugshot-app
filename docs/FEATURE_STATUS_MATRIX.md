@@ -8,6 +8,7 @@ last_verified: 2026-12-26
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
+| Alternate descriptions and directions | [Build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59) compares compatible caption versions and can include a missing measured ingredient in a draft for review. | A contradiction, interrupted read, different serving or uncertain title can leave only the written list. Check the original, including the directions. |
 | Visits and measurements | [Build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58) checks for coffee stops along a route and compares measurements across the post. | A missing town can leave a name without an address. Ambiguous units, extra amounts and instructions for a separate batch can require review. |
 | Later ingredients and competing branches | [Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57) checks a list against the written drink and ranks matching towns for address review. | Captions may omit the branch or mix several servings. Verify the address, recipe and any linked preparation. |
 | Portions and preparations | [Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56) checks a drink against a separate preparation and keeps uncertain amounts out of quick confirmation. | An unfamiliar heading, missing card or unclear batch reference can still leave an incomplete drink. Confirm amounts and links in review. |

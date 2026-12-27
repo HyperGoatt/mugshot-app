@@ -4354,3 +4354,94 @@ extension SocialRecipeDraftTests {
     }
 }
 #endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func extraMeasuredDirectionsStayWithTheirServingForReviewOnly() throws {
+        let link = "https://www.instagram.com/reel/BreezyGlass/"
+        let request = try #require(SocialPostLink(link))
+        let credit = try #require(SocialPreviewCredit(request: request, original: link,
+            resolved: "https://www.instagram.com/sunrise/reel/BreezyGlass"))
+        let caption = "Peach tea\n120 ml black tea\n5 ml lime juice\nShake over ice."
+        func read(_ evidence: [SocialEvidence]) -> SocialFindings {
+            var result = SocialReader.read(source: link, caption: caption, supplemental: evidence, allowDirectionAdditions: true)
+            result.credit = credit
+            return result
+        }
+        var early = read([])
+        early.awaitingMedia = true
+        let initial = SocialTicket(owner: "guest", source: link, findings: early)
+        let original = try #require(early.recipes.first?.drink)
+        try #require(original.items.map(\.amount) == [120, 5])
+        let reads: [[SocialEvidence]] = [
+            [.init(kind: .speech, position: 1, text: "Peach tea. Pour 120 ml black tea. Stir in 12 ml peach syrup.")],
+            [.init(kind: .frame, position: 2, text: "PEACH TEA"),
+             .init(kind: .speech, position: 4, text: "Add 5 ml lime juice and 12 ml peach syrup.")],
+            [.init(kind: .speech, position: 2, text: "Combine 120 ml black tea, 5 ml lime juice and 12 ml peach syrup.")],
+            [.init(kind: .frame, position: 1, text: "Add 120 ml black tea and 5 ml lime juice."),
+             .init(kind: .frame, position: 5, text: "Add 12 ml peach syrup.")]
+        ]
+        for evidence in reads {
+            var partial = early
+            SocialRecipeDrafts.checkReadings(in: &partial, evidence: evidence, caption: caption, allowDirectionAdditions: false)
+            #expect(partial.recipes.first?.drink.items == original.items)
+            let result = read(evidence)
+            var live = initial
+            live.checkVideo(.init(findings: result, stage: .video), against: initial)
+            var saved = initial
+            saved.saveWhenReady(continuing: initial)
+            saved.finishPost(result)
+            for var item in [SocialTicket(owner: "guest", source: link, findings: result), live, saved] {
+                let drink = try #require(item.findings.recipes.first?.drink)
+                #expect(drink.items.map(\.quantity) == ["120 ml", "5 ml", "12 ml"])
+                #expect(drink.items.last?.name == "peach syrup")
+                #expect(drink.steps == original.steps)
+                #expect(item.draftForConfirmation == nil && item.captionForConfirmation == nil)
+                item.confirm(.whenReady)
+                item.minimize()
+                #expect(item.valid && item.readyIDs(automatic: true).isEmpty)
+            }
+            var edited = initial
+            edited.findings.recipes[0].drink.items[0].amount = 105
+            edited.checkVideo(.init(findings: result, stage: .video), against: initial)
+            #expect(edited.findings.recipes.first?.drink.items.map(\.amount) == [105, 5])
+        }
+    }
+
+    @Test func extraMeasuresNeedOneContinuousUncontestedServing() throws {
+        let caption = "Peach tea\n120 ml black tea\n5 ml lime juice\nShake over ice."
+        let anchor = "Peach tea. Pour 120 ml black tea. "
+        for text in ["Add 12 ml peach syrup.", "Pour 120 ml black tea. Add 12 ml peach syrup.",
+                     "Lemon tea. Pour 120 ml black tea. Add 12 ml peach syrup.",
+                     anchor + "Add 5 ml lime juice.", anchor + "Add 4 ml lime juice. Add 12 ml peach syrup.",
+                     anchor + "Add 12 ml peach syrup or 8 ml nectar.", anchor + "Add 4 ml lime-juice.",
+                     anchor + "Add 5 ml fresh lime juice.", anchor + "Add 1,000 ml peach syrup.",
+                     anchor + "Add 12 ml peach syrup. Add 8 ml peach-syrup.",
+                     anchor + "Add 12 ml peach syrup. Use 16 ml peach syrup.",
+                     anchor + "For a second glass, add 12 ml peach syrup.",
+                     anchor + "Add 12 ml peach syrup to the topping.", anchor + "Add 12 ml peach body cream.",
+                     anchor + "Add 12 ml peach syrup. Set aside for later."] {
+            let checked = SocialReader.read(source: short, caption: caption, supplemental: [
+                .init(kind: .speech, position: 1, text: text)
+            ], allowDirectionAdditions: true)
+            #expect(checked.recipes.first?.drink.items.map(\.amount) == [120, 5], "\(text)")
+        }
+        for limit in ["Double the recipe.", "Add only the listed ingredients.", "Stir in just the ingredients above."] {
+            let qualified = SocialReader.read(source: short, caption: caption + "\n" + limit, supplemental: [
+                .init(kind: .speech, position: 1, text: anchor + "Add 12 ml peach syrup.")
+            ], allowDirectionAdditions: true)
+            #expect(qualified.recipes.first?.drink.items.map(\.amount) == [120, 5], "\(limit)")
+        }
+        let inline = SocialReader.read(source: short,
+            caption: "Peach tea\nCombine 120 ml black tea and 5 ml lime juice. Shake over ice.", supplemental: [
+                .init(kind: .speech, position: 1, text: anchor + "Add 12 ml peach syrup.")
+            ], allowDirectionAdditions: true)
+        #expect(inline.recipes.first?.drink.items.map(\.amount) == [120, 5, 12])
+        let distant = SocialReader.read(source: short, caption: caption, supplemental: [
+            .init(kind: .frame, position: 1, text: "Peach tea"),
+            .init(kind: .speech, position: 40, text: "Pour 120 ml black tea. Add 12 ml peach syrup.")
+        ], allowDirectionAdditions: true)
+        #expect(distant.recipes.first?.drink.items.map(\.amount) == [120, 5])
+    }
+}
+#endif

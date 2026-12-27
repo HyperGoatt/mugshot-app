@@ -525,7 +525,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 // Match the live sheet. A different measurement or method
                 // must not silently replace what was shown before leaving.
                 if reviewed.isEmpty, excluded.isEmpty, confirmed.isEmpty, completed.isEmpty,
-                   let expanded = recipe.addingDetails(from: next, earlierCard: earlier) {
+                   let expanded = recipe.addingDetails(from: next, earlierCard: earlier, allowExtraMeasures: !result.incomplete) {
                     result.recipes[index] = expanded
                     result.captionRecipe = nil
                     result.incomplete = true
@@ -653,8 +653,10 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 findings.incomplete = true
                 continue
             }
+            let complete = !result.incomplete &&
+                (checked.stage == .video || checked.stage == .frames || checked.stage == .photos)
             if !keepRecipeCard, !excluded.contains(recipe.id),
-               let expanded = recipe.addingDetails(from: next, earlierCard: earlier) {
+               let expanded = recipe.addingDetails(from: next, earlierCard: earlier, allowExtraMeasures: complete) {
                 findings.recipes[index] = expanded
                 findings.captionRecipe = nil
                 findings.incomplete = true
@@ -1017,7 +1019,8 @@ extension RecipeImport {
     /// A later recipe can explain how to make a measured serving already
     /// on screen. Only add evidence to a pristine, unchanged serving.
     /// Never substitute a prior amount, relink a saved version or rebind an editor.
-    fileprivate func addingDetails(from next: RecipeImport, earlierCard: [RecipePortion]?) -> RecipeImport? {
+    fileprivate func addingDetails(from next: RecipeImport, earlierCard: [RecipePortion]?,
+                                   allowExtraMeasures: Bool) -> RecipeImport? {
         guard !asComponent, !next.asComponent, components.isEmpty,
               source == next.source, creator == next.creator, pendingText == nil, next.pendingText == nil,
               next.hasMeasuredParts, next.components.allSatisfy(\.included),
@@ -1044,7 +1047,7 @@ extension RecipeImport {
                 expanded.warn("Check the ingredients on screen and the amounts in the directions.")
                 return expanded
             }
-            guard next.warnings.contains(SocialRecipeDrafts.additionalMeasureWarning),
+            guard allowExtraMeasures, next.warnings.contains(SocialRecipeDrafts.additionalMeasureWarning),
                   serving.items.count > drink.items.count, serving.items.count <= 32 else { return nil }
             let extra = serving.items.dropFirst(drink.items.count)
             guard extra.allSatisfy({ $0.amount != nil && !$0.unit.isEmpty && $0.componentID == nil && $0.savedVersionID == nil }),
