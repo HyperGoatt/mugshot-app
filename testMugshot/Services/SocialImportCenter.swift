@@ -10,7 +10,8 @@ final class SocialImportCenter: ObservableObject {
     typealias Sync = @MainActor (Cafe, UUID) async throws -> Void
     typealias ReadMovie = (URL, Bool) async throws -> SocialMovieReader.Result
     typealias ReadPreview = @MainActor (SocialPostLink) async throws -> SocialFindings
-    typealias ReadPost = @MainActor (SocialTicket, RecipeInbox, TimeInterval, SocialDeviceReader.Progress?) async throws -> SocialTicket?
+    typealias ReadResult = (ticket: SocialTicket, rejected: SocialReader.Rejections)
+    typealias ReadPost = @MainActor (SocialTicket, RecipeInbox, TimeInterval, SocialDeviceReader.Progress?) async throws -> ReadResult?
 
     static let shared: SocialImportCenter = {
         let inbox = RecipeInboxCoordinator.shared.socialInbox
@@ -50,7 +51,9 @@ final class SocialImportCenter: ObservableObject {
          sync: @escaping Sync = SocialCafeSync.submit, readMovie: @escaping ReadMovie = SocialMovieReader.read,
          readPreview: @escaping ReadPreview = SocialPreviewReader.read,
          readPost: @escaping ReadPost = { ticket, inbox, wait, progress in
-             try await SocialPostRequest(ticket, inbox: inbox)?.resolve(ticket, wait: wait, progress: progress)?.ticket
+             guard let result = try await SocialPostRequest(ticket, inbox: inbox)?
+                 .resolve(ticket, wait: wait, progress: progress) else { return nil }
+             return (result.ticket, result.reading?.rejected ?? .init())
          }, analysis: SocialAnalysisClient = .configured) {
         self.inbox = inbox
         self.store = store ?? .shared
@@ -200,16 +203,18 @@ final class SocialImportCenter: ObservableObject {
                     if ticket.checkingConfirmedRecipe {
                         let checked = try await optionalRead { try await readPost(ticket, inbox, 25, progress) }
                         guard current() else { return }
-                        if let checked { ticket = checked }
+                        if let checked { ticket = checked.ticket }
                         else { ticket.finishConfirmedVideo(nil) }
                         ticket = try inbox.replaceSocial(ticket)
                     } else if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
+                        var rejected = SocialReader.Rejections()
                         if ticket.readOnDevice == true {
                             do {
                                 guard let verified = try await readPost(ticket, inbox, 40, progress) else {
                                     throw RecipeImportError.unavailable
                                 }
-                                ticket = verified
+                                ticket = verified.ticket
+                                rejected = verified.rejected
                             } catch {
                                 guard current() else { return }
                                 if SocialTicket.isReadCancellation(error) { continue }
@@ -219,7 +224,7 @@ final class SocialImportCenter: ObservableObject {
                                 if ticket.waitingForConnection { interrupted.insert(ticket.id) }
                             }
                         } else if let verified = try await optionalRead({ try await readPost(ticket, inbox, 40, nil) }) {
-                            ticket = verified
+                            ticket = verified.ticket
                         } else {
                             guard current() else { return }
                             let result = try await optionalRead { try await readPreview(link) }
@@ -227,7 +232,7 @@ final class SocialImportCenter: ObservableObject {
                             ticket.finishPreview(result)
                         }
                         guard current() else { return }
-                        let saved = try inbox.replaceSocial(ticket)
+                        let saved = try inbox.replaceSocial(ticket, rejected: rejected)
                         if saved.id != ticket.id {
                             tickets.removeAll { $0.id == ticket.id }
                             // The other link can now have stricter warnings

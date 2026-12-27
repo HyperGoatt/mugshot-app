@@ -198,12 +198,53 @@ struct SocialPostHTTP {
             guard values.count == 6 else { return [] }
             let start = values[0] * 60_000 + values[1] * 1000 + values[2]
             let end = values[3] * 60_000 + values[4] * 1000 + values[5]
-            let line = spokenText(in: rows.joined(separator: " "))
-                .replacingOccurrences(of: #"</?(?:b|i|u|c(?:\.[\w-]+)*)>"#, with: "", options: .regularExpression)
-                .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+            let spoken = spokenText(in: rows.joined(separator: " "))
+            guard let line = spokenLine(spoken, start: start, end: end) else { return [] }
             result.append(.init(text: line, startTime: start, endTime: end))
         }
         return result
+    }
+
+    private static let wordTime = try? NSRegularExpression(
+        pattern: #"<(?:00:)?([0-5][0-9]):([0-5][0-9])\.([0-9]{3})>"#)
+
+    /// A word clock can mark a visible boundary, never supply one. Parse it
+    /// before removing styling so markup cannot manufacture a valid clock.
+    private static func spokenLine(_ text: String, start: Int, end: Int) -> String? {
+        func plain(_ part: String) -> String {
+            part.replacingOccurrences(of: #"</?(?:b|i|u|c(?:\.[\w-]+)*)>"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+        }
+        let raw = text as NSString
+        guard text.contains("<"), let times = wordTime?.matches(in: text, range: NSRange(location: 0, length: raw.length)),
+              !times.isEmpty else { return plain(text) }
+        var pieces = [String]()
+        var cursor = 0
+        var previous = start
+        for time in times {
+            let values = (1...3).compactMap { Int(raw.substring(with: time.range(at: $0))) }
+            guard values.count == 3 else { return nil }
+            let value = values[0] * 60_000 + values[1] * 1000 + values[2]
+            guard previous < value, value < end else { return nil }
+            previous = value
+            pieces.append(plain(raw.substring(with: NSRange(location: cursor, length: time.range.location - cursor))))
+            cursor = NSMaxRange(time.range)
+        }
+        pieces.append(plain(raw.substring(from: cursor)))
+        var line = pieces[0]
+        for index in times.indices {
+            let left = pieces[index]
+            let right = pieces[index + 1]
+            guard left.contains(where: { $0.isLetter || $0.isNumber }),
+                  right.contains(where: { $0.isLetter || $0.isNumber }),
+                  left.last?.isWhitespace == true || right.first?.isWhitespace == true,
+                  !(left.recipeTrim.recipeContains(#"\p{N}\h*[.,/⁄+-]?$"#) &&
+                    right.recipeTrim.recipeContains(#"^[.,/⁄+-]?\h*\p{N}"#)) else { return nil }
+            // The shared byte limits run before whitespace normalization.
+            // Charge every ASCII marker at its original width.
+            line += String(repeating: " ", count: times[index].range.length) + right
+        }
+        return line
     }
 
     /// Only unwrap annotations that span the entire cue. The speaker label

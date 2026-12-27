@@ -7,6 +7,96 @@ import Testing
 struct SocialEvidenceTests {
     private let source = "https://www.tiktok.com/@example/video/000123"
 
+    @Test func openingOffersNameOneDrinkWithoutChangingMethods() throws {
+        let name = "Spring Apple Chai"
+        let rows = ["Add 2 tsp honey", "Pour in 110 ml oat milk", "Add 80 ml tea", "Stir to combine."]
+        for title in [[], [name]] {
+            let pictures = (title + rows).enumerated().map {
+                SocialEvidence(kind: .slide, position: 1 + $0.offset, text: $0.element)
+            }
+            for note in ["Craving a \(name)?", "Enjoy your \(name).", "Make my \(name)!"] {
+                let result = SocialReader.read(source: source, caption: note, supplemental: pictures)
+                let drink = try #require(result.recipes.first, "\(note)")
+                #expect(drink.drink.name == name && drink.drink.items.map(\.amount) == [2, 110, 80])
+                #expect(drink.drink.steps == rows)
+            }
+        }
+        let cards = ([name] + rows).enumerated().map {
+            SocialEvidence(kind: .slide, position: 1 + $0.offset, text: $0.element)
+        }
+        for note in ["Sip your Twilight Latte.", "Pour the Twilight Latte. Back tomorrow!"] {
+            let result = SocialReader.read(source: source, caption: note, supplemental: cards)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(note)")
+        }
+    }
+
+    @Test func aProductSharingTheRecipeTitleStillNeedsALook() throws {
+        let name = "Lemon Twist Tea"
+        let portions = ["Add 20 ml lemon syrup", "Pour in 110 ml oat milk", "Add 80 ml tea"]
+        let pictures = ([name] + portions + ["Stir to combine."]).enumerated().map {
+            SocialEvidence(kind: .slide, position: 1 + $0.offset, text: $0.element)
+        }
+        for note in ["Our \(name) candle is back!", "These are \(name) soaps.",
+                     "New \(name) scented body lotion", "\(name) is a perfume."] {
+            let result = SocialReader.read(source: source, caption: note, supplemental: pictures)
+            let drink = try #require(result.recipes.first)
+            #expect(drink.drink.name == name && drink.drink.items.map(\.amount) == [20, 110, 80])
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+        for note in ["\(name)\nMy candle is on the counter.", "Try the Lemon Tea candle.",
+                     "Sip your \(name). Candle light optional.", "No ads. I got a soap dispenser."] {
+            let result = SocialReader.read(source: source, caption: note, supplemental: pictures)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation != nil, "\(note)")
+        }
+    }
+
+    @Test func reviewFlagsBareUnitsWithoutInventingAQuantity() throws {
+        for unit in ["tsp", "shots", "G", "ml", "fl oz", "tbsp.", "tablespoons", "tazas"] {
+            var item = RecipePortion(name: "Honey", unit: unit)
+            #expect(SocialRecipeDrafts.isMissingNumber(item))
+            #expect(item.quantity == unit)
+            item.amount = 0.5
+            #expect(!SocialRecipeDrafts.isMissingNumber(item))
+        }
+        for unit in ["", "a dash", "to taste", "pinch", "dash", "splash", "spoonful", "1–2 tsp"] {
+            #expect(!SocialRecipeDrafts.isMissingNumber(.init(name: "Salt", unit: unit)))
+        }
+    }
+
+    @Test func aStandaloneUseWarningDisallowsADrinkButKeepsTheShop() throws {
+        let shop = "📍Elm Moss Cafe | Sparrow Bay"
+        let raw = "Golden River Tea\nIngredients:\n140 ml tea\n15 ml syrup\nSteps:\nMix together.\nServe over ice."
+        let channels: [SocialEvidence.Kind] = [.speech, .frame, .slide]
+        for notice in ["Do not drink.", "DO NOT INGEST!", "Warning: do NOT consume", "✋ Never eat!",
+                       "Don't drink!", "Caution – do not drink.\nFor display only.", "For decoration only.",
+                       "Not for internal use", "No recipe here. These are art materials.",
+                       "This is a photo prop.", "These are craft supplies. No recipe here."] {
+            for channel in channels {
+                let evidence = [SocialEvidence(kind: channel, position: 1, text: notice)]
+                let found = SocialReader.read(source: source, caption: raw, supplemental: evidence)
+                #expect(found.recipes.isEmpty, "\(notice) \(channel)")
+                let visit = SocialReader.read(source: source, caption: shop, supplemental: evidence)
+                #expect(visit.cafes.map(\.name) == ["Elm Moss Cafe"], "\(notice) \(channel)")
+                #expect(SocialReader.read(source: source, caption: notice,
+                    supplemental: [.init(kind: channel, position: 2, text: raw)]).recipes.isEmpty)
+            }
+        }
+        for comment in ["I don't drink.", "Never drink coffee after dinner.", "Do not drink until cold.",
+                        "I do not drink this often.", "Cocoa for decoration only.",
+                        "Craft supplies for my desk. The coffee has no recipe.", "These are coffee gifts.",
+                        "My latte next to a photo prop.", "For display only if you like.",
+                        "Do not consume while hot.", "Made a latte and bought some craft supplies.",
+                        "Don't drink too fast!", "Light a candle. Stir in the syrup."] {
+            #expect(!SocialReader.rejections(raw, [.init(kind: .frame, position: 1, text: comment)]).recipes,
+                    "\(comment)")
+        }
+    }
+
     @Test func explicitDoseCorrectionsKeepTheWrittenQuantityAndRequireReview() throws {
         let caption = "Recipe: Wild Honey Tea\n140 ml green tea\n2 tsp honey\n1 shot espresso\nStir over ice."
         let clues: [(SocialEvidence, String)] = [

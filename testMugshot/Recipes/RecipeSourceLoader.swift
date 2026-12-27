@@ -47,9 +47,16 @@ enum RecipeSourceLoader {
         try Task.checkCancellation()
         #if DEBUG
         if detectLanguage {
-            let boxes = (request.results ?? []).compactMap { observation -> TextBox? in
-                guard let text = observation.topCandidates(1).first else { return nil }
-                return TextBox(text: text.string, box: observation.boundingBox, confidence: text.confidence)
+            let observations = request.results ?? []
+            let limit = (4...128).contains(observations.count) ? 3 : 1
+            let boxes = observations.compactMap { observation -> TextBox? in
+                let readings = observation.topCandidates(limit)
+                guard let text = readings.first else { return nil }
+                let numeric = text.string.utf8.count <= 40 && text.string.first?.isNumber == true
+                return TextBox(text: text.string, box: observation.boundingBox, confidence: text.confidence,
+                               alternatives: numeric ? readings.dropFirst().compactMap {
+                                   $0.string.utf8.count <= 40 ? $0.string : nil
+                               } : [])
             }
             guard !boxes.isEmpty else { throw RecipeImportError.unreadable }
             return alignedRows(boxes).joined(separator: "\n")
@@ -65,6 +72,37 @@ enum RecipeSourceLoader {
         let text: String
         let box: CGRect
         var confidence: Float = 1
+        // The alternatives live for this image only. A different reading
+        // may challenge a quantity but never supplies one.
+        var alternatives: [String] = []
+    }
+
+    private static func disputedFraction(_ dose: String, alternatives: [String], suffix: String, unit: String) -> String? {
+        guard !alternatives.isEmpty, dose.utf8.count <= 40 else { return nil }
+        let glyph = "[½¼¾⅓⅔⅛⅜⅝⅞]"
+        let pattern = #"^([\d/½¼¾⅓⅔⅛⅜⅝⅞ ]{1,12}?)\h*("# + unit + ")$"
+        let top = dose.recipeGroups(pattern)
+        guard top.count == 2 else { return nil }
+        // A partially read slash is consistent with a visible fraction
+        // glyph. Require a competing glyph to challenge that reading.
+        let hasGlyph = top[0].recipeContains(glyph)
+        var alternate: String?
+        for raw in alternatives.prefix(2) where raw.utf8.count <= 40 && raw != dose {
+            let other = (raw + suffix).recipeGroups(pattern)
+            guard other.count == 2, other[1].ingredientKey == top[1].ingredientKey else { continue }
+            if hasGlyph && !other[0].recipeContains(glyph) { continue }
+            if other[0].recipeContains(#"^(?:/[0-9]*|[0-9]+/)$"#) { return top[1] }
+            // Ignore mere formatting. Hold an integer when a fraction
+            // is plausible, or when both other readings show the same
+            // competing amount. Neither can determine the replacement.
+            let fractional = top[0].recipeContains(#"^[0-9]+$"#) &&
+                other[0].recipeContains(#"^(?:[0-9]+/[0-9]+|[0-9]*"# + glyph + ")$")
+            if other[0] != top[0], fractional || alternate == other[0],
+               let first = RecipePortion.parse(top[0] + " ml item").amount,
+               let next = RecipePortion.parse(other[0] + " ml item").amount, first != next { return top[1] }
+            alternate = other[0]
+        }
+        return nil
     }
 
     /// Vision sometimes returns a whole column before the next one.
@@ -92,8 +130,21 @@ enum RecipeSourceLoader {
         let detachedUnits = separate.isEmpty ? Set<Int>() : Set(boxes.indices.filter {
             boxes[$0].text.recipeContains("^" + unit + "$")
         })
+        // A digit inside a unit can break a list at a perfectly readable
+        // amount. Require a second reading of that same number with a
+        // complete measure, but never copy the suggested unit.
+        var unclearUnits = [Int: String]()
+        for index in boxes.indices where !boxes[index].alternatives.isEmpty {
+            let text = boxes[index].text
+            guard text.utf8.count <= 40,
+                  let amount = text.recipeGroups(#"^([0-9]{1,4})\h+(?:[a-z]*[0-9]+[a-z]+|[a-z]+[0-9]+)$"#).first,
+                  boxes[index].alternatives.prefix(2).contains(where: {
+                      $0.utf8.count <= 40 && $0.recipeContains("^" + amount + #"\h*"# + unit + "$")
+                  }) else { continue }
+            unclearUnits[index] = amount
+        }
         var pairs: [(amount: Int, label: Int, name: String, suffix: Int?)] = []
-        for index in amounts {
+        for index in amounts + unclearUnits.keys.sorted() {
             let amount = boxes[index]
             guard amount.confidence >= 0.5 else { continue }
             var row = boxes.indices.filter { other in
@@ -147,7 +198,8 @@ enum RecipeSourceLoader {
             Set(units).count != units.count || !aligned(units.map { boxes[$0].box })) {
             pairs.removeAll { $0.suffix != nil }
         }
-        guard pairs.count >= 2, Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
+        guard pairs.filter({ unclearUnits[$0.amount] == nil }).count >= 2,
+              Set(pairs.map(\.label)).count == pairs.count, let first = pairs.first else { return original }
         let leading = boxes[first.amount].box.midX < boxes[first.label].box.midX
         guard pairs.allSatisfy({ (boxes[$0.amount].box.midX < boxes[$0.label].box.midX) == leading }),
               aligned(pairs.map { boxes[$0.amount].box }),
@@ -161,8 +213,17 @@ enum RecipeSourceLoader {
                 dose += " " + original[unit]
                 lines[unit] = ""
             }
-            lines[min(pair.label, pair.amount)] = SocialRecipeDrafts.mayBeMixedFraction(dose)
-                ? pair.name + " | " + dose : dose + " " + pair.name
+            let output = min(pair.label, pair.amount)
+            let suffix = pair.suffix.map { " " + original[$0] } ?? ""
+            if let amount = unclearUnits[pair.amount] {
+                lines[output] = pair.name + " | " + amount + " ?"
+            } else if let clearUnit = disputedFraction(dose, alternatives: boxes[pair.amount].alternatives,
+                                                      suffix: suffix, unit: unit) {
+                lines[output] = pair.name + " | ? " + clearUnit
+            } else {
+                lines[output] = SocialRecipeDrafts.mayBeMixedFraction(dose)
+                    ? pair.name + " | " + dose : dose + " " + pair.name
+            }
             lines[max(pair.label, pair.amount)] = ""
         }
         return lines.filter { !$0.isEmpty }

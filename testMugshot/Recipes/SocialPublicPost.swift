@@ -50,6 +50,7 @@ struct SocialPublicPost: Sendable {
     var nonCafeTag: String?
 
     func permitsCafe(_ name: String) -> Bool {
+        guard !secondaryRejections.excludes(name) else { return false }
         guard let nonCafeTag else { return true }
         return name.placeWords != nonCafeTag.placeWords
     }
@@ -414,7 +415,8 @@ struct SocialPublicPost: Sendable {
                         captionDoseConflicts: checks.captionDoseConflicts,
                         taggedCafe: cafe, venueToCheck: venue, taggedCity: city, nonCafeTag: incompatible)
         }
-        guard post["imagePost"] == nil, let video = post["video"] as? Object else {
+        guard post["imagePost"] == nil || post["imagePost"] is NSNull,
+              let video = post["video"] as? Object else {
             throw RecipeImportError.unsupported
         }
         let duration = allowedDuration(video["duration"])
@@ -531,7 +533,7 @@ struct SocialPublicPost: Sendable {
             throw RecipeImportError.unsupported
         }
         let duration = allowedDuration(post["video_duration"])
-        let eligible = post["video_duration"] == nil || duration != nil
+        let eligible = post["video_duration"] == nil || post["video_duration"] is NSNull || duration != nil
         let files = eligible ? playback(post, for: .instagram) : []
         var checks = DescriptionChecks()
         let description = try reelCaption(post, user: user, checks: &checks)
@@ -579,7 +581,8 @@ private extension SocialPublicPost {
     private static func playback(_ media: Object, for platform: SocialPostLink.Platform) -> [URL] {
         let tiktok = platform == .tiktok
         let variants = media[tiktok ? "bitrateInfo" : "video_versions"]
-        if variants == nil || (variants as? [Any])?.isEmpty == true {
+        // Only an absent, null or empty list permits a direct source.
+        if variants == nil || variants is NSNull || (variants as? [Any])?.isEmpty == true {
             guard let raw = media[tiktok ? "playAddr" : "video_url"] as? String,
                   let file = movieURL(raw, for: platform) else { return [] }
             return [file]

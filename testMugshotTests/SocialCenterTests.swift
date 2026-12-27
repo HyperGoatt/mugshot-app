@@ -167,7 +167,7 @@ struct SocialCenterTests {
             if ticket.id == interruptedID { throw ticket.failedMedia(URLError(.timedOut), verified: credit) }
             var done = ticket
             done.finishPost(.init(cafes: [shop], credit: credit))
-            return done
+            return (done, .init())
         })
         center.activate(.guest)
         await center.finishCurrentWork()
@@ -181,6 +181,57 @@ struct SocialCenterTests {
         center.activate(.guest)
         await center.finishCurrentWork()
         #expect(center.tickets == [saved] && queries.count == 1)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func anAliasCannotRestoreARejectedStopDuringARecovery(allPlaces: Bool, hasDrink: Bool) async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let source = "https://www.instagram.com/author/reel/FirstVisit"
+        let post = try #require(SocialPostLink(source))
+        let credit = try #require(SocialPreviewCredit(request: post, original: source, resolved: source))
+        let wrong = SocialCafe(name: "Cloud Parade Cafe", city: "West Harbor")
+        let other = SocialCafe(name: "Breezy Coffee", city: "West Harbor")
+        var first = SocialTicket(owner: "guest", source: source,
+            findings: .init(cafes: [wrong, other], credit: credit, awaitingMedia: true),
+            created: Date().addingTimeInterval(-10))
+        first.saveWhenReady(continuing: first)
+        let pending = try inbox.submitSocial(first)
+        let short = "https://www.instagram.com/share/reel/LaterVisit"
+        var alias = SocialTicket(owner: "guest", source: short, findings: .init())
+        alias.requestPreview()
+        alias.readOnDevice = true
+        let second = try inbox.submitSocial(alias)
+        var queries = [String]()
+        var reads = [UUID]()
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, search: { query in
+            queries.append(query)
+            return []
+        }, readPost: { ticket, _, _, _ in
+            reads.append(ticket.id)
+            guard ticket.id == second.id else { throw URLError(.timedOut) }
+            let veto = SocialReader.Rejections(cafes: allPlaces, objects: [wrong.name.placeWords])
+            var full = hasDrink ? SocialReader.read(source: short,
+                caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.") : SocialFindings()
+            full.credit = credit
+            var done = ticket
+            done.finishPost(full, rejected: veto)
+            return (done, veto)
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        let saved = try #require(center.tickets.first)
+        #expect(saved.id == pending.id && saved.media == nil && saved.valid)
+        #expect(saved.action == (allPlaces && !hasDrink ? .linkOnly : .review))
+        #expect(saved.findings.cafes.map(\.id) == (allPlaces ? [] : [other.id]))
+        #expect(saved.findings.recipes.count == (hasDrink ? 1 : 0))
+        #expect(saved.readyIDs(automatic: true).isEmpty && saved.completed.isEmpty)
+        let bytes = try JSONEncoder().encode(saved)
+        #expect(!String(decoding: bytes, as: UTF8.self).lowercased().contains(wrong.name.placeWords))
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(reads == [second.id] && queries == (allPlaces ? [] : [other.query]))
+        #expect(try inbox.socialReport(owner: "guest").tickets == [saved])
     }
 
     @Test func aCancelledProviderLeavesTheQueuedCaptionAloneWithoutLookingUpTheLocation() async throws {
@@ -248,7 +299,7 @@ struct SocialCenterTests {
             events.append("movie")
             var result = queued
             result.finishPost(.init(cafes: names.map(clue), credit: credit))
-            return result
+            return (result, .init())
         })
         center.activate(.guest)
         await center.finishCurrentWork()
@@ -312,7 +363,7 @@ struct SocialCenterTests {
             #expect(observed?.activity[request.id]?.fraction == nil)
             var finished = ticket
             finished.finishPreview(.init())
-            return finished
+            return (finished, .init())
         })
         observed = center
         center.activate(.guest)
@@ -336,7 +387,7 @@ struct SocialCenterTests {
             if attempts == 1 { throw URLError(.notConnectedToInternet) }
             var completed = pending
             completed.finishPreview(.init())
-            return completed
+            return (completed, .init())
         }
         let noPreview: SocialImportCenter.ReadPreview = { _ in
             Issue.record("A phone request should never switch to a preview provider.")

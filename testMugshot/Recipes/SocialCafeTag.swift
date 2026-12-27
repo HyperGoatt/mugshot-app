@@ -274,17 +274,28 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         pattern: #"\b(?:(?:private|personal|home|residential|mailing|shipping|billing|my)\s+(?:street\s+|home\s+)?address|(?:address|location)\s+is\s+(?:private|personal)|(?:do\s+not|don['’]t|never)\s+(?:post|publish|share|save|show)\s+(?:(?:the|that|this|my|our|home)\s+){0,2}(?:address|location))\b"#,
         options: [.caseInsensitive])
     private static let withheldPlace: NSRegularExpression? = {
-        let article = #"(?:(?:this|that|the|its|our|my|their)\s+)?"#
-        let place = #"(?:place|address|location|spot|venue|store|shop|coffee\s+shop|coffeehouse|caf(?:e\u0301?|\u00e9))"#
-        let subject = article + place + #"(?:['’]s)?(?:\s+(?:address|location|name))?"#
-        let status = #"(?:private|confidential|(?:a\s+)?secret|off\s+the\s+map)"#
-        let request = #"(?:(?:do\s+not|don['’]t|never)\s+(?:post|publish|share|save|show|tag|name|disclose|reveal|list|add|pin|map|locate)|omit|hide|withhold)"#
-        let target = "(?:" + subject + "|" + article + #"(?:name|address|location)(?:\s+of\s+"# + subject + ")?)"
+        // A guide can withhold a whole list. Read across line breaks in
+        // subtitles and cards, without treating a reminder to save a post
+        // or a mention of private seating as a request to hide it.
+        let article = #"(?:(?:all|any|either|both|each|one|some)(?:\s+of)?\s+)?(?:(?:this|that|these|those|the|its|our|my|their|your)\s+)?(?:(?:exact|actual|precise|specific|street)\s+)?"#
+        let detail = #"(?:addresses|address|locations?|names?|coordinates?|geotags?)"#
+        let place = #"(?:places?|addresses|address|locations?|spots?|stops?|venues?|stores?|shops?|coffee\s+(?:shops?|stops?|spots?)|coffeehouses?|caf(?:e\u0301?|\u00e9)s?)"#
+        let subject = article + place + #"(?:['’]s?)?(?:\s+"# + detail + ")?"
+        let status = #"(?:private|confidential|(?:a\s+)?secrets?|off\s+the\s+map|undisclosed)"#
+        let verb = #"(?:post|publish|share|save|show|tag|geotag|name|disclose|reveal|list|add|pin|map|locate|identify)"#
+        let request = #"(?:(?:do\s+not|don['’]?t|never)\s+(?:publicly\s+)?"# + verb +
+            #"(?:\s+(?:or|and)\s+"# + verb + #")?|omit|hide|withhold)"#
+        let target = "(?:" + subject + "|" + article + detail + #"(?:\s+of\s+"# + subject + ")?)"
         let alternatives = [
             #"(?:keep|leave)\s+"# + target + #"\s+"# + status,
-            subject + #"\s+(?:(?:is|stays|remains)\s+"# + status + #"|(?:was\s+|is\s+)?(?:withheld|omitted|redacted|removed))"#,
-            #"(?:this|that|it)\s+is\s+(?:a\s+)?(?:private|confidential)\s+"# + place,
-            request + #"\s+"# + target
+            subject + #"\s+(?:(?:is|are|stays?|remains?)\s+"# + status +
+                #"|(?:(?:was|were|is|are|has\s+been|have\s+been)\s+)?(?:intentionally\s+)?(?:withheld|omitted|redacted|removed))"#,
+            #"(?:(?:this|that|it)\s+is|(?:these|those|they)\s+are)\s+(?:a\s+)?(?:private|confidential)\s+"# + place,
+            request + #"\s+"# + target,
+            #"no\s+(?:compartas?|publiques?|reveles?)\s+(?:(?:las?|los?|estas?|estos?)\s+)?(?:ubicaci[oó]n|ubicaciones|direcci[oó]n|direcciones|lugares?|nombres?)"#,
+            #"n[aã]o\s+(?:divulgue|publique|compartilhe)\s+(?:(?:os?|as?)\s+)?(?:endere[cç]os?|localiza[cç](?:[aã]o|[oõ]es)|nomes?)"#,
+            #"ne\s+(?:partagez?|publiez?|r[eé]v[eé]lez?)\s+pas\s+(?:(?:les?|la|ces|cette)\s+|l['’])?(?:adresses?|lieux?|emplacements?|noms?)"#,
+            #"non\s+(?:pubblicare|condividere|rivelare)\s+(?:(?:gli|la|le|i)\s+|l['’])?(?:indirizz[oi]|posizion[ei]|nom[ei])"#
         ]
         return try? NSRegularExpression(pattern: #"\b(?:"# + alternatives.joined(separator: "|") + #")\b"#, options: .caseInsensitive)
     }()
@@ -359,7 +370,7 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
 
     static func hasCoffeeContext(_ text: String) -> Bool {
         text.utf8.count <= RecipeReader.limit && text.asciiCafe.recipeContains(
-            #"\b(?:cafes?|coffee(?:house|shop)?s?|roaster(?:s|y)?|cappuccino|capuchino|espresso|cold brew|latte|matcha|cortado|kaffee|cafeter[ií]as?)\b"#)
+            #"\b(?:cafes?|coffee(?:house|shop)?s?|roaster(?:s|y)?|(?:cappuccino|capuchino|espresso|cold brew|latte|matcha|cortado|flat white)s?|kaffee|cafeter[ií]as?)\b"#)
     }
 
     static func isShopName(_ name: String) -> Bool {
@@ -416,6 +427,7 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
     static func businessLabel(_ raw: String, corroborated: Bool = false, labeledStop: Bool = false) -> String? {
         guard let name = field(raw, limit: 72)?.asciiCafe,
               !coffeeTypes.contains(name.placeWords), name.split(separator: " ").count <= 7,
+              !name.recipeContains(#"^\(?\d{1,2}[.)]\h+"#),
               !SocialReader.isCafeCommentary(name), !name.hasRecipeAction || displayName(name),
               !name.recipeContains(#"^\d+\s|\s+\d{1,5}[a-z]?$|\d[.]\d|[.]\p{L}{2,}\b|\d(?:[- .]?\d){5,}"#),
               !name.recipeContains(#"^(?:number |(?:one|two|three|four|five|six|seven|eight|nine|ten) ).*\b(?:street|lane|drive|road|avenue|place|boulevard)$"#),
@@ -545,6 +557,14 @@ extension SocialCafe {
               let place = choices.first, place.valid, tag.matches(place, for: self) else { return nil }
         return place
     }
+
+    /// Keep the original business label visible until the person
+    /// confirms the differently named listing at that address.
+    var distinctTaggedName: String? {
+        guard let tag, tag.cityOnly != true, let match = taggedMatch,
+              name.placeWords != match.name.placeWords else { return nil }
+        return name
+    }
 }
 
 extension SocialCafeTag {
@@ -580,8 +600,14 @@ extension SocialCafeTag {
     /// trip. Stop borrowing the trip's town and business category there.
     static func anotherList(_ line: String) -> Bool {
         guard line.utf8.count <= 160 else { return false }
-        return line.recipeContains(#"^(?:(?:the|our|my|favou?rite)\h+){0,2}"# + documentRole +
-                                  #"s?(?:\h+(?:names?|list|details|information|credits?|members?|contacts?))?\h*[:–—-]?\z"#)
+        if movesToAnotherTown(line) || line.recipeContains(#"^(?:\p{L}+\h+){0,3}credits?\h*[:–—-]?$"#) { return true }
+        let subject = #"(?:cinematography|cast(?: and crew)?|crew|credits?|music|soundtrack|sponsors?|suppliers?|hotels?|lodging|restaurants?|bars?|museums?|places to stay|(?:tea |coffee |seasonal )?drinks?|cocktails?|desserts?|ingredients?|menu)"#
+        return line.recipeContains(#"^(?:(?:the|our|my|favou?rite)\h+){0,2}(?:"# + documentRole + "s?|" + subject +
+                                  #")(?:\h+(?:names?|list|details|information|credits?|members?|contacts?))?\h*[:–—-]?\z"#)
+    }
+
+    static func movesToAnotherTown(_ text: String) -> Bool {
+        text.recipeContains(#"\b(?:(?:next|other|last|another) (?:stops?|places?|city|town) (?:was |is )?in|(?:moved|drove|traveled|travelled|flew|crossed) (?:on )?to|back in)\b"#)
     }
 
     /// A place inferred from prose or a title needs a much stronger shape

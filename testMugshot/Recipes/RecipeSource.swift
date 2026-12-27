@@ -1,4 +1,7 @@
 import Foundation
+#if DEBUG
+import os
+#endif
 
 /// A reviewed recipe in transit. Only plain values cross the share extension boundary.
 /// A portion belongs to its parent drink. A component has a separate batch and method.
@@ -198,6 +201,53 @@ struct RecipeImport: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+#if DEBUG
+/// Compile a recurring grammar once while interpreting one post. Bound
+/// the number and total size of patterns, including those built at runtime.
+/// No source strings or results belong to this cache.
+final class RecipeMatchers: Sendable {
+    @TaskLocal private static var current: RecipeMatchers?
+    private struct Key: Hashable {
+        let bytes: Data
+        let ignoreCase: Bool
+    }
+    private struct Store {
+        var entries = [Key: NSRegularExpression]()
+        var bytes = 0
+    }
+    private let store = OSAllocatedUnfairLock(initialState: Store())
+
+    static func duringRead<T>(_ body: () -> T) -> T {
+        if current != nil { return body() }
+        return $current.withValue(RecipeMatchers(), operation: body)
+    }
+
+    static func cached(_ pattern: String, ignoreCase: Bool = true) -> NSRegularExpression? {
+        guard let current, pattern.utf8.count <= 16_384 else { return nil }
+        // Regexes can distinguish canonically equivalent Unicode forms.
+        let key = Key(bytes: Data(pattern.utf8), ignoreCase: ignoreCase)
+        return current.store.withLock { store in
+            if let expression = store.entries[key] { return expression }
+            guard store.entries.count < 384, store.bytes + key.bytes.count <= 96 * 1024,
+                  let expression = try? NSRegularExpression(pattern: pattern, options: ignoreCase ? .caseInsensitive : [])
+            else { return nil }
+            store.entries[key] = expression
+            store.bytes += key.bytes.count
+            return expression
+        }
+    }
+}
+
+extension String {
+    func recipeReplacing(_ pattern: String, with template: String) -> String {
+        guard let regex = RecipeMatchers.cached(pattern, ignoreCase: false) else {
+            return replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return regex.stringByReplacingMatches(in: self, range: NSRange(startIndex..., in: self), withTemplate: template)
+    }
+}
+#endif
+
 extension String {
     var recipeTrim: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var ingredientKey: String {
@@ -212,11 +262,21 @@ extension String {
     }
 
     func recipeContains(_ pattern: String) -> Bool {
-        range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        #if DEBUG
+        if let regex = RecipeMatchers.cached(pattern) {
+            return regex.rangeOfFirstMatch(in: self, range: NSRange(startIndex..., in: self)).location != NSNotFound
+        }
+        #endif
+        return range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     func recipeGroups(_ pattern: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+        #if DEBUG
+        let prior = RecipeMatchers.cached(pattern)
+        #else
+        let prior: NSRegularExpression? = nil
+        #endif
+        guard let regex = prior ?? (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])),
               let match = regex.firstMatch(in: self, range: NSRange(startIndex..., in: self))
         else { return [] }
         return (1..<match.numberOfRanges).map { i in

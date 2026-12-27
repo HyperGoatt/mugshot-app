@@ -49,6 +49,18 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61),
+an available timed caption can stop the location lookup before a
+tagged place goes to Maps. Review the whole post again when the
+remaining sources arrive. The reader can pass a rejection to the
+active queue operation without writing the source text. For two
+verified links to one post in the same library, reconcile an
+untouched preview with a completed read before removing the
+duplicate. A materially changed result stays private for review.
+Keep edited and completed entries under their original ownership.
+Alternate text recognition candidates and compiled patterns are
+temporary. There is no new stored field or backend contract.
+
 In [build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60),
 the local speech reader can use the timing and confidence of
 individual words to compare a visit with a sign. These details

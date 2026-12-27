@@ -116,7 +116,7 @@ struct SocialReviewView: View {
             if ticket.source.isEmpty { return "No clear match" }
             return ticket.revision > 0 ? "Link saved" : "Save this post"
         }
-        return singleCafe?.displayName ?? ticket.reviewHeading
+        return singleCafe?.distinctTaggedName ?? singleCafe?.displayName ?? ticket.reviewHeading
     }
 
     var body: some View {
@@ -979,7 +979,12 @@ private struct SocialRecipeCard: View {
                                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
                             row {
                                 Text(ingredient.name).frame(maxWidth: .infinity, alignment: .leading)
-                                if !ingredient.quantity.isEmpty {
+                                if SocialRecipeDrafts.isMissingNumber(ingredient) {
+                                    Text("Unclear (\(ingredient.unit))")
+                                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.roastBrown)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityLabel("Amount unclear, measured in \(ingredient.unit)")
+                                } else if !ingredient.quantity.isEmpty {
                                     Text(ingredient.quantity).fontWeight(.semibold)
                                         .foregroundStyle(Color.mugshotSageText).layoutPriority(1)
                                 }
@@ -1018,7 +1023,7 @@ private struct SocialRecipeCard: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(component.name).font(.headline).multilineTextAlignment(.leading)
                                 let use = recipe.drink.items.first { $0.componentID == component.id }?.quantity ?? ""
-                                Text(use.isEmpty ? "Reusable component" : "\(use) in the drink")
+                                    Text(use.isEmpty ? "Reusable component" : "\(use) in the drink")
                                     .font(.caption).foregroundStyle(Color.roastBrown)
                                 if !component.yield.isEmpty {
                                     Text("Makes " + component.yield).font(.caption).foregroundStyle(Color.roastBrown)
@@ -1165,6 +1170,11 @@ private struct SocialCafeCard: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(cafe.displayName).font(.headline)
+                            if !single, !skipped, let taggedName = cafe.distinctTaggedName {
+                                Text("Tagged as \(taggedName)")
+                                    .font(.subheadline).foregroundStyle(Color.roastBrown)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if !skipped, cafe.taggedMatch != nil {
                                 Text(cafe.tag?.cityOnly == true
                                      ? (cafe.tag?.street.isEmpty == true ? "Apple Maps · Name and city match" : "Apple Maps · Matches the caption")

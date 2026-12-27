@@ -4,6 +4,19 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Verify the address and the serving
+
+- [Build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61)
+  shows both the name on a location tag and the suggested listing
+  when they differ. A numbered guide can identify more than one
+  cafe. A request to keep places private can stop a lookup.
+- A missing number can appear as **Unclear (tsp)**. Check a disputed
+  measure, an ingredient the creator removed or an unfinished method
+  before saving.
+- Two links to the same post can bring the same library a more
+  complete answer. A changed result goes to private review.
+  The direct reader remains in the development pilot.
+
 ## 2026-12-26 — Check each coffee stop and each ingredient
 
 - [Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60)

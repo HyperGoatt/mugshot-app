@@ -178,8 +178,9 @@ enum SocialPhotoRecipes {
             for line in rows.dropFirst(start).prefix(24) {
                 // Keep a legible ingredient without its amount. Do not
                 // let the missing number establish a card or cut it short.
-                if line.hasPrefix("?"), let held = SocialRecipeDrafts.compactPortion(line),
-                   !held.unit.isEmpty, held.amount == nil {
+                if let held = SocialRecipeDrafts.heldVisualAmount(line) ??
+                    (line.hasPrefix("?") ? SocialRecipeDrafts.compactPortion(line) : nil),
+                   held.amount != nil || !held.unit.isEmpty {
                     items.append(held)
                     heldFraction = true
                     continue

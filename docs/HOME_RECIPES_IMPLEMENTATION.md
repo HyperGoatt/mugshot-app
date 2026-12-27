@@ -41,6 +41,18 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61),
+an invitation can supply the title for a sequence of measured
+instructions. A competing title can keep the two sequences apart.
+Compare counts of espresso shots separately from elapsed seconds.
+Keep qualitative amounts as written. A bare unit appears as
+**Unclear (tsp)** when the number is missing. A conflicting reading
+of a printed fraction can leave that number blank. Never promote
+an alternate reading to a replacement quantity. Explicit ingredient
+withdrawals, uncertain serving sizes or instructions with no clear
+preparation can require review. Check even a confirmed draft
+against the source before making the drink.
+
 In [build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60),
 match a detached quantity and unit only on a clear ingredient row.
 An unreadable fraction can leave the ingredient in the review

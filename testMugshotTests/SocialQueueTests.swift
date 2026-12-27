@@ -545,6 +545,96 @@ struct SocialQueueTests {
         #expect(try store.socialReport(owner: alice).tickets == [waiting])
     }
 
+    @Test func aRicherAliasRescuesAPendingCaptionBeforeOrAfterItsFirstTimeout() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let first = try earlyCafeList()
+        let extra = SocialCafe(name: "Birch Roasters", city: "Everett")
+        for interrupted in [false, true] {
+            var caption = first
+            caption.retainSenderChecks(.init(recipes: interrupted), incomplete: false)
+            caption.saveWhenReady(continuing: caption)
+            var alias = SocialTicket(owner: alice, source: "https://www.instagram.com/share/reel/LaterEntry", findings: .init())
+            alias.retainSenderChecks(.init(recipes: !interrupted), incomplete: false)
+            alias.requestPreview()
+            alias.readOnDevice = true
+            if interrupted { alias = try store.submitSocial(alias) }
+            var pending = try store.submitSocial(caption)
+            if interrupted {
+                pending.interruptRead(URLError(.timedOut))
+                pending = try store.replaceSocial(pending)
+            } else { alias = try store.submitSocial(alias) }
+            var full = SocialReader.read(source: alias.source,
+                caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.")
+            #expect(full.recipes.count == 1)
+            full.credit = first.findings.credit
+            full.cafes = [extra]
+            alias.finishPost(full)
+            let saved = try store.replaceSocial(alias)
+            #expect(saved.id == pending.id && saved.source == pending.source)
+            #expect(saved.media == nil && saved.action == .review && saved.needsLookup)
+            #expect(saved.valid && saved.findings.incomplete && saved.findings.recipes.isEmpty)
+            #expect(saved.findings.cafes == [extra] + first.findings.cafes)
+            #expect(saved.readyIDs(automatic: true).isEmpty)
+            #expect(throws: RecipeImportError.changedAccount) { try store.replaceSocial(pending) }
+            #expect(try store.socialReport(owner: alice).tickets == [saved])
+            try store.discardSocial(saved)
+        }
+    }
+
+    @Test func aLateAliasCannotRewriteAnEditedOrFinishedReviewOrFollowAnAccountSwitch() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        for finished in [false, true] {
+            var first = try earlyCafeList()
+            first.findings.cafes[0].tip = "My note"
+            first.confirm(.review)
+            var saved = try store.submitSocial(first)
+            var alias = SocialTicket(owner: alice, source: "https://www.instagram.com/share/reel/LastEntry", findings: .init())
+            alias.requestPreview()
+            alias.readOnDevice = true
+            alias = try store.submitSocial(alias)
+            if finished {
+                saved.complete(saved.findings.cafes[0].id, record: UUID())
+                saved = try store.replaceSocial(saved)
+                #expect(saved.isFinished)
+            }
+            alias.finishPost(.init(cafes: [.init(name: "Birch Roasters", city: "Everett")], credit: first.findings.credit))
+            try store.activate(bob)
+            #expect(throws: RecipeImportError.changedAccount) { try store.replaceSocial(alias) }
+            #expect(try store.socialReport(owner: bob).tickets.isEmpty)
+            try store.activate(alice)
+            #expect(try store.replaceSocial(alias) == saved)
+            #expect(try store.socialReport(owner: alice).tickets == [saved])
+            try store.discardSocial(saved)
+        }
+    }
+
+    @Test func aFreshRecipeIDAloneDoesNotReplaceThePendingCaption() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let credit = try #require(earlyCafeList().findings.credit)
+        func recipe(_ source: String) -> SocialFindings {
+            var found = SocialReader.read(source: source,
+                caption: "Recipe: Maple cold brew\n120 ml cold brew\n15 ml maple syrup\nStir over ice.")
+            found.credit = credit
+            return found
+        }
+        var first = SocialTicket(owner: alice, source: link, findings: recipe(link))
+        first.findings.awaitingMedia = true
+        first.saveWhenReady(continuing: first)
+        let pending = try store.submitSocial(first)
+        #expect(pending.media == .preview)
+        var alias = SocialTicket(owner: alice, source: "https://www.instagram.com/share/reel/OtherDraft", findings: .init())
+        alias.requestPreview()
+        alias.readOnDevice = true
+        alias = try store.submitSocial(alias)
+        alias.finishPost(recipe(alias.source))
+        #expect(alias.findings.recipes.first?.id != pending.findings.recipes.first?.id)
+        #expect(try store.replaceSocial(alias) == pending)
+        #expect(try store.socialReport(owner: alice).tickets == [pending])
+    }
+
     @Test func earlyBranchHintsDoNotHideLaterAddressesOrApplyAChoiceToBoth() throws {
         var first = try earlyCafeList()
         let original = first.findings.cafes[0]

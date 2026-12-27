@@ -2455,6 +2455,49 @@ extension SocialVenueTimeline {
         }
     }
 
+    /// Recognize the list marker separately from the name. Its number is
+    /// meaningful only in an unbroken sequence starting with one.
+    private static func guideEntry(_ line: String) -> (Int, String)? {
+        guard line.utf8.count <= 192 else { return nil }
+        let entry = line.recipeGroups(#"^(?:\((\d{1,2})\)|#(\d{1,2})|(\d{1,2})(?:[.)]|\h+[·:—–-])|([①-⑫])|stop\h+#?(\d{1,2}|\p{L}{3,6})\h*[:·—–-]|(\p{L}{3,7})\h*:)\h*(\p{L}.+)$"#)
+        guard entry.count == 7, let marker = entry.prefix(6).first(where: { !$0.isEmpty }) else { return nil }
+        let n: Int?
+        if let value = Int(marker) { n = value }
+        else if marker.count == 1 { n = marker.first?.wholeNumberValue }
+        else {
+            let numbers = entry[4].isEmpty
+                ? ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
+                : ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+            n = numbers.firstIndex(of: marker.lowercased()).map { $0 + 1 }
+        }
+        guard let n, (1...12).contains(n) else { return nil }
+        return (n, entry[6])
+    }
+
+    /// Captions and subtitle files sometimes turn newlines into spaces.
+    /// Only restore a break when a whole numbered list can be recovered.
+    /// A city, serving, time or street number is not a stop number.
+    private static let compressedList = try? NSRegularExpression(
+        pattern: #"(?<!\S)(?:\(?[0-9]{1,2}[.)]|#[0-9]{1,2}|[①-⑫])\h+(?=\p{Lu})"#)
+
+    private static func guideRows(_ text: String) -> [String] {
+        let raw = text.asciiCafe.recipeTrim
+        guard raw.utf8.count <= 1024, raw.contains(where: \.isNumber), let compressedList else { return [raw] }
+        let hits = compressedList.matches(in: raw, range: NSRange(raw.startIndex..., in: raw))
+        guard (2...12).contains(hits.count) else { return [raw] }
+        let marks = hits.compactMap { Range($0.range, in: raw)?.lowerBound } + [raw.endIndex]
+        guard marks.count == hits.count + 1 else { return [raw] }
+        let start = String(raw[..<marks[0]]).recipeTrim
+        guard start.isEmpty || start.hasSuffix(":") else { return [raw] }
+        var result = start.isEmpty ? [] : [start]
+        for (i, pair) in zip(marks, marks.dropFirst()).enumerated() {
+            let label = String(raw[pair.0..<pair.1]).recipeTrim
+            guard guideEntry(label)?.0 == i + 1 else { return [raw] }
+            result.append(label)
+        }
+        return result
+    }
+
     /// A guide can label the whole list once. Keep each set of stops
     /// on its original track. A list in one form of the post cannot be
     /// continued with unnumbered words from a different form.
@@ -2463,8 +2506,14 @@ extension SocialVenueTimeline {
         guard post.venueToCheck == nil, post.nonCafeTag == nil, locations.count <= 1,
               passages.count <= 96, passages.allSatisfy({ $0.text.utf8.count <= 2048 }) else { return [] }
         let joined = passages.map(\.text).joined(separator: "\n")
-        guard joined.utf8.count <= 8192, publicAddressContext(joined),
-              !joined.recipeContains(#"[@＠_]|://"#) else { return [] }
+        guard joined.utf8.count <= 8192, !joined.recipeContains(#"[@＠_]|://"#) else { return [] }
+        // A missing space between an ordinal and a full, title-cased
+        // label is common on cards. Keep the check for domains and
+        // contacts everywhere else, including within the name itself.
+        let checked = joined.replacingOccurrences(
+            of: #"(?m)^([0-9]{1,2})\.(?=\p{Lu}[\p{L}’'-]{1,32}\h+(?:(?:and|&|of|de|the)\h+)?\p{Lu})"#,
+            with: "$1. ", options: .regularExpression)
+        guard publicAddressContext(checked) else { return [] }
 
         let subject = #"(?:cafes|coffee (?:shops|houses)|(?:cafe|coffee) (?:stops|spots|walk|guide|crawl|tour))"#
         let intro = #"^(?:(?:my|our) )?(?:(?:favou?rite|best|top) )?(?:[0-9]{1,2} )?"#
@@ -2496,23 +2545,45 @@ extension SocialVenueTimeline {
         var sequences = [String: [(String, Int)]]()
         var next = [String: Int]()
         var travel = false
+        var coffeeOnly = false
         var standalone = false
         let role = #"(?:cafe|coffee (?:shop|spot|bar|house)|coffeehouse|roastery)"#
         let recommendation = #"^(?:(?:my|our|the) )?(?:favou?rite|go-to|best) "# + role +
             #" in (.{2,60}?) (?:is|was)(?: called| named)? (.{2,64})$"#
         let visit = #"^(?:(?:we|i) (?:had|got|grabbed|stopped for) (?:a |an |some )?(?:coffee|espresso|cappuccino|latte) at |(?:our |my )?(?:(?:first|last|next|final) )?stop for (?:coffee|espresso) (?:is|was) )(.{2,64})$"#
         let went = #"^(?:we|i) (?:went to|visited|tried|stopped at) (.{2,64}) for (?:coffee|espresso|a latte)$"#
+        let drink = #"(?:an? |some )?(?:iced |hot )?(?:coffees?|espressos?|lattes?|cappuccinos?|cortados?|mochas?|flat whites?)"#
+        let at = #"^(?:we|i) (?:had|got|grabbed|ordered) "# + drink + #" at (.{2,64}?) in (.{2,60})$"#
+        let to = #"^(?:turn (?:right|left)(?: at the (?:light|square|corner))? and )?(?:(?:go|head)|walk(?: (?:one|two|three|\d) blocks?)?) to (.{2,64}) for "# + drink + "$"
         for (index, passage) in passages.enumerated() where !passage.text.isEmpty {
             if Task.isCancelled { return [] }
             let track = index == 0 ? "caption" : (passage.channel == .timed ? "timed" : passage.kind.rawValue)
-            for raw in passage.text.split(whereSeparator: \.isNewline) {
-                let line = String(raw).asciiCafe.recipeTrim.trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+            let rows = passage.text.split(whereSeparator: \.isNewline).flatMap { guideRows(String($0)) }
+            for raw in rows {
+                let line = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
                 if line.isEmpty { continue }
                 let named = line.recipeGroups(recommendation)
                 if named.count == 2, let town = destination(named[0]), let name = brand(named[1]) {
                     towns[town.townKey] = town
                     tracks.append([(name, index)])
                     standalone = true
+                    continue
+                }
+                let order = line.recipeGroups(at)
+                if order.count == 2, let town = destination(order[1]), let name = brand(order[0]) {
+                    towns[town.townKey] = town
+                    tracks.append([(name, index)])
+                    standalone = true
+                    continue
+                }
+                if let label = line.recipeGroups(#"^(?:coffee|(?:our |my )?coffee stop) in (.{2,60})$"#).first,
+                   let town = destination(label) {
+                    towns[town.townKey] = town
+                    coffeeOnly = true
+                    continue
+                }
+                if let label = line.recipeGroups(to).first, let name = brand(label) {
+                    sequences[track + ".direction", default: []].append((name, index))
                     continue
                 }
                 if let text = line.recipeGroups(#"^(?:a|our|my) (?:day|weekend|morning|week) in (.{2,60})$"#).first,
@@ -2542,9 +2613,8 @@ extension SocialVenueTimeline {
                     sequences[track + ".visit", default: []].append((name, index))
                     continue
                 }
-                let values = line.recipeGroups(#"^([1-9]|1[0-2])[.)]\h+(.+)$"#)
-                if values.count == 2, let number = Int(values[0]) {
-                    var label = values[1]
+                if let (number, rawLabel) = guideEntry(line) {
+                    var label = rawLabel
                     if let split = label.range(of: #"\h+[|·–—-]\h+"#, options: .regularExpression),
                        SocialCafeTag.guideOrder(String(label[split.upperBound...])) {
                         label = String(label[..<split.lowerBound])
@@ -2555,7 +2625,19 @@ extension SocialVenueTimeline {
                     sequences[track, default: []].append((name, index))
                     continue
                 }
-                let entry = line.recipeGroups(#"^(first stop|(?:our )?next stop|last stop|final stop|cafe|coffee shop)\h*:\h*(.+)$"#)
+                if let first = line.first, first == "☕" || first == "☕️",
+                   let name = brand(String(line.dropFirst())) {
+                    sequences[track + ".cup", default: []].append((name, index))
+                    continue
+                }
+                let narrated = line.recipeGroups(#"^(first|next|then|finally|lastly),?\h+(?:we|i)\h+(?:went to|visited|stopped at)\h+(.{2,64})$"#)
+                if narrated.count == 2, let name = brand(narrated[1]) {
+                    let key = track + ".route"
+                    guard (narrated[0].lowercased() == "first") == (sequences[key] == nil) else { return [] }
+                    sequences[key, default: []].append((name, index))
+                    continue
+                }
+                let entry = line.recipeGroups(#"^(?:(?:our|my) )?(first stop|next stop|last stop|final stop|cafe|coffee shop)(?:\h*:\h*|\h+(?:is|was)\h+)(.+)$"#)
                 if entry.count == 2, let name = brand(entry[1]) {
                     let kind = entry[0].placeWords
                     let key = track + (kind == "cafe" || kind == "coffee shop" ? ".label" : ".stop")
@@ -2578,8 +2660,10 @@ extension SocialVenueTimeline {
         guard towns.count == 1, let town = towns.values.first,
               locations.isEmpty || locations == [town.townKey],
               !travel || (tracks.isEmpty && sequences.keys.allSatisfy({ $0.hasSuffix(".visit") })),
+              !coffeeOnly || (tracks.isEmpty && sequences.keys.allSatisfy({ $0.hasSuffix(".direction") })),
               !standalone || sequences.isEmpty,
-              sequences.values.allSatisfy({ (2...12).contains($0.count) }) else { return [] }
+              sequences.allSatisfy({ key, list in ((key.hasSuffix(".direction") ? 1 : 2)...12).contains(list.count) })
+        else { return [] }
         tracks += sequences.values.sorted { ($0.first?.1 ?? 0) < ($1.first?.1 ?? 0) }
         guard let order = tracks.first, Set(order.map { $0.0.placeWords }).count == order.count,
               !order.contains(where: { $0.0.townKey == town.townKey }),
@@ -2605,8 +2689,7 @@ extension SocialVenueTimeline {
         guard excluded.count <= 32 else { return ([], true) }
         var mentions = [(name: String, town: String?, index: Int, visit: Bool)]()
         var headings = [String: String](), locations = Set<String>()
-        var canInherit = !combined.recipeContains(
-            #"\b(?:(?:next|other|last|another) (?:stop|place|city|town) (?:was |is )?in|(?:moved|drove|traveled|travelled|flew|crossed) (?:on )?to|back in)\b"#)
+        var canInherit = !SocialCafeTag.movesToAnotherTown(combined)
         if let town = post.taggedCity {
             headings[town.townKey] = town
             locations.insert(town.townKey)
@@ -2632,9 +2715,18 @@ extension SocialVenueTimeline {
         }
         if locations.count > 1 { canInherit = false }
         let shared = canInherit && headings.count == 1 ? headings.values.first : nil
-        if allowGuide, canInherit, excluded.isEmpty, found.recipes.isEmpty, mentions.isEmpty {
+        if allowGuide, canInherit, excluded.isEmpty, found.recipes.isEmpty, mentions.count < 12 {
             let guide = groupedStops(passages, city: shared, locations: locations, conflicts: conflicts, post: post)
-            for (name, town, index) in guide { mentions.append((name, town, index, false)) }
+            // A single stop with "Coffee" in its title can already have
+            // matched. Fill in its neighbors only if the complete ordered
+            // list accounts for every mention and its stated location.
+            if guide.count > mentions.count, mentions.allSatisfy({ item in
+                guide.contains { name, town, _ in
+                    name.placeWords == item.name.placeWords && (item.town == nil || item.town?.townKey == town.townKey)
+                }
+            }) {
+                mentions = guide.map { ($0.0, $0.1, $0.2, false) }
+            }
         }
         // A loose destination heading cannot override a different town
         // on a title card, even if the speech could not be aligned.

@@ -64,7 +64,7 @@ extension RecipeInbox {
         }
     }
 
-    func replaceSocial(_ ticket: SocialTicket) throws -> SocialTicket {
+    func replaceSocial(_ ticket: SocialTicket, rejected: SocialReader.Rejections = .init()) throws -> SocialTicket {
         try socialDirectory(owner: ticket.owner, fromShare: true) { directory in
             let current = try SocialFiles.read(ticket.id, in: directory, owner: ticket.owner)
             guard current.revision == ticket.revision, current.source == ticket.source, current.created == ticket.created,
@@ -96,7 +96,8 @@ extension RecipeInbox {
                 if let prior = matches.first(where: {
                     $0.action != .linkOnly && ($0.media != .preview || $0.findings.credit == credit)
                 }) {
-                    let retained = try SocialFiles.coalescePreview(prior, with: current, completedRead: ticket, in: directory)
+                    let retained = try SocialFiles.coalescePreview(prior, with: current, completedRead: ticket,
+                                                                   rejected: rejected, in: directory)
                     try SocialFiles.remove(current.id, in: directory)
                     return retained
                 }
@@ -146,31 +147,53 @@ enum SocialFiles {
     /// Only pending direct reads may share verdicts. A stronger negative
     /// from an alias must survive even when the richer caption owns the job.
     static func coalescePreview(_ prior: SocialTicket, with other: SocialTicket,
-                                completedRead: SocialTicket? = nil, in directory: URL) throws -> SocialTicket {
+                                completedRead: SocialTicket? = nil, rejected: SocialReader.Rejections = .init(),
+                                in directory: URL) throws -> SocialTicket {
         guard prior.media == .preview, other.media == .preview,
               prior.readOnDevice == true, other.readOnDevice == true,
               prior.owner == other.owner else { return prior }
         var retained = prior
         retained.retainSenderChecks(other.senderRejections, incomplete: other.findings.incomplete)
-        // A timed-out short link may already own the verified identity.
-        // Save the second read before removing its request. A later retry
-        // may be offline. Never replace an earlier draft or selections.
-        if prior.waitingForConnection, prior.findings.isEmpty, prior.completed.isEmpty,
+        // A second short link can finish before the first caption's movie
+        // even starts. Reconcile the complete read with that untouched
+        // caption before deleting the alias. A later retry may be offline.
+        if prior.completed.isEmpty, prior.reviewed.isEmpty, prior.excluded.isEmpty, prior.confirmed.isEmpty,
            let read = completedRead, read.id == other.id, read.owner == prior.owner,
-           read.source == other.source, read.media == nil, read.action == .whenReady,
+           read.source == other.source, read.media == nil,
+           read.action == .whenReady || (read.action == .linkOnly && read.previewStatus == .noDetails),
+           read.findings.awaitingMedia != true, read.completed.isEmpty, read.confirmed.isEmpty,
            let credit = prior.findings.credit, credit == read.findings.credit,
            credit.valid(for: prior.source), credit.valid(for: read.source),
            read.findings.recipes.allSatisfy({ $0.source == read.source }) {
             var found = read.findings
             retained.senderRejections.apply(to: &found)
-            if !found.isEmpty {
+            // A final check can disprove only one earlier name, or every
+            // place and still leave a drink. Keep the verdict in memory.
+            let removesRow = (rejected.recipes && !retained.findings.recipes.isEmpty) ||
+                retained.findings.cafes.contains { rejected.excludes($0.name) }
+            if !found.isEmpty || removesRow {
                 for index in found.recipes.indices {
                     found.recipes[index].source = prior.source
                     found.recipes[index].creator = credit.handle
                 }
-                found.incomplete = true
-                retained.finishPost(found)
-                retained.confirm(.review)
+                var merged = retained
+                merged.finishPost(found, rejected: rejected)
+                // Leave an unchanged, uninterrupted preview on its normal
+                // path. A recovered or enriched result always needs review.
+                let before = retained.findings
+                let after = merged.findings
+                let sameRecipes = before.recipes.count == after.recipes.count &&
+                    zip(before.recipes, after.recipes).allSatisfy { old, new in
+                        old.matchesVideo(new) && old.drink.steps == new.drink.steps && old.warnings == new.warnings
+                    }
+                if prior.waitingForConnection || before.cafes != after.cafes ||
+                    before.incomplete != after.incomplete || !sameRecipes {
+                    if !after.isEmpty {
+                        merged.findings.incomplete = true
+                        merged.confirm(.review)
+                    }
+                    retained = merged
+                }
             }
         }
         return retained == prior ? prior : try write(retained, in: directory)

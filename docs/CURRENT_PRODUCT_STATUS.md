@@ -10,13 +10,20 @@ last_verified: 2026-12-26
 Saved → Import. Local evidence can produce a group of cafes and recipes.
 A bare link can be kept. A confirmed delayed request resumes in the app.
 The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
-in development 0.5.3 (56) can check eligible public TikTok videos,
+in development 0.5.3 (61) can check eligible public TikTok videos,
 TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
 No Mac or paid extraction provider is needed. All three original URL-only
 shares reached real frames in the unpaired Simulator. The library retained
 two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
+
+[Build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61)
+shows the tagged business name alongside a matching listing when
+the two names differ. The selected listing determines the saved
+name and address. A clearer photo or subtitle can fill in a drink
+or call an amount into question. Check every address and ingredient.
+Even a recipe offered for quick confirmation can omit a step.
 
 [Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60)
 looks for a shared town in an explicit guide to coffee stops. A

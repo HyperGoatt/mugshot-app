@@ -158,7 +158,24 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
                 possible.append(place)
             }
         }
-        return exact.isEmpty ? candidates : exact + nearby + possible
+        guard !exact.isEmpty else { return candidates }
+        // A common district label can recur in unrelated towns. Require
+        // both structured fields on both sides before ruling that out.
+        // A numbered street shared across postal boundaries, a town used
+        // as a district, or a tagged storefront still merits review.
+        if tag == nil, !local.isEmpty, local != town,
+           exact.contains(where: { $0.district?.townKey == local }) {
+            func street(_ place: SocialMapPlace) -> String {
+                SocialCafeTag.streetKey(String(place.address.prefix { $0 != "," }))
+            }
+            let streets = Set(exact.map(street).filter { $0.contains(where: \.isNumber) })
+            possible.removeAll { place in
+                guard let other = place.locality?.townKey, !other.isEmpty, other != local,
+                      place.district?.townKey == local, !place.hasLocality(town) else { return false }
+                return !streets.contains(street(place))
+            }
+        }
+        return exact + nearby + possible
     }
 
     /// Text from a post is only a search clue. A nearby point of interest,
@@ -425,7 +442,20 @@ enum SocialReader {
         if text.recipeContains(#"\b(?:n[aã]o (?:beber|ingerir)|ne pas (?:boire|ing[eé]rer)|non (?:bere|ingerire)|uso (?:externo|esterno)|usage externe|nicht (?:trinken|verzehren))\b"#) {
             return true
         }
-        if text.recipeContains(#"\b(?:(?:not|unsafe) (?:intended |safe )?for (?:human )?(?:consumption|ingestion|drinking)|(?:do not|don['’]t|never) (?:eat|drink|ingest|consume) (?:this|these|the mixture|it)|not (?:a drink|edible|drinkable|to be consumed)|external use only|non[- ]?edible|no (?:beber|ingerir|apto para consumo))\b"#) {
+        // A warning can be a whole subtitle or a label on a picture.
+        // Require an imperative ending, unlike "Do not drink until cool."
+        let stop = #"(?:do\h+not|don['’]?t|never)\h+(?:eat|drink|ingest|consume)"#
+        if text.recipeContains(#"(?m)(?:^|[.!?;:])[\h\p{S}\p{P}\p{M}]{0,16}(?:(?:warning|caution|attention|important)[\h:–—-]{1,6})?(?:"# +
+            stop + #"|for (?:decoration|display) only|not for internal use)\h*(?:[.!?]|$)"#) {
+            return true
+        }
+        // A creator may label a replica. A passing mention of supplies
+        // on the same page is not a statement about the recipe.
+        if text.recipeContains(#"(?m)(?:^|[.!?])\h*(?:this is|these are|it['’]s)\h+(?:an?\h+)?(?:craft supplies|art materials|pretend food|photo props?|display models?)\h*(?:[.!?]|$)"#) {
+            return true
+        }
+        if text.recipeContains(#"\b(?:(?:not|unsafe) (?:intended |safe )?for (?:human )?(?:consumption|ingestion|drinking)|(?<!\bi )(?<!\bwe )"# +
+            stop + #" (?:this|these|the mixture|it)|not (?:a drink|edible|drinkable|to be consumed)|external use only|non[- ]?edible|no (?:beber|ingerir|apto para consumo))\b"#) {
             return true
         }
         if text.recipeContains(#"\b(?:apply|rub|spray|massage|applying|exfoliate|dab|spread)\b[^\n.!?]{0,48}\b(?:skin|face|body|hair|hands|fabric|clothes|scalp|lips|feet|arms|legs|countertops?|floors?|tiles?|rugs?|carpets?|upholstery|bedding|linens?)\b"#) {
@@ -485,19 +515,107 @@ enum SocialReader {
         return ""
     }
 
+    /// Only exclude an exact title explicitly identified as something
+    /// else. Its creator can visit other shops in the same post. Restrict
+    /// the relationship to a single line and the keys to this reading.
+    private static let work = #"(?:songs?|tracks?|albums?|music|soundtracks?|playlists?|novels?|books?|films?|movies?|videos?|games?|poems?|paintings?|photo series|podcasts?|characters?)"#
+    private static let objectTitle: NSRegularExpression? = {
+        let item = #"(?:candles?|scents?|fragrances?|perfumes?|soaps?|syrups?|coffee blends?|products?)"#
+        let type = "(?:" + work + "|" + item + ")"
+        let article = #"(?:(?:our|my|the|this|an?|his|her|their)\h+)?(?:(?:new|latest|scented|first|favorite|original|homemade|fictional|hand[- ]poured)\h+){0,2}"#
+        let relation = #"\b(?:is|was)\h+(?:just\h+)?(?:(?:the\h+)?(?:name|title)\h+of\h+)?"# + article +
+            type + #"(?:\h+(?:title|scent|fragrance))?(?=\h*(?:$|[.!,;:?]|\R|(?:by|about|on)\b))"#
+        let called = #"\b"# + type + #"(?:\h+(?:name|title))?(?:\h*[:–—-]\h*|\h+(?:(?:i|we)\h+(?:read|wrote|made|watched|played)\h+)?(?:(?:is|was)\h+)?(?:named|called|titled|entitled)\h+|\h+(?:is|was|by)\h+|\h+(?=["“‘']))"#
+        return try? NSRegularExpression(pattern: "(?i)(" + relation + ")|" + called)
+    }()
+
+    private static let objectName: (before: NSRegularExpression?, after: NSRegularExpression?) = {
+        let word = #"\p{Lu}[\p{L}\p{M}\p{N}'’-]{0,30}"#
+        let printed = word + #"(?:\h+(?:(?:of|&|and|the|de|la|del|le|y)\h+)?(?!I\b)"# + word + #"){0,5}"#
+        let spoken = #"(?:\p{Ll}[\p{Ll}’'-]{0,18}\h+){0,4}(?:coffee|cafe|roasters|espresso)(?:\h+\p{Ll}[\p{Ll}’'-]{0,18}){0,3}"#
+        let text = #"["“‘']?("# + printed + "|" + spoken + #")["”’']?"#
+        return (try? NSRegularExpression(pattern: #"(?<![\p{L}\p{N}#@])"# + text + #"\h+$"#),
+                try? NSRegularExpression(pattern: "^" + text + #"(?![\p{L}\p{N}])"#))
+    }()
+
+    // A separate credit sometimes becomes the final direction, or the
+    // tail of one. Require a complete statement and a printed title.
+    // Syrup, product and blend names may describe actual ingredients.
+    private static let creditSuffix: NSRegularExpression? = {
+        let type = #"(?i:(?:"# + work + #"|scents?|fragrances?|perfumes?))"#
+        let article = #"(?i:(?:(?:the|this|my|our|his|her|their|a|an)\h+)?(?:new\h+)?)"#
+        let word = #"\p{Lu}[\p{L}\p{M}’'-]{0,30}"#
+        let name = #"["“‘']?"# + word + #"(?:\h+(?:(?:of|&|and|the)\h+)?"# + word + #"){0,5}["”’']?"#
+        let intro = article + type + #"(?i:\h*[:–—]\h*|\h+(?:(?:is|was)\h+)?(?:named|called|titled|by)\h+)"# + name
+        let outro = name + #"(?i:\h+(?:is|was)\h+(?:the\h+(?:name|title)\h+of\h+)?)"# + article + type
+        return try? NSRegularExpression(pattern: #"(?:^|(?<=[.!?])\h+|\R)(?:"# + intro + "|" + outro + #")[.!?]?$"#)
+    }()
+
+    static func removingCredit(_ step: String) -> String? {
+        guard let hit = creditSuffix?.firstMatch(in: step, range: NSRange(step.startIndex..., in: step)),
+              let span = Range(hit.range, in: step) else { return step }
+        // Ambiguous cooking or safety language stays visible.
+        if String(step[span]).recipeContains(#"\b(?:do not|never|avoid|warning|allerg\w*|use|stir|add|heat|boil|cool|mix|pour|tsp|tbsp|ml|cups?|grams?|minutes?|seconds?)\b"#) { return step }
+        let kept = String(step[..<span.lowerBound])
+        return kept.isEmpty ? nil : kept
+    }
+
+    private static func objectNames(_ text: String) -> Set<String> {
+        guard let objectTitle, let before = objectName.before, let after = objectName.after else { return [] }
+        var names = Set<String>(), remaining = 96
+        objectTitle.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, stop in
+            remaining -= 1
+            guard remaining >= 0, names.count < 32, !Task.isCancelled, let match, let span = Range(match.range, in: text)
+            else { stop.pointee = true; return }
+            let leading = match.range(at: 1).location != NSNotFound
+            let nearby = leading ? String(text[..<span.lowerBound].suffix(98)) : String(text[span.upperBound...].prefix(98))
+            let label = leading ? before : after
+            guard let hit = label.firstMatch(in: nearby, range: NSRange(nearby.startIndex..., in: nearby)),
+                  let range = Range(hit.range(at: 1), in: nearby), nearby[range].utf8.count <= 96 else { return }
+            names.insert(String(nearby[range]).placeWords)
+        }
+        return names
+    }
+
+    /// A post may advertise a nonfood product with the same name as
+    /// a real recipe. Keep both the recipe and the need to check it.
+    private static func productWithSameName(_ name: String, in text: String) -> Bool {
+        let kind = #"(?:candles?|wax melts?|(?:body |hand )?(?:soaps?|lotions?)|perfumes?|fragrances?|scents?|diffusers?|room sprays?)"#
+        let key = name.placeWords
+        guard key.contains(" "), text.recipeContains(#"\b"# + kind + #"\b"#) else { return false }
+        let ending = #"^ (?:(?:is|was) (?:a |an )?)?(?:scented )?"# + kind + #"(?: |$)"#
+        let needle = " " + key + " "
+        for line in text.split(whereSeparator: { $0.isNewline || ".!?;".contains($0) }) {
+            let words = " " + String(line).placeWords + " "
+            guard let found = words.range(of: needle, options: .backwards) else { continue }
+            if (" " + words[found.upperBound...].prefix(56)).recipeContains(ending) { return true }
+        }
+        return false
+    }
+
     /// An explicit contradiction is different from a network error or an
     /// unreadable frame. Keep only the verdict until the current read ends.
     struct Rejections: Sendable {
         var recipes = false
         var cafes = false
-        var isEmpty: Bool { !recipes && !cafes }
+        var objects = Set<String>()
+        var isEmpty: Bool { !recipes && !cafes && objects.isEmpty }
+
+        func excludes(_ name: String) -> Bool {
+            if cafes { return true }
+            guard !objects.isEmpty else { return false }
+            // A heading or list number can still be attached to the title.
+            let label = name.replacingOccurrences(of: #"^\d{1,2}[.)]\h+"#, with: "", options: .regularExpression)
+            return objects.contains(label.placeWords) || !objects.isDisjoint(with: SocialReader.objectNames(label))
+        }
 
         func including(_ other: Self) -> Self {
-            .init(recipes: recipes || other.recipes, cafes: cafes || other.cafes)
+            .init(recipes: recipes || other.recipes, cafes: cafes || other.cafes,
+                  objects: objects.union(other.objects))
         }
 
         func apply(to result: inout SocialFindings) {
-            if cafes { result.cafes = [] }
+            result.cafes.removeAll { excludes($0.name) }
             if recipes {
                 result.recipes = []
                 result.captionRecipe = nil
@@ -510,11 +628,20 @@ enum SocialReader {
         guard SocialEvidence.withinNoticeLimit(caption, evidence) else { return .init(recipes: true, cafes: true) }
         let text = ([caption] + evidence.map(\.text)).joined(separator: "\n")
         return .init(recipes: nonfoodInstructions(text),
-                     cafes: fictionalVenue(text) || SocialCafeTag.hasPrivateAddress(caption, evidence: evidence))
+                     cafes: fictionalVenue(text) || SocialCafeTag.hasPrivateAddress(caption, evidence: evidence),
+                     objects: objectNames(text))
     }
 
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = [],
                      allowDirectionAdditions: Bool = false) -> SocialFindings {
+        RecipeMatchers.duringRead {
+            interpret(source: source, caption: caption, supplemental: supplemental,
+                      allowDirectionAdditions: allowDirectionAdditions)
+        }
+    }
+
+    private static func interpret(source: String, caption: String, supplemental: [SocialEvidence],
+                                  allowDirectionAdditions: Bool) -> SocialFindings {
         let originalCaption = caption
         let originalBlocks = supplemental
         let fits = supplemental.count <= SocialEvidence.blockLimit &&
@@ -540,6 +667,11 @@ enum SocialReader {
         if !result.isEmpty {
             let rejected = rejections(originalCaption, originalBlocks)
             rejected.apply(to: &result)
+            if !rejected.objects.isEmpty {
+                for index in result.recipes.indices {
+                    result.recipes[index].drink.steps = result.recipes[index].drink.steps.compactMap(removingCredit)
+                }
+            }
             result.recipes.removeAll(where: unrelatedProduct)
             SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental, caption: caption,
                                               allowDirectionAdditions: allowDirectionAdditions && fits)
@@ -561,12 +693,13 @@ enum SocialReader {
                 }
                 if !rejected.cafes {
                     includeVenueClues(in: &result, caption: originalCaption, supplemental: originalBlocks)
+                    rejected.apply(to: &result)
                 }
             }
         }
         if unclearFraction {
             for index in result.recipes.indices {
-                result.recipes[index].warn("A fraction was hard to read. Check the amount in the original.")
+                result.recipes[index].warn("Check the amounts, fractions and units against the original.")
             }
             result.draftSource = nil
             result.captionRecipe = nil
@@ -582,6 +715,14 @@ enum SocialReader {
         }
         if fits, !originalCaption.isEmpty {
             checkCorrections(in: &result, evidence: [], caption: originalCaption)
+        }
+        if fits, !result.recipes.isEmpty {
+            let sources = ([originalCaption] + originalBlocks.map(\.text)).joined(separator: "\n")
+            for index in result.recipes.indices where productWithSameName(result.recipes[index].drink.name, in: sources) {
+                result.recipes[index].warn("A product has the same name. Check that these steps make a drink.")
+                result.draftSource = nil
+                result.captionRecipe = nil
+            }
         }
         if fits, !result.recipes.isEmpty, SocialRecipeDrafts.disputedEquivalent(originalCaption) ||
             originalBlocks.contains(where: { SocialRecipeDrafts.disputedEquivalent($0.text) }) {

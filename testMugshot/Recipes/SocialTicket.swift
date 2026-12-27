@@ -633,11 +633,11 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 findings.recipes[index].warn("This post may describe something you can’t drink. Check your edits.")
             }
         }
-        if checked.rejected.cafes {
+        if checked.rejected.cafes || !checked.rejected.objects.isEmpty {
             // The early directory response can arrive before the later
             // disclaimer. Preserve a person's edit, never an automatic hit.
             findings.cafes.removeAll { place in
-                !place.confirmedManually && first.findings.cafes.contains {
+                checked.rejected.excludes(place.name) && !place.confirmedManually && first.findings.cafes.contains {
                     $0.id == place.id && $0.sameLocation(as: place) && $0.tip == place.tip
                 }
             }

@@ -758,6 +758,53 @@ struct SocialPublicPostEvidenceTests {
         }
     }
 
+    @Test func inlineWordClocksKeepTheWholeCueAndLaterPrivacyNotice() {
+        let document = """
+        WEBVTT
+
+        00:00:01.300 --> 00:00:04.000
+        <v Guide><lang en>Add<00:01.500><c> 1.5</c> <00:00:02.100><b>tsp</b>
+        of <00:03.400>cocoa.</lang></v>
+
+        00:04.500 --> 00:06.000
+        Please keep these locations private.
+        """
+        let cues = SocialPostHTTP.cues(Data(document.utf8), duration: 6)
+        #expect(cues.map(\.position) == [1, 4])
+        #expect(cues.map(\.text) == ["Add 1.5 tsp of cocoa.", "Please keep these locations private."])
+        #expect(SocialReader.rejections("Two coffee shops", cues).cafes)
+    }
+
+    @Test func wordClocksCannotChangeAmountsOrTurnOtherTagsIntoEvidence() throws {
+        let start = "WEBVTT\n\n00:01.000 --> 00:03.000\n"
+        for line in ["Milk <00:01.000>and coffee", "Milk <00:03.000>and coffee",
+                     "Milk <00:00.999>and coffee", "Milk <00:03.001>and coffee",
+                     "Milk <00:01.500>and <00:01.500>coffee", "Milk <00:02.100>and <00:02.000>coffee",
+                     "Milk <00:01.500> <00:02.000>coffee", "Milk <00:01.50>and coffee",
+                     "Milk <00:01.500 style>and coffee", "Milk <00:<b>01.500</b>>and coffee",
+                     "Milk <00:01.500><i>and</i> <img>coffee", "Co<00:01.500>ffee",
+                     "1<00:01.500><c>0</c> ml", "1 <00:01.500>0 ml", "1.<00:01.500> 5 tsp",
+                     "1<00:01.500> / 2 tsp", "1 . <00:01.500>5 tsp", "Time <00:01.500>.",
+                     "1 <00:01.500>/2 tsp", "Milk <00:01.500>https://example.test",
+                     "Milk <00:01.500>\u{202e}coffee"] {
+            #expect(SocialPostHTTP.cues(Data((start + line).utf8)).isEmpty, "\(line)")
+        }
+        let json = try JSONSerialization.data(withJSONObject: ["utterances": [
+            ["start_time": 1000, "end_time": 3000, "text": "Milk <00:01.500>and coffee"]
+        ]])
+        #expect(SocialPostHTTP.cues(json).isEmpty)
+    }
+
+    @Test func inlineClocksCountTowardBothTextBudgets() {
+        let header = "00:01.000 --> 00:03.000\n"
+        let timing = " <00:02.000>tea"
+        let row = header + String(repeating: "a", count: 640 - timing.utf8.count) + timing
+        func track(_ rows: [String]) -> Data { Data(("WEBVTT\n\n" + rows.joined(separator: "\n\n")).utf8) }
+        #expect(SocialPostHTTP.cues(track([row])).count == 1)
+        #expect(SocialPostHTTP.cues(track([row + "s"])).isEmpty)
+        #expect(SocialPostHTTP.cues(track(Array(repeating: row, count: 39))).isEmpty)
+    }
+
     @Test func wrappedCreatorCuesKeepTheirTimestampsAndTextLimits() throws {
         func read(_ middle: String) throws -> [SocialEvidence] {
             let utterances: [Fields] = [
@@ -1028,6 +1075,11 @@ private final class SimulatedPostCDN: URLProtocol, @unchecked Sendable {
 }
 
 struct SocialPostBindingTests {
+    private actor SubtitleRequests {
+        private(set) var credits = [SocialPreviewCredit]()
+        func record(_ credit: SocialPreviewCredit) { credits.append(credit) }
+    }
+
     @Test func aSavedShortLinkCannotRequestAnotherPostsPage() async throws {
         let http = SocialPostHTTP(testProtocol: BoundShareRedirect.self)
         let link = try #require(SocialPostLink("https://www.tiktok.com/t/ReturnLater"))
@@ -1057,22 +1109,30 @@ struct SocialPostBindingTests {
                                                      resolved: service + "/replacement/reel/Shared"))
         #expect(first.canonical == later.canonical && first.handle != later.handle)
         for cached in [false, true] {
+            let tracks = SubtitleRequests()
             let post = SocialPublicPost(page: page, credit: later, caption: cached ? "📍Garden Cafe, Tucson" : "",
                                         movie: page.url, subtitles: page.url, cover: page.url,
                                         venueToCheck: cached ? nil : SocialCafe(name: "Gallery", city: "Tucson"))
             let reader = SocialDeviceReader(load: { _ in post },
-                subtitles: { _ in Issue.record("Requested a mismatched track."); return [] },
+                subtitles: { await tracks.record($0.credit); return [] },
                 cover: { _ in Issue.record("Requested a mismatched cover."); return nil },
                 searchVenue: { _ in Issue.record("Queried Maps for a different creator."); return [] },
                 inspect: { _ in Issue.record("Read a different creator’s movie."); return .init(framesDecoded: 1) })
             if cached {
+                // This first read has no prior identity. Check its own
+                // subtitles for withheld places before presenting the cafe.
                 let initial = try await reader.read(short, owner: "guest", inbox: inbox, finalOnly: false)
                 #expect(initial.stage == .caption)
+                #expect(initial.findings.credit == later)
             }
+            let beforeMismatch = await tracks.credits
+            #expect(beforeMismatch == (cached ? [later] : []))
             do {
                 _ = try await reader.read(short, owner: "guest", inbox: inbox, finalOnly: true, matching: first)
                 Issue.record("Cross-creator read unexpectedly succeeded.")
             } catch RecipeImportError.unreadable {}
+            let afterMismatch = await tracks.credits
+            #expect(afterMismatch == beforeMismatch)
         }
     }
 }

@@ -328,6 +328,50 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking the address and the serving in build 61
+
+**Which cafe.** The location tag can use a name that differs from
+the directory listing. Keep the tagged name visible while the
+person checks the listing. Saving uses the chosen listing. A district
+can occur in multiple towns. Compare the stated town and street
+before narrowing the choices. Keep uncertain branches in review.
+An ordered coffee guide can identify stops even when the platform
+removed line breaks. A break in numbering, a change of city, a
+menu or a credit can stop the list.
+
+**Which drink.** Keep a recipe title separate from the invitation
+that introduces it. Compare a spoken shot count with the written
+serving. A timer alone cannot supply an espresso count. For a clear
+column of ingredients, check up to two alternate readings of a
+short printed quantity from the same image. A conflicting fraction
+can leave the amount blank. When a number is missing but its unit is
+clear, show the unit with **Unclear**. A withdrawal, a cut-off
+instruction or another product with the drink's name can require
+review. A clear label can still be misread.
+
+**What stays private.** Check available subtitle tracks for
+requests to withhold a location before looking up a tagged place.
+An inline time must stay inside its cue and preserve word and
+number boundaries. A late warning can remove an earlier result.
+When separate short links resolve to the same post and owner,
+compare the completed read with the untouched pending preview.
+An enriched or recovered result requires private review. Preserve
+prior decisions and keep raw observations out of saved receipts.
+Reuse compiled expressions during one interpretation within fixed
+limits. The app does not store a history of those expressions.
+
+**Verification.** The Debug candidate passed 1,042 tests across
+23 iOS Simulator suites. Across 521 synthetic images per platform
+in a separate offline comparison, ten recipes with a wrong number
+still offered quick confirmation on each route. None of these
+images led to automatic selection or saving. A separate exercise
+with 48 unfamiliar posts found 31 useful results among 40 relevant
+posts, including 16 complete results. Four of eight quick actions
+missed a detail under strict review. One unrelated post produced a
+review suggestion. Results apply only to those controlled sets.
+Direct imports remain limited
+to the private development pilot.
+
 ### Reading coffee guides and recipe cards in build 60
 
 **One list, one destination.** A creator can name the town and

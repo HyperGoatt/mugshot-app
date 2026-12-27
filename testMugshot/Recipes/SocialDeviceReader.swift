@@ -175,7 +175,28 @@ actor SocialDeviceReader {
         // creator matches, no place search or media work may start.
         if let prior, prior != loaded.credit { throw RecipeImportError.unreadable }
         let directory = Directory()
-        if rejections(loaded, evidence: []).cafes {
+        // A creator can put a request to withhold the locations in the
+        // subtitle track while naming the shops in the caption or tag.
+        // Check that small track before handing any such places to Maps.
+        // A recipe without a place can still preview immediately.
+        var captionPreview: SocialFindings?
+        if timedCaption == nil, loaded.subtitles != nil, loaded.album == nil,
+           !rejections(loaded, evidence: []).cafes {
+            let hasLocation = loaded.taggedCafe != nil || loaded.venueToCheck != nil || loaded.taggedCity != nil
+            if !hasLocation { captionPreview = findings(loaded, source: source, evidence: []) }
+            if hasLocation || captionPreview?.cafes.isEmpty == false {
+                timedCaption = await subtitles(loaded)
+                try check()
+                if let timedCaption, !timedCaption.isEmpty, rejections(loaded, evidence: timedCaption).cafes {
+                    loaded.secondaryRejections.cafes = true
+                    captionPreview = nil
+                }
+            }
+        }
+        let priorNotices = rejections(loaded, evidence: timedCaption ?? [])
+        loaded.secondaryRejections.objects = priorNotices.objects
+        if let tag = loaded.taggedCafe, priorNotices.excludes(tag.name) { loaded.taggedCafe = nil }
+        if priorNotices.cafes {
             loaded.taggedCafe = nil
             loaded.venueToCheck = nil
             loaded.taggedCity = nil
@@ -210,7 +231,16 @@ actor SocialDeviceReader {
                 throw attempt?.failedMedia(error, verified: loaded.credit) ?? error
             }
         }
-        var written = findings(loaded, source: source, evidence: [])
+        var written = captionPreview ?? findings(loaded, source: source, evidence: [])
+        // If we checked a track for a location, honor its other
+        // warnings before showing the caption. Keep the printed amounts.
+        priorNotices.apply(to: &written)
+        if !finalOnly, loaded.movie != nil, !written.recipes.isEmpty,
+           let timedCaption, !timedCaption.isEmpty {
+            let track = SocialPostEvidence(caption: loaded.caption, media: [], cues: timedCaption)
+            SocialRecipeDrafts.checkReadings(in: &written, evidence: track.blocks, caption: loaded.caption)
+            written.incomplete = written.incomplete || track.truncated
+        }
         if let namedPreview, written.isEmpty { written.cafes = [namedPreview] }
         let checkCounter = loaded.subtitles != nil && loaded.taggedCity != nil &&
             SocialVenueTimeline.describesCoffeeCounter(loaded.caption)
@@ -224,12 +254,13 @@ actor SocialDeviceReader {
         let previewTrack = written.isEmpty && !finalOnly && loaded.movie != nil &&
             loaded.subtitles != nil && loaded.taggedCafe == nil
         if previewTrack {
-            timedCaption = await subtitles(loaded)
+            if timedCaption == nil { timedCaption = await subtitles(loaded) }
             try check()
             if let timedCaption, !timedCaption.isEmpty {
                 // A venue veto must not delay a separately measured drink.
                 let track = SocialPostEvidence(caption: loaded.caption, media: [], cues: timedCaption)
                 let rejected = rejections(loaded, evidence: track.blocks).including(track.notices)
+                loaded.secondaryRejections.objects = rejected.objects
                 let spoken = findings(loaded, source: source, evidence: track.blocks)
                 if !rejected.recipes, !track.truncated, !spoken.incomplete, spoken.cafes.isEmpty, spoken.recipes.count == 1,
                    let drink = spoken.recipes.first, drink.hasMeasuredParts, !drink.warnings.isEmpty {
@@ -271,6 +302,12 @@ actor SocialDeviceReader {
             }
         }
         let post = loaded
+        if !post.secondaryRejections.objects.isEmpty {
+            // Timed subtitles can disprove a place from the provisional
+            // caption. An empty preview must continue to the movie.
+            written.cafes.removeAll { !post.permitsCafe($0.name) }
+            earlyStops.removeAll { !post.permitsCafe($0.name) }
+        }
         let useful = !written.isEmpty && written.recipes.allSatisfy { draft in
             draft.hasMeasuredParts || (draft.multipleFromPost == true && draft.canSave &&
                 draft.drink.hasMethod && draft.drink.items.contains { $0.amount != nil })
@@ -313,21 +350,30 @@ actor SocialDeviceReader {
             // trustworthy, even if no readable supplemental block remains.
             written.incomplete = written.incomplete || other.truncated
             let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
+            // Another short link for the same post may have different
+            // rows. Return the verdict even when this read lost no names.
+            func fallback(_ findings: SocialFindings, stage: Reading.Stage = .details) -> Reading {
+                Reading(findings: findings, stage: stage, rejected: rejected)
+            }
             let retryMedia = finalOnly && attempt?.media == .preview && attempt?.waitingForConnection != true &&
                 SocialTicket.isConnectionFailure(error)
-            let captionVisit = other.blocks.isEmpty && rejected.isEmpty && !other.truncated &&
+            // A title credit can refute a preview but is not, by itself,
+            // a reason to finish a different visit after a network error.
+            let contradicted = rejected.cafes || rejected.recipes || (!rejected.objects.isEmpty &&
+                (written.cafes + earlyStops + (attempt?.findings.cafes ?? [])).contains { rejected.excludes($0.name) })
+            let captionVisit = other.blocks.isEmpty && !contradicted && !other.truncated &&
                 !post.missingDescription && !retryMedia && attempt?.checkingConfirmedRecipe != true &&
                 !SocialCafeTag.explicitStores(in: post.caption).isEmpty
-            if !other.blocks.isEmpty || !rejected.isEmpty || captionVisit {
+            if !other.blocks.isEmpty || contradicted || captionVisit {
                 var partial = findings(post, source: source, evidence: other.blocks,
                                        allowStreetRefinement: !other.truncated)
                 partial = try await resolveVenues(directory, in: partial, post: post, written: written, observations: other,
                                                   rejected: rejected, preview: earlyStops, named: namedPreview,
                                                   owner: owner, inbox: inbox, progress: progress, check: check)
                 try check()
-                if !rejected.isEmpty {
+                if contradicted {
                     partial.incomplete = true
-                    return Reading(findings: partial, stage: .details, rejected: rejected)
+                    return fallback(partial)
                 }
                 if captionVisit, partial.cafes.contains(where: { candidate in
                     // Each parse creates fresh IDs. A different identifier
@@ -342,18 +388,18 @@ actor SocialDeviceReader {
                     written.cafes = partial.cafes
                     written.incomplete = true
                     if written.recipes.isEmpty {
-                        return Reading(findings: written, stage: .details)
+                        return fallback(written)
                     }
                 } else if !captionVisit, !partial.isEmpty, !useful || !other.audio.isEmpty ||
                     Self.addsDetails(partial, to: written) {
                     partial.incomplete = true
-                    return Reading(findings: partial, stage: .details)
+                    return fallback(partial)
                 }
             }
             if !earlyStops.isEmpty {
                 written.cafes = earlyStops
                 written.incomplete = true
-                return Reading(findings: written, stage: .details)
+                return fallback(written)
             }
             if useful {
                 // Keep a caption that already requires explicit confirmation
@@ -362,7 +408,7 @@ actor SocialDeviceReader {
                 if !written.cafes.isEmpty || written.recipes.contains(where: \.isCompleteForSocialSave) {
                     written.incomplete = true
                 }
-                return Reading(findings: written, stage: .captionOnly)
+                return fallback(written, stage: .captionOnly)
             }
             // A failed film must not erase a separate shop or a written
             // ingredient list. Keep the first queued connection retry.
@@ -372,7 +418,7 @@ actor SocialDeviceReader {
             Self.keepWrittenDetails(&written, caption: post.caption)
             try check()
             guard !written.isEmpty else { throw failure }
-            return Reading(findings: written, stage: .details, rejected: rejected)
+            return fallback(written)
         }
         let observations = await SocialPostEvidence(caption: post.caption, media: result.evidence, cues: track,
                                                      cover: image, description: post.accessibilityText,
@@ -545,6 +591,8 @@ actor SocialDeviceReader {
                                preview earlyStops: [SocialCafe], named namedPreview: SocialCafe?,
                                owner: String, inbox: RecipeInbox, progress: Progress?,
                                check: () throws -> Void) async throws -> SocialFindings {
+        var post = post
+        post.secondaryRejections.objects = rejected.objects
         var findings = parsed
         // A veto in an observation removed from the positive reading
         // must cover both a late fallback and the original preview.
