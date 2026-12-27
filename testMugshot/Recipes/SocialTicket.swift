@@ -287,7 +287,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard let reading, reading.stage != .caption,
               reading.findings.credit == findings.credit else { return }
         let result = reading.findings
-        guard !result.incomplete, result.cafes.isEmpty, result.recipes.count == 1,
+        guard !reading.rejected.excludesDrink(approved.drink.name),
+              !result.incomplete, result.cafes.isEmpty, result.recipes.count == 1,
               let checked = result.recipes.first, checked.source == source,
               result.captionRecipe == checked.id, checked.warnings.allSatisfy(approved.warnings.contains),
               approved.matchesVideo(checked) else {
@@ -319,8 +320,22 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         findings.captionRecipe = repaired.id
     }
 
+    var checkedPartOfLink: Bool {
+        action == .linkOnly && previewStatus == .noDetails && findings.incomplete
+    }
+
+    /// Keep only the outcome of an empty check. No cover, caption or
+    /// unprocessed words are needed to explain a partial read in Saved.
+    mutating func keepCheckedLink(incomplete: Bool) {
+        guard canCheckLink else { return }
+        confirm(.linkOnly)
+        findings.incomplete = incomplete
+        previewStatus = .noDetails
+    }
+
     mutating func requestPreview() {
         guard canCheckLink else { return }
+        if checkedPartOfLink { findings.incomplete = false }
         previewStatus = nil
         media = .preview
         confirm(.whenReady)
@@ -330,6 +345,11 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     /// Never apply a fresh share's restrictions to an edited review.
     mutating func retainSenderChecks(_ rejected: SocialReader.Rejections, incomplete: Bool) {
         guard action == nil || action == .linkOnly || (media == .preview && readOnDevice == true) else { return }
+        if action == .linkOnly && previewStatus == .noDetails {
+            // A new share may carry a fresh warning of its own.
+            findings.incomplete = false
+            previewStatus = nil
+        }
         let all = senderRejections.including(rejected)
         let recipes = all.recipes
         let cafes = all.cafes
@@ -348,6 +368,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let pending = next.media == .preview
         if blocked.hasTitles {
             guard !next.findings.cafes.contains(where: { blocked.excludes($0.name) }),
+                  !next.findings.recipes.contains(where: { blocked.excludesDrink($0.drink.name) }),
                   !pending || blocked.titleChecks.allSatisfy({ request, checks in
                       checks.isSubset(of: next.senderTitles?[request] ?? [])
                   }) else { return false }
@@ -436,21 +457,23 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     // stable identity and the retry classification. Never keep the media
     // URL, the original network error or the unprocessed page.
     private struct VerifiedInterruption: Error {
+        enum Cause: Sendable { case connection, providerPause, other }
         let owner: String
         let source: String
         let id: UUID
         let revision: Int
         let credit: SocialPreviewCredit
-        let transient: Bool
+        let cause: Cause
     }
 
     static func isReadCancellation(_ error: Error) -> Bool {
+        if let failure = error as? VerifiedInterruption { return failure.cause == .providerPause }
         if case RecipeImportError.changedAccount = error { return true }
         return error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     static func isConnectionFailure(_ error: Error) -> Bool {
-        if let failure = error as? VerifiedInterruption { return failure.transient }
+        if let failure = error as? VerifiedInterruption { return failure.cause == .connection }
         guard let error = error as? URLError else { return false }
         return [URLError.Code.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
                 .cannotFindHost, .dnsLookupFailed, .dataNotAllowed].contains(error.code)
@@ -460,7 +483,23 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard !Self.isReadCancellation(error),
               findings.credit == nil, credit.valid(for: source) else { return error }
         return VerifiedInterruption(owner: owner, source: source, id: id, revision: revision,
-                                    credit: credit, transient: Self.isConnectionFailure(error))
+                                    credit: credit, cause: Self.isConnectionFailure(error) ? .connection : .other)
+    }
+
+    /// Only a live queued read can bind a previously unverified link.
+    /// A provider pause neither consumes a network retry nor finishes it.
+    func providerPause(_ error: Error, verified credit: SocialPreviewCredit) -> Error? {
+        guard !Task.isCancelled, error is CancellationError || (error as? URLError)?.code == .cancelled,
+              revision > 0, media == .preview, readOnDevice == true, action == .whenReady,
+              findings.credit == nil, credit.valid(for: source) else { return nil }
+        return VerifiedInterruption(owner: owner, source: source, id: id, revision: revision,
+                                    credit: credit, cause: .providerPause)
+    }
+
+    mutating func retainPausedIdentity(from error: Error) -> Bool {
+        guard !Task.isCancelled, let failure = error as? VerifiedInterruption, failure.cause == .providerPause,
+              findings.credit == nil else { return false }
+        return retainVerifiedIdentity(from: failure)
     }
 
     @discardableResult
@@ -640,36 +679,45 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
               result.credit == first.findings.credit, result.credit?.valid(for: source) == true,
               result.recipes.allSatisfy({ $0.source == source }) else { return }
         let restoreOrder = !keepOrder && first.findings.cafes.count > 1 && canContinueReading(first)
+        let rejected = first.senderRejections.including(checked.rejected)
+        var shown = first.findings
+        rejected.apply(to: &shown)
+        rejected.apply(to: &result)
         let earlier = checked.stage == .video && result.earlierCardItems != nil && canContinueReading(first)
             ? earlierCard(in: result) : nil
-        if !checked.rejected.recipes {
-            reconcilePreparation(shown: first.findings, into: &result, keepCard: keepRecipeCard)
+        if !rejected.recipes {
+            reconcilePreparation(shown: shown, into: &result, keepCard: keepRecipeCard)
         }
         findings.awaitingMedia = result.awaitingMedia
         findings.incomplete = findings.incomplete || result.incomplete || checked.stage == .partial || checked.stage == .details
-        if checked.rejected.recipes {
+        if rejected.recipes || shown.recipes.count != first.findings.recipes.count {
+            // A person can rename a drink before the movie finishes.
+            // Match its original title and follow the row, not the edit.
+            let removed = Set(first.findings.recipes.filter { rejected.excludesDrink($0.drink.name) }.map(\.id))
             findings.captionRecipe = nil
             findings.draftSource = nil
-            findings.recipes.removeAll { first.findings.recipes.contains($0) }
-            for index in findings.recipes.indices {
+            findings.earlierCardItems = nil
+            findings.recipes.removeAll { removed.contains($0.id) && first.findings.recipes.contains($0) }
+            reviewed.subtract(removed)
+            for index in findings.recipes.indices where rejected.recipes || removed.contains(findings.recipes[index].id) {
                 reviewed.remove(findings.recipes[index].id)
-                findings.recipes[index].warn("This post may describe something you can’t drink. Check your edits.")
+                findings.recipes[index].warn("Check the original. It may warn against making or drinking this.")
             }
         }
-        if checked.rejected.cafes || checked.rejected.hasTitles {
+        if rejected.cafes || rejected.hasTitles {
             // The early directory response can arrive before the later
             // disclaimer. Preserve a person's edit, never an automatic hit.
             findings.cafes.removeAll { place in
-                checked.rejected.excludes(place.name) && !place.confirmedManually && first.findings.cafes.contains {
+                rejected.excludes(place.name) && !place.confirmedManually && first.findings.cafes.contains {
                     $0.id == place.id && $0.sameLocation(as: place) && $0.tip == place.tip
                 }
             }
             if findings.cafes.isEmpty { needsLookup = false }
         }
-        let single = first.findings.recipes.count == 1 && result.recipes.count == 1
+        let single = shown.recipes.count == 1 && result.recipes.count == 1
         for index in findings.recipes.indices {
             let recipe = findings.recipes[index]
-            guard !reviewed.contains(recipe.id), first.findings.recipes.contains(recipe) else { continue }
+            guard !reviewed.contains(recipe.id), shown.recipes.contains(recipe) else { continue }
             guard let next = result.recipes.first(where: { $0.sameDraft(as: recipe, single: single) }) else {
                 findings.recipes[index].warn("Check the amounts and steps against the original post.")
                 findings.captionRecipe = nil
@@ -698,7 +746,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             }
             if result.captionRecipe != next.id { findings.captionRecipe = nil }
         }
-        for recipe in result.recipes where !first.findings.recipes.contains(where: { $0.sameDraft(as: recipe, single: single) }) {
+        for recipe in result.recipes where !shown.recipes.contains(where: { $0.sameDraft(as: recipe, single: single) }) {
             guard findings.recipes.count < 8 else { findings.incomplete = true; break }
             findings.recipes.append(recipe)
         }
@@ -779,6 +827,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard var result, !result.isEmpty else {
             confirm(.linkOnly)
             if let credit, credit.valid(for: source) { findings.credit = credit }
+            findings.incomplete = result?.incomplete == true
             previewStatus = result == nil ? .unavailable : .noDetails
             return
         }

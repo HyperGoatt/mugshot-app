@@ -595,6 +595,65 @@ enum SocialReader {
         return false
     }
 
+    // The author must withdraw the recipe itself. Keep the statement in
+    // one observation and require a complete object, never a dose or step.
+    private static let recipeWithdrawal: NSRegularExpression? = {
+        let target = #"(?:(?:this|the)\h+(?:(?:whole|entire)\h+)?recipe(?:\h+in\h+this\h+(?:post|video))?)"#
+        let instruction = #"(?:please\h+)?(?:ignore|disregard|discard|(?:do\h+not|don['’]?t|never)\h+(?:make|try|use|follow|prepare|recreate))"#
+        let author = #"(?:(?:i|we)\h+(?:withdr(?:aw|ew)|retract(?:ed)?|take back)|(?:i(?:['’]m| am)|we(?:['’]re| are))\h+(?:withdrawing|retracting|taking back)|(?:i|we)(?:['’]ve| have)\h+(?:withdrawn|retracted))"#
+        let notice = "(?:(?:" + instruction + "|" + author + #")\h+"# + target +
+            "|" + target + #"\h+(?:is|was|has been)\h+(?:withdrawn|retracted))"#
+        let start = #"(?:^|[.!;]\h+)\h{0,12}(?:(?:update|edit|correction|warning|important)\h*[:—–-]\h*)?"#
+        let reason = #"(?:\h*(?:[,;.!–—-]|\bbecause\b)\h*(?:(?:it|this|the recipe)(?:['’]s| is| was| turned out) (?:wrong|incorrect)|"# +
+            #"it (?:doesn['’]t work|didn['’]t work|never worked)|the (?:proportions|amounts) (?:are|were) (?:wrong|incorrect)|"# +
+            #"not (?:just|only) (?:the )?(?:[\p{L}-]{2,32} ){0,2}[\p{L}-]{2,32}))?"#
+        return try? NSRegularExpression(pattern: start + notice + reason + #"[.!]{0,3}\h*$"#,
+                                        options: [.caseInsensitive, .anchorsMatchLines])
+    }()
+
+    /// A standalone notice or a post with competing servings cannot
+    /// tell us which drink the author is withdrawing.
+    /// Use only transient evidence from this read, never the saved draft.
+    private static func withdrawnRecipeTitle(_ text: String) -> String? {
+        guard text.utf8.count <= RecipeReader.limit, text.localizedCaseInsensitiveContains("recipe"), let recipeWithdrawal,
+              let match = recipeWithdrawal.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let span = Range(match.range, in: text),
+              !text.recipeContains(#"\b(?:recipes|(?:first|second|other|another|next|previous|old|new|corrected|updated|replacement|different)\h+(?:recipe|drink|version))\b"#)
+        else { return nil }
+        // A quote, condition or replacement can continue on the next
+        // printed row or speech cue. A neighboring cue can only veto.
+        let before = String(text[..<span.lowerBound].suffix(40)).recipeTrim
+        let after = String(text[span.upperBound...].prefix(192)).recipeTrim
+        guard !before.hasSuffix(":"), !after.recipeContains(
+            #"^(?:if|unless|until|when|while|except|without|before|only|for|just kidding|use|follow|try|make|new|instead)\b"#)
+        else { return nil }
+        // Count headings even when the caption puts its first dose
+        // after a colon or flattens the list into one line.
+        let rows = text.recipeReplacing(#"(?<=[.!?])\h+|[•*;]|:\h*(?=\p{N})|\h[-–—]\h+"#, with: "\n")
+            .split(maxSplits: SocialEvidence.blockLimit, whereSeparator: \.isNewline)
+        guard rows.count <= SocialEvidence.blockLimit else { return nil }
+        var title: String?
+        var measured = false
+        for raw in rows {
+            guard !Task.isCancelled, raw.utf8.count <= 900 else { return nil }
+            let row = String(raw).recipeTrim
+            if SocialRecipeDrafts.beginsMeasurement(row) { measured = true; continue }
+            if let start = row.firstIndex(where: \.isNumber), SocialRecipeDrafts.isInstruction(row),
+               let dose = SocialRecipeDrafts.listedAmount(String(row[start...])), dose.amount != nil,
+               !dose.unit.isEmpty, !dose.isMeasuredVessel {
+                measured = true
+                continue
+            }
+            guard row.count <= 88, let name = SocialRecipeDrafts.separateServingTitle(row) else {
+                if row.recipeContains(#"^(?:drink|recipe)\h*:\h*\S"#) { return nil }
+                continue
+            }
+            if let title, title != name.placeWords { return nil }
+            title = name.placeWords
+        }
+        return measured ? title : nil
+    }
+
     /// An explicit contradiction is different from a network error or an
     /// unreadable frame. Keep only the verdict until the current read ends.
     struct Rejections: Sendable {
@@ -607,12 +666,13 @@ enum SocialReader {
         // takes precedence. Never store this distinction on a ticket.
         var possibleAddressReference = false
         var objects = Set<String>()
+        var drinkTitles = Set<String>()
         // Only pending requests need to recognize a sender-only title
         // after relaunch. Scope comparisons to the request UUID. Aliases
         // can carry independent checks without retaining the actual words.
         typealias TitleChecks = [UUID: Set<Data>]
         var titleChecks: TitleChecks = [:]
-        var hasTitles: Bool { !objects.isEmpty || !titleChecks.isEmpty }
+        var hasTitles: Bool { !objects.isEmpty || !drinkTitles.isEmpty || !titleChecks.isEmpty }
         var isEmpty: Bool { !recipes && !cafes && !conflictingLocation && !hasTitles }
 
         private func digest(_ title: String, for request: UUID) -> Data {
@@ -620,17 +680,34 @@ enum SocialReader {
             return Data(SHA256.hash(data: Data(key.utf8)))
         }
 
+        // Existing place checks use only normalized words. A drink and
+        // a cafe with the same name must never exclude each other.
+        private func drinkKey(_ title: String) -> String { "drink:" + title }
+
         func pendingTitles(for request: UUID) -> TitleChecks? {
             var checks = titleChecks
-            if !objects.isEmpty {
-                checks[request, default: []].formUnion(objects.map { digest($0, for: request) })
+            if !objects.isEmpty || !drinkTitles.isEmpty {
+                let names = objects.union(drinkTitles.map(drinkKey))
+                checks[request, default: []].formUnion(names.map { digest($0, for: request) })
             }
             return checks.isEmpty ? nil : checks
         }
 
         mutating func useTitles(from other: Self) {
             objects = other.objects
+            drinkTitles = other.drinkTitles
             titleChecks = other.titleChecks
+        }
+
+        private func hasCheck(_ key: String) -> Bool {
+            titleChecks.contains { request, checks in checks.contains(digest(key, for: request)) }
+        }
+
+        func excludesDrink(_ name: String) -> Bool {
+            if recipes { return true }
+            guard !drinkTitles.isEmpty || !titleChecks.isEmpty else { return false }
+            let label = name.placeWords
+            return drinkTitles.contains(label) || hasCheck(drinkKey(label))
         }
 
         func excludes(_ name: String) -> Bool {
@@ -639,9 +716,7 @@ enum SocialReader {
             // A heading or list number can still be attached to the title.
             let label = name.replacingOccurrences(of: #"^\d{1,2}[.)]\h+"#, with: "", options: .regularExpression)
             func matches(_ key: String) -> Bool {
-                objects.contains(key) || titleChecks.contains { request, checks in
-                    checks.contains(digest(key, for: request))
-                }
+                objects.contains(key) || hasCheck(key)
             }
             return matches(label.placeWords) || SocialReader.objectNames(label).contains(where: matches)
         }
@@ -651,28 +726,83 @@ enum SocialReader {
                   conflictingLocation: conflictingLocation || other.conflictingLocation,
                   possibleAddressReference: (cafes || other.cafes) &&
                     (!cafes || possibleAddressReference) && (!other.cafes || other.possibleAddressReference),
-                  objects: objects.union(other.objects), titleChecks: titleChecks.merging(other.titleChecks) { $0.union($1) })
+                  objects: objects.union(other.objects), drinkTitles: drinkTitles.union(other.drinkTitles),
+                  titleChecks: titleChecks.merging(other.titleChecks) { $0.union($1) })
         }
 
         func apply(to result: inout SocialFindings) {
             result.cafes.removeAll { excludes($0.name) }
-            if recipes {
-                result.recipes = []
+            let count = result.recipes.count
+            result.recipes.removeAll { excludesDrink($0.drink.name) }
+            if recipes || result.recipes.count != count {
                 result.captionRecipe = nil
                 result.draftSource = nil
+                result.earlierCardItems = nil
             }
         }
     }
 
-    static func rejections(_ caption: String, _ evidence: [SocialEvidence]) -> Rejections {
+    /// A direct statement about the whole place or visit can withdraw a
+    /// suggestion. Require a complete clause, including its object, on
+    /// one line so a question, quote or correction of one detail cannot.
+    private static let withdrawnVisit: NSRegularExpression? = {
+        let cafe = #"(?:caf(?:e\u0301?|\u00e9)|coffee shop|coffeehouse)"#
+        let shop = "(?:" + cafe + "|shop|venue|business|place)"
+        let target = "(?:this|that|the) " + shop
+        let negative = #"(?:is not|was not|isn['’]t|wasn['’]t)"#
+        let invented = target + " (?:" + negative + " (?:real|a real business)|never existed|(?:is|was) (?:entirely )?(?:fake|fictional|made[- ]up))"
+        let unreal = "(?:(?:this|that|it) " + negative + #"|(?:that|it)['’]s not) (?:(?:a real|an actual) "# + shop + "|a " + cafe + ")"
+        let fake = #"(?:(?:this|that|it) (?:is|was)|(?:that|it)['’]s) a fake "# + shop
+        let none = "there (?:is|was) no (?:real|such) " + shop + "|no such " + shop + " exists"
+        let made = "(?:i|we) (?:(?:invented|made up) " + target + "|made " + target + " up)"
+        let denied = #"(?:i|we) (?:never (?:actually )?(?:visited|went to|stopped at)|(?:did not|didn['’]t) (?:actually )?(?:visit|go to|stop at)) "#
+        let absent = #"(?:we (?:were (?:never|not)|weren['’]t)|i (?:was (?:never|not)|wasn['’]t)) at "#
+        let remove = "(?:please )?(?:(?:ignore|disregard|scratch) " + target + "(?: recommendation| suggestion)?|remove " +
+            target + " from the list|leave " + target + " off the list)"
+        let retract = #"(?:(?:i|we) (?:take back|withdraw|retract)|(?:i['’]m|we['’]re) retracting) (?:my|our|the) "# +
+            "(?:" + shop + " (?:recommendation|suggestion)|recommendation for " + target + ")"
+        let forms = [invented, unreal, fake, none, made, denied + target, absent + target, remove, retract].joined(separator: "|")
+        return try? NSRegularExpression(pattern: #"(?:^\h*|[.!;]\h+)(?:(?:correction|update|edit)\h*[:–—-]\h*)?(?:"# +
+            forms + #")(?=\h*(?:[.!](?:\h|$)|$))"#, options: [.caseInsensitive, .anchorsMatchLines])
+    }()
+
+    private static func withdrawnVisitName(_ text: String, tag: String?) -> String? {
+        guard text.utf8.count <= 8192, let withdrawnVisit,
+              let match = withdrawnVisit.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let span = Range(match.range, in: text),
+              !SocialVenueTimeline.mentionsTour(text),
+              !String(text[..<span.lowerBound].suffix(40)).recipeTrim.hasSuffix(":"),
+              !String(text[span.upperBound...].prefix(80)).recipeTrim.recipeContains(
+                  #"^[.!]?\s*(?:if|unless|until|when|while|except|for|because|only|just kidding)\b"#)
+        else { return nil }
+        // A single fragment may be checked before the rest of the post.
+        // It cannot retract a tour or an as-yet unidentified shop.
+        var names = Set(SocialCafeTag.storefronts(in: text).map { $0.name.placeWords })
+        if let tag, !tag.isEmpty { names.insert(tag) }
+        return names.count == 1 ? names.first : nil
+    }
+
+    /// A sender, a discarded description or a single track can describe
+    /// only part of a post. Don't extend one such correction to other
+    /// titles that may appear later. Safety and privacy notices still
+    /// protect the whole post.
+    static func rejections(_ caption: String, _ evidence: [SocialEvidence], taggedBusiness: String? = nil,
+                           fragment: Bool = false) -> Rejections {
         guard SocialEvidence.withinNoticeLimit(caption, evidence) else { return .init(recipes: true, cafes: true) }
         let text = ([caption] + evidence.map(\.text)).joined(separator: "\n")
         let privacy = SocialCafeTag.addressNotice(caption, evidence: evidence)
-        let fiction = fictionalVenue(text)
-        return .init(recipes: nonfoodInstructions(text),
-                     cafes: fiction || privacy != .none,
-                     possibleAddressReference: !fiction && privacy == .possibleReference,
-                     objects: objectNames(text))
+        let tag = taggedBusiness?.placeWords
+        var excluded = objectNames(text)
+        var withdrawn = fictionalVenue(text)
+        if let name = withdrawnVisitName(text, tag: tag) {
+            if fragment || tag?.isEmpty == false { excluded.insert(name) }
+            else { withdrawn = true }
+        }
+        let recipe = withdrawnRecipeTitle(text)
+        return .init(recipes: nonfoodInstructions(text) || (!fragment && recipe != nil),
+                     cafes: withdrawn || privacy != .none,
+                     possibleAddressReference: !withdrawn && privacy == .possibleReference,
+                     objects: excluded, drinkTitles: fragment ? recipe.map { [$0] } ?? [] : [])
     }
 
     static func read(source: String, caption: String, supplemental: [SocialEvidence] = [],

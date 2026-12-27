@@ -2182,10 +2182,12 @@ enum SocialVenueTimeline {
         return relevant.sorted { $0.second < $1.second }
     }
 
+    static func mentionsTour(_ caption: String) -> Bool {
+        caption.asciiCafe.recipeContains(#"\b(?:cafes|coffee shops|coffee spots|(?:coffee|cafe) (?:crawl|tour|walk|list|guide|hopping)|roundup|stops|our picks|each neighbou?rhood)\b"#)
+    }
+
     static func isTour(_ caption: String, _ evidence: SocialPostEvidence) -> Bool {
-        if caption.asciiCafe.recipeContains(#"\b(?:cafes|coffee shops|coffee spots|(?:coffee|cafe) (?:crawl|tour|walk|list|guide|hopping)|roundup|stops|our picks|each neighbou?rhood)\b"#) {
-            return true
-        }
+        if mentionsTour(caption) { return true }
         if hasOrderedStops(caption, evidence) || !writtenStops(caption).isEmpty { return true }
         // Some guides describe visits one at a time. Require more than
         // one named store before broadening a single-stop reading.

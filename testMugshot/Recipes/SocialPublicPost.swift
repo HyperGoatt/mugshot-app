@@ -54,6 +54,17 @@ struct SocialPublicPost: Sendable {
         guard let nonCafeTag else { return true }
         return name.placeWords != nonCafeTag.placeWords
     }
+
+    /// Filter the pin before it can replace a different shop read from
+    /// the movie. Keep unrelated location and privacy checks intact.
+    func checkingTitles(_ notices: SocialReader.Rejections) -> Self {
+        var copy = self
+        copy.secondaryRejections.useTitles(from: notices)
+        if let tag = taggedCafe, !copy.permitsCafe(tag.name) { copy.taggedCafe = nil }
+        if let venue = venueToCheck, !copy.permitsCafe(venue.name) { copy.venueToCheck = nil }
+        return copy
+    }
+
     static let pageLimit = 3 * 1024 * 1024
     static let maxSeconds: Double = 600
 
@@ -223,7 +234,7 @@ struct SocialPublicPost: Sendable {
         var captionDoseConflicts = Set<String>()
 
         mutating func check(_ text: String) {
-            rejected = rejected.including(SocialReader.rejections(text, []))
+            rejected = rejected.including(SocialReader.rejections(text, [], fragment: true))
         }
     }
 

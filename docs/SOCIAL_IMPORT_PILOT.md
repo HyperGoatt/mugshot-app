@@ -328,6 +328,137 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking corrections and retries in build 65
+
+**What to try.** Share a public post that gives an amount in
+the caption and repeats it aloud or in a picture. Compare the
+name, amount, unit and steps. A quick confirmation should wait
+if the post gives a conflicting dose or the draft missed a
+measured ingredient. Read the warnings and check the original.
+The reader can miss a correction or attach a number to a name.
+
+- Spoken fractions, printed fractions and decimals can describe
+  the same portion. Comparison does not change the stored recipe.
+  A quantity introduced in a direction or an adjacent observation
+  can also require review.
+- An explicit withdrawal of a complete serving or visit can
+  remove an untouched suggestion. A remark about one detail,
+  an opinion or an ambiguous reference in a list is insufficient.
+  A correction in a single description, shared caption or track
+  stays with the subject it names. An excluded tag cannot replace
+  an independently identified cafe. The reader preserves manual
+  choices. A renamed drink can keep the edit with a warning.
+- A cover without text differs from a cover that could not be
+  checked. The latter can leave a result incomplete. An incomplete
+  check with no matches can leave a link in **Saved**. **Check
+  again** starts a fresh attempt. A new warning on a repeat share
+  still applies.
+- A provider can stop after the phone has verified the creator.
+  With that request still active, **Saved → To review** shows
+  **Check paused** and **Try again**. The next attempt must match
+  the original post and creator. A cancelled task, an owner change
+  or a newer edit prevents the late result from being delivered.
+
+**Controlled checks.** A development build with the reader
+enabled passed 1,172 iOS Simulator tests across 23 suites. A
+separate screen check exercised a simulated interruption, retry
+and reopen. The date, platform and link field were also checked
+at the largest accessibility text size.
+
+In 462 variations of fictional measurements, 231 pairs disagreed.
+Build 64 offered quick confirmation in 60 of those cases.
+Build 65 offered it in zero. Among 231 equivalent pairs, quick
+confirmation was available in 228, up from 222. Three ambiguous
+expressions still required review. The fixtures supplied the
+observations, so these counts exclude speech recognition and
+image decoding errors.
+
+Ten earlier sets totaling 600 rows had one changed outcome. A
+missing measurement gained a warning and lost its quick action.
+A separate set of 100 unrelated and privacy controls stayed
+empty. The 948 earlier variations on instructions and regions
+retained the prior counts, including ambiguous results. These
+repeated variations cannot estimate real import rates.
+
+**Independent evaluation.** A separate reviewer sealed 72
+fictional posts, expected answers and scoring rules before the
+first run. Sixty contained useful material. A useful cafe
+required the full name without an incorrect recommendation.
+A useful recipe required at least half of the top-level doses
+and a minimum of two correct. The stricter check required every
+item, exact structured portions, direction and timing checks,
+linked preparations, an appropriate address decision and no
+extras. Directions were checked against predetermined words.
+That test can miss a change in meaning.
+
+| Fictional posts with cafe or recipe information | Useful | Strict |
+| --- | ---: | ---: |
+| Common | 27 of 28 | 26 of 28 |
+| Challenging | 26 of 32 | 16 of 32 |
+| Total | 53 of 60 | 42 of 60 |
+
+The reader returned 31 of 34 cafe names exactly, recommended
+the correct branch on 24 of 30 clear visits, captured 92 of
+117 resolvable measures and kept 57 of 69 ordered actions
+and times. Eleven of 12 controls stayed empty. One home setup
+produced a false cafe suggestion. Seven of 72 posts had an
+extra or incorrect assertion. These included a conflicting
+address, two incorrect quantities and errors in title or type.
+
+An early simulated confirmation could include two contradicted
+measurements and a missing linked preparation. All three were
+out of the selection after the full check. One of 14 quick
+confirmations still had the wrong title and type, with a
+warning. Nothing was ready for automatic filing and no venue
+was chosen. All 72 survived a private round trip without raw
+observation blocks.
+
+The prior 64-post evaluation was unchanged, including the
+three retractions that still left suggestions and the five
+incomplete quick confirmations. The earlier rubric and inputs
+differed. A comparison of those percentages would be misleading.
+
+**Public link checks.** A private URL sender opened the
+iOS Simulator share sheet with 13 TikToks and two Reels. The
+share extension or the app read each link without a Mac
+reader, login or pasted caption. All 15 links gave at least
+one suggestion. A separate check deferred a tour with **Save
+when ready**. It grew from two places to 16 in **To review**.
+Choosing one listing left the other 15 unchecked. Two cafes
+and one recipe component survived a relaunch and repeat share
+without another copy. The checks used two isolated guest
+libraries. No temporary movie remained.
+
+On the five newest links a candidate was visible after 5.6 to
+5.7 seconds. From tapping Mugshot to capturing a checked screen
+took about 21 to 147 seconds. One earlier recipe needed about 42 seconds for
+the first result. These are observations of one Simulator run.
+The test did not start inside the social apps. Build 65 is
+signed for development. Installation, checking the device
+and the owner's manual review are separate.
+
+An address could be missing, point to a different neighborhood
+or disagree with another public listing. One recipe had six
+measured ingredients but missed a spoken instruction when the
+Simulator could only check the video frames. A photo recipe
+kept a quantity unclear. These are suggestions to verify.
+
+**Privacy and scope.** The reader uses the existing local
+queue, library and directory boundaries. No new subscription,
+upload, analytics event, storage field or distribution setting
+is required. Title checks in the queue are specific to the
+request and separate drink titles from cafe names. They are
+cleared when the request finishes. The app and extension
+binaries contained none of the 15 link identifiers.
+
+A private, removed, restricted or changed post can return
+nothing to a signed-out device. A visible location in a social
+app might be absent from its public page. Short-lived signs,
+small text, unclear audio and an unavailable language model can
+leave gaps. A picture without identifying text cannot establish
+an exact business or quantity. These checks do not prove
+coverage of other posts or permission for general distribution.
+
 ### Checking directions and regions in build 64
 
 **What to look for.** Share a public post with an active private

@@ -7,6 +7,126 @@ import Testing
 struct SocialEvidenceTests {
     private let source = "https://www.tiktok.com/@example/video/000123"
 
+    @Test func withdrawingTheWholeCafeCannotBeUndoneByAnAddressReference() {
+        let caption = "We visited Silver Chime Coffee in Kiteborough."
+        let sign = SocialEvidence(kind: .frame, position: 3, text: "46 Winter Avenue, Kiteborough")
+        let pointer = SocialEvidence(kind: .speech, position: 3, text: "That's their address.")
+        #expect(SocialReader.rejections(caption, [sign, pointer]).possibleAddressReference)
+        for line in ["Correction: ignore that cafe.", "Please remove this coffee shop from the list.",
+                     "We never visited that cafe.", "We didn’t actually go to this place.",
+                     "This cafe isn’t real.", "That coffee shop was made up.", "There is no such cafe."] {
+            let notice = SocialEvidence(kind: .speech, position: 7, text: line)
+            let veto = SocialReader.rejections(caption, [notice])
+            #expect(veto.cafes && !veto.recipes, "\(line)")
+            let together = SocialReader.rejections(caption, [sign, pointer, notice])
+            #expect(together.cafes && !together.possibleAddressReference, "\(line)")
+        }
+    }
+
+    @Test func aQuestionAnOpinionOrACorrectionOfOneDetailDoesNotRetractTheShop() {
+        let guide = "Coffee shops in Kiteborough\n1. Silver Chime Coffee\n2. Larkscape Cafe"
+        let unrelated = SocialEvidence(kind: .frame, position: 2, text: "We never visited that cafe.")
+        #expect(!SocialReader.rejections(guide, [unrelated]).cafes)
+        for line in ["Ignore the cafe's old address.", "Correction: the shop is in another town.",
+                     "We never visited this cafe before.", "I didn't go to this cafe alone.",
+                     "I didn't like this place.", "I wouldn't recommend this cafe.", "I never ordered that latte.",
+                     "The cafe isn't really my thing.", "I made up the cafe name.", "This cafe isn't real?",
+                     "Someone said the cafe isn't real.", "We heard “this coffee shop was made up.”",
+                     "It is false that we never visited this place.", "This isn't a real cafe review."] {
+            let notice = SocialEvidence(kind: .frame, position: 5, text: line)
+            #expect(!SocialReader.rejections("Coffee stop", [notice]).cafes, "\(line)")
+        }
+    }
+
+    @Test func onlyAClearSingleVisitCanLoseItsRecommendation() {
+        let notice = [SocialEvidence(kind: .speech, position: 2, text: "Update: disregard this cafe recommendation.")]
+        let shop = "We visited Frosted Pine Coffee in Bayhaven."
+        #expect(SocialReader.rejections(shop, notice).cafes)
+        #expect(!SocialReader.rejections("", notice).cafes)
+        for guide in ["Our coffee crawl\n" + shop + "\nNext stop\nStarling",
+                      "Coffee shops in Bayhaven\n" + shop + "\nThen we went to Willow.",
+                      shop + "\nWe stopped at Beachgrass Cafe in Bayhaven."] {
+            #expect(!SocialReader.rejections(guide, notice).cafes)
+        }
+        for fragment in ["A customer said:\nIgnore that cafe.", "Please disregard that cafe\nif you want tea.",
+                         "Ignore this cafe?", "Correct the address for that shop."] {
+            #expect(!SocialReader.rejections(shop, [.init(kind: .frame, position: 1, text: fragment)]).cafes)
+        }
+    }
+
+    @Test func aWholeRecipeWithdrawalAppliesToTheCaptionAndLaterEvidence() throws {
+        let recipe = "Spruce Latte\n120 ml almond milk\n35 ml espresso\n2 tsp honey\nStir well."
+        for notice in ["Do not follow this recipe.", "Please disregard this entire recipe!",
+                       "Don’t make this recipe.", "Update: I am retracting the whole recipe.",
+                       "This recipe has been withdrawn.", "Correction: Ignore this recipe.",
+                       "I’ve retracted this recipe.", "Please don't try this recipe."] {
+            let final = SocialEvidence(kind: .speech, position: 34, text: notice)
+            for (caption, evidence) in [(recipe + "\n" + notice, [SocialEvidence]()), (recipe, [final])] {
+                let decision = SocialReader.rejections(caption, evidence)
+                #expect(decision.recipes && !decision.cafes && !decision.hasTitles, "\(notice)")
+                let result = SocialReader.read(source: source, caption: caption, supplemental: evidence)
+                #expect(result.recipes.isEmpty && result.captionRecipe == nil && result.draftSource == nil)
+                var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                ticket.confirm(.whenReady)
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func doseCorrectionsOpinionsAndOtherRecipesAreNotWithdrawals() throws {
+        let recipe = "Spruce Latte\n120 ml almond milk\n35 ml espresso\n2 tsp honey\nStir well."
+        for phrase in ["Correction: use 1 tsp honey, not 2.", "Don't follow this step.",
+                       "Ignore this recipe’s first measurement.", "Do not use the amount in this recipe.",
+                       "Don't make this recipe if you have a nut allergy.", "Please don't try this recipe until tomorrow.",
+                       "I don't like this recipe.", "I never make this recipe.", "Ignore my old recipe.",
+                       "Don't use the lime tea recipe.", "Don't make this recipe?", "Don't use this recipe for a pitcher.",
+                       "Someone told me: Don't follow this recipe.", "I take back my comment about this recipe.",
+                       "Ignore this recipe. Use the corrected recipe below.", "Do not make this recipe!\nUnless you love tea.",
+                       "A viewer wrote:\nDon't make this recipe.", "Don't use this recipe. Use 1 tsp honey instead."] {
+            let evidence = [SocialEvidence(kind: .speech, position: 40, text: phrase)]
+            #expect(!SocialReader.rejections(recipe, evidence).recipes, "\(phrase)")
+            let result = SocialReader.read(source: source, caption: recipe, supplemental: evidence)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.compactMap(\.amount) == [120, 35, 2])
+            if phrase.hasPrefix("Correction:") {
+                #expect(draft.warnings.contains { $0.contains("1 tsp") && $0.contains("2 tsp") })
+            }
+        }
+    }
+
+    @Test func withdrawalScopeIsStableAcrossWrittenLayouts() {
+        let other = "\nRecipe: Tundra Latte\n90 ml milk\n35 ml espresso\nStir well."
+        let warning = [SocialEvidence(kind: .speech, position: 12, text: "Please ignore this recipe.")]
+        for card in ["Orchid Tea: 200 ml green tea, 15 ml plum juice. Mix well.",
+                     "Orchid Tea\n• 200 ml green tea\n• 15 ml plum juice\nMix well.",
+                     "Orchid Tea\nStir 15 ml plum juice into 200 ml green tea.",
+                     "Orchid Tea: • 200 ml green tea • 15 ml plum juice • Mix well."] {
+            #expect(SocialReader.rejections(card, warning).recipes, "\(card)")
+            let two = card + other
+            #expect(!SocialReader.rejections(two, warning).recipes, "\(card)")
+            let result = SocialReader.read(source: source, caption: two, supplemental: warning)
+            #expect(result.recipes.map(\.drink.name) == ["Orchid Tea", "Tundra Latte"])
+        }
+    }
+
+    @Test func aSingleWithdrawalCannotEraseOtherServingsOrACafe() throws {
+        let card = "Recipe: Spruce Latte\n120 ml almond milk\n35 ml espresso\n2 tsp honey\nStir well."
+        let second = "Recipe: Palm Tea\n150 ml black tea\n2 tsp plum syrup\nServe over ice."
+        let voice = SocialEvidence(kind: .speech, position: 36, text: "Do not use this recipe.")
+        let both = card + "\n" + second
+        #expect(!SocialReader.rejections(both, [voice]).recipes)
+        #expect(!SocialReader.rejections("", [voice]).recipes)
+        let split = [SocialEvidence(kind: .frame, position: 2, text: "Do not"),
+                     SocialEvidence(kind: .speech, position: 10, text: "use this recipe.")]
+        #expect(!SocialReader.rejections(card, split).recipes)
+        let condition = SocialEvidence(kind: .speech, position: 37, text: "if you prefer it hot")
+        #expect(!SocialReader.rejections(card, [voice, condition]).recipes)
+        let mixed = "📍Willow Arc Cafe, Brighton\n" + card
+        let result = SocialReader.read(source: source, caption: mixed, supplemental: [voice])
+        #expect(result.recipes.isEmpty)
+        #expect(result.cafes.map(\.name) == ["Willow Arc Cafe"])
+    }
+
     @Test func numberedVenueBlurbsDoNotBecomeIngredientLists() {
         for street in ["237 Bluebell Street", "31 rue de la Gare", "Calle de las Flores 125", "17 G Street"] {
             let note = "Fern Hollow Coffee\n\(street) Try the honey latte!"

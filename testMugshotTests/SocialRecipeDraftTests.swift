@@ -4,6 +4,115 @@ import Testing
 @testable import testMugshot
 
 struct SocialRecipeDraftTests {
+    @Test func extraMeasuredClausesChallengeOnlyTheProposedIngredientList() throws {
+        let source = "https://www.instagram.com/reel/ImaginedRecipe/"
+        let caption = "Sage Latte\n60 ml brewed coffee\n120 ml soy milk\n15 ml rose syrup\nWhisk until smooth."
+        func read(_ media: [SocialEvidence]) -> SocialTicket {
+            let findings = SocialReader.read(source: source, caption: caption, supplemental: media)
+            return SocialTicket(owner: "guest", source: source, findings: findings)
+        }
+        for kind in [SocialEvidence.Kind.frame, .speech] {
+            for text in ["Shake for 20 seconds then add 1 tsp ginger juice.",
+                         "To finish, drizzle in 4 grams cacao powder.",
+                         "I like to add half a teaspoon of cardamom.",
+                         "60 ml coffee then one tablespoon of vanilla syrup.",
+                         "Next, I drop in 2 g wildflower honey.", "I add another 15 ml rose syrup."] {
+                var ticket = read([.init(kind: kind, position: 2, text: text)])
+                let draft = try #require(ticket.findings.recipes.first)
+                #expect(draft.drink.items.map(\.name) == ["brewed coffee", "soy milk", "rose syrup"])
+                #expect(draft.drink.items.map(\.amount) == [60, 120, 15])
+                #expect(draft.drink.steps == ["Whisk until smooth."])
+                #expect(!draft.isCompleteForSocialSave)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                #expect(!draft.warnings.contains { $0.contains(text) })
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+            for text in ["I like to add 1/2 cup of soy milk.", "I like to add 3 tsp rose syrup.",
+                         "I like to add 60 ml coffee.", "Heat to 80 C and whisk for 20 seconds.",
+                         "Use a 12 oz coffee mug.", "This recipe yields 2 cups.",
+                         "I usually order it with 8 ml rose syrup.", "For the next drink add 2 g cinnamon."] {
+                let cue = SocialEvidence(kind: kind, position: 2, text: text)
+                let ticket = read([cue, cue])
+                let draft = try #require(ticket.findings.recipes.first)
+                #expect(draft.isCompleteForSocialSave || ticket.draftForConfirmation != nil || ticket.captionForConfirmation != nil)
+            }
+        }
+        let split = read([.init(kind: .frame, position: 3, text: "Add 8 ml"),
+                          .init(kind: .frame, position: 5, text: "of honey.")])
+        let drink = try #require(split.findings.recipes.first)
+        #expect(drink.drink.items.map(\.amount) == [60, 120, 15])
+        #expect(!drink.isCompleteForSocialSave && split.draftForConfirmation == nil && split.captionForConfirmation == nil)
+    }
+
+    @Test func anArticleAfterAFractionCannotTurnItIntoAWholePortion() throws {
+        let source = "https://www.instagram.com/reel/ImaginedFractions/"
+        let variants = [
+            ("0.5", "1/2 of a"), ("0.25", "¼ a"), ("0.125", "an eighth of a"),
+            ("1/3", "one third of a"), ("0.75", "three quarters of a"),
+            ("2/3", "two thirds of a"), ("0.25", "a quarter of one"),
+            ("1.75", "one and three quarters of a"), ("1.5", "one ½"),
+            ("0.25", "one fourth"), ("0.75", "three quarters"), ("0.25", "quarter"),
+            ("1.5", "one and a half of a"), ("1/3", "a third"), ("1.75", "one and three quarters"),
+            ("1.5", "one and one-half"), ("1.5", "one and half")
+        ]
+        for (printed, spoken) in variants {
+            let line = "Then I add \(spoken) teaspoon of maple syrup."
+            let input = SocialEvidence(kind: .speech, position: 3, text: line)
+            for agrees in [true, false] {
+                let dose = agrees ? printed : "2"
+                let caption = "Birch Latte\n52 ml espresso\n130 ml almond milk\n\(dose) tsp maple syrup\nWhisk over ice."
+                // Speech adds a general review notice even for an exact
+                // repeat. Compare against the same dose spoken directly.
+                let exact = SocialEvidence(kind: .speech, position: 3, text: "Then I add \(dose) tsp maple syrup.")
+                let original = SocialReader.read(source: source, caption: caption, supplemental: [exact])
+                let checked = SocialReader.read(source: source, caption: caption, supplemental: [input])
+                let draft = try #require(checked.recipes.first)
+                let previous = try #require(original.recipes.first)
+                #expect(draft.drink.items.map(\.amount) == previous.drink.items.map(\.amount))
+                let ticket = SocialTicket(owner: "guest", source: source, findings: checked)
+                if agrees {
+                    #expect(draft.warnings == previous.warnings, "\(spoken)")
+                    #expect(draft.isCompleteForSocialSave || ticket.draftForConfirmation != nil ||
+                            ticket.captionForConfirmation != nil, "\(spoken)")
+                } else {
+                    #expect(!draft.isCompleteForSocialSave && ticket.draftForConfirmation == nil &&
+                            ticket.captionForConfirmation == nil, "\(spoken)")
+                }
+            }
+        }
+    }
+
+    @Test func aRepeatedSpokenFractionStillMeansOneListedDose() throws {
+        let source = "https://www.instagram.com/reel/ImaginedFraction/"
+        let caption = "Pinecone Latte\n52 ml brewed coffee\n115 ml almond milk\n1.5 tsp honey\nShake over ice."
+        for text in ["I like to add 1 and 1/2 tsp honey.", "I like to add one and a half teaspoons of honey.",
+                     "I like to add 1½ tsp honey.", "Some people add 1 tbsp chocolate syrup."] {
+            let input = SocialEvidence(kind: .speech, position: 1, text: text)
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [input])
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.map(\.amount) == [52, 115, 1.5])
+            #expect(draft.isCompleteForSocialSave || ticket.draftForConfirmation != nil || ticket.captionForConfirmation != nil)
+        }
+    }
+
+    @Test func aTimedDirectionCannotHideOneMeasuredAddition() throws {
+        let source = "https://www.instagram.com/reel/ImaginedDirections/"
+        let lines = ["Add 55 ml espresso.", "Pour in 150 ml oat milk.",
+                     "Shake for 20 seconds then add 1 tsp ginger juice.", "Stir over ice."]
+        let cues = lines.enumerated().map { SocialEvidence(kind: .speech, position: 2 + 3 * $0.offset, text: $0.element) }
+        let post = SocialPostEvidence(caption: "Sage Coffee", media: [], cues: cues)
+        let result = SocialReader.read(source: source, caption: "Sage Coffee", supplemental: post.blocks)
+        var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+        let draft = try #require(ticket.findings.recipes.first)
+        #expect(draft.drink.items.map(\.amount) == [55, 150])
+        #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+        ticket.confirm(.whenReady)
+        #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+    }
+
     @Test func oneSpokenRecipeBesideMatchingAndIncidentalText() throws {
         let note = "Tea for our afternoon break"
         let name = "Honeydew Mint Iced Tea"

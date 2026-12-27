@@ -40,7 +40,9 @@ final class SocialImportCenter: ObservableObject {
     private let readMovie: ReadMovie
     private let readPreview: ReadPreview
     private let readPost: ReadPost
-    private var interrupted: Set<UUID> = []
+    // A pause belongs to one exact revision in the current activation.
+    // A later edit or a second share may have already finished the read.
+    private var interrupted: [UUID: Int] = [:]
     private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
@@ -111,10 +113,16 @@ final class SocialImportCenter: ObservableObject {
 
     func finishCurrentWork() async { await work?.value }
 
+    func canRetry(_ ticket: SocialTicket) -> Bool {
+        let paused = ticket.media == .preview && ticket.readOnDevice == true &&
+            ticket.action == .whenReady && interrupted[ticket.id] == ticket.revision
+        return (ticket.waitingForConnection || paused) && !processing.contains(ticket.id) &&
+            ticket.owner == owner?.defaultsComponent && store.scope == owner && tickets.contains(ticket)
+    }
+
     func retry(_ ticket: SocialTicket) {
-        guard ticket.waitingForConnection, tickets.contains(ticket),
-              !processing.contains(ticket.id), ticket.owner == owner?.defaultsComponent else { return }
-        interrupted.remove(ticket.id)
+        guard canRetry(ticket) else { return }
+        interrupted[ticket.id] = nil
         if work != nil { rescanAfterWork = true }
         else { refresh() }
     }
@@ -185,7 +193,7 @@ final class SocialImportCenter: ObservableObject {
             var pending = Array(ordered.reversed())
             while var ticket = pending.popLast() {
                 guard current() else { return }
-                guard !ticket.isFinished, ticket.action != .linkOnly, !interrupted.contains(ticket.id) else { continue }
+                guard !ticket.isFinished, ticket.action != .linkOnly, interrupted[ticket.id] != ticket.revision else { continue }
                 let id = ticket.id
                 processing.insert(id)
                 defer {
@@ -208,6 +216,7 @@ final class SocialImportCenter: ObservableObject {
                         ticket = try inbox.replaceSocial(ticket)
                     } else if ticket.media == .preview, let link = SocialPostLink(ticket.source) {
                         var rejected = SocialReader.Rejections()
+                        var bindingPause = false
                         if ticket.readOnDevice == true {
                             do {
                                 guard let verified = try await readPost(ticket, inbox, 40, progress) else {
@@ -217,11 +226,18 @@ final class SocialImportCenter: ObservableObject {
                                 rejected = verified.rejected
                             } catch {
                                 guard current() else { return }
-                                if SocialTicket.isReadCancellation(error) { continue }
-                                ticket.interruptRead(error)
-                                // A cold start can announce the same owner twice.
-                                // Never consume the retry on that immediate rescan.
-                                if ticket.waitingForConnection { interrupted.insert(ticket.id) }
+                                if case RecipeImportError.changedAccount = error { continue }
+                                if SocialTicket.isReadCancellation(error) {
+                                    // The provider stopped while the owner and task are
+                                    // still current. Allow an explicit retry from Saved.
+                                    guard ticket.retainPausedIdentity(from: error) else {
+                                        interrupted[ticket.id] = ticket.revision
+                                        continue
+                                    }
+                                    bindingPause = true
+                                } else {
+                                    ticket.interruptRead(error)
+                                }
                             }
                         } else if let verified = try await optionalRead({ try await readPost(ticket, inbox, 40, nil) }) {
                             ticket = verified.ticket
@@ -243,13 +259,22 @@ final class SocialImportCenter: ObservableObject {
                                 let recovered = tickets[index].media == .preview &&
                                     saved.media == nil && saved.action == .review
                                 tickets[index] = saved
-                                if recovered { interrupted.remove(saved.id) }
+                                if recovered { interrupted[saved.id] = nil }
                                 if let queued = pending.firstIndex(where: { $0.id == saved.id }) {
                                     pending[queued] = saved
                                 } else if recovered && saved.needsLookup {
                                     pending.append(saved)
                                 }
                             }
+                            continue
+                        }
+                        // A cold start can announce the same owner twice.
+                        // Never consume the retry on the immediate rescan.
+                        if saved.waitingForConnection || (bindingPause && saved.media == .preview) {
+                            interrupted[saved.id] = saved.revision
+                        }
+                        if bindingPause {
+                            if let index = tickets.firstIndex(where: { $0.id == saved.id }) { tickets[index] = saved }
                             continue
                         }
                         ticket = saved

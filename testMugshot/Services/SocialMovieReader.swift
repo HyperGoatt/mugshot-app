@@ -67,7 +67,7 @@ enum SocialMovieReader {
             guard lines.count < SocialEvidence.blockLimit, text.utf8.count <= remaining else {
                 // Keep a negative signal from an otherwise valid final
                 // utterance, without retaining it or expanding the budget.
-                notices = notices.including(SocialReader.rejections(text, []))
+                notices = notices.including(SocialReader.rejections(text, [], fragment: true))
                 interrupted = true
                 return
             }

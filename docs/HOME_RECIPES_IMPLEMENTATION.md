@@ -41,6 +41,15 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65), a spoken measure and a written fraction can
+describe the same dose. The reader normalizes them only for
+comparison. If a measured addition appears in a direction
+or across adjacent observations and the visible recipe does
+not account for it, check the amounts before confirming.
+When the creator withdraws an entire drink, a renamed draft
+keeps the edit and needs another look. A second drink can
+keep its own review state.
+
 In [build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64), an ordinary written caption with a standalone
 recipe title and at least two distinct measured ingredients
 can also start its method on the final list row. The reader

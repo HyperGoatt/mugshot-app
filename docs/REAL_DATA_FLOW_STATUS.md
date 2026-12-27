@@ -49,6 +49,22 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65), a video or directory provider can stop after
+a shared link resolves. The foreground queue can keep the
+verified destination and creator on that request while waiting
+for a retry. The owner, active task, request and revision
+must still match. A changed post or creator cannot replace
+that identity. A sign-out or task cancellation drops the late
+result. No new storage field or backend is needed.
+
+A specific drink withdrawal can travel across a pending save
+in the same request-scoped title checks as a cafe exclusion.
+A separate prefix prevents a matching cafe name from being
+removed. These comparisons are private and temporary. They
+are cleared at completion and left out of exports. A kept
+link can retain a partial result flag without keeping the
+caption, transcript, images or media address.
+
 In [build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64), a single complete visit can supply a region
 from the caption, speech, a subtitle or on-screen text. The
 reader compares it locally with directory results. It does

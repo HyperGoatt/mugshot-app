@@ -140,15 +140,13 @@ actor SocialDeviceReader {
                   attempt.findings.credit == prior else { throw RecipeImportError.changedAccount }
         }
         if let prior, !prior.valid(for: link.url.absoluteString) { throw RecipeImportError.unreadable }
-        var loaded: SocialPublicPost
+        let loaded: SocialPublicPost
         guard cached == nil || (cached?.owner == owner && cached?.link == link.identity) else {
             cached = nil
             throw RecipeImportError.changedAccount
         }
-        var timedCaption = cached?.cues
-        var namedPreview = cached?.named
-        var earlyStops = cached?.stops ?? []
-        if let cached { loaded = cached.post }
+        let preview = cached
+        if let preview { loaded = preview.post }
         else {
             do {
                 loaded = try await load(link, prior, check)
@@ -173,6 +171,26 @@ actor SocialDeviceReader {
         // Also cover the in-memory preview and alternate loaders. Until the
         // creator matches, no place search or media work may start.
         if let prior, prior != loaded.credit { throw RecipeImportError.unreadable }
+        do {
+            return try await readVerified(loaded, preview: preview, link: link, owner: owner, inbox: inbox,
+                                          finalOnly: finalOnly, attempt: attempt, progress: progress, check: check)
+        } catch {
+            // A directory provider or the movie can stop after the page
+            // established the destination. A cancelled task owns no result.
+            guard finalOnly, let pause = attempt?.providerPause(error, verified: loaded.credit) else { throw error }
+            try check()
+            throw pause
+        }
+    }
+
+    private func readVerified(_ verified: SocialPublicPost, preview: Preview?, link: SocialPostLink, owner: String,
+                              inbox: RecipeInbox, finalOnly: Bool, attempt: SocialTicket?, progress: Progress?,
+                              check: @Sendable () throws -> Void) async throws -> Reading {
+        var loaded = verified
+        var timedCaption = preview?.cues
+        var namedPreview = preview?.named
+        var earlyStops = preview?.stops ?? []
+        let source = link.url.absoluteString
         let directory = Directory()
         // A creator can put a request to withhold the locations in the
         // subtitle track while naming the shops in the caption or tag.
@@ -193,8 +211,7 @@ actor SocialDeviceReader {
             }
         }
         let priorNotices = rejections(loaded, evidence: timedCaption ?? [])
-        loaded.secondaryRejections.useTitles(from: priorNotices)
-        if let tag = loaded.taggedCafe, priorNotices.excludes(tag.name) { loaded.taggedCafe = nil }
+        loaded = loaded.checkingTitles(priorNotices)
         if priorNotices.cafes {
             loaded.taggedCafe = nil
             loaded.venueToCheck = nil
@@ -259,7 +276,7 @@ actor SocialDeviceReader {
                 // A venue veto must not delay a separately measured drink.
                 let track = SocialPostEvidence(caption: loaded.caption, media: [], cues: timedCaption)
                 let rejected = rejections(loaded, evidence: track.blocks).including(track.notices)
-                loaded.secondaryRejections.useTitles(from: rejected)
+                loaded = loaded.checkingTitles(rejected)
                 let spoken = findings(loaded, source: source, evidence: track.blocks)
                 if !rejected.recipes, !track.truncated, !spoken.incomplete, spoken.cafes.isEmpty, spoken.recipes.count == 1,
                    let drink = spoken.recipes.first, drink.hasMeasuredParts, !drink.warnings.isEmpty {
@@ -304,6 +321,7 @@ actor SocialDeviceReader {
         if post.secondaryRejections.hasTitles {
             // Timed subtitles can disprove a place from the provisional
             // caption. An empty preview must continue to the movie.
+            post.secondaryRejections.apply(to: &written)
             written.cafes.removeAll { !post.permitsCafe($0.name) }
             earlyStops.removeAll { !post.permitsCafe($0.name) }
         }
@@ -346,13 +364,14 @@ actor SocialDeviceReader {
             try check()
             if SocialTicket.isReadCancellation(error) { throw error }
             let failure = attempt?.failedMedia(error, verified: post.credit) ?? error
+            let coverText = await image
             let other = await SocialPostEvidence(caption: post.caption, media: speechOnly, cues: track,
-                                                 cover: image, description: post.accessibilityText,
+                                                 cover: coverText, description: post.accessibilityText,
                                                  additionalDescription: post.additionalDescription)
             try check()
             // A missing movie cannot make a dropped description or cue
             // trustworthy, even if no readable supplemental block remains.
-            written.incomplete = written.incomplete || other.truncated
+            written.incomplete = written.incomplete || other.truncated || (post.cover != nil && coverText == nil)
             let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
             // Another short link for the same post may have different
             // rows. Return the verdict even when this read lost no names.
@@ -363,13 +382,14 @@ actor SocialDeviceReader {
                 SocialTicket.isConnectionFailure(error)
             // A title credit can refute a preview but is not, by itself,
             // a reason to finish a different visit after a network error.
-            let contradicted = rejected.cafes || rejected.recipes || (rejected.hasTitles &&
-                (written.cafes + earlyStops + (attempt?.findings.cafes ?? [])).contains { rejected.excludes($0.name) })
+            let contradicted = rejected.cafes || rejected.recipes || (rejected.hasTitles && (
+                (written.cafes + earlyStops + (attempt?.findings.cafes ?? [])).contains { rejected.excludes($0.name) } ||
+                (written.recipes + (attempt?.findings.recipes ?? [])).contains { rejected.excludesDrink($0.drink.name) }))
             let captionVisit = other.blocks.isEmpty && !contradicted && !other.truncated &&
                 !post.missingDescription && !retryMedia && attempt?.checkingConfirmedRecipe != true &&
                 !SocialCafeTag.explicitStores(in: post.caption).isEmpty
             if !other.blocks.isEmpty || contradicted || captionVisit {
-                var partial = findings(post, source: source, evidence: other.blocks,
+                var partial = findings(post.checkingTitles(rejected), source: source, evidence: other.blocks,
                                        allowStreetRefinement: !other.truncated)
                 partial = try await resolveVenues(directory, in: partial, post: post, written: written, observations: other,
                                                   rejected: rejected, preview: earlyStops, named: namedPreview,
@@ -424,8 +444,11 @@ actor SocialDeviceReader {
             guard !written.isEmpty else { throw failure }
             return fallback(written)
         }
+        // No offered image, a decoded image without text ("") and a
+        // failed read (nil) have different implications for confirmation.
+        let coverText = await image
         let observations = await SocialPostEvidence(caption: post.caption, media: result.evidence, cues: track,
-                                                     cover: image, description: post.accessibilityText,
+                                                     cover: coverText, description: post.accessibilityText,
                                                      additionalDescription: post.additionalDescription)
         try check()
         let extra = observations.blocks
@@ -434,14 +457,16 @@ actor SocialDeviceReader {
         // both the caption and local speech recognition. Only use a finished
         // reading to expand a serving. A partial one can still dispute it.
         let missedTrack = post.subtitles != nil && observations.subtitles.isEmpty
-        let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack
-        var findings = self.findings(post, source: source, evidence: extra,
+        let missedCover = post.cover != nil && coverText == nil
+        let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack || missedCover
+        let eligible = post.checkingTitles(rejected)
+        var findings = self.findings(eligible, source: source, evidence: extra,
                                      allowStreetRefinement: !observations.truncated,
                                      allowDirectionAdditions: useful && !partial)
         if findings.isEmpty && !observations.subtitles.isEmpty && !observations.audio.isEmpty {
             // A machine translation can obscure the original narration.
             let local = SocialPostEvidence(caption: post.caption, media: result.evidence, cues: [])
-            findings = self.findings(post, source: source, evidence: local.blocks,
+            findings = self.findings(eligible, source: source, evidence: local.blocks,
                                      allowStreetRefinement: !local.truncated && !observations.truncated)
             rejected.apply(to: &findings)
         }
@@ -680,8 +705,11 @@ actor SocialDeviceReader {
                                preview earlyStops: [SocialCafe], named namedPreview: SocialCafe?,
                                owner: String, inbox: RecipeInbox, progress: Progress?,
                                check: () throws -> Void) async throws -> SocialFindings {
-        var post = post
-        post.secondaryRejections.useTitles(from: rejected)
+        let post = post.checkingTitles(rejected)
+        var written = written
+        written.cafes.removeAll { !post.permitsCafe($0.name) }
+        let namedPreview = namedPreview.flatMap { post.permitsCafe($0.name) ? $0 : nil }
+        let earlyStops = earlyStops.filter { post.permitsCafe($0.name) }
         var findings = parsed
         // A veto in an observation removed from the positive reading
         // must cover both a late fallback and the original preview.
@@ -981,7 +1009,7 @@ actor SocialDeviceReader {
                     guard text.utf8.count <= 3200 else {
                         notices = notices.including(SocialReader.rejections("", [
                             .init(kind: .slide, position: index + 1, text: text)
-                        ]))
+                        ], fragment: true))
                         throw RecipeImportError.tooLarge
                     }
                     checked += 1
@@ -1078,7 +1106,8 @@ actor SocialDeviceReader {
                 }
             }
         }
-        let all = SocialReader.rejections(post.caption, page + hostDetails + evidence)
+        let all = SocialReader.rejections(post.caption, page + hostDetails + evidence,
+                                          taggedBusiness: (post.taggedCafe ?? post.venueToCheck)?.name)
         return all.including(post.secondaryRejections).including(senderRejections).including(.init(cafes: post.missingDescription))
     }
 

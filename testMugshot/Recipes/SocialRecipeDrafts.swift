@@ -851,6 +851,7 @@ enum SocialRecipeDrafts {
             // A closed written recipe accepts only a conflicting measure.
             // Skip unrelated frames before tokenizing every line. Explicit
             // corrections without numbers are checked on the full post.
+            let block = comparingOnly ? comparisonText(block) : block
             if comparingOnly, !block.recipeContains(number),
                !mentionsShots(block) { return }
             var newKeys = [String: Int]()
@@ -4089,6 +4090,125 @@ extension SocialRecipeDrafts {
         }
     }
 
+    private static let embeddedAction = try? NSRegularExpression(pattern: #"(?i)\b"# + action.dropFirst())
+
+    // Reading only "a cup" in "a third of a cup" can make an
+    // exact repeat look like a new dose. Resolve a fraction directly
+    // before a unit for comparisons only. Keep the stated dose and
+    // method in the user's draft. Never combine separate additions.
+    private static let denominators = [
+        "half": 2, "third": 3, "quarter": 4, "fourth": 4, "fifth": 5,
+        "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "sixteenth": 16
+    ]
+
+    private static let measuredFraction: NSRegularExpression? = {
+        let numeric = #"(?:\d{1,5}/\d{1,5}|[½¼¾⅓⅔⅛⅜⅝⅞])"#
+        let whole = #"(?:("# + integer + #"|\d{1,5})\h+(?:and\h+|(?="# + numeric + ")))?"
+        let part = #"(?:(a|an|"# + cardinal + #"|\d{1,2})[ -])?("# + denominators.keys.sorted().joined(separator: "|") + ")s?"
+        return try? NSRegularExpression(
+            pattern: #"(?i)(?<![\p{L}\d/.,])"# + whole + "(?:(" + numeric + ")|" + part +
+                #")(?:\h+(?:of\h+)?(?:a|an|one))?(?=\h+"# + unit + #"\b)"#)
+    }()
+
+    private static func comparisonText(_ text: String) -> String {
+        guard text.utf8.count <= RecipeReader.limit, let measuredFraction,
+              text.recipeContains(#"[/½¼¾⅓⅔⅛⅜⅝⅞]|\b(?:half|third|quarter|fourth|fifth|sixth|seventh|eighth|ninth|tenth|sixteenth)s?\b"#)
+        else { return text }
+        let found = measuredFraction.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard (1...64).contains(found.count) else { return text }
+        var result = text
+        for match in found.reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            func value(_ index: Int) -> String {
+                guard let span = Range(match.range(at: index), in: text) else { return "" }
+                return text[span].lowercased()
+            }
+            var quantity = value(2)
+            if quantity.isEmpty {
+                let numerator = value(3)
+                guard let bottom = denominators[value(4)],
+                      let top = ["", "a", "an"].contains(numerator) ? 1 : Int(numerator) ?? cardinalValue(numerator),
+                      (1..<bottom).contains(top) else { continue }
+                quantity = "\(top)/\(bottom)"
+            }
+            let prefix = value(1)
+            if !prefix.isEmpty {
+                guard let whole = Int(prefix) ?? cardinalValue(prefix) else { continue }
+                quantity = "\(whole) \(quantity)"
+            }
+            result.replaceSubrange(range, with: quantity)
+        }
+        return result
+    }
+
+    /// Compare a measured noun inside a longer direction even when it
+    /// cannot supply a whole method step. Never use it to edit the draft.
+    private static func unrepresentedDose(_ block: String, in listed: [RecipePortion]) -> String? {
+        let block = comparisonText(block)
+        guard let measureStarts,
+              measureStarts.firstMatch(in: block, range: NSRange(block.startIndex..., in: block)) != nil else { return nil }
+        // “Next … drop” is often a product release. An explicit
+        // measured addition can still challenge an existing list.
+        let text = block.recipeReplacing(#"(?i)\b(?:drop|throw|tip) in\h+(?="# + measurePattern + ")", with: "add ")
+        for line in rows(text) {
+            let matches = measureStarts.matches(in: line, range: NSRange(line.startIndex..., in: line))
+            guard (1...12).contains(matches.count),
+                  !line.recipeContains(#"\b(?:batch|bottle|makes?|yields?|servings?|per|nutrition|cart|orders?|buy|capacity|size|"# +
+                      #"(?:next|second) (?:drink|cup|mug|glass)|tomorrow|yesterday)\b"#)
+            else { continue }
+            let starts = matches.compactMap { Range($0.range, in: line)?.lowerBound } + [line.endIndex]
+            for (begin, end) in zip(starts, starts.dropFirst()) {
+                let lead = String(line[..<begin]).recipeTrim
+                guard !lead.isEmpty,
+                      embeddedAction?.firstMatch(in: lead, range: NSRange(lead.startIndex..., in: lead)) != nil ||
+                        lead.recipeContains(#"\b(?:sweeten|tip|finish|use|need|ingredient|secret|then|plus|using|adding|mixing|stirring|pouring|whisking|prefer)\b|"# +
+                            #"\b(?:goes|comes|gets|takes|mine with|flavou?r with)$|^with$"#),
+                      !lead.recipeContains(#"\b(?:if|or|suggest|could|would|might|cost|contains|has|consider\w*|people|they|others|menu|shopping)\b"#)
+                else { continue }
+                let extra = lead.recipeContains(#"\b(?:another|extra|additional)$"#)
+                let scope = lead.recipeReplacing(#"(?i)\banother$|^for this version\b"#, with: "")
+                guard !differentServing(scope + " " + line[begin...], []) else { continue }
+                let phrase = String(line[begin..<end])
+                    .recipeReplacing(#"(?i)(?:\h+(?:then|and|with|before|after|followed by|along with|plus|goes in)\b|,\h+).*$|[.!, +&]+$"#, with: "")
+                let field = measurementField(phrase, isAction: true)
+                guard let item = portion(field, standalone: false), item.amount != nil, statedMeasure(item),
+                      kitchenIngredient(item.name) || item.name.recipeContains(#"\b(?:ginger|cloves?|vanilla)$"#),
+                      !isServingMeasure(.init(name: item.name)) else { continue }
+                let key = ingredientIdentity(item.name)
+                let related = listed.filter {
+                    let label = ingredientIdentity($0.name)
+                    return label == key || label.hasSuffix(" " + key) || key.hasSuffix(" " + label)
+                }
+                if extra && related.count < 2 { return item.name.placeWords }
+                let customary = ["cup", "oz", "fl oz"]
+                if !related.contains(where: {
+                    let units = [normalized(item.unit), normalized($0.unit)]
+                    let conversion = units[0] != units[1] && units.contains(where: customary.contains)
+                    return doseKey($0) == doseKey(item) || agrees($0, item, approximate: conversion || lead.recipeContains(approximate + "$"))
+                }) { return item.name.placeWords }
+            }
+        }
+        return nil
+    }
+
+    /// Adjacent frames can separate a label from its measure. The pair
+    /// can justify review only. Never assign a quantity across images.
+    private static func detachedIngredient(_ evidence: [SocialEvidence], in listed: [RecipePortion]) -> Bool {
+        let frames = evidence.filter { $0.kind == .frame && $0.position >= 0 }.sorted { $0.position < $1.position }
+        for (first, next) in zip(frames, frames.dropFirst()) where (1...4).contains(next.position - first.position) {
+            guard first.text.utf8.count <= 80, next.text.utf8.count <= 80,
+                  first.text.recipeTrim.recipeContains(#"^(?:(?:add|use|pour|mix|stir)(?: in)?\h+)?"# + measurePattern + #"(?:\h+of)?$"#) else { continue }
+            let name = next.text.recipeTrim.recipeReplacing(#"(?i)^of\h+|[.!]+$"#, with: "")
+            guard kitchenIngredient(name), plausibleName(name), !isServingMeasure(.init(name: name)) else { continue }
+            let key = ingredientIdentity(name)
+            if !listed.contains(where: {
+                let label = ingredientIdentity($0.name)
+                return label == key || label.hasSuffix(" " + key) || key.hasSuffix(" " + label)
+            }) { return true }
+        }
+        return false
+    }
+
     /// Some rows count the source of the ingredient or describe a
     /// measured kitchen portion. Compare only against the stated count.
     /// Juice from two fruits has no implied volume.
@@ -4450,6 +4570,20 @@ extension SocialRecipeDrafts {
                 flagConflicts(in: &result.recipes[0], evidence: evidence, checkingCaption: caption)
                 if allowDirectionAdditions, !result.incomplete, result.cafes.isEmpty, before.count == 1 {
                     compareServingDirections(evidence, caption: caption, draft: &result.recipes[0])
+                }
+                let draft = result.recipes[0]
+                if draft.components.isEmpty, !draft.asComponent, draft.drink.alternatives == nil,
+                   draft.warnings.isEmpty || (draft.warnings.count == 1 && (result.draftSource != nil || result.captionRecipe != nil)) {
+                    var checked = Set<String>()
+                    for text in [caption] + ordered(evidence).map(\.text) where checked.insert(text).inserted {
+                        if let label = unrepresentedDose(text, in: draft.drink.items) {
+                            result.recipes[0].warn("Check the amount of \(label) against the original post.")
+                            break
+                        }
+                    }
+                    if result.recipes[0].warnings == draft.warnings, detachedIngredient(evidence, in: draft.drink.items) {
+                        result.recipes[0].warn(unlistedMeasureWarning)
+                    }
                 }
                 if result.draftSource != nil, !result.incomplete, result.cafes.isEmpty,
                    skippedCardRow(result.recipes[0], caption: caption, in: evidence) {

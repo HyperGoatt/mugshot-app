@@ -269,6 +269,210 @@ struct SocialCenterTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func aCancelledDeviceProviderCanRetryTheUnchangedShareFromSaved(urlError: Bool) async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let original = try pendingVideo(inbox)
+        var attempts = 0
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPreview: { _ in
+            Issue.record("A cancelled phone read cannot start another provider.")
+            return .init()
+        }, readPost: { queued, _, _, progress in
+            attempts += 1
+            #expect(queued == original)
+            progress?(.video)
+            if attempts == 1 {
+                if urlError { throw URLError(.cancelled) }
+                throw CancellationError()
+            }
+            var finished = queued
+            finished.finishPreview(.init())
+            return (finished, .init())
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(attempts == 1 && center.tickets == [original])
+        #expect(center.processing.isEmpty && center.activity.isEmpty && center.issue == nil)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [original])
+        var stale = original
+        stale.revision += 1
+        #expect(center.canRetry(original) && !center.canRetry(stale))
+        center.retry(stale)
+        await center.finishCurrentWork()
+        #expect(attempts == 1)
+        center.retry(original)
+        center.retry(original)
+        await center.finishCurrentWork()
+        let result = try #require(center.tickets.first)
+        #expect(attempts == 2 && result.id == original.id && result.action == .linkOnly)
+        #expect(!center.canRetry(original) && !center.canRetry(result))
+        #expect(result.previewStatus == .noDetails && center.processing.isEmpty && center.activity.isEmpty)
+        #expect(data.appData.cafes.isEmpty && store.workspace.libraryItems.isEmpty)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func aVerifiedProviderPausePinsTheCreatorAndPostOnRetry(atSearch: Bool, relaunch: Bool) async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let link = try #require(SocialPostLink("https://www.instagram.com/share/reel/UnitTestPauseOnly"))
+        func post(_ creator: String, _ code: String) throws -> SocialPublicPost {
+            let target = "https://www.instagram.com/\(creator)/reel/\(code)"
+            let page = try #require(SocialPostLink(target))
+            let credit = try #require(SocialPreviewCredit(request: link, original: link.url.absoluteString, resolved: target))
+            return SocialPublicPost(page: page, credit: credit, caption: "private fixture text",
+                                    movie: URL(fileURLWithPath: "/never-read.mp4"),
+                                    venueToCheck: atSearch ? SocialCafe(name: "Fixture Coffee", city: "Fixture Town") : nil)
+        }
+        let first = try post("fixture_a", "UnitTestA")
+        let changed = try atSearch ? post("fixture_b", "UnitTestA") : post("fixture_a", "UnitTestB")
+        var pending = SocialTicket(owner: "guest", source: link.url.absoluteString, findings: .init())
+        pending.requestPreview()
+        pending.readOnDevice = true
+        pending.retainSenderChecks(.init(recipes: true), incomplete: true)
+        let original = try inbox.submitSocial(pending)
+        var attempts = 0
+        var searches = 0
+        let read: SocialImportCenter.ReadPost = { queued, inbox, _, progress in
+            attempts += 1
+            let initial = attempts == 1
+            let page = initial ? first : changed
+            let reader = SocialDeviceReader(load: { _ in page }, searchVenue: { _ in
+                searches += 1
+                throw CancellationError()
+            }, inspect: { _ in
+                if !initial || atSearch { Issue.record("Opened media after a changed identity or cancelled search") }
+                throw URLError(.cancelled)
+            })
+            _ = try await reader.read(link, owner: queued.owner, inbox: inbox, finalOnly: true,
+                                      matching: queued.findings.credit, attempt: queued, progress: progress)
+            Issue.record("An interrupted provider supplied a result")
+            return nil
+        }
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: read)
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        let paused = try #require(try inbox.socialReport(owner: "guest").tickets.first)
+        var expected = original
+        expected.findings.credit = first.credit
+        expected.revision += 1
+        try #require(paused == expected)
+        #expect(attempts == 1 && searches == (atSearch ? 1 : 0))
+        #expect(center.canRetry(paused) && !center.canRetry(original) && !paused.waitingForConnection)
+        let retry: SocialImportCenter
+        if relaunch {
+            center.activate(nil)
+            retry = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: read)
+            retry.activate(.guest)
+        } else {
+            retry = center
+            retry.retry(paused)
+        }
+        await retry.finishCurrentWork()
+        let held = try #require(try inbox.socialReport(owner: "guest").tickets.first)
+        #expect(attempts == 2 && searches == (atSearch ? 1 : 0))
+        #expect(held.id == original.id && held.action == .linkOnly && held.findings.credit == first.credit)
+        #expect(held.findings.isEmpty && held.previewStatus == .unavailable && !retry.canRetry(held))
+        #expect(data.appData.cafes.isEmpty && store.workspace.libraryItems.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func anInvalidatedReadCannotPinEvenAVerifiedPage(ownerChanged: Bool) async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let original = try pendingVideo(inbox)
+        let link = try #require(SocialPostLink(original.source))
+        let resolved = "https://www.instagram.com/fixture_a" + link.url.path
+        let credit = try #require(SocialPreviewCredit(request: link, original: original.source, resolved: resolved))
+        let page = SocialPublicPost(page: link, credit: credit, caption: "", movie: URL(fileURLWithPath: "/never-read.mp4"))
+        var reachedMovie = false
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: { queued, inbox, _, _ in
+            let reader = SocialDeviceReader(load: { _ in page }, inspect: { _ in
+                if ownerChanged { try inbox.activate(nil) }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+                throw URLError(.cancelled)
+            })
+            _ = try await reader.read(link, owner: queued.owner, inbox: inbox, finalOnly: true, attempt: queued) {
+                if $0 == .video { reachedMovie = true }
+            }
+            Issue.record("An invalidated read supplied a result")
+            return nil
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        try inbox.activate("guest")
+        #expect(reachedMovie && !center.canRetry(original))
+        #expect(try inbox.socialReport(owner: "guest").tickets == [original])
+    }
+
+    @Test(arguments: [true, false])
+    func anUnverifiedOrUnsavedCancellationCarriesNoBinding(queued: Bool) async throws {
+        defer { clean() }
+        let (inbox, _, _) = try fixture()
+        let saved = try pendingVideo(inbox)
+        let link = try #require(SocialPostLink(saved.source))
+        let attempt = queued ? saved : SocialTicket(owner: "guest", source: saved.source, findings: .init())
+        let resolved = "https://www.instagram.com/fixture_a" + link.url.path
+        let credit = try #require(SocialPreviewCredit(request: link, original: saved.source, resolved: resolved))
+        let page = SocialPublicPost(page: link, credit: credit, caption: "", movie: URL(fileURLWithPath: "/never-read.mp4"))
+        let reader = SocialDeviceReader(load: { _ in
+            if queued { throw URLError(.cancelled) }
+            return page
+        }, inspect: { _ in throw URLError(.cancelled) })
+        do {
+            _ = try await reader.read(link, owner: attempt.owner, inbox: inbox, finalOnly: true, attempt: attempt)
+            Issue.record("An interrupted provider supplied a result")
+        } catch {
+            #expect((error as? URLError)?.code == .cancelled)
+            var unchanged = attempt
+            let accepted = unchanged.retainVerifiedIdentity(from: error)
+            #expect(accepted)
+            #expect(unchanged == attempt)
+        }
+    }
+
+    @Test func aProviderCancellationDoesNotTurnAnAccountFailureIntoARetry() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let original = try pendingVideo(inbox)
+        var attempts = 0
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: { _, _, _, _ in
+            attempts += 1
+            throw RecipeImportError.changedAccount
+        })
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        center.retry(original)
+        await center.finishCurrentWork()
+        #expect(attempts == 1 && center.tickets == [original])
+        #expect(center.processing.isEmpty && center.activity.isEmpty)
+    }
+
+    @Test func aProviderPauseEndsOnTheNextActivationAndNeverFollowsSignOut() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        let original = try pendingVideo(inbox)
+        var attempts = 0
+        weak var active: SocialImportCenter?
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data, readPost: { _, _, _, _ in
+            attempts += 1
+            if attempts == 1 { active?.activate(.guest) }
+            throw CancellationError()
+        })
+        active = center
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(attempts == 1 && center.tickets == [original])
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        #expect(attempts == 2 && center.tickets == [original])
+        center.activate(nil)
+        center.retry(original)
+        await center.finishCurrentWork()
+        #expect(attempts == 2 && center.tickets.isEmpty)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [original])
+    }
+
     @Test func aCaptionHandoffFinishesTheMovieBeforeLookingUpAllStopsExactlyOnce() async throws {
         defer { clean() }
         let (inbox, store, data) = try fixture()

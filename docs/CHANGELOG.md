@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-27
 ---
 
+## 2026-12-27 — Keep corrections with the right drink or cafe
+
+- [Build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65) compares written and spoken amounts, including
+  fractions. A missing dose or a conflicting amount can send
+  a recipe to review. An explicit withdrawal can remove a
+  suggestion without erasing a second drink or stop.
+- If the post offers a cover that cannot be read, the movie
+  check is incomplete. An empty partial check keeps its status
+  in Saved. A paused check can resume with **Try again**.
+- A verified post and creator stay together through a provider
+  interruption. This remains a private development pilot.
+
 ## 2026-12-27 — Check the last ingredient and the town
 
 - [Build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64) can read a preparation step that starts on the

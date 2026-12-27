@@ -699,6 +699,167 @@ struct SocialQueueTests {
         }
     }
 
+    private let rolledBack = "Recipe: Winter Pine Latte\n135 ml oat milk\n25 ml espresso\nWhisk well."
+    private let retained = "Recipe: Citrus Tea\n180 ml black tea\n1 tsp lemon juice\nStir well."
+
+    private func withdrawal(forDrink: Bool) -> SocialHostEvidence {
+        let text = forDrink ? rolledBack + "\nPlease disregard this recipe."
+                            : "We visited Blue Finch Coffee in Bayhaven.\nWe never went to this cafe."
+        return .init(caption: text, evidence: [], incomplete: false)
+    }
+
+    @MainActor @Test func aCorrectionInOneShareFragmentDoesNotSuppressOtherMatches() async throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let post = try #require(SocialPostLink(link))
+        let credit = try #require(earlyCafeList().findings.credit)
+        var pending = SocialTicket(owner: alice, source: link, findings: .init())
+        let first = try #require(SocialPostRequest(pending, inbox: store, directShare: true,
+                                                   host: withdrawal(forDrink: true), allowDevice: true))
+        pending = first.applyingSenderChecks(to: pending)
+        pending.requestPreview()
+        pending.readOnDevice = true
+        let queued = try store.submitSocial(pending)
+        // A new drink correction can arrive on a repeat share too.
+        var unfiltered = queued
+        unfiltered.clearSenderChecks()
+        let drinkOnly = try #require(SocialPostRequest.pendingCorrection(unfiltered, owner: alice, link: post,
+                                                                        host: withdrawal(forDrink: true)))
+        #expect(drinkOnly.senderRejections.excludesDrink("WINTER PINE LATTE"))
+        #expect(!drinkOnly.senderRejections.excludesDrink("Citrus Tea"))
+        #expect(!drinkOnly.senderRejections.excludes("Winter Pine Latte"))
+        let changed = try #require(SocialPostRequest.pendingCorrection(queued, owner: alice, link: post,
+                                                                       host: withdrawal(forDrink: false)))
+        let retry = try store.replaceSocial(changed)
+        for drink in [true, false] {
+            #expect(SocialPostRequest.pendingCorrection(retry, owner: alice, link: post,
+                                                        host: withdrawal(forDrink: drink)) == nil)
+        }
+        let data = try JSONEncoder().encode(retry)
+        let json = String(decoding: data, as: UTF8.self).lowercased()
+        #expect(!json.contains("pine") && !json.contains("finch") && !json.contains("disregard"))
+        let restored = try JSONDecoder().decode(SocialTicket.self, from: data)
+        let pair = rolledBack + "\n" + retained
+        let page = SocialPublicPost(page: post, credit: credit, caption: pair,
+                                    movie: URL(string: "https://scontent.cdninstagram.com/unit.mp4"))
+        let reader = SocialDeviceReader(load: { _ in page }, senderRejections: restored.senderRejections,
+                                        inspect: { _ in .init(framesDecoded: 1) })
+        let read = try await reader.read(post, owner: alice, inbox: store, finalOnly: true)
+        #expect(read.findings.recipes.map(\.drink.name) == ["Citrus Tea"])
+        var complete = SocialReader.read(source: link, caption: pair)
+        try #require(complete.recipes.count == 2)
+        complete.credit = credit
+        complete.cafes = [.init(name: "Blue Finch Coffee"), .init(name: "Winter Pine Latte"),
+                          .init(name: "Sunlit Cafe")]
+        var finished = restored
+        finished.finishPost(complete)
+        #expect(finished.findings.recipes.map(\.drink.name) == ["Citrus Tea"])
+        #expect(finished.findings.cafes.map(\.name) == ["Winter Pine Latte", "Sunlit Cafe"])
+        #expect(finished.senderRejections.isEmpty && restored.permitsReadResult(finished))
+        var stale = finished
+        stale.findings.recipes = complete.recipes
+        #expect(!restored.permitsReadResult(stale))
+        #expect(try store.replaceSocial(finished).valid)
+    }
+
+    @Test func aLateWithdrawalFollowsTheOriginalRowAcrossEditsAndLeavesTheOtherDrink() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var pair = SocialReader.read(source: link, caption: rolledBack + "\n" + retained)
+        pair.credit = try earlyCafeList().findings.credit
+        try #require(pair.recipes.count == 2)
+        let original = SocialTicket(owner: alice, source: link, findings: pair)
+        let request = try #require(SocialPostRequest(SocialTicket(owner: alice, source: link, findings: .init()),
+                                                     inbox: store, directShare: true,
+                                                     host: withdrawal(forDrink: true), allowDevice: true))
+        let filtered = request.applyingSenderChecks(to: original)
+        let survivor = pair.recipes[1]
+        #expect(filtered.findings.recipes == [survivor])
+        var merged = filtered
+        merged.checkVideo(.init(findings: pair, stage: .video), against: filtered)
+        #expect(merged.findings.recipes == [survivor])
+        var edited = original
+        edited.findings.recipes[0].drink.name = "My morning drink"
+        edited.reviewed = Set(pair.recipes.map(\.id))
+        let late = SocialPostReader.Reading(findings: pair, stage: .video, rejected: filtered.senderRejections)
+        edited.checkVideo(late, against: original)
+        #expect(edited.findings.recipes.count == 2 && edited.findings.recipes.last == survivor)
+        #expect(edited.findings.recipes.first?.drink.name == "My morning drink")
+        #expect(edited.findings.recipes.first?.warnings.isEmpty == false)
+        #expect(edited.reviewed == [survivor.id] && edited.draftForConfirmation == nil)
+    }
+
+    @Test func aCompletedAliasRemembersAnExcludedTitleEvenIfItsOtherDraftIsUnchanged() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let credit = try #require(earlyCafeList().findings.credit)
+        func draft(_ source: String) -> SocialFindings {
+            var value = SocialReader.read(source: source, caption: retained)
+            value.credit = credit
+            return value
+        }
+        var first = SocialTicket(owner: alice, source: link, findings: draft(link))
+        first.findings.awaitingMedia = true
+        first.saveWhenReady(continuing: first)
+        let pending = try store.submitSocial(first)
+        var other = SocialTicket(owner: alice, source: "https://www.instagram.com/share/reel/Shorter", findings: .init())
+        let request = try #require(SocialPostRequest(other, inbox: store, directShare: true,
+                                                     host: withdrawal(forDrink: true), allowDevice: true))
+        let verdict = request.applyingSenderChecks(to: other).senderRejections
+        other.requestPreview()
+        other.readOnDevice = true
+        other = try store.submitSocial(other)
+        other.finishPost(draft(other.source), rejected: verdict)
+        let merged = try store.replaceSocial(other, rejected: verdict)
+        #expect(merged.id == pending.id && merged.media == .preview)
+        var resumed = try #require(store.socialReport(owner: alice).tickets.first)
+        var fresh = SocialReader.read(source: link, caption: retained + "\n" + rolledBack)
+        try #require(fresh.recipes.count == 2)
+        fresh.credit = credit
+        resumed.finishPost(fresh)
+        #expect(resumed.findings.recipes.map(\.drink.name) == ["Citrus Tea"])
+        #expect(try store.replaceSocial(resumed).valid)
+    }
+
+    @MainActor @Test func anEmptyPartialCheckSurvivesAReopenButNeverTaintsTheNextRead() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let credit = try #require(earlyCafeList().findings.credit)
+        let empty = SocialFindings(credit: credit)
+        let blank = SocialTicket(owner: alice, source: link, findings: .init())
+        let request = try #require(SocialPostRequest(blank, inbox: store, directShare: true, allowDevice: true))
+        for stage in [SocialPostReader.Reading.Stage.frames, .partial, .details, .captionOnly, .photos, .video] {
+            let partial = stage != .video && stage != .photos
+            let result = SocialPostReader.Reading(findings: empty, stage: stage)
+            let direct = try #require(try request.proposal(blank, reading: result, finishing: false, shared: true))
+            var kept = direct.ticket
+            kept.keepCheckedLink(incomplete: !stage.checkedMedia)
+            #expect(kept.valid && kept.checkedPartOfLink == partial && kept.findings.credit == credit)
+            #expect(kept.media == nil && kept.readOnDevice == nil && kept.canCheckLink)
+            var pending = blank
+            pending.requestPreview()
+            pending.readOnDevice = true
+            let read = try #require(try request.proposal(pending, reading: result, finishing: true, shared: true))
+            let data = try JSONEncoder().encode(read.ticket)
+            var restored = try JSONDecoder().decode(SocialTicket.self, from: data)
+            #expect(restored.valid && restored.action == .linkOnly && restored.previewStatus == .noDetails)
+            #expect(restored.findings.incomplete == partial && restored.findings.credit == credit)
+            #expect(restored.canCheckLink && restored.readyIDs(automatic: true).isEmpty)
+            var reshared = restored
+            reshared.retainSenderChecks(.init(), incomplete: true)
+            reshared.requestPreview()
+            #expect(reshared.findings.incomplete && !reshared.checkedPartOfLink)
+            restored.requestPreview()
+            restored.readOnDevice = true
+            #expect(!restored.findings.incomplete && restored.previewStatus == nil)
+            var fresh = findings
+            fresh.credit = credit
+            var finished = restored
+            finished.finishPost(fresh)
+            #expect(!finished.findings.incomplete && restored.permitsReadResult(finished))
+        }
+    }
+
     @Test func aFreshRecipeIDAloneDoesNotReplaceThePendingCaption() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.activate(alice)

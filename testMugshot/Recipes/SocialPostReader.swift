@@ -52,7 +52,10 @@ struct SocialPostReader: Codable, Equatable, Sendable {
     /// These details are transient. Neither the film text nor a transcript
     /// goes in the private bookmark, the saved cafe or the recipe.
     struct Reading: Sendable {
-        enum Stage: Sendable { case caption, video, frames, photos, captionOnly, details, partial }
+        enum Stage: Sendable {
+            case caption, video, frames, photos, captionOnly, details, partial
+            var checkedMedia: Bool { self == .video || self == .photos }
+        }
         let findings: SocialFindings
         let stage: Stage
         var signs: [String: String] = [:]
@@ -401,15 +404,15 @@ struct SocialPostRequest: Sendable {
                                   host: SocialHostEvidence?) -> SocialTicket? {
         guard let host, canCorrectPending(prior, owner: owner, link: link) else { return nil }
         let known = prior.senderRejections
-        var notice = SocialReader.rejections(host.caption, host.evidence)
+        var notice = SocialReader.rejections(host.caption, host.evidence, fragment: true)
         // Unrelated song credits do not need a prompt. A title that could
         // pass for a shop, or contradicts a named stop, can affect the check.
         let matches = prior.findings.cafes.contains { notice.excludes($0.name) }
         notice.objects = notice.objects.filter {
             !notice.cafes && !known.excludes($0) && (matches || SocialCafeTag.hasCoffeeContext($0))
         }
-        guard (notice.recipes && !known.recipes) || (notice.cafes && !known.cafes) ||
-                !notice.objects.isEmpty else { return nil }
+        notice.drinkTitles = notice.drinkTitles.filter { !notice.recipes && !known.excludesDrink($0) }
+        guard (notice.recipes && !known.recipes) || (notice.cafes && !known.cafes) || notice.hasTitles else { return nil }
         var proposal = prior
         proposal.retainSenderChecks(notice, incomplete: host.incomplete)
         return proposal.valid ? proposal : nil
@@ -437,7 +440,9 @@ struct SocialPostRequest: Sendable {
                 guard try inbox.activeOwner() == expected else { throw RecipeImportError.changedAccount }
             }
             let offered = directShare && !pending ? host : nil
-            senderRejections = offered.map { SocialReader.rejections($0.caption, $0.evidence) } ?? ticket.senderRejections
+            senderRejections = offered.map {
+                SocialReader.rejections($0.caption, $0.evidence, fragment: true)
+            } ?? ticket.senderRejections
             senderIncomplete = offered?.incomplete == true
             route = .device(SocialDeviceReader(host: offered, http: http, senderRejections: senderRejections))
         } else {
@@ -514,7 +519,8 @@ struct SocialPostRequest: Sendable {
         -> (ticket: SocialTicket, reading: SocialPostReader.Reading?)? {
         guard ticket.owner == owner, ticket.source == link.url.absoluteString,
               try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
-        let result = reading.findings
+        var result = reading.findings
+        if onDevice, result.isEmpty, !reading.stage.checkedMedia { result.incomplete = true }
         try Task.checkCancellation()
         if let bound = ticket.findings.credit, result.credit != bound {
             throw RecipeImportError.unreadable

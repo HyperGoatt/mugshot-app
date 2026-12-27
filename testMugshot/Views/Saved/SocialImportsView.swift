@@ -71,9 +71,10 @@ struct SocialImportsRow: View {
 
 struct SocialImportsView: View {
     let owner: LocalAccountScope
-    @ObservedObject private var center = SocialImportCenter.shared
+    @ObservedObject var center = SocialImportCenter.shared
     @ObservedObject private var data = DataManager.shared
     @ObservedObject private var store = HomeRecipeWorkspaceStore.shared
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var review: SocialTicket?
@@ -113,7 +114,7 @@ struct SocialImportsView: View {
         .onChange(of: center.owner) { _, active in if active != owner { review = nil; dismiss() } }
         .sheet(item: $review) { item in
             if center.owner == owner {
-                SocialAppReview(ticket: item) { review = nil }
+                SocialAppReview(ticket: item, center: center) { review = nil }
             }
         }
         .confirmationDialog(removing?.isFinished == true ? "Remove this post and its tips from history?" :
@@ -130,6 +131,13 @@ struct SocialImportsView: View {
         }
     }
 
+    private func adaptiveRow<Content: View>(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) -> some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: spacing))
+        return layout { content() }
+    }
+
     private var source: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -143,11 +151,12 @@ struct SocialImportsView: View {
                         .font(.callout).foregroundStyle(Color.roastBrown)
                 }
             }
-            HStack {
-                TextField("Link or link with caption", text: $text, axis: .vertical)
+            adaptiveRow {
+                TextField("Post link", text: $text, axis: .vertical)
                     .lineLimit(1...5).focused($inputFocused)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.go).onSubmit(read)
+                    .accessibilityLabel("Link or link with caption")
                     .accessibilityIdentifier("social.paste")
                 if text.isEmpty {
                     PasteButton(payloadType: String.self) { values in
@@ -209,33 +218,38 @@ struct SocialImportsView: View {
 
     private func row(_ ticket: SocialTicket, busy: Bool) -> some View {
         let activity = busy ? center.activity[ticket.id] : nil
+        let retry = !busy && center.canRetry(ticket)
+        let paused = retry && !ticket.waitingForConnection
         let saved = Set(ticket.completed.values)
         let names = store.workspace.libraryItems.filter { saved.contains($0.id) }.map(\.displayName) +
             data.appData.cafes.filter { saved.contains($0.id) }.map(\.name)
-        let label = ticket.isFinished && !names.isEmpty ? names.joined(separator: " · ") : ticket.title
+        let title = paused && ticket.findings.isEmpty ? "Check paused" : ticket.title
+        let label = ticket.isFinished && !names.isEmpty ? names.joined(separator: " · ") : title
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if busy { SocialMugsy(moment: .reading(activity ?? .opening)).frame(width: 48, height: 48) }
-                else {
+                else if !textSize.isAccessibilitySize {
                     Image(systemName: ticket.isFinished ? "checkmark.circle" : (ticket.action == .linkOnly ? "link" : "tray"))
                         .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 34)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     let byline = ticket.action == .linkOnly ? ticket.creator : nil
                     Text(busy ? activity?.title(for: ticket.platform) ?? "Checking this post…" : byline ?? label)
-                        .font(.headline).lineLimit(3)
+                        .font(.headline).lineLimit(textSize.isAccessibilitySize ? nil : 3)
                     if let activity, let fraction = activity.fraction {
                         ProgressView(value: fraction).tint(Color.mugshotSageText)
                             .accessibilityLabel(activity.title(for: ticket.platform))
                     }
-                    HStack {
+                    adaptiveRow {
                         if byline != nil { Text(label) }
                         else if !label.hasPrefix(ticket.platform) { Text(ticket.platform) }
                         if byline == nil, let creator = ticket.creator { Text(creator).fontWeight(.semibold) }
-                        Text(ticket.created, format: .dateTime.month(.abbreviated).day().hour().minute())
+                        Text(ticket.created.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+                            .fixedSize(horizontal: false, vertical: true)
                     }.font(.caption).foregroundStyle(Color.roastBrown)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 if !ticket.isFinished || ticket.needsSync.isEmpty {
                     Menu {
                         Button("Remove", systemImage: "trash", role: .destructive) { removing = ticket }
@@ -244,8 +258,14 @@ struct SocialImportsView: View {
                     }.accessibilityLabel("Options for \(label)")
                 }
             }
-            if !busy, ticket.waitingForConnection {
+            if paused {
+                Text("Your link is saved. Try again to finish checking this post.")
+                    .font(.callout).foregroundStyle(Color.roastBrown)
+            } else if !busy, ticket.waitingForConnection {
                 Text("Your link is safe. We’ll try again the next time you open Mugshot.")
+                    .font(.callout).foregroundStyle(Color.roastBrown)
+            } else if !busy, ticket.checkedPartOfLink {
+                Text("We could only check part of the post. Your link is saved.")
                     .font(.callout).foregroundStyle(Color.roastBrown)
             } else if !busy, ticket.action == .linkOnly, let status = ticket.previewStatus {
                 Text(status == .unavailable ? "Couldn’t open the post. Your link is saved." :
@@ -264,14 +284,14 @@ struct SocialImportsView: View {
                     .font(.caption).foregroundStyle(Color.roastBrown)
             }
             if !ticket.isFinished || !ticket.source.isEmpty {
-                HStack(spacing: 16) {
+                adaptiveRow(spacing: 16) {
                     if let original = SocialPostLink(ticket.source) {
                         Link(destination: original.url) {
                             Label("Original", systemImage: "arrow.up.right").frame(minHeight: 44)
                         }
                     }
-                    Spacer()
-                    if ticket.waitingForConnection, !busy {
+                    if !textSize.isAccessibilitySize { Spacer() }
+                    if retry {
                         Button("Try again") { center.retry(ticket) }
                             .frame(minHeight: 44).accessibilityIdentifier("social.retryPost")
                     } else if !ticket.isFinished, !busy {
@@ -288,12 +308,12 @@ struct SocialImportsView: View {
 
 private struct SocialAppReview: View {
     @State var ticket: SocialTicket
+    let center: SocialImportCenter
     let close: () -> Void
     @State private var addingRecipe = false
     @State private var findingCafe = false
 
     var body: some View {
-        let center = SocialImportCenter.shared
         if addingRecipe {
             RecipeImportReview(RecipeReader.read("", source: ticket.source),
                                components: HomeRecipeWorkspaceStore.shared.workspace.availableComponents,

@@ -96,6 +96,10 @@ struct SocialReviewView: View {
             SocialPostLink(ticket.source).map(SocialPublicPost.supports) == true
     }
     private var noResult: Bool { ticket.findings.isEmpty && ticket.media == nil }
+    private var partialCheck: Bool {
+        guard noResult, let stage else { return false }
+        return !stage.checkedMedia || ticket.findings.incomplete
+    }
     private var delayed: Bool { ticket.media != nil || (searching && mayLeave && ticket.revision == 0) }
     private var canFinishLater: Bool {
         stage == .caption && request?.onDevice == true && ticket.canContinueReading(initialCaption)
@@ -114,6 +118,7 @@ struct SocialReviewView: View {
         if ticket.waitingForConnection { return "Waiting for connection" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
+        if partialCheck { return "Partly checked" }
         if noResult && stage != nil { return "No clear match" }
         if noResult && ticket.unavailable { return "Couldn’t read the video" }
         if noResult {
@@ -150,7 +155,9 @@ struct SocialReviewView: View {
                                 .tint(Color.mugshotSageText)
                                 .frame(maxWidth: 260)
                             }
-                            Text("Mugsy is looking for cafes and recipes. You can save now and keep scrolling.")
+                            Text(inExtension
+                                ? "Save now and keep scrolling. Open Mugshot to finish checking this post."
+                                : "Mugsy is looking for cafes and recipes. You can save now and come back later.")
                                 .font(.body).foregroundStyle(Color.roastBrown)
                         }
                         .multilineTextAlignment(.center)
@@ -561,8 +568,8 @@ struct SocialReviewView: View {
             if stage == .frames {
                 Text("We checked the video frames without a transcript. You can keep the link in Saved.")
                     .accessibilityIdentifier("social.noVideoMatch")
-            } else if let stage {
-                Text(stage == .video || stage == .photos
+            } else if stage != nil {
+                Text(!partialCheck
                      ? "Mugshot checked this post and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
                      : "We could only read part of this post. You can keep the link and come back to it in Saved.")
                     .accessibilityIdentifier("social.noVideoMatch")
@@ -578,6 +585,8 @@ struct SocialReviewView: View {
             } else if ticket.previewStatus == .unavailable {
                 Text(canReadHere ? "We couldn’t open the post. Your link is safe in Saved."
                      : "The preview didn’t open. Your link is safe in Saved.")
+            } else if ticket.checkedPartOfLink {
+                Text("We could only check part of the post. Your link is saved. You can try again.")
             } else if ticket.previewStatus == .noDetails {
                 Text(canReadHere ? "We checked the post and couldn’t identify a cafe or recipe. Your link is in Saved."
                      : "The preview didn’t show enough to identify a cafe or recipe. Your link is in Saved.")
@@ -629,7 +638,7 @@ struct SocialReviewView: View {
             return "These instructions may be for something you can’t drink. Skip recipes from this post?"
         }
         if !recipes && !cafes {
-            return "A title in this share could be mistaken for a cafe. Skip that match?"
+            return "New details rule out a possible match. Skip that result and keep checking the rest?"
         }
         if !recipes {
             return "This share suggests the location isn’t a public cafe. Skip cafes from this post?"
@@ -659,8 +668,15 @@ struct SocialReviewView: View {
                         .accessibilityIdentifier("social.delayed")
                 } else if noResult && stage != nil {
                     if ticket.revision == 0 {
-                        Button("Keep just the link") { submit(.linkOnly) }.buttonStyle(RecipeActionStyle())
-                            .accessibilityIdentifier("social.keep")
+                        if partialCheck && canReadHere && ticket.canCheckLink {
+                            Button("Save when ready") { submit(.whenReady) }.buttonStyle(RecipeActionStyle())
+                                .accessibilityIdentifier("social.delayed")
+                            Button("Keep just the link") { submit(.linkOnly) }.frame(minHeight: 44)
+                                .accessibilityIdentifier("social.keep")
+                        } else {
+                            Button("Keep just the link") { submit(.linkOnly) }.buttonStyle(RecipeActionStyle())
+                                .accessibilityIdentifier("social.keep")
+                        }
                     } else {
                         Button("Done", action: close).buttonStyle(RecipeActionStyle())
                     }
@@ -839,6 +855,8 @@ struct SocialReviewView: View {
             else if next.captionForConfirmation?.id == recipe {
                 next.confirmCaption(recipe, checking: stage == .caption ? initialCaption?.captionForConfirmation : nil)
             } else { return }
+        } else if action == .linkOnly, stage != nil, next.canCheckLink {
+            next.keepCheckedLink(incomplete: partialCheck)
         } else if action == .whenReady && next.canCheckLink { next.requestPreview() }
         else if action == .whenReady && stage == .caption && request?.onDevice == true {
             next.saveWhenReady(continuing: initialCaption)

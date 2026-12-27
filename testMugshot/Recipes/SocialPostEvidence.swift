@@ -94,7 +94,7 @@ struct SocialPostEvidence: Sendable {
         let details = [cover, description, additionalDescription].compactMap { text in
             text.map { SocialEvidence(kind: .frame, position: 0, text: $0) }
         }
-        notices = SocialReader.rejections(caption, details + frames + subtitles + audio)
+        notices = SocialReader.rejections(caption, details + frames + subtitles + audio, fragment: true)
 
         // Deduplicate whole observations, preserving decimals, units and
         // repeated lines inside one observation. Never join different frames.

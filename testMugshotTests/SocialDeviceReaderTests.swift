@@ -1486,6 +1486,224 @@ struct SocialDeviceReaderTests {
         #expect(scene.recipes.first?.drink.name == "Cinnamon Tea")
     }
 
+    @MainActor
+    @Test func aMissingCoverCannotPassForABlankOrCheckedImage() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let caption = "Recipe: Pine Nut Latte\n120 ml milk\n30 ml espresso\n1 tsp honey\nStir until smooth."
+        let posts = [
+            (try tiktok(["desc": caption]), source, image),
+            (try instagram(["caption": ["text": caption]]), reel, "https://scontent.cdninstagram.com/preview.jpg")
+        ]
+        enum Cover { case absent, unreadable, blank, correction }
+        for (base, url, address) in posts {
+            let link = try #require(SocialPostLink(url))
+            for channel in [Cover.absent, .unreadable, .blank, .correction] {
+                var item = base
+                if channel != .absent { item.cover = URL(string: address) }
+                let post = item
+                let reader = SocialDeviceReader(load: { _ in post }, cover: { _ in
+                    switch channel {
+                    case .absent: Issue.record("Requested a missing cover"); return nil
+                    case .unreadable: return nil
+                    case .blank: return ""
+                    case .correction: return "Correction: use 2 tsp honey instead of 1 tsp."
+                    }
+                }, inspect: { _ in .init(framesDecoded: 4) })
+                let early = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                try #require(early.stage == .caption && early.findings.recipes.count == 1)
+                let first = SocialTicket(owner: "guest", source: url, findings: early.findings)
+                let final = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let draft = try #require(final.findings.recipes.first)
+                #expect(draft.drink.items.compactMap(\.amount) == [120, 30, 1])
+                var live = first
+                live.checkVideo(final, against: first)
+                var queued = first
+                queued.saveWhenReady(continuing: first)
+                queued.minimize()
+                try #require(queued.valid && queued.media == .preview)
+                queued.finishPost(final.findings, rejected: final.rejected)
+                queued.minimize()
+                #expect(queued.valid && queued.findings.recipes.count == 1)
+                if channel == .unreadable {
+                    #expect(final.stage == .partial && final.findings.incomplete)
+                    #expect(live.findings.incomplete && live.draftForConfirmation == nil)
+                    #expect(queued.findings.incomplete && queued.readyIDs(automatic: true).isEmpty)
+                } else if channel == .correction {
+                    #expect(draft.warnings.contains { $0.contains("2 tsp") })
+                    #expect(queued.readyIDs(automatic: true).isEmpty)
+                } else {
+                    #expect(final.stage == .video && !final.findings.incomplete)
+                    #expect(!live.findings.incomplete && !queued.findings.incomplete)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test func aWithdrawnTagCannotOverwriteAnIndependentCafeFromTheMovie() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let posts = [
+            (try tiktok(["desc": "Our morning walk", "poi": taggedShop]), source),
+            (try instagram(["caption": ["text": "Our morning walk"], "location": reelTag]), reel)
+        ]
+        for (post, url) in posts {
+            let link = try #require(SocialPostLink(url))
+            let tagged = try #require(post.taggedCafe)
+            let notice = SocialReader.Rejections(objects: [tagged.name.placeWords])
+            let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                .init(evidence: [.init(kind: .frame, position: 6, text: "📍 Meadow Cliff Cafe | Harbor | Bayhaven")],
+                      framesDecoded: 3, notices: notice)
+            })
+            let early = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+            try #require(early.stage == .caption && early.findings.cafes.first?.name == tagged.name)
+            let late = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(late.findings.cafes.map(\.name) == ["Meadow Cliff Cafe"])
+            let first = SocialTicket(owner: "guest", source: url, findings: early.findings)
+            var live = first
+            live.checkVideo(late, against: first)
+            #expect(live.findings.cafes.map(\.name) == ["Meadow Cliff Cafe"])
+            var saved = first
+            saved.saveWhenReady(continuing: first)
+            saved.finishPost(late.findings, rejected: late.rejected)
+            #expect(saved.findings.cafes.map(\.name) == ["Meadow Cliff Cafe"])
+            #expect(saved.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @MainActor
+    @Test func anExplicitWithdrawalCanReferToTheOneTaggedBusinessAlone() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let caption = "A morning coffee on our walk."
+        let posts = [
+            (try tiktok(["desc": caption, "poi": taggedShop]), source),
+            (try instagram(["caption": ["text": caption], "location": reelTag]), reel)
+        ]
+        for (post, url) in posts {
+            let link = try #require(SocialPostLink(url))
+            let tagged = try #require(post.taggedCafe)
+            for (line, withdraw) in [("Update: we never went to this coffee shop.", true),
+                                     ("Ignore this cafe's old hours.", false)] {
+                for kind in [SocialEvidence.Kind.speech, .frame] {
+                    let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                        .init(evidence: [.init(kind: kind, position: 9, text: line)], framesDecoded: 3)
+                    })
+                    let early = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                    try #require(early.stage == .caption && early.findings.cafes.first?.name == tagged.name)
+                    let first = SocialTicket(owner: "guest", source: url, findings: early.findings)
+                    let late = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                    #expect(late.findings.cafes.isEmpty == withdraw)
+                    #expect(late.rejected.excludes(tagged.name) == withdraw)
+                    #expect(!late.rejected.excludes("Different Shop"))
+                    var shown = first
+                    shown.checkVideo(late, against: first)
+                    #expect(shown.findings.cafes.isEmpty == withdraw)
+                    var saved = first
+                    saved.saveWhenReady(continuing: first)
+                    saved.minimize()
+                    saved.finishPost(late.findings, rejected: late.rejected)
+                    #expect(saved.valid && saved.findings.cafes.isEmpty == withdraw)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test func aLateWholeCafeWithdrawalClearsOnlyTheUntouchedPreview() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let name = "Silver Chime Coffee", town = "Kiteborough"
+        let page = try tiktok(["desc": "We visited \(name) in \(town)."])
+        let link = try #require(SocialPostLink(source))
+        let listing = SocialMapPlace(id: "first", name: name, address: "46 Winter Avenue, \(town)",
+                                     latitude: 5, longitude: 8, coffeeCategory: true, locality: town)
+        let reader = SocialDeviceReader(load: { _ in page }, searchVenue: { _ in [listing] }, inspect: { _ in
+            .init(evidence: [.init(kind: .frame, position: 3, text: "Correction: disregard the cafe recommendation.")],
+                  framesDecoded: 1)
+        })
+        let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+        let preview = SocialTicket(owner: "guest", source: source, findings: first.findings)
+        let provisional = try #require(preview.findings.cafes.first)
+        #expect(provisional.taggedMatch == listing)
+        let final = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+        #expect(final.findings.cafes.isEmpty && final.rejected.excludes(name))
+        #expect(!final.rejected.excludes("Another Forest Cafe"))
+        var automatic = preview
+        automatic.checkVideo(final, against: preview)
+        #expect(automatic.findings.cafes.isEmpty)
+        var edited = preview
+        edited.findings.cafes[0].choose(listing)
+        edited.checkVideo(final, against: preview)
+        #expect(edited.findings.cafes.first?.chosen == listing)
+    }
+
+    @MainActor
+    @Test func aLateWithdrawalCanOnlyRemoveTheUneditedSuggestionForThisShare() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(source))
+        let cases = [
+            (try tiktok(["desc": "Swan Latte\n120 ml milk\n30 ml espresso\n1 tsp sugar\nStir until smooth."]),
+             "Please do not use this recipe.", true),
+            (try tiktok(), "Please do not use this recipe.", true),
+            (try tiktok(["desc": "We visited Linden Walk Coffee in Langford, XP."]),
+             "Correction: we never visited that cafe.", false)
+        ]
+        let shop = SocialMapPlace(id: "local", name: "Linden Walk Coffee", address: "33 Willow Rd, Langford, XP 94518",
+                                  latitude: 4, longitude: 8, coffeeCategory: true, locality: "Langford")
+        for (post, notice, recipe) in cases {
+            for kind in [SocialEvidence.Kind.speech, .frame] {
+                let reader = SocialDeviceReader(load: { _ in post }, searchVenue: { _ in [shop] }, inspect: { _ in
+                    .init(evidence: [.init(kind: kind, position: 7, text: notice)], framesDecoded: 5)
+                })
+                let preview = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let first = SocialTicket(owner: "guest", source: source, findings: preview.findings)
+                try #require(preview.stage == .caption && !first.findings.isEmpty && first.canContinueReading(first))
+                let final = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(final.findings.isEmpty && final.rejected.recipes == recipe)
+                var shown = first
+                shown.checkVideo(final, against: first)
+                #expect(shown.findings.isEmpty && shown.selectedIDs.isEmpty && shown.draftForConfirmation == nil)
+                var queued = first
+                queued.saveWhenReady(continuing: first)
+                queued.minimize()
+                try #require(queued.valid && queued.readOnDevice == true)
+                var resumed = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(queued))
+                resumed.finishPost(final.findings, rejected: final.rejected)
+                resumed.finishPost(final.findings, rejected: final.rejected)
+                #expect(resumed.action == .linkOnly && resumed.valid && resumed.findings.credit == first.findings.credit)
+                #expect(resumed.readyIDs(automatic: true).isEmpty && resumed.findings.isEmpty)
+                var edited = first
+                if recipe {
+                    let original = try #require(edited.findings.recipes.first)
+                    edited.findings.recipes[0].drink.name = "My evening drink"
+                    edited.reviewed.insert(original.id)
+                    edited.checkVideo(final, against: first)
+                    let retained = try #require(edited.findings.recipes.first)
+                    #expect(retained.id == original.id && retained.drink.name == "My evening drink")
+                    #expect(retained.warnings.count > original.warnings.count && edited.selectedIDs.isEmpty)
+                    #expect(edited.draftForConfirmation == nil && edited.captionForConfirmation == nil)
+                } else {
+                    try #require(edited.findings.cafes.first?.choices.contains(shop) == true)
+                    edited.findings.cafes[0].choose(shop)
+                    edited.checkVideo(final, against: first)
+                    #expect(edited.findings.cafes.first?.chosen == shop && edited.findings.cafes.first?.confirmedManually == true)
+                }
+                var unrelated = SocialTicket(owner: "other", source: source, findings: preview.findings)
+                let copy = unrelated
+                unrelated.checkVideo(final, against: first)
+                #expect(unrelated == copy)
+            }
+        }
+    }
+
     @Test func laterMediaCanWithdrawANonDrinkOrImaginaryShopWithoutReplacingAnEdit() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
