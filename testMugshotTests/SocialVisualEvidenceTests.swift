@@ -860,6 +860,60 @@ struct SocialVisualEvidenceTests {
         }
     }
 
+    @Test func aRivalWithExtraOrChangedDigitsAsksForReviewWithoutErasingTheOriginalDose() throws {
+        for (number, unit, other) in [(47, "ml", "49 ML"), (4, "drops", "41 drops"), (165, "g", "155g"),
+                                      (7, "tsp", "7% tsp")] {
+            let dose = "\(number) \(unit)"
+            let lines = competingReadings(dose, [other, dose.uppercased()])
+            #expect(lines[3] == "lime juice | \(dose) ?")
+            for kind in [SocialEvidence.Kind.frame, .slide] {
+                let result = SocialReader.read(source: source, caption: "", supplemental: [
+                    .init(kind: kind, position: 1, text: lines.joined(separator: "\n"))
+                ])
+                let draft = try #require(result.recipes.first)
+                #expect(draft.drink.items.map(\.name) == ["green tea", "pine syrup", "lime juice", "mint syrup"])
+                let item = try #require(draft.drink.items.first { $0.name == "lime juice" })
+                #expect(item.amount == Double(number) && item.unit == unit)
+                #expect(draft.drink.steps == ["Stir well."])
+                var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                let data = try JSONEncoder().encode(ticket)
+                let restored = try JSONDecoder().decode(SocialTicket.self, from: data)
+                #expect(restored.valid && restored.readyIDs(automatic: true).isEmpty)
+                #expect(restored.draftForConfirmation == nil && restored.captionForConfirmation == nil)
+                #expect(restored.findings.recipes.first?.drink.items == draft.drink.items)
+            }
+        }
+        for (value, other) in [("356 ml", "36ml"), ("84 g", "4g"), ("20 g", "23 ml"), ("7 ml", "7% g"),
+                               ("8 ml", "08ml"), ("4.5 oz", "45 oz"), ("2 3/4 tsp", "23 tsp")] {
+            #expect(competingReadings(value, [other, value])[3] == value + " lime juice")
+        }
+    }
+
+    @Test func aCloserLookCanChallengeAnIntegerWithoutRestoringAnUnreliableOne() {
+        let labels = [visualBox("tea", 0.72), visualBox("honey", 0.54), visualBox("milk", 0.36)]
+        let first = visualBox("140 ml", 0.72, right: true), last = visualBox("70 ml", 0.36, right: true)
+        var middle = visualBox("42 g", 0.54, right: true)
+        middle.alternatives = ["42 g", "42g"]
+        let rows = labels + [first, middle, last]
+        func read(_ text: String, _ y: Double = 0.54) -> String {
+            RecipeSourceLoader.alignedRows(rows) { _ in [visualBox(text, y, right: true)] }[1]
+        }
+        #expect(read("4 g") == "honey | 42 g ?")
+        #expect(read("42 % g") == "honey | 42 g ?")
+        #expect(read("51 G") == "honey | 42 g ?")
+        #expect(read("4 ml") == "42 g honey")
+        #expect(read("4 g", 0.72) == "42 g honey")
+        #expect(read("042g") == "42 g honey")
+        middle.alternatives = ["42g", "47g"]
+        let uncertain = RecipeSourceLoader.alignedRows(labels + [first, middle, last]) { _ in
+            [visualBox("4 ½ g", 0.54, right: true)]
+        }
+        #expect(uncertain[1] == "honey | ? g")
+    }
+
     @Test func harmlessDifferencesDoNotOverrideClearVisualDoses() {
         for (value, alternatives) in [
             ("8 ml", ["8ml", "8 mL"]), ("9 oz", ["9 OZ", "9oz"]), ("½ tsp", ["1/2 tsp", "½tsp"]),
@@ -892,6 +946,67 @@ struct SocialVisualEvidenceTests {
         #expect(RecipeSourceLoader.alignedRows(boxes) == ["180 ml chai", "oat milk | ? oz", "1 tsp honey"])
     }
 
+    @Test func aSecondViewCanChallengeAnIntegerOnlyOnTheSameLineAndUnit() throws {
+        let rows = [
+            visualBox("Orchard Tea", 0.9), visualBox("apple juice", 0.74), visualBox("mint syrup", 0.58),
+            visualBox("iced tea", 0.42), visualBox("Shake with ice.", 0.20),
+            visualBox("120 ml", 0.74, right: true), visualBox("25 oz", 0.58, right: true),
+            visualBox("90 ml", 0.42, right: true)
+        ]
+        let original = RecipeSourceLoader.alignedRows(rows)
+        #expect(original.contains("25 oz mint syrup"))
+        let fraction = visualBox("2 ½ OZ", 0.582, right: true)
+        let corrected = RecipeSourceLoader.alignedRows(rows) { column in
+            #expect(column.count == 3)
+            return [fraction]
+        }
+        #expect(corrected.contains("mint syrup | ? oz"))
+        for unrelated in [[], [visualBox("½ oz", 0.74, right: true)], [visualBox("½ oz", 0.58)],
+                          [visualBox("½ cup", 0.58, right: true)], [visualBox("25oz", 0.58, right: true)],
+                          [fraction, visualBox("1½ oz", 0.58, right: true)]] {
+            #expect(RecipeSourceLoader.alignedRows(rows) { _ in unrelated } == original)
+        }
+        for kind in [SocialEvidence.Kind.slide, .frame] {
+            let reading = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: kind, position: 1, text: corrected.joined(separator: "\n"))
+            ])
+            let draft = try #require(reading.recipes.first)
+            let item = try #require(draft.drink.items.first(where: { $0.name == "mint syrup" }))
+            #expect(item.unit == "oz" && item.amount == nil)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: reading)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @Test func shortenedReadingsOfADetachedNumberDoNotEraseTheColumn() {
+        let names = [visualBox("tea", 0.8), visualBox("milk", 0.6), visualBox("mint", 0.4)]
+        func cell(_ text: String, _ x: Double, _ y: Double, _ alternatives: [String] = []) -> RecipeSourceLoader.TextBox {
+            .init(text: text, box: CGRect(x: x, y: y, width: 0.08, height: 0.04), alternatives: alternatives)
+        }
+        var values = [cell("192", 0.56, 0.8, ["19", "92"]), cell("40", 0.56, 0.6, ["4", "0"]),
+                      cell("83", 0.56, 0.4, ["3", "8"])]
+        let units = [cell("ml", 0.71, 0.8), cell("ml", 0.71, 0.6), cell("g", 0.71, 0.4)]
+        let result = RecipeSourceLoader.alignedRows(names + values + units)
+        #expect(result == ["192 ml tea", "40 ml milk", "83 g mint"])
+        values[2].alternatives = ["8⅓", "8 3"]
+        #expect(RecipeSourceLoader.alignedRows(names + values + units).last == "mint | ? g")
+    }
+
+    @Test func theColumnCheckSkipsOrdinaryTextAndRunsAtMostOncePerCard() {
+        let names = [visualBox("juice", 0.8), visualBox("honey", 0.6), visualBox("milk", 0.4)]
+        let values = [visualBox("40 ml", 0.8, right: true), visualBox("1 tsp", 0.6, right: true),
+                      visualBox("120 ml", 0.4, right: true)]
+        var count = 0
+        for boxes in [names, values, names + [values[0]], names + [visualBox("Cafe", 0.6)]] {
+            _ = RecipeSourceLoader.alignedRows(boxes) { _ in count += 1; return [] }
+        }
+        #expect(count == 0)
+        _ = RecipeSourceLoader.alignedRows(names + values) { _ in count += 1; return [] }
+        #expect(count == 1)
+    }
+
     @Test func incompleteSlashesAndConsistentCompetingDosesNeedReview() {
         for (value, other) in [("2 oz", ["/ oz"]), ("35 oz", ["25oz", "25 OZ"]),
                                ("2¼ oz", ["2½ Oz", "2½oz"])] {
@@ -909,6 +1024,92 @@ struct SocialVisualEvidenceTests {
             #expect(competingReadings(value, [alternate])[3] == value + " lime juice")
         }
         #expect(competingReadings("1¼ oz", ["3¼ oz", "3¼oz"])[3] == "lime juice | ? oz")
+    }
+
+    @Test func aSplitVoteOverAVisualAmountKeepsTheIngredientForReview() throws {
+        for (dose, others, disputed) in [("9 oz", ["1 OZ", "5oz"], true), ("6 oz", ["l oz", "L oz"], true),
+                                         ("4¼ oz", ["4¼oz", "4/ oz"], false), ("2⅝ oz", ["/ oz", "2/ oz"], false)] {
+            let lines = competingReadings(dose, others)
+            #expect(lines[3] == (disputed ? "lime juice | ? oz" : "lime juice | \(dose) ?"))
+            let reading = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: .slide, position: 1, text: lines.joined(separator: "\n"))
+            ])
+            let draft = try #require(reading.recipes.first)
+            let ingredient = try #require(draft.drink.items.first(where: { $0.name == "lime juice" }))
+            #expect(ingredient.unit == "oz")
+            #expect(ingredient.amount == (disputed ? nil : RecipePortion.parse(dose + " juice").amount))
+            var ticket = SocialTicket(owner: "guest", source: source, findings: reading)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+        for (dose, others) in [("2 oz", ["02 oz", "9 oz"]), ("9 oz", ["1 g", "5 oz"]),
+                               ("2 oz", ["A oz", "2oz"]), ("3¼ oz", ["3 ¼oz", "3¼ OZ"])] {
+            #expect(competingReadings(dose, others)[3] == dose + " lime juice")
+        }
+    }
+
+    @Test func differentFractionsOrBrokenDigitsCanDisputeAnAmount() throws {
+        for (value, others, expected) in [("2½ oz", ["½ oz", "2½oz"], 2.5), ("⅝ oz", ["¼ oz", "% oz"], 0.625)] {
+            let lines = competingReadings(value, others)
+            #expect(lines[3] == "lime juice | \(value) ?")
+            let reading = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: .frame, position: 1, text: lines.joined(separator: "\n"))
+            ])
+            let draft = try #require(reading.recipes.first)
+            #expect(draft.drink.items.first(where: { $0.name == "lime juice" })?.amount == expected)
+            var ticket = SocialTicket(owner: "guest", source: source, findings: reading)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+        for (value, others) in [("27 oz", ["7 oz", "2 oz"]), ("345 oz", ["3 45 oz", "3 oz"])] {
+            #expect(competingReadings(value, others)[3] == "lime juice | ? oz", "\(value)")
+        }
+        for (value, others) in [("27 oz", ["27oz", "2 oz"]), ("2⅓ oz", ["2⅓oz", "⅓ g"]),
+                                ("3⅛ oz", ["3 ⅛ oz", "3 ⅛oz"]), ("8¾ oz", ["8 ¾oz", "8 ¾ OZ"]),
+                                ("39 oz", ["3 9 oz", "39oz"]), ("10 oz", ["1 oz", "10 oz"])] {
+            #expect(competingReadings(value, others)[3] == value + " lime juice", "\(value)")
+        }
+    }
+
+    @Test func anUnreadableUnitCannotHideAnUnmatchedRow() throws {
+        let start = ["Citrus Black Tea", "120 ml black tea", "3 tsp sugar", "40 ml oat milk"]
+        for kind in [SocialEvidence.Kind.frame, .slide] {
+            for gap in [["peach juice", "4 0z"], ["lemon syrup", "* tsp"], ["honey", "k oz"],
+                        ["milk", "½ 0Z"], ["peach juice", "3", "½2", "oz"],
+                        ["almond milk", "€ 1b"], ["ginger juice", "# 0g"]] {
+                var card = start
+                card.insert(contentsOf: gap, at: 2)
+                let text = (card + ["Stir until combined."]).joined(separator: "\n")
+                let reading = SocialReader.read(source: source, caption: "", supplemental: [
+                    .init(kind: kind, position: 1, text: text)
+                ])
+                let recipe = try #require(reading.recipes.first)
+                #expect(recipe.drink.items.allSatisfy { $0.amount != 4 && $0.amount != 0.5 })
+                var ticket = SocialTicket(owner: "guest", source: source, findings: reading)
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(gap)")
+                ticket.confirm(.whenReady)
+                #expect(ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func aFinalDamagedRowOnACardStaysInReview() throws {
+        for kind in [SocialEvidence.Kind.frame, .slide] {
+            let card = ["Citrus Iced Tea", "25 ml orange juice", "1 tsp honey", "120 ml black tea",
+                        "2 tsp sugar", "5 ml lime juice", "vanilla syrup", "$ 0z", "Stir to combine."]
+            let reading = SocialReader.read(source: source, caption: "", supplemental: [
+                .init(kind: kind, position: 0, text: card.joined(separator: "\n"))
+            ])
+            let recipe = try #require(reading.recipes.first)
+            #expect(recipe.drink.items.count >= 4)
+            #expect(recipe.drink.items.allSatisfy { $0.name != "vanilla syrup" || $0.amount == nil })
+            var ticket = SocialTicket(owner: "guest", source: source, findings: reading)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
     }
 
     @Test func aBrokenIngredientListOnlyChangesConfirmationWhenTheGapBelongsToThisCard() throws {

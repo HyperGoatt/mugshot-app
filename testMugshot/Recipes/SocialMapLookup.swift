@@ -13,6 +13,7 @@ enum SocialMapLookup {
         struct Lookup: Hashable {
             let id: UUID
             let query: String
+            let region: String?
         }
         var attempted = Set<Lookup>()
         var active = true
@@ -20,7 +21,10 @@ enum SocialMapLookup {
             var batch = [SocialCafe]()
             for clue in current().prefix(24) where clue.awaitsLookup {
                 if attempted.count == 24 { break }
-                if attempted.insert(.init(id: clue.id, query: clue.query)).inserted { batch.append(clue) }
+                // A later frame may narrow a town locally without changing
+                // the public query. The earlier result belongs to the old row.
+                let key = Lookup(id: clue.id, query: clue.query, region: clue.tag?.regionCode)
+                if attempted.insert(key).inserted { batch.append(clue) }
             }
             guard !batch.isEmpty else { break }
             await lookup(batch, search: search) { clue, results in

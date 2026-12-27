@@ -14,7 +14,8 @@ enum SocialPhotoRecipes {
             rows = evidence.text.split(whereSeparator: \.isNewline).prefix(60).compactMap { line in
                 let text = String(line).recipeTrim
                 guard !text.isEmpty, text.count <= 180, !SocialVisualEvidence.isInterfaceLabel(text),
-                      !text.recipeContains(#"^(?:ingredients?|directions|steps|method|instructions|ingredientes|preparación)\s*:?$"#)
+                      !text.recipeContains(SocialRecipeDrafts.listHeading),
+                      !text.recipeContains(#"^(?:directions|steps|method|instructions|preparación)\s*:?$"#)
                 else { return nil }
                 return text.replacingOccurrences(of: #"^[•·–—-]\s*"#, with: "", options: .regularExpression)
             }.flatMap(SocialVisualEvidence.measuredColumns)
@@ -158,6 +159,28 @@ enum SocialPhotoRecipes {
         return item
     }
 
+    // Prefer an independent title to a sentence-case subtitle directly
+    // below it. Case alone cannot disqualify a standalone card name.
+    static func isCardNote(_ text: String, afterTitle: Bool) -> Bool {
+        guard text.count <= 80 else { return false }
+        if text.recipeContains(#"^(?:only )?\d{1,2} (?:ingredients?|minutes? prep)[.!]?$"#) { return true }
+        guard !text.contains(where: \.isNumber), !text.contains("?"), !isAction(text),
+              !text.recipeContains(#"\b"# + SocialRecipeDrafts.preparation + #"[.!?]*$"#),
+              !SocialRecipeDrafts.beginsMeasurement(text) else { return false }
+        let words = text.split(separator: " ")
+        let sentence = words.count >= 2 && words.dropFirst().allSatisfy { $0.first?.isLowercase == true }
+        if text.recipeContains(#"^(?:i|we|you|every(?:one|body)|this is|save|try|remember)\b"#) { return true }
+        if text.recipeContains(#"\bfavou?rites?(?:[.!]*$| for\b)"#) {
+            return afterTitle || sentence || words.count >= 3
+        }
+        // A loose measure or a pair of ingredients can have the same
+        // grammar. Never discard either as a subtitle.
+        guard sentence, !text.recipeContains(#"\bof\b"#),
+              !words.contains(where: { SocialRecipeDrafts.isIngredientLabel(String($0)) }) else { return false }
+        if text.recipeContains(#"\bfor (?:an? |\p{L}+ing[.!]*$)|\b(?:you|it|this)\b"#) { return true }
+        return afterTitle && text.recipeContains(#"^(?:an?|the|my|our|for)\b|\h(?:and|for|like|to|with)\h|!$"#)
+    }
+
     /// A creator can put multiple recipes on one picture. Only a named
     /// heading with a measured list can open a new card. Never scan past
     /// the next such heading while collecting preparation instructions.
@@ -166,16 +189,38 @@ enum SocialPhotoRecipes {
         var cards: [(page: Slide, part: RecipePart?)] = []
         guard rows.count >= 3 else { return [(page, nil)] }
         var methodStart = 0
-        for start in 1..<(rows.count - 1) {
-            guard start > methodStart else { continue }
-            let heading = rows[start - 1]
+        for title in 0..<(rows.count - 2) {
+            guard title >= methodStart else { continue }
+            let heading = rows[title]
             guard heading.recipeContains(#"^[\p{L}][\p{L} '&’.-]{1,49}$"#),
                   !heading.recipeContains(#"\b(?:ingredients?|method|directions|serves|www|https?|visit|save|store|buy|available|shop|online|sale|discount|subscribe|follow|flavou?rs?|recipes?)\b|\.[a-z]{2,8}$"#),
-                  heading.split(separator: " ").count <= 6, !isAction(heading)
+                  heading.split(separator: " ").count <= 6, !isAction(heading),
+                  !heading.recipeContains(#"^(?:makes|yields?|sponsored)\b"#),
+                  !heading.recipeContains(SocialRecipeDrafts.cardYield), !heading.recipeContains(servingLabel),
+                  !isCardNote(heading, afterTitle: false)
             else { continue }
+            // A heading may own one yield and one short note immediately
+            // before the list. Never scan across another heading or item.
+            var start = title + 1
+            var yield = ""
+            var hasNote = false
+            for row in rows.dropFirst(start).prefix(2) {
+                if yield.isEmpty && row.recipeContains(SocialRecipeDrafts.cardYield) { yield = row }
+                else if !hasNote && isCardNote(row, afterTitle: true) { hasNote = true }
+                else { break }
+                start += 1
+            }
             var items: [RecipePortion] = []
             var heldFraction = false
+            var informal = false
             for line in rows.dropFirst(start).prefix(24) {
+                // A garnish can sit between doses but cannot establish
+                // a recipe card by itself or lend a quantity to a neighbor.
+                if let garnish = SocialRecipeDrafts.informalPortion(line) {
+                    items.append(garnish)
+                    informal = true
+                    continue
+                }
                 // Keep a legible ingredient without its amount. Do not
                 // let the missing number establish a card or cut it short.
                 if let held = SocialRecipeDrafts.heldVisualAmount(line) ??
@@ -185,19 +230,19 @@ enum SocialPhotoRecipes {
                     heldFraction = true
                     continue
                 }
-                guard let item = portion(line) else { break }
+                guard !line.recipeContains(SocialRecipeDrafts.cardYield), let item = portion(line) else { break }
                 items.append(item)
             }
             guard items.count >= 2, items.contains(where: { !$0.unit.isEmpty }) else { continue }
-            if heldFraction, items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count < 2 { continue }
+            if heldFraction || informal, items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count < 2 { continue }
             var suffix = ""
             if let kind, !heading.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#) {
                 suffix = " " + kind
             }
             if let last = cards.indices.last {
-                cards[last].part?.steps = method(Array(rows[methodStart..<(start - 1)]))
+                cards[last].part?.steps = method(Array(rows[methodStart..<title]))
             }
-            cards.append((page, RecipePart(name: heading.capitalized + suffix, items: items)))
+            cards.append((page, RecipePart(name: heading.capitalized + suffix, items: items, yield: yield)))
             methodStart = start + items.count
         }
         guard let last = cards.indices.last else { return [(page, nil)] }

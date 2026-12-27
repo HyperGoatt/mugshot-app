@@ -4,6 +4,25 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Check each recipe and place before saving
+
+- [Build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62) keeps a serving size with its recipe in a photo
+  collection. A correction about one syrup can leave another
+  syrup alone, even when they use the same ingredient. A generic
+  caption can lead to a complete recipe in the narration. When
+  two independent drinks have different ingredients and methods,
+  review them separately.
+- The reader can take a second look at a printed column of
+  amounts. A conflicting fraction can leave an amount open
+  for review. The reader never fills it from the second guess.
+- A caption about making coffee at home can be about a drink
+  alone. A guide can share one location across multiple stops.
+  When a city named later conflicts with the city tag, check
+  the shop before choosing an address. When a shared title
+  rules out a cafe, reopening a pending post keeps that decision
+  for the rest of the check.
+  The feature remains in the private development pilot.
+
 ## 2026-12-26 — Verify the address and the serving
 
 - [Build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61)

@@ -49,6 +49,37 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62), a public post can carry a song, book or other
+title that looks like a cafe. The share extension can use a
+sender-only contradiction after it defers a read. The optional
+local `senderTitles` field stores SHA-256 comparisons of normalized
+labels scoped to the individual request UUID. These values can
+be compared with guesses. Treat them as private data. Never
+send them to Maps, include them in an account export or log
+them. A same-owner alias can retain earlier comparisons. Keep
+at most 32 request keys and 192 comparisons. Reject an invalid
+merge. Clear the comparisons on completion or abandonment.
+Earlier receipts can omit the field.
+
+The share extension can offer to apply an additional explicit
+warning to the same pending link. Recheck the owner, request
+and revision before writing. The person can leave the earlier
+request unchanged. A completed item or a manual edit stays
+separate. A new share never authorizes a background read by
+itself.
+
+A cafe tag can hold an optional public two-letter region code.
+Use it locally to check the region printed with a town in a
+directory result. The search query stays the same. A conflict
+between the post and a city tag can clear an unconfirmed address
+from a preview without removing an independent recipe. No
+device location enters the check.
+
+A second Vision pass can crop an aligned column in memory.
+The crop and alternate readings stay on the device during the
+check. The stored draft can contain a missing amount or a
+warning. No change to Supabase, paid processing or distribution.
+
 In [build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61),
 an available timed caption can stop the location lookup before a
 tagged place goes to Maps. Review the whole post again when the

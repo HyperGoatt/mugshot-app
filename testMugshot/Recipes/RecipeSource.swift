@@ -263,7 +263,13 @@ extension String {
 
     func recipeContains(_ pattern: String) -> Bool {
         #if DEBUG
-        if let regex = RecipeMatchers.cached(pattern) {
+        // A fraction can be a digit or a word character to String.range, but
+        // not to NSRegularExpression. Keep the original matcher for these
+        // inputs regardless of how many patterns the read has compiled.
+        if let regex = RecipeMatchers.cached(pattern),
+           !unicodeScalars.contains(where: {
+               !$0.isASCII && ($0.properties.generalCategory == .otherNumber || $0.properties.generalCategory == .letterNumber)
+           }) {
             return regex.rangeOfFirstMatch(in: self, range: NSRange(startIndex..., in: self)).location != NSNotFound
         }
         #endif

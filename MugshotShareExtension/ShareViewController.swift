@@ -46,6 +46,7 @@ final class ShareImportViewModel: ObservableObject {
     @Published var check: (SocialShareInput, SocialShareCheck.Session)?
     @Published var social: SocialTicket?
     private(set) var postRequest: SocialPostRequest?
+    private(set) var pendingCorrection: SocialTicket?
     private(set) var socialCover: Data?
     @Published var unavailable: String?
     private var movie: NSItemProvider?
@@ -360,6 +361,10 @@ final class ShareImportViewModel: ObservableObject {
                     social = request.applyingSenderChecks(to: retry)
                     return
                 }
+                if SocialDeviceReader.enabled, previous.media == .preview, let offered = input.freshPost(forRepeat: true) {
+                    pendingCorrection = SocialPostRequest.pendingCorrection(previous, owner: owner,
+                        link: offered.link, host: offered.host)
+                }
                 recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
                 social = previous
                 return
@@ -525,7 +530,7 @@ private struct ShareImportView: View {
             }.padding(20).background(Color.creamWhite)
         } else if let ticket = model.social {
             SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, request: model.postRequest,
-                             save: model.saveSocial, close: onFinished,
+                             pendingCorrection: model.pendingCorrection, save: model.saveSocial, close: onFinished,
                              addRecipe: { _ in model.route = .recipe; model.social = nil },
                              findCafe: { _ in model.social = nil; model.choosePlace() })
         } else {

@@ -13,9 +13,25 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         case recipes, cafes, both
     }
     private var senderVeto: SenderVeto?
+    private var senderTitles: SocialReader.Rejections.TitleChecks?
     var senderRejections: SocialReader.Rejections {
         .init(recipes: senderVeto == .recipes || senderVeto == .both,
-              cafes: senderVeto == .cafes || senderVeto == .both)
+              cafes: senderVeto == .cafes || senderVeto == .both, titleChecks: senderTitles ?? [:])
+    }
+    mutating func clearSenderChecks() {
+        senderVeto = nil
+        senderTitles = nil
+    }
+    private var validSenderChecks: Bool {
+        // Bound repeated aliases as well as the usual single sender.
+        // An oversized merge fails before an earlier check can be lost.
+        if let senderTitles {
+            guard !senderTitles.isEmpty, senderTitles.count <= 32,
+                  senderTitles.values.reduce(0, { $0 + $1.count }) <= 192,
+                  senderTitles.values.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.count == 32 } }) else { return false }
+        }
+        return (senderVeto == nil && senderTitles == nil) ||
+            (media == .preview && readOnDevice == true && permitsReadResult(self))
     }
     struct CafeSource: Codable, Equatable, Sendable {
         let placeID: String
@@ -314,12 +330,13 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     /// Never apply a fresh share's restrictions to an edited review.
     mutating func retainSenderChecks(_ rejected: SocialReader.Rejections, incomplete: Bool) {
         guard action == nil || action == .linkOnly || (media == .preview && readOnDevice == true) else { return }
-        let earlier = senderRejections
-        let recipes = earlier.recipes || rejected.recipes
-        let cafes = earlier.cafes || rejected.cafes
+        let all = senderRejections.including(rejected)
+        let recipes = all.recipes
+        let cafes = all.cafes
         senderVeto = recipes ? (cafes ? .both : .recipes) : (cafes ? .cafes : nil)
-        senderRejections.apply(to: &findings)
-        if cafes { needsLookup = false }
+        senderTitles = all.pendingTitles(for: id)
+        all.apply(to: &findings)
+        if cafes || (all.hasTitles && findings.cafes.isEmpty) { needsLookup = false }
         findings.incomplete = findings.incomplete || incomplete
     }
 
@@ -329,6 +346,12 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard media == .preview, readOnDevice == true else { return true }
         let blocked = senderRejections
         let pending = next.media == .preview
+        if blocked.hasTitles {
+            guard !next.findings.cafes.contains(where: { blocked.excludes($0.name) }),
+                  !pending || blocked.titleChecks.allSatisfy({ request, checks in
+                      checks.isSubset(of: next.senderTitles?[request] ?? [])
+                  }) else { return false }
+        }
         return (!findings.incomplete || next.findings.incomplete || next.action == .linkOnly) &&
             (!blocked.recipes || (next.findings.recipes.isEmpty && (!pending || next.senderRejections.recipes))) &&
             (!blocked.cafes || (next.findings.cafes.isEmpty && (!pending || next.senderRejections.cafes)))
@@ -479,7 +502,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         }
         var result = result
         let sender = senderRejections
-        senderVeto = nil
+        clearSenderChecks()
         sender.apply(to: &findings)
         sender.apply(to: &result)
         rejected.apply(to: &findings)
@@ -508,7 +531,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 // the original tag or tip, and the stricter of the two
                 // location checks, just as in the open sheet.
                 var merged = place
-                merged.reconcile(with: result.cafes[index])
+                merged.reconcile(with: result.cafes[index], disputed: rejected.conflictingLocation && result.cafes.count == 1)
                 result.cafes[index] = merged
             } else {
                 result.incomplete = true
@@ -633,7 +656,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 findings.recipes[index].warn("This post may describe something you can’t drink. Check your edits.")
             }
         }
-        if checked.rejected.cafes || !checked.rejected.objects.isEmpty {
+        if checked.rejected.cafes || checked.rejected.hasTitles {
             // The early directory response can arrive before the later
             // disclaimer. Preserve a person's edit, never an automatic hit.
             findings.cafes.removeAll { place in
@@ -683,7 +706,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             if let prior = first.findings.cafes.first(where: { $0.sameLocation(as: place) || $0.refines(place) }) {
                 if !excluded.contains(prior.id),
                    let index = findings.cafes.firstIndex(where: { $0.id == prior.id && $0.sameLocation(as: prior) }) {
-                    findings.cafes[index].reconcile(with: place)
+                    findings.cafes[index].reconcile(with: place,
+                                                      disputed: checked.rejected.conflictingLocation && result.cafes.count == 1)
                     needsLookup = needsLookup || findings.cafes[index].awaitsLookup
                 }
                 continue
@@ -714,6 +738,9 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             findings.cafes.append(place)
             needsLookup = true
         }
+        if checked.rejected.conflictingLocation {
+            needsLookup = findings.cafes.contains(where: \.awaitsLookup)
+        }
         if restoreOrder {
             // A subtitle may identify a later stop before the first sign
             // has been read. Preserve row IDs, edits and relative order
@@ -733,7 +760,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             senderRejections.apply(to: &checked)
             result = checked
         }
-        senderVeto = nil
+        clearSenderChecks()
         // A redirect with no usable items still establishes which post
         // this bookmark identifies. Do not reassign it to another creator.
         if let original = findings.credit, let refreshed = result?.credit, original != refreshed {
@@ -792,7 +819,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         sharedReadSession = nil
         readOnDevice = nil
         action = decision
-        if decision != .whenReady || media != .preview { senderVeto = nil }
+        if decision != .whenReady || media != .preview { clearSenderChecks() }
         findings.recipes.removeAll { excluded.contains($0.id) }
         if let id = findings.captionRecipe, !findings.recipes.contains(where: { $0.id == id }) {
             findings.captionRecipe = nil
@@ -848,7 +875,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     mutating func clearUnfinished() {
-        senderVeto = nil
+        clearSenderChecks()
         checkCaptionOnOpen = nil
         sharedReadSession = nil
         readOnDevice = nil
@@ -872,7 +899,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
-              senderVeto == nil || (media == .preview && readOnDevice == true && permitsReadResult(self)),
+              validSenderChecks,
               sharedReadSession == nil || media == .preview || checkingConfirmedRecipe,
               readOnDevice == nil || (readOnDevice == true && sharedReadSession == nil &&
                   (media == .preview || checkingConfirmedRecipe) &&
@@ -886,7 +913,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
               findings.recipes.count <= 8, findings.cafes.count <= 24,
               findings.recipes.allSatisfy({ $0.source == source && $0.pendingText == nil && $0.sourceText.isEmpty }),
               findings.cafes.allSatisfy({ place in
-                  guard place.choices.count <= 12, place.choices.allSatisfy(\.valid) else { return false }
+                  guard place.tag?.validRegion != false, place.choices.count <= 12,
+                        place.choices.allSatisfy(\.valid) else { return false }
                   guard let other = place.differentDistrict else { return true }
                   return place.choices.isEmpty && place.selectedID == nil && !place.confirmedManually &&
                       place.requiresLocationConfirmation == true && place.canReviewDistrict(of: other)
@@ -925,6 +953,7 @@ extension SocialCafe {
 
     func refines(_ hint: SocialCafe) -> Bool {
         guard name.placeWords == hint.name.placeWords,
+              hint.tag?.regionCode == nil || tag?.regionCode == hint.tag?.regionCode,
               hint.area.isEmpty || area.townKey == hint.area.townKey,
               hint.streetKey.isEmpty || streetKey == hint.streetKey,
               hint.city.isEmpty || city.townKey == hint.city.townKey || clarifiesDistrict(of: hint)
@@ -942,18 +971,36 @@ extension SocialCafe {
             }
         }
         return (hint.city.isEmpty && !city.isEmpty) || (hint.area.isEmpty && !area.isEmpty) ||
+            (hint.tag?.regionCode == nil && tag?.regionCode != nil) ||
             (hint.streetKey.isEmpty && !streetKey.isEmpty)
     }
 
     fileprivate func sameLocation(as other: SocialCafe) -> Bool {
         name.placeWords == other.name.placeWords && city.townKey == other.city.townKey &&
+            tag?.regionCode == other.tag?.regionCode &&
             area.townKey == other.area.townKey && streetKey == other.streetKey
+    }
+
+    mutating func withholdLocation() {
+        guard !confirmedManually else { return }
+        city = ""
+        area = ""
+        tag = nil
+        selectedID = nil
+        choices = []
+        differentDistrict = nil
+        requiresLocationConfirmation = true
+        directoryChecked = true
     }
 
     /// Reconcile one linked result without changing the row's identity.
     /// Never attach broad directory matches to a more specific branch.
-    fileprivate mutating func reconcile(with next: SocialCafe) {
+    fileprivate mutating func reconcile(with next: SocialCafe, disputed: Bool) {
         guard !confirmedManually else { return }
+        if disputed, next.city.isEmpty, next.directoryChecked == true {
+            withholdLocation()
+            return
+        }
         if tip.isEmpty { tip = next.tip }
         if refines(next) {
             requiresLocationConfirmation = true

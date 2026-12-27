@@ -388,6 +388,30 @@ struct SocialPostRequest: Sendable {
     private let senderRejections: SocialReader.Rejections
     private let senderIncomplete: Bool
 
+    /// A second share can contradict a pending read before any page has
+    /// loaded. Offer only the new exclusions. This never starts a reader
+    /// or writes to the inbox, and a stale proposal cannot replace an edit.
+    static func pendingCorrection(_ prior: SocialTicket, owner: String, link: SocialPostLink,
+                                  host: SocialHostEvidence?) -> SocialTicket? {
+        guard let host, prior.owner == owner, prior.source == link.url.absoluteString,
+              prior.revision > 0, prior.expires > Date(), prior.media == .preview, prior.readOnDevice == true,
+              prior.valid, prior.reviewed.isEmpty, prior.excluded.isEmpty, prior.confirmed.isEmpty,
+              !Task.isCancelled else { return nil }
+        let known = prior.senderRejections
+        var notice = SocialReader.rejections(host.caption, host.evidence)
+        // Unrelated song credits do not need a prompt. A title that could
+        // pass for a shop, or contradicts a named stop, can affect the check.
+        let matches = prior.findings.cafes.contains { notice.excludes($0.name) }
+        notice.objects = notice.objects.filter {
+            !notice.cafes && !known.excludes($0) && (matches || SocialCafeTag.hasCoffeeContext($0))
+        }
+        guard (notice.recipes && !known.recipes) || (notice.cafes && !known.cafes) ||
+                !notice.objects.isEmpty else { return nil }
+        var proposal = prior
+        proposal.retainSenderChecks(notice, incomplete: host.incomplete)
+        return proposal.valid ? proposal : nil
+    }
+
     /// A person may leave before the first page loads or from a caption
     /// containing only the surviving kind. Both carry the same checks.
     func applyingSenderChecks(to ticket: SocialTicket) -> SocialTicket {

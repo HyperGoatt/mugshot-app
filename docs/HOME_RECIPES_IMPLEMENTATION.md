@@ -41,6 +41,20 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62), a card in a photo collection can have one short
+description and a stated yield between the title and the measured
+list. Keep the yield with the preparation. A correction can name
+a different drink. If it has no clear target, flag each plausible
+match. A damaged ingredient row or an instruction split across
+sources can require review even when the rest of the card looks
+complete. A narrated title can introduce the serving even if
+a caption only says when the creator drank it. Repeated text
+on screen should not create a second drink. A separate garnish
+can add to a measured amount of the same ingredient. Leave the
+garnish unmeasured and check the original. If the post has audio
+and neither speech nor subtitles could be read, check the draft
+before saving. A video without an audio track needs no transcript.
+
 In [build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61),
 an invitation can supply the title for a sequence of measured
 instructions. A competing title can keep the two sequences apart.

@@ -151,10 +151,12 @@ struct SocialShareInput {
     /// Only an actual, unambiguous share may supplement the public reader.
     /// A pasted string, diagnostic report or unresolved attachment cannot.
     private var unambiguousShare = false
+    private var exactPostPath = true
 
-    func freshPost(evidence: [SocialEvidence] = [], incomplete: Bool = false)
+    func freshPost(evidence: [SocialEvidence] = [], incomplete: Bool = false, forRepeat: Bool = false)
         -> (link: SocialPostLink, host: SocialHostEvidence?)? {
         guard !Task.isCancelled, unambiguousShare, !observation.multipleLinks, let link,
+              !forRepeat || exactPostPath,
               SocialPublicPost.supports(link), movies.isEmpty, observation.audioCount == 0,
               caption.utf8.count <= 8192, !caption.contains("://"), evidence.count <= 2,
               evidence.allSatisfy({ $0.kind == .slide && $0.text.utf8.count <= 3200 && !$0.text.recipeTrim.isEmpty })
@@ -306,6 +308,13 @@ struct SocialShareInput {
         return chunk
     }
 
+    // A fresh read can verify an Instagram creator prefix. Updating an
+    // existing check does no network work, so reject aliases in any field.
+    private mutating func checkPath(_ raw: String, against link: SocialPostLink) {
+        let path = URLComponents(string: raw)?.percentEncodedPath
+        if path != link.url.path && path != link.url.path + "/" { exactPostPath = false }
+    }
+
     private mutating func identify(_ string: String) -> Bool {
         guard let candidate = SocialPostLink(string), !observation.multipleLinks else {
             unambiguousShare = false
@@ -313,6 +322,7 @@ struct SocialShareInput {
         }
         if link == nil { link = candidate }
         else if link?.identity != candidate.identity { observation.multipleLinks = true; link = nil }
+        if let link { checkPath(string, against: link) }
         return link != nil
     }
 
@@ -346,6 +356,7 @@ struct SocialShareInput {
                 label = ""
                 break
             }
+            checkPath(token, against: link)
             label.removeSubrange(range)
         }
         title = label.recipeTrim

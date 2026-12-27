@@ -149,10 +149,9 @@ enum SocialVisualEvidence {
         guard !isInterfaceLabel(line),
               !line.recipeContains(#"(?:https?://|@|[:!?;]|\b(?:follow|promo|caption|subscribe|recipe|instructions|instead)\b)"#)
         else { return nil }
-        let unit = line.recipeGroups(#"^(?:a )?(splash|pinch|dash|drizzle|handful)\s+(?:of\s+)?(.+)$"#)
         var item: RecipePortion
-        if unit.count == 2 {
-            item = RecipePortion(name: unit[1], unit: unit[0].lowercased())
+        if let informal = SocialRecipeDrafts.informalPortion(line) {
+            item = informal
         } else if line.recipeContains(#"^(?:a )?(?:single|double) shot (?:of )?espresso$"#) {
             let double = line.recipeContains(#"\bdouble\b"#)
             item = RecipePortion(name: "espresso", amount: double ? 2 : 1, unit: double ? "shots" : "shot")

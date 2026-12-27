@@ -265,6 +265,33 @@ struct SocialShareTests {
         #expect(independentImage.freshPost(incomplete: true) == nil)
     }
 
+    @MainActor @Test func aRepeatWarningRequiresAnExactPostPathFromEveryRepresentation() async throws {
+        let item = NSExtensionItem()
+        let warning = "External use only\nSong: Harbor Lantern Cafe"
+        item.attributedContentText = NSAttributedString(string: warning)
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: reel)))]
+        let exact = await SocialShareInput.read([item])
+        #expect(exact.freshPost(forRepeat: true)?.host?.caption == warning)
+        let other = "https://www.instagram.com/another/reel/Ab_7-d/"
+        item.attributedContentText = NSAttributedString(string: warning + "\n" + other)
+        let mixed = await SocialShareInput.read([item])
+        #expect(mixed.freshPost()?.link == SocialPostLink(reel))
+        #expect(mixed.freshPost(forRepeat: true) == nil)
+        item.attributedContentText = NSAttributedString(string: warning)
+        item.attributedTitle = NSAttributedString(string: other)
+        let attributed = await SocialShareInput.read([item])
+        #expect(attributed.freshPost(forRepeat: true) == nil)
+        item.attributedTitle = nil
+        item.attributedContentText = nil
+        item.attachments = [NSItemProvider(object: (warning + "\n" + other) as NSString)]
+        let named = await SocialShareInput.read([item])
+        #expect(named.freshPost()?.link == SocialPostLink(reel))
+        #expect(named.freshPost(forRepeat: true) == nil)
+        item.attachments = [NSItemProvider(object: (warning + "\n" + short) as NSString)]
+        let embedded = await SocialShareInput.read([item])
+        #expect(embedded.freshPost(forRepeat: true)?.host?.caption == warning)
+    }
+
     @MainActor @Test func plainTextMustBelongToTheSharedPostBeforeItCanSupplyEvidence() async throws {
         let item = NSExtensionItem()
         let unrelated = "📍 River Coffee | Lake Town"

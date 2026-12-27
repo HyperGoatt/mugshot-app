@@ -194,7 +194,7 @@ actor SocialDeviceReader {
             }
         }
         let priorNotices = rejections(loaded, evidence: timedCaption ?? [])
-        loaded.secondaryRejections.objects = priorNotices.objects
+        loaded.secondaryRejections.useTitles(from: priorNotices)
         if let tag = loaded.taggedCafe, priorNotices.excludes(tag.name) { loaded.taggedCafe = nil }
         if priorNotices.cafes {
             loaded.taggedCafe = nil
@@ -260,7 +260,7 @@ actor SocialDeviceReader {
                 // A venue veto must not delay a separately measured drink.
                 let track = SocialPostEvidence(caption: loaded.caption, media: [], cues: timedCaption)
                 let rejected = rejections(loaded, evidence: track.blocks).including(track.notices)
-                loaded.secondaryRejections.objects = rejected.objects
+                loaded.secondaryRejections.useTitles(from: rejected)
                 let spoken = findings(loaded, source: source, evidence: track.blocks)
                 if !rejected.recipes, !track.truncated, !spoken.incomplete, spoken.cafes.isEmpty, spoken.recipes.count == 1,
                    let drink = spoken.recipes.first, drink.hasMeasuredParts, !drink.warnings.isEmpty {
@@ -302,7 +302,7 @@ actor SocialDeviceReader {
             }
         }
         let post = loaded
-        if !post.secondaryRejections.objects.isEmpty {
+        if post.secondaryRejections.hasTitles {
             // Timed subtitles can disprove a place from the provisional
             // caption. An empty preview must continue to the movie.
             written.cafes.removeAll { !post.permitsCafe($0.name) }
@@ -317,7 +317,12 @@ actor SocialDeviceReader {
             written.awaitingMedia = true
             cached = Preview(owner: owner, link: link.identity, post: post, cues: timedCaption,
                              named: namedPreview, stops: earlyStops)
-            return Reading(findings: written, stage: .caption, rejected: rejections(post, evidence: timedCaption ?? []))
+            let preview = Reading(findings: written, stage: .caption, rejected: rejections(post, evidence: timedCaption ?? []))
+            guard post.taggedCity != nil, !written.cafes.isEmpty else { return preview }
+            let evidence = SocialPostEvidence(caption: post.caption, media: [], cues: timedCaption ?? [],
+                                              description: post.accessibilityText,
+                                              additionalDescription: post.additionalDescription)
+            return locationChecked(preview, post: post, observations: evidence)
         }
         if post.movie != nil { await progress?(.video) }
         try check()
@@ -353,13 +358,13 @@ actor SocialDeviceReader {
             // Another short link for the same post may have different
             // rows. Return the verdict even when this read lost no names.
             func fallback(_ findings: SocialFindings, stage: Reading.Stage = .details) -> Reading {
-                Reading(findings: findings, stage: stage, rejected: rejected)
+                locationChecked(Reading(findings: findings, stage: stage, rejected: rejected), post: post, observations: other)
             }
             let retryMedia = finalOnly && attempt?.media == .preview && attempt?.waitingForConnection != true &&
                 SocialTicket.isConnectionFailure(error)
             // A title credit can refute a preview but is not, by itself,
             // a reason to finish a different visit after a network error.
-            let contradicted = rejected.cafes || rejected.recipes || (!rejected.objects.isEmpty &&
+            let contradicted = rejected.cafes || rejected.recipes || (rejected.hasTitles &&
                 (written.cafes + earlyStops + (attempt?.findings.cafes ?? [])).contains { rejected.excludes($0.name) })
             let captionVisit = other.blocks.isEmpty && !contradicted && !other.truncated &&
                 !post.missingDescription && !retryMedia && attempt?.checkingConfirmedRecipe != true &&
@@ -447,7 +452,13 @@ actor SocialDeviceReader {
         findings = try await resolveVenues(directory, in: findings, post: post, written: written, observations: observations,
                                             rejected: rejected, preview: earlyStops, named: namedPreview,
                                             owner: owner, inbox: inbox, progress: progress, check: check)
-        findings.incomplete = findings.incomplete || partial
+        // A film with no audio track is silent. An unreadable track can
+        // contain corrections even when the written recipe is complete.
+        // Keep the visual result and explicit choices, but do not commit
+        // an unattended write on the strength of a partial check.
+        let unheard = result.speechUnavailable && observations.subtitles.isEmpty
+        findings.incomplete = findings.incomplete || partial ||
+            (unheard && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave)))
         var signs = [String: String]()
         for place in findings.cafes {
             if let details = SocialPostReader.Post.sign(for: place.name, in: observations.frames) {
@@ -461,8 +472,25 @@ actor SocialDeviceReader {
         }
         try check()
         let stage: Reading.Stage = partial ? .partial :
-            result.speechUnavailable && observations.subtitles.isEmpty ? .frames : .video
-        return Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
+            unheard ? .frames : .video
+        let reading = Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
+        return locationChecked(reading, post: post, observations: observations)
+    }
+
+    /// Preserve the named shop while leaving a contradictory address
+    /// to the person's own search. Never let a broad retry undo that.
+    private func locationChecked(_ reading: Reading, post: SocialPublicPost,
+                                 observations: SocialPostEvidence) -> Reading {
+        var found = reading.findings
+        guard post.taggedCity != nil, !reading.rejected.cafes,
+              var shop = SocialVenueTimeline.disputedCity(post, observations: observations, found: found,
+                                                         supporting: offeredDetails(post)),
+              !reading.rejected.excludes(shop.name) else { return reading }
+        shop.withholdLocation()
+        found.cafes = [shop]
+        var rejected = reading.rejected
+        rejected.conflictingLocation = true
+        return Reading(findings: found, stage: reading.stage, signs: reading.signs, rejected: rejected)
     }
 
     /// Rows get fresh IDs on a second parse. Compare compatible business
@@ -592,7 +620,7 @@ actor SocialDeviceReader {
                                owner: String, inbox: RecipeInbox, progress: Progress?,
                                check: () throws -> Void) async throws -> SocialFindings {
         var post = post
-        post.secondaryRejections.objects = rejected.objects
+        post.secondaryRejections.useTitles(from: rejected)
         var findings = parsed
         // A veto in an observation removed from the positive reading
         // must cover both a late fallback and the original preview.
@@ -909,12 +937,14 @@ actor SocialDeviceReader {
         var found = findings(post, source: source, evidence: evidence, supporting: descriptions,
                              allowStreetRefinement: completePages, allowDirectionAdditions: completePictures)
         rejected.apply(to: &found)
+        var observations: SocialPostEvidence?
         if !rejected.cafes && (!details.isEmpty || !SocialCafeTag.explicitStores(in: post.caption).isEmpty) {
             // A photo sequence may be a tour or have both a drink and a
             // shop. Preserve card boundaries. A page number is never shown
             // as a time or represented as a decoded video frame.
             let cards = details.map { SocialEvidence(kind: .frame, position: $0.position, text: $0.text) }
             let albumEvidence = SocialPostEvidence(caption: post.caption, media: cards, cues: [])
+            observations = albumEvidence
             let written = findings(post, source: source, evidence: [])
             found = try await resolveVenues(directory, in: found, post: post, written: written, observations: albumEvidence,
                                             rejected: rejected, allowStreetRefinement: completePages, preview: [], named: nil,
@@ -923,14 +953,19 @@ actor SocialDeviceReader {
             try check()
             found.incomplete = found.incomplete || albumEvidence.truncated
         }
+        func reading(_ stage: Reading.Stage) -> Reading {
+            let page = Reading(findings: found, stage: stage, rejected: rejected)
+            guard let observations else { return page }
+            return locationChecked(page, post: post, observations: observations)
+        }
         guard checked > 0 else {
             guard !found.isEmpty else { throw failure ?? RecipeImportError.unavailable }
             found.incomplete = true
-            return Reading(findings: found, stage: filledGap ? .details : .captionOnly, rejected: rejected)
+            return reading(filledGap ? .details : .captionOnly)
         }
         let partial = album.truncated || post.missingDescription || checked != pages.count || filledGap
         found.incomplete = found.incomplete || partial
-        return Reading(findings: found, stage: partial ? .partial : .photos, rejected: rejected)
+        return reading(partial ? .partial : .photos)
     }
 
     private func offeredDetails(_ post: SocialPublicPost) -> [SocialEvidence] {

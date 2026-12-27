@@ -328,6 +328,103 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking the evidence for each recipe and place in build 62
+
+**Follow each source.** A caption, tagged place, accessibility
+description, cover, slide, subtitle and locally recognized word can
+supply different parts of an import. The early suggestion can change.
+A short note about when someone had a drink can leave room for the
+speaker to name it. Check a narrated serving against the images and
+caption. A partial list with the same doses and no method may belong
+to the same drink. Two complete preparations with independent titles,
+methods and ingredient lists may be separate recipes. Check the
+spoken one before saving. Keep a shared ingredient with each recipe
+on a series of cards. A directed correction can affect just one card.
+
+**Check the amount.** A separate garnish can accompany a measured
+dose without borrowing it. A step can describe assembly order without
+adding every word to the ingredient list. A street number can look
+like a weight. A repeated column of printed quantities can prompt a
+second reading of the amount from a narrow crop. A conflicting fraction can leave a number
+blank. A different whole number or an unexpected percent sign
+beside the same unit can put the printed number into review.
+Both readings can still be wrong. Photos and frames can carry readable signs, menus,
+labels and captions. A picture of a drink by itself cannot establish
+a recipe or an exact dose.
+
+**Check the location.** Ordered stops can share a town across a
+caption, photos or timed lines. A short visit can provide a shop
+name, street and town in different sentences. A conflicting town
+can leave a name to look up without carrying the preview's address
+into Saved. A matching district can support the city. When two
+listings have the same name and town, a printed region code can
+rule out a conflicting listing. Missing details, multiple branches
+or different labels for the same area can still need a decision.
+Keep choices the person has already made.
+
+**Check before writing.** When audio is present and neither
+transcription nor published subtitles were available, keep an
+otherwise automatic result for private review. If you see **Video
+frames checked**, the reader had images but no transcript. If a second share
+of the same link adds an explicit warning while a request is pending
+and untouched, use **Update check** to apply it. **Keep current
+check** leaves that request unchanged. A previous receipt can
+reopen without another download. Edited and completed items do not
+get replaced by a repeat share.
+
+**What the checks found.** One reviewer recorded expected results
+for 60 new fictional posts before running the reader. Of 50 posts
+with a cafe or recipe, 33 had at least one useful detail. Thirty
+had all expected place suggestions and complete recipes where
+applicable, with no extras. Eleven met a stricter requirement
+that included a committed or automatically ready place. All seven
+clear location tags gave the correct recommendation. One of three
+tours had every stop. The reader detected 24 of 30 expected recipes
+and completed 18. It missed 22 of 99 ingredients and 24 of 102
+ordered actions. Seven unrelated posts stayed empty. Three posts
+with conflicting evidence had no automatic saves. One favored a
+different branch than the tag. These are results on supplied
+text and test listings. They do not measure public access,
+recognition quality or a write to a library.
+
+On 1,248 generated cards with 5,985 printed quantities, Apple
+Vision sometimes read a fraction as a whole number. A second
+check sent 19 more incorrect drafts and one more correct draft
+to review on each route. Of the drafts still offering quick
+confirmation, 32 Instagram and 34 TikTok examples on this set
+contained an incorrect number. No automatic saving was eligible
+in this exercise. Always check printed doses against the post.
+The cards use synthetic images and measurements on a Mac.
+The two routes use the same images.
+
+**What ran on the iPhone.** A separate signed reader used the
+same import sources and an isolated library. All five TikToks
+and both Instagram Reels showed a first result in 0.7 to 2.0
+seconds. Full checks took 4.0 to 41.1 seconds. Six links produced
+suggestions that reopened on the same private record. A seventh
+lost its tagged shop when the transcript and on-screen address
+were read together. The Simulator retained that shop. A syrup
+had six measurements in both runs, two instructions on the
+phone and one on the Simulator. The real phone also returned
+16 possible stops on a tour, including an unresolved name and
+two options for one stop. No one confirmed the whole list.
+
+The helper was removed. The development app launched in place
+on the phone with all 51 checked private files unchanged. The
+separate production install was unchanged. This did not verify
+sharing in the native source apps, haptics, owner acceptance or
+TestFlight.
+
+**What ran in the Simulator.** The focused checks passed 1,110
+tests across 23 suites. A URL sender used the system share sheet
+with 15 public links across two isolated runs. Two confirmed
+cafes and one component survived relaunch and a second share
+without an extra copy. One deferred tour grew from two
+suggestions to 16 in private review. Separate checks covered
+keeping a pending read, applying a new warning and repeating
+the same warning. The tests used no paired service. They do
+not establish that every link will open or return every detail.
+
 ### Checking the address and the serving in build 61
 
 **Which cafe.** The location tag can use a name that differs from

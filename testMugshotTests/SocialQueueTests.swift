@@ -41,6 +41,95 @@ struct SocialQueueTests {
         #expect(try store.sharedPost(owner: bob, link: tracked) == nil)
     }
 
+    @Test func pendingRepeatShareMustRecognizeNewWarningsBeforeAnotherRead() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var original = try earlyCafeList()
+        original.saveWhenReady(continuing: original)
+        let queued = try store.submitSocial(original)
+        let source = try #require(SocialPostLink(link))
+        let host = SocialHostEvidence(caption: "External use only\nSong: Harbor Lantern Cafe", evidence: [], incomplete: false)
+        let prior = try #require(try store.sharedPost(owner: alice, link: source))
+        let proposal = try #require(SocialPostRequest.pendingCorrection(prior, owner: alice, link: source, host: host))
+        #expect(proposal.senderRejections.recipes)
+        #expect(proposal.senderRejections.excludes("Harbor Lantern Cafe"))
+        #expect(proposal.findings == prior.findings)
+        #expect(try store.sharedPost(owner: alice, link: source) == queued)
+        let updated = try store.replaceSocial(proposal)
+        #expect(updated.id == queued.id && updated.revision == queued.revision + 1)
+        #expect(updated.media == .preview && updated.readOnDevice == true && updated.expires == queued.expires)
+        #expect(SocialPostRequest.pendingCorrection(updated, owner: alice, link: source, host: host) == nil)
+        let payload = String(decoding: try JSONEncoder().encode(updated), as: UTF8.self).lowercased()
+        #expect(!payload.contains("lantern") && !payload.contains("external"))
+        #expect(throws: RecipeImportError.self) { try store.replaceSocial(queued) }
+        var read = updated
+        var checked = updated.findings
+        checked.awaitingMedia = nil
+        checked.recipes = findings.recipes
+        checked.cafes.append(.init(name: "Harbor Lantern Cafe"))
+        read.finishPost(checked)
+        #expect(read.findings.recipes.isEmpty && read.findings.cafes == prior.findings.cafes)
+        #expect(read.senderRejections.isEmpty && read.readyIDs(automatic: true).isEmpty)
+        #expect(try store.replaceSocial(read).valid)
+    }
+
+    @Test func aRepeatWarningCanOnlyChangeAnUntouchedExactPendingShare() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let source = try #require(SocialPostLink(link))
+        let other = try #require(SocialPostLink("https://www.instagram.com/share/reel/Other"))
+        var original = try earlyCafeList()
+        original.findings.cafes.append(.init(name: "Blue Oak"))
+        original.saveWhenReady(continuing: original)
+        let queued = try store.submitSocial(original)
+        let host = SocialHostEvidence(caption: "Book: Blue Oak", evidence: [], incomplete: false)
+        let credit = SocialHostEvidence(caption: "Song: Desert Nights", evidence: [], incomplete: true)
+        #expect(SocialPostRequest.pendingCorrection(queued, owner: alice, link: source, host: nil) == nil)
+        #expect(SocialPostRequest.pendingCorrection(queued, owner: alice, link: source, host: credit) == nil)
+        #expect(SocialPostRequest.pendingCorrection(queued, owner: bob, link: source, host: host) == nil)
+        #expect(SocialPostRequest.pendingCorrection(queued, owner: alice, link: other, host: host) == nil)
+        let proposal = try #require(SocialPostRequest.pendingCorrection(queued, owner: alice, link: source, host: host))
+        #expect(proposal.findings.cafes == [queued.findings.cafes[0]])
+        try store.activate(bob)
+        #expect(throws: RecipeImportError.self) { try store.replaceSocial(proposal) }
+        try store.activate(alice)
+        var finished = queued
+        finished.interruptRead(URLError(.badServerResponse))
+        let review = try store.replaceSocial(finished)
+        #expect(review.action == .review && review.findings.cafes.count == 2)
+        #expect(SocialPostRequest.pendingCorrection(review, owner: alice, link: source, host: host) == nil)
+        #expect(throws: RecipeImportError.self) { try store.replaceSocial(proposal) }
+        #expect(try store.sharedPost(owner: alice, link: source) == review)
+    }
+
+    @Test func correctingAnOfflineRepeatPreservesTheRetryAndDoesNotFollowAliases() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let source = try #require(SocialPostLink(link))
+        let alias = try #require(SocialPostLink("https://www.instagram.com/reels/Abcde"))
+        var first = SocialTicket(owner: alice, source: link, findings: .init())
+        first.retainSenderChecks(.init(recipes: true), incomplete: false)
+        first.requestPreview()
+        first.readOnDevice = true
+        first.interruptRead(URLError(.notConnectedToInternet))
+        let queued = try store.submitSocial(first)
+        #expect(try store.sharedPost(owner: alice, link: alias) == queued)
+        let host = SocialHostEvidence(caption: "Album: Juniper Coffee", evidence: [], incomplete: true)
+        #expect(SocialPostRequest.pendingCorrection(queued, owner: alice, link: alias, host: host) == nil)
+        let update = try #require(SocialPostRequest.pendingCorrection(queued, owner: alice, link: source, host: host))
+        let held = try store.replaceSocial(update)
+        #expect(held.waitingForConnection && held.findings.isEmpty && held.findings.incomplete)
+        #expect(held.senderRejections.recipes && held.senderRejections.excludes("Juniper Coffee"))
+        #expect(held.expires == queued.expires && held.readOnDevice == true)
+        #expect(try store.socialReport(owner: alice).tickets == [held])
+        var finished = held
+        var checked = findings
+        checked.credit = try earlyCafeList().findings.credit
+        finished.finishPost(checked)
+        #expect(finished.action == .linkOnly && finished.senderRejections.isEmpty)
+        #expect(try store.replaceSocial(finished).readyIDs(automatic: true).isEmpty)
+    }
+
     @Test func aRepeatShareNamesOnlyCommittedResultsAndKeepsCreditWhenClearingPendingItems() throws {
         let short = "https://www.tiktok.com/t/fixture"
         let post = "https://www.tiktok.com/@studio/video/9876"
@@ -1166,6 +1255,105 @@ struct SocialQueueTests {
         #expect(stored.readyIDs(automatic: true) == [confirmed])
         stored.complete(confirmed, record: UUID())
         #expect(try store.replaceSocial(stored).readyIDs(automatic: true).isEmpty)
+    }
+
+    @MainActor @Test func aSenderTitleIsStillExcludedBeforeMapsOnADeferredRetry() async throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        let host = SocialHostEvidence(caption: "", evidence: [.init(kind: .slide, position: 1,
+            text: "Song: Harbor Lantern Cafe")], incomplete: false)
+        let initial = SocialTicket(owner: alice, source: link, findings: .init())
+        let share = try #require(SocialPostRequest(initial, inbox: store, directShare: true, host: host, allowDevice: true))
+        var blank = share.applyingSenderChecks(to: initial)
+        blank.requestPreview()
+        blank.readOnDevice = true
+        var pending = try store.submitSocial(blank)
+        pending.interruptRead(URLError(.notConnectedToInternet))
+        _ = try store.replaceSocial(pending)
+        let retry = try #require(store.socialReport(owner: alice).tickets.first)
+        #expect(retry.senderRejections.excludes("2. HARBOR LANTERN CAFE"))
+        #expect(!retry.senderRejections.excludes("Harbor Lantern Cafe Annex"))
+        let encoded = String(decoding: try JSONEncoder().encode(retry), as: UTF8.self)
+        #expect(!encoded.lowercased().contains("lantern"))
+        let exported = try #require(store.socialExport(owner: alice).tickets.first)
+        #expect(exported.senderRejections.isEmpty)
+
+        let request = try #require(SocialPostLink(link))
+        let credit = try #require(earlyCafeList().findings.credit)
+        let wrong = SocialCafe(name: "Harbor Lantern Cafe", city: "Everett", area: "Riverfront")
+        let page = SocialPublicPost(page: request, credit: credit,
+            caption: "📍 Harbor Lantern Cafe | Riverfront | Everett",
+            movie: URL(string: "https://scontent.cdninstagram.com/synthetic.mp4"), venueToCheck: wrong)
+        let reader = SocialDeviceReader(load: { _ in page }, senderRejections: retry.senderRejections,
+            searchVenue: { _ in Issue.record("Looked up the title as a cafe."); return [] },
+            inspect: { _ in .init(framesDecoded: 1) })
+        let checked = try await reader.read(request, owner: alice, inbox: store, finalOnly: true)
+        #expect(checked.findings.cafes.isEmpty)
+        var completed = retry
+        completed.finishPost(.init(cafes: [wrong, .init(name: "Spruce Coffee")], credit: credit))
+        #expect(completed.findings.cafes.map(\.name) == ["Spruce Coffee"])
+        #expect(completed.senderRejections.isEmpty)
+        var invalid = completed
+        invalid.findings.cafes = [wrong]
+        #expect(!retry.permitsReadResult(invalid))
+        #expect(try store.replaceSocial(completed).valid)
+    }
+
+    @Test func titleComparisonsAreScopedBoundedAndRemovedWhenTheReadEnds() throws {
+        let veto = SocialReader.rejections("Music: Hazel Cafe", [])
+        func ticket(_ rejection: SocialReader.Rejections) -> SocialTicket {
+            var pending = SocialTicket(owner: alice, source: link, findings: .init())
+            pending.retainSenderChecks(rejection, incomplete: false)
+            pending.requestPreview()
+            pending.readOnDevice = true
+            return pending
+        }
+        var first = ticket(veto)
+        let second = ticket(veto)
+        let check = try #require(first.senderRejections.titleChecks[first.id]?.first)
+        #expect(first.valid && second.valid)
+        #expect(second.senderRejections.titleChecks[second.id]?.contains(check) == false)
+        #expect(first.senderRejections.excludes("Song: Hazel Cafe"))
+        let legacy = ticket(.init(recipes: true))
+        let encoded = try JSONEncoder().encode(legacy)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("senderTitles"))
+        #expect(try JSONDecoder().decode(SocialTicket.self, from: encoded) == legacy)
+        #expect(!ticket(.init(titleChecks: [UUID(): [Data([1])]])).valid)
+        let excessive = Set((0..<256).map { "title \($0)" })
+        #expect(!ticket(.init(objects: excessive)).valid)
+        first.finishPreview(nil)
+        #expect(first.valid && first.action == .linkOnly && first.senderRejections.isEmpty)
+    }
+
+    @Test func pendingAliasesRetainIndependentTitleChecksAndPreserveUnrelatedNames() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.activate(alice)
+        var first = try earlyCafeList()
+        first.retainSenderChecks(SocialReader.rejections("Book: Clover Cafe", []), incomplete: false)
+        first.saveWhenReady(continuing: first)
+        let prior = try store.submitSocial(first)
+        var second = SocialTicket(owner: alice, source: "https://www.instagram.com/share/reel/Second", findings: .init())
+        second.retainSenderChecks(SocialReader.rejections("Album: Pine Coffee", []), incomplete: false)
+        second.requestPreview()
+        second.readOnDevice = true
+        var alias = try store.submitSocial(second)
+        var read = prior.findings
+        read.awaitingMedia = nil
+        alias.finishPost(read)
+        let joined = try store.replaceSocial(alias)
+        #expect(joined.id == prior.id && joined.media == .preview)
+        #expect(joined.senderRejections.excludes("Clover Cafe"))
+        #expect(joined.senderRejections.excludes("Pine Coffee"))
+        #expect(!joined.senderRejections.excludes("Spruce Coffee"))
+        #expect(joined.findings.cafes.map(\.name) == ["Spruce Coffee"])
+        #expect(!joined.permitsReadResult(prior))
+        #expect(try store.socialReport(owner: alice).tickets == [joined])
+        var finished = joined
+        read.cafes += [.init(name: "Clover Cafe"), .init(name: "Pine Coffee")]
+        finished.finishPost(read)
+        #expect(finished.findings.cafes.map(\.name) == ["Spruce Coffee"])
+        #expect(finished.senderRejections.isEmpty)
+        #expect(try store.replaceSocial(finished).valid)
     }
 
     @Test func aSecondShortShareCannotLoseItsVetoWhenJoiningAPendingCaption() throws {

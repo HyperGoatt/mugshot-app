@@ -32,6 +32,7 @@ struct SocialReviewView: View {
     let inExtension: Bool
     private let cover: Data?
     private let request: SocialPostRequest?
+    private let pendingCorrection: SocialTicket?
     @State private var correction: (prior: RecipeImport, proposed: RecipeImport)?
     @State private var reading: Bool
     @State private var stage: SocialPostReader.Reading.Stage?
@@ -72,6 +73,7 @@ struct SocialReviewView: View {
     private var active: Bool { SocialShareFeedback.isActive(host: hostActive, scene: scene) }
 
     init(ticket: SocialTicket, inExtension: Bool, cover: Data? = nil, request: SocialPostRequest? = nil,
+         pendingCorrection: SocialTicket? = nil,
          save: @escaping (SocialTicket) async throws -> SocialTicket, close: @escaping () -> Void,
          addRecipe: ((SocialTicket) -> Void)? = nil, findCafe: ((SocialTicket) -> Void)? = nil) {
         let retry = !inExtension && SocialDeviceReader.enabled ? ticket.cafeRetry : nil
@@ -79,6 +81,7 @@ struct SocialReviewView: View {
         self.inExtension = inExtension
         self.cover = cover
         self.request = request
+        self.pendingCorrection = pendingCorrection
         _reading = State(initialValue: request != nil)
         self.save = save
         self.close = close
@@ -107,6 +110,7 @@ struct SocialReviewView: View {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
         if reading { return activity.title(for: ticket.platform) }
+        if pendingCorrection != nil { return "Update this check?" }
         if ticket.waitingForConnection { return "Waiting for connection" }
         if ticket.media == .preview { return "Checking this post" }
         if ticket.media != nil { return "Check this video" }
@@ -152,6 +156,8 @@ struct SocialReviewView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("social.readingPost")
+                    } else if let pendingCorrection {
+                        Text(correctionMessage(pendingCorrection))
                     } else if ticket.waitingForConnection {
                         Text("Your link is safe. Open Mugshot when you’re back online and we’ll try again.")
                     } else if ticket.media == .preview {
@@ -185,8 +191,13 @@ struct SocialReviewView: View {
                                 .font(.callout)
                         } else if ticket.findings.incomplete && (!ticket.findings.recipes.isEmpty ||
                                     !ticket.findings.cafes.contains(where: { $0.requiresLocationConfirmation == true })) {
-                            Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
-                                .font(.callout)
+                            if stage == .frames {
+                                Label("No transcript was available. Check the details against the video.", systemImage: "captions.bubble")
+                                    .font(.callout)
+                            } else {
+                                Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
+                                    .font(.callout)
+                            }
                         }
                         if !ticket.completed.isEmpty {
                             if ticket.savedItems.isEmpty {
@@ -547,7 +558,10 @@ struct SocialReviewView: View {
 
     private var unavailable: some View {
         VStack(spacing: 16) {
-            if let stage {
+            if stage == .frames {
+                Text("We checked the video frames without a transcript. You can keep the link in Saved.")
+                    .accessibilityIdentifier("social.noVideoMatch")
+            } else if let stage {
                 Text(stage == .video || stage == .photos
                      ? "Mugshot checked this post and couldn’t identify a cafe or drink recipe. You can keep the original in Saved."
                      : "We could only read part of this post. You can keep the link and come back to it in Saved.")
@@ -606,12 +620,36 @@ struct SocialReviewView: View {
         return "Private · Recipes"
     }
 
+    private func correctionMessage(_ update: SocialTicket) -> String {
+        let before = ticket.senderRejections
+        let after = update.senderRejections
+        let recipes = after.recipes && !before.recipes
+        let cafes = after.cafes && !before.cafes
+        if recipes && !cafes && after.titleChecks == before.titleChecks {
+            return "These instructions may be for something you can’t drink. Skip recipes from this post?"
+        }
+        if !recipes && !cafes {
+            return "A title in this share could be mistaken for a cafe. Skip that match?"
+        }
+        if !recipes {
+            return "This share suggests the location isn’t a public cafe. Skip cafes from this post?"
+        }
+        return "New details in this share rule out possible cafe and recipe matches. Skip those results?"
+    }
+
     private var actions: some View {
         VStack(spacing: 8) {
             if let problem {
                 Text(problem).font(.callout).accessibilityIdentifier("social.issue")
             }
-            if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
+            if receipt == nil, let pendingCorrection {
+                Button("Update check") {
+                    guard !committing else { return }
+                    committing = true
+                    write = Task { await persist(pendingCorrection, action: .whenReady) }
+                }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.updatePending")
+                Button("Keep current check", action: close).frame(minHeight: 44)
+            } else if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
                 Button("Done", action: close).buttonStyle(RecipeActionStyle())
             } else {
                 Label(privateDestination, systemImage: "lock").font(.caption.weight(.medium))
@@ -851,7 +889,8 @@ struct SocialReviewView: View {
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             MugshotHaptic.warning.play(isEnabled: active)
-            problem = "Couldn’t keep this import. Your changes are still here. Try again."
+            problem = pendingCorrection == nil ? "Couldn’t keep this import. Your changes are still here. Try again." :
+                "Couldn’t update this check. Open Saved in Mugshot to see its latest details."
         }
     }
 }

@@ -7,6 +7,32 @@ import Testing
 struct SocialEvidenceTests {
     private let source = "https://www.tiktok.com/@example/video/000123"
 
+    @Test func numberedVenueBlurbsDoNotBecomeIngredientLists() {
+        for street in ["237 Bluebell Street", "31 rue de la Gare", "Calle de las Flores 125", "17 G Street"] {
+            let note = "Fern Hollow Coffee\n\(street) Try the honey latte!"
+            let reading = SocialReader.read(source: source, caption: note, supplemental: [])
+            #expect(reading.recipes.isEmpty, "\(street)")
+        }
+    }
+
+    @Test func streetCommentsLeaveGenuinePortionsIntact() throws {
+        let serving = "Honey Latte\n120 ml milk\n2 shots espresso\n9 ml honey\nStir well."
+        for note in ["Fern Hollow Coffee\n81 Rue des Arts try our tea\n\(serving)",
+                     "\(serving)\n17 G Street — Try the latte"] {
+            let reading = SocialReader.read(source: source, caption: note, supplemental: [])
+            #expect(reading.recipes.count == 1)
+            let drink = try #require(reading.recipes.first?.drink)
+            #expect(drink.name == "Honey Latte")
+            #expect(drink.items.map(\.quantity) == ["120 ml", "2 shots", "9 ml"])
+            #expect(drink.steps == ["Stir well."])
+        }
+        for row in ["3 limes", "4 g Golden Street coffee", "2 g St. Clair syrup"] {
+            let reading = SocialReader.read(source: source, caption: "Orchard Tea\n\(row)", supplemental: [])
+            let item = try #require(reading.recipes.first?.drink.items.first)
+            #expect("\(item.quantity) \(item.name)" == row)
+        }
+    }
+
     @Test func openingOffersNameOneDrinkWithoutChangingMethods() throws {
         let name = "Spring Apple Chai"
         let rows = ["Add 2 tsp honey", "Pour in 110 ml oat milk", "Add 80 ml tea", "Stir to combine."]
@@ -1206,6 +1232,42 @@ struct SocialEvidenceTests {
             let shops = SocialReader.read(source: source, caption: caption).cafes
             #expect(shops.map(\.query) == ["Moon & Moss, Portside"])
             #expect(shops.first?.requiresLocationConfirmation == true)
+        }
+    }
+
+    @Test func roomLabelsNeedMoreThanAPinToIdentifyACafe() {
+        let labels = ["📍 My Coffee Bar", "Cafe: Our Espresso Station",
+                      "📍 Kitchen Espresso Bar", "Cafe: DIY Coffee Corner", "📍 My Little Cafe"]
+        for label in labels {
+            let slides = [label, "📍 Swift Kite Coffee Bar, East Moor"].enumerated().map {
+                SocialEvidence(kind: .slide, position: 1 + $0.offset, text: $0.element)
+            }
+            let value = SocialReader.read(source: source, caption: "My kitchen makeover", supplemental: slides)
+            #expect(value.cafes.map(\.query) == ["Swift Kite Coffee Bar, East Moor"], "\(label)")
+            #expect(SocialReader.read(source: source, caption: label).cafes.isEmpty, "\(label)")
+        }
+        let description = "Cafe: My Coffee Station\n4 cups of sugar\n2 tsp tea\nStir until ready."
+        let details = SocialReader.read(source: source, caption: description)
+        #expect(details.cafes.isEmpty && details.recipes.isEmpty)
+        for label in ["My Espresso Bar", "Home Coffee Bar", "Office Coffee Bar", "Kitchen Coffee Bar"] {
+            let sign = SocialEvidence(kind: .slide, position: 1, text: label)
+            #expect(SocialCafeTag.unlocatedShop(caption: "My coffee routine", evidence: [sign]) == nil, "\(label)")
+            let hours = SocialEvidence(kind: .frame, position: 3, text: label + "\nOpen daily from 7")
+            #expect(SocialCafeTag.unlocatedShop(caption: "A coffee break", evidence: [hours])?.name == label)
+            #expect(SocialCafeTag.unlocatedShop(caption: "We visited \(label)", evidence: [])?.name == label)
+        }
+        for name in ["My Little Cafe", "Kitchen Espresso Bar", "Our Coffee Bar"] {
+            let found = SocialReader.read(source: source, caption: "📍 \(name), East Moor")
+            #expect(found.cafes.map(\.query) == [name + ", East Moor"], "\(name)")
+            #expect(found.cafes.first?.requiresLocationConfirmation == true, "\(name)")
+        }
+        for name in ["The Kitchen", "Our Coffee Corner", "Her Espresso Station"] {
+            let caption = "Cafe: \(name), East Moor"
+            #expect(SocialReader.read(source: source, caption: caption).cafes.map(\.name) == [name], "\(name)")
+        }
+        for name in ["Saffron Kitchen Espresso Bar", "Our Grey Pine Cafe", "DIY Roasters"] {
+            let found = SocialReader.read(source: source, caption: "📍 \(name)")
+            #expect(found.cafes.map(\.name) == [name], "\(name)")
         }
     }
 

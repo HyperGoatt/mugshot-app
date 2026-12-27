@@ -59,7 +59,11 @@ enum RecipeSourceLoader {
                                } : [])
             }
             guard !boxes.isEmpty else { throw RecipeImportError.unreadable }
-            return alignedRows(boxes).joined(separator: "\n")
+            let lines = alignedRows(boxes) { column in
+                recheckColumn(column, in: image, words: request.customWords)
+            }
+            try Task.checkCancellation()
+            return lines.joined(separator: "\n")
         }
         #endif
         let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
@@ -77,38 +81,154 @@ enum RecipeSourceLoader {
         var alternatives: [String] = []
     }
 
-    private static func disputedFraction(_ dose: String, alternatives: [String], suffix: String, unit: String) -> String? {
+    private enum DisputedDose {
+        case missingNumber(String)
+        case checkAmount
+    }
+
+    // An entire frame and a crop can disagree even at full confidence.
+    // Read just the column once and return its boxes in frame coordinates.
+    // Failure leaves the ordinary read intact. No crop leaves this call.
+    private static func recheckColumn(_ column: [CGRect], in image: CGImage, words: [String]) -> [TextBox] {
+        guard !Task.isCancelled, (3...32).contains(column.count) else { return [] }
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let bounds = column.reduce(CGRect.null) { $0.union($1) }
+        let margin = column.map(\.height).sorted()[column.count / 2] * height
+        let focus = CGRect(x: bounds.minX * width, y: (1 - bounds.maxY) * height,
+                           width: bounds.width * width, height: bounds.height * height)
+        let region = focus.insetBy(dx: -2.5 * margin, dy: -1.25 * margin).integral
+            .intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard !region.isEmpty, region.width * region.height <= min(1_200_000, width * height * 0.65),
+              let crop = image.cropping(to: region) else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.automaticallyDetectsLanguage = true
+        request.usesLanguageCorrection = true
+        request.customWords = words
+        do { try VNImageRequestHandler(cgImage: crop).perform([request]) }
+        catch { return [] }
+        guard let results = request.results, results.count <= 64 else { return [] }
+        return results.compactMap { observation in
+            guard let top = observation.topCandidates(1).first, top.string.utf8.count <= 40 else { return nil }
+            let r = observation.boundingBox
+            let box = CGRect(x: (region.minX + r.minX * region.width) / width,
+                             y: 1 - (region.minY + (1 - r.minY) * region.height) / height,
+                             width: r.width * region.width / width, height: r.height * region.height / height)
+            return TextBox(text: top.string, box: box, confidence: top.confidence)
+        }
+    }
+
+    /// A crop cannot add a new row, change units or supply a number.
+    /// Only a conflicting dose at the same position can challenge an integer.
+    private static func columnReadings(_ boxes: [TextBox], at indices: [Int], unit: String,
+                                       recheck: (([CGRect]) -> [TextBox])?) -> [Int: String] {
+        guard let recheck, (3...32).contains(indices.count) else { return [:] }
+        let integers = indices.filter { boxes[$0].text.recipeContains(#"^[0-9]{1,4}\h*"# + unit + "$") }
+        guard !integers.isEmpty else { return [:] }
+        let column = recheck(indices.map { boxes[$0].box })
+        var readings = [Int: String]()
+        for index in integers {
+            let row = boxes[index].box
+            let same = column.filter {
+                abs(row.midY - $0.box.midY) < 0.5 * min(row.height, $0.box.height) &&
+                row.intersection($0.box).width > 0.5 * min(row.width, $0.box.width)
+            }
+            if same.count == 1, let other = same.first, other.confidence >= 0.5,
+               other.text != boxes[index].text,
+               other.text.recipeContains(#"[%％½¼¾⅓⅔⅛⅜⅝⅞]|[0-9]/[0-9]"#) ||
+                other.text.recipeContains(#"^[0-9]{1,4}\h*"# + unit + "$") {
+                readings[index] = other.text
+            }
+        }
+        return readings
+    }
+
+    private static func disputedDose(_ dose: String, alternatives: [String], suffix: String, unit: String,
+                                     fromColumn: Bool = false) -> DisputedDose? {
         guard !alternatives.isEmpty, dose.utf8.count <= 40 else { return nil }
         let glyph = "[½¼¾⅓⅔⅛⅜⅝⅞]"
         let pattern = #"^([\d/½¼¾⅓⅔⅛⅜⅝⅞ ]{1,12}?)\h*("# + unit + ")$"
         let top = dose.recipeGroups(pattern)
         guard top.count == 2 else { return nil }
-        // A partially read slash is consistent with a visible fraction
-        // glyph. Require a competing glyph to challenge that reading.
+        // A partial slash is consistent with a single fraction. For a
+        // mixed number, the leading digit may itself belong to that
+        // fraction. Keep the primary reading and ask for a check.
         let hasGlyph = top[0].recipeContains(glyph)
         var alternate: String?
+        var pieces = [String]()
+        var check = false
+        let integer = Int(top[0])
+        let sameUnit = NSRegularExpression.escapedPattern(for: top[1]) + "$"
+        var dissent = 0
         for raw in alternatives.prefix(2) where raw.utf8.count <= 40 && raw != dose {
-            let other = (raw + suffix).recipeGroups(pattern)
+            let candidate = raw + suffix
+            let other = candidate.recipeGroups(pattern)
+            // With separate number and unit boxes, alternatives often
+            // drop one digit at the edge or in the middle. Such fragments
+            // alone cannot show a slash or a missing decimal point.
+            let clipped = !suffix.isEmpty && integer != nil && raw.count + 1 == top[0].count &&
+                top[0].indices.contains { top[0].replacingCharacters(in: $0...$0, with: "") == raw }
+            // A percent sign next to the same unit changes the scale
+            // or can be a misread fraction. Neither is a clear integer.
+            if integer != nil, candidate.contains("%") || candidate.contains("％"),
+               candidate.recipeContains(#"^[0-9]{1,4}\h*[%％]\h*"# + sameUnit) {
+                check = true
+            }
+            if !clipped, let integer, let token = candidate.recipeGroups(#"^([0-9]{1,4}|[a-z])\h*"# + sameUnit).first,
+               Int(token) != integer {
+                dissent += 1
+                // A separate crop can dispute an integer outright. In
+                // the same pass, another multi-digit reading can signal
+                // a collapsed mixed number. Ignore clipped alternatives.
+                if Int(token) != nil, fromColumn || (token.count > 1 &&
+                    !top[0].indices.contains { top[0].replacingCharacters(in: $0...$0, with: "") == token }) {
+                    check = true
+                }
+            }
             guard other.count == 2, other[1].ingredientKey == top[1].ingredientKey else { continue }
-            if hasGlyph && !other[0].recipeContains(glyph) { continue }
-            if other[0].recipeContains(#"^(?:/[0-9]*|[0-9]+/)$"#) { return top[1] }
+            let partial = other[0].recipeContains(#"^(?:/[0-9]*|[0-9]+/)$"#)
+            if hasGlyph && !other[0].recipeContains(glyph) {
+                if partial, alternatives.count >= 2, top[0].recipeContains(#"^[0-9]"#) { check = true }
+                continue
+            }
+            if partial { return .missingNumber(top[1]) }
             // Ignore mere formatting. Hold an integer when a fraction
             // is plausible, or when both other readings show the same
             // competing amount. Neither can determine the replacement.
             let fractional = top[0].recipeContains(#"^[0-9]+$"#) &&
-                other[0].recipeContains(#"^(?:[0-9]+/[0-9]+|[0-9]*"# + glyph + ")$")
-            if other[0] != top[0], fractional || alternate == other[0],
+                other[0].recipeContains(#"^(?:[0-9]+/[0-9]+|[0-9]*\h*"# + glyph + ")$")
+            if other[0] != top[0], fractional || hasGlyph || alternate == other[0],
                let first = RecipePortion.parse(top[0] + " ml item").amount,
-               let next = RecipePortion.parse(other[0] + " ml item").amount, first != next { return top[1] }
+               let next = RecipePortion.parse(other[0] + " ml item").amount, first != next {
+                // A lone competing glyph can be an OCR error itself.
+                // Retain the primary fraction for explicit review.
+                if fractional || alternate == other[0] { return .missingNumber(top[1]) }
+                check = true
+            }
+            if !clipped, !hasGlyph, other[0] != top[0], other[0].recipeContains(#"^[0-9]{1,4}(?: [0-9]{1,4})?$"#) {
+                pieces.append(other[0])
+            }
             alternate = other[0]
         }
-        return nil
+        // A missing separator can join two printed numbers. Require
+        // both other readings to describe the same break in the digits.
+        if pieces.count == 2, top[0].recipeContains(#"^[1-9][0-9]{1,3}$"#) {
+            for split in top[0].indices.dropFirst() {
+                let left = String(top[0][..<split]), right = String(top[0][split...])
+                let divided = left + " " + right
+                if Set(pieces).isSubset(of: [left, right, divided]) { return .missingNumber(top[1]) }
+            }
+        }
+        // No agreement on the number, even though all three read the
+        // same unit. Don't guess which of the readings is correct.
+        if dissent == 2 { return .missingNumber(top[1]) }
+        return check ? .checkAmount : nil
     }
 
     /// Vision sometimes returns a whole column before the next one.
     /// Pair only repeated, aligned ingredient and measure columns in
     /// this image. Preserve reading order everywhere else.
-    static func alignedRows(_ boxes: [TextBox]) -> [String] {
+    static func alignedRows(_ boxes: [TextBox], recheck: (([CGRect]) -> [TextBox])? = nil) -> [String] {
         let original = boxes.map(\.text)
         guard (4...128).contains(boxes.count) else { return original }
         let number = #"(?:\d{1,4}(?:[.,]\d{1,3})?|(?:\d{1,4}\h+)?\d{1,4}/[1-9]\d{0,2}|\d?\h*[½¼¾⅓⅔⅛⅜⅝⅞])"#
@@ -204,6 +324,7 @@ enum RecipeSourceLoader {
         guard pairs.allSatisfy({ (boxes[$0.amount].box.midX < boxes[$0.label].box.midX) == leading }),
               aligned(pairs.map { boxes[$0.amount].box }),
               aligned(pairs.map { boxes[$0.label].box }) else { return original }
+        let readings = units.isEmpty ? columnReadings(boxes, at: pairs.map(\.amount), unit: unit, recheck: recheck) : [:]
         var lines = original
         for pair in pairs {
             // Preserve both fields of an uncertain dose as a raw row for
@@ -217,12 +338,21 @@ enum RecipeSourceLoader {
             let suffix = pair.suffix.map { " " + original[$0] } ?? ""
             if let amount = unclearUnits[pair.amount] {
                 lines[output] = pair.name + " | " + amount + " ?"
-            } else if let clearUnit = disputedFraction(dose, alternatives: boxes[pair.amount].alternatives,
-                                                      suffix: suffix, unit: unit) {
-                lines[output] = pair.name + " | ? " + clearUnit
             } else {
-                lines[output] = SocialRecipeDrafts.mayBeMixedFraction(dose)
-                    ? pair.name + " | " + dose : dose + " " + pair.name
+                let primary = disputedDose(dose, alternatives: boxes[pair.amount].alternatives, suffix: suffix, unit: unit)
+                let secondary = readings[pair.amount].flatMap {
+                    disputedDose(dose, alternatives: [$0], suffix: suffix, unit: unit, fromColumn: true)
+                }
+                // A weaker warning must never restore a withheld number.
+                switch (primary, secondary) {
+                case (.missingNumber(let clearUnit), _), (_, .missingNumber(let clearUnit)):
+                    lines[output] = pair.name + " | ? " + clearUnit
+                case (.checkAmount, _), (_, .checkAmount):
+                    lines[output] = pair.name + " | " + dose + " ?"
+                case (nil, nil):
+                    lines[output] = SocialRecipeDrafts.mayBeMixedFraction(dose)
+                        ? pair.name + " | " + dose : dose + " " + pair.name
+                }
             }
             lines[max(pair.label, pair.amount)] = ""
         }
