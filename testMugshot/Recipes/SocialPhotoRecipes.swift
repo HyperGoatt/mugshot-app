@@ -42,7 +42,22 @@ enum SocialPhotoRecipes {
               zip(slides, slides.dropFirst()).allSatisfy({ $0.position < $1.position }) else { return [] }
         let pages = slides.map(Slide.init)
         let kind = collectionKind(caption, cover: slides.first?.text ?? "")
-        let cards = pages.flatMap { Self.cards(on: $0, kind: kind) }
+        var cards = pages.flatMap { Self.cards(on: $0, kind: kind) }
+        // A separate named preparation may be the only self-contained
+        // card. Preserve the drink that introduces it without inferring a
+        // serving dose, or borrowing that preparation's directions.
+        if kind == nil, slides.allSatisfy({ $0.kind == .slide }),
+           cards.contains(where: { $0.part?.name.recipeContains(servingLabel) == false }) {
+            var capacity = 8 - cards.compactMap(\.part).count
+            for i in cards.indices.dropFirst() {
+                guard cards[i].part?.name.recipeContains(servingLabel) != false,
+                      capacity > 0 || cards[i].part != nil,
+                      cards[i].page.number > 1, cards[i].page.number - 1 == cards[i - 1].page.number,
+                      let serving = separateServing(on: cards[i].page, after: cards[i - 1].page) else { continue }
+                if cards[i].part == nil { capacity -= 1 }
+                cards[i].part = serving
+            }
+        }
         var drafts = [RecipeImport]()
         for index in cards.indices {
             guard var part = cards[index].part else { continue }
@@ -77,6 +92,49 @@ enum SocialPhotoRecipes {
         if !drafts.isEmpty { return drafts }
         if let recipe = sequence(caption, pages: pages) { return [recipe] }
         return []
+    }
+
+    private static let servingLabel = #"^(?:recipe|(?:for\h+)?(?:(?:a|the|your|each|one|1)\h+)?"# +
+        #"(?:glass|cup|drink|serving|mug)(?:\h+(?:recipe|ingredients|base))?)\h*:?$"#
+
+    private static func separateServing(on page: Slide, after prior: Slide) -> RecipePart? {
+        guard prior.rows.count == 1,
+              let title = SocialRecipeDrafts.separateServingTitle(prior.rows[0]),
+              let first = page.rows.first else { return nil }
+        let labelled = first.recipeContains(servingLabel)
+        guard labelled || SocialRecipeDrafts.beginsMeasurement(first) else { return nil }
+        let rows = page.rows.dropFirst(labelled ? 1 : 0)
+        let list = rows.prefix { !isAction($0) }
+        guard (2...24).contains(list.count) else { return nil }
+        let items = list.compactMap(SocialRecipeDrafts.compactPortion)
+        guard items.count == list.count, !items.contains(where: { $0.isMeasuredVessel || SocialRecipeDrafts.isNutrient($0) }),
+              items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count >= 2 else { return nil }
+        return RecipePart(name: title, items: items, steps: method(Array(rows.dropFirst(list.count))))
+    }
+
+    /// A single close sequence may show a title, a measured serving,
+    /// and an independent preparation. Require the complete frame track,
+    /// an identical or empty caption and a self-contained method on the
+    /// preparation itself. Separate cards confer no serving amount.
+    static func separateVideoCards(_ caption: String, frames: [SocialEvidence]) -> [RecipeImport]? {
+        guard (3...10).contains(frames.count),
+              frames.allSatisfy({ $0.kind == .frame && (1...Int(SocialPublicPost.maxSeconds)).contains($0.position) &&
+                  $0.text.utf8.count <= 3200 && !$0.text.recipeTrim.isEmpty }),
+              zip(frames, frames.dropFirst()).allSatisfy({ (1...3).contains($1.position - $0.position) }),
+              let first = frames.first, let last = frames.last, last.position - first.position <= 10 else { return nil }
+        var cards = [SocialEvidence]()
+        for frame in frames where cards.last?.text != frame.text { cards.append(frame) }
+        guard cards.count == 3, let serving = separateServing(on: Slide(cards[1]), after: Slide(first)),
+              SocialRecipeDrafts.supportsCardName(serving),
+              caption.recipeTrim.isEmpty || SocialRecipeDrafts.separateServingTitle(caption)?.placeWords == serving.name.placeWords
+        else { return nil }
+        let preparations = read("", slides: [last])
+        guard preparations.count == 1, let preparation = preparations.first,
+              preparation.asComponent, preparation.hasMeasuredParts,
+              preparation.drink.items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count >= 2 else { return nil }
+        var drink = RecipeImport(drink: serving)
+        drink.warn("Check the amounts and steps from the video.")
+        return [drink, preparation]
     }
 
     private static func captionSteps(_ caption: String, for title: String) -> [String] {

@@ -18,6 +18,13 @@ two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
 
+[Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57)
+checks the town before presenting competing cafe addresses.
+A separate card can supply a missing ingredient or describe a
+homemade preparation. Additional measures require review. A missing
+link between a serving and a preparation can leave two cards.
+An open editor keeps its original ingredients and directions.
+
 [Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
 keeps more unmeasured ingredients and ranges in short lists. A
 missing dose or uncertain homemade recipe can require a closer look.

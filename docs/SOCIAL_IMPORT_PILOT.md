@@ -328,6 +328,52 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Reconciling a caption and its media in build 57
+
+The direct reader still runs on the device in the private pilot.
+The platform link identifies the post. Every suggestion needs
+evidence in that post or a matching place listing.
+
+- An explicit cafe description can precede or follow the business
+  name and town. When an exact local cafe matches the place and
+  any named district, prioritize it over same-name results in
+  other towns. Preserve relevant alternate postal addresses and
+  multiple branches. The choice of address can still require review.
+- In a roundup, compare a spoken omission with the neighboring signs.
+  Leave out the place the creator skipped. A different, legible shop
+  in that scene still needs a matching local coffee listing and the
+  reader's choice of branch.
+- Keep a drink on its own card if a following card describes a
+  preparation with a separate method. An explicit dose can connect
+  the two. A new recipe, a different source or conflicting doses
+  can invalidate a connection.
+- A matching title and at least one shared dose can identify a
+  continuous ingredient list. Verify additional measures against
+  the serving and check for alternatives or contradictions. Leave
+  uncertain additions out of quick confirmation. A missing amount
+  stays missing. A level spoon and a rounded spoon are different.
+- A subtitle can end after a unit or in the middle of an instruction.
+  Join unfinished phrases without combining separate measured rows.
+  Keep an ingredient the speaker adds without an amount, and keep a
+  batch quantity out of a single serving. If a later statement changes
+  the dose, show the disagreement once on the original ingredient.
+- On an untouched preview, compare all existing ingredients, amounts,
+  steps and saved links before adding details. Keep open edits and
+  confirmed choices. A new warning can return a draft to private review.
+  The evidence that connects an opening card to the finished drink
+  lasts only for the current read. A subsequent visit cannot infer it
+  from a previous save.
+
+The local iOS run passed 922 tests across 21 suites. A separate offline
+comparison combined written directions, subtitles, narration and cards.
+The 540 connected examples retained all 2,050 expected measurements.
+An additional 108 examples with no clear connection offered neither a
+quick confirmation nor an automatic save. These examples exercise
+specific reading rules. On a separate set of 33 rendered cards, local
+text recognition and parsing preserved 134 of 138 measured portions,
+missed four and added three. Some signs still lacked a town. These are
+development checks, with no new iPhone or distribution acceptance.
+
 ### Keeping a preparation with its drink in build 56
 
 The direct reader is still a private development test. The same rules

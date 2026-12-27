@@ -301,6 +301,112 @@ struct SocialVisualEvidenceTests {
         }
     }
 
+    @Test func servingIntroductionsKeepTheFirstQuantityWithoutBorrowingASecondDrink() throws {
+        for opening in ["My version uses", "This recipe calls for", "I used", "We’ll use", "Ours takes"] {
+            let claim = opening + " ½ tsp allspice plus 145 ml whole milk."
+            let result = SocialReader.read(source: source, caption: "Evening Chai\n\(claim) Mix until combined.")
+            let recipe = try #require(result.recipes.first)
+            #expect(recipe.drink.items.map(\.name) == ["allspice", "whole milk"])
+            #expect(recipe.drink.items.map(\.amount) == [0.5, 145])
+            #expect(recipe.drink.steps == ["Mix until combined."])
+        }
+        for other in ["A different drink uses", "Their sampler includes", "A storage jar holds", "I never use"] {
+            let claim = other + " ½ tsp allspice plus 145 ml whole milk."
+            let result = SocialReader.read(source: source, caption: "Evening Chai\n\(claim) Mix until combined.")
+            #expect(result.recipes.isEmpty)
+        }
+    }
+
+    @Test func qualifiedSpoonCountsKeepTheirModifierAndOriginalMethod() throws {
+        let additions: [(String, Double, String)] = [
+            ("Whisk in precisely two level tablespoons of tahini.", 2, "level tablespoons"),
+            ("Mix in one and a half level teaspoons of tahini.", 1.5, "level teaspoons"),
+            ("Add half a level teaspoon of tahini.", 0.5, "level teaspoon"),
+            ("Spoon in one spoonful of tahini.", 1, "spoonful"),
+            ("Add exactly 1¾ teaspoons of tahini.", 1.75, "teaspoons")
+        ]
+        for (index, addition) in additions.enumerated() {
+            let words = ["Blend 134 ml milk.", "Add 2 shots espresso.", addition.0]
+            let clues = words.enumerated().map {
+                SocialEvidence(kind: .speech, position: 4 * $0.offset, text: $0.element,
+                               channel: index.isMultiple(of: 2) ? .timed : .spoken)
+            }
+            let found = SocialReader.read(source: source, caption: "Seed Latte", supplemental: clues)
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.steps == words)
+            #expect(draft.drink.items.map(\.name) == ["milk", "espresso", "tahini"])
+            #expect(draft.drink.items.last?.amount == addition.1 && draft.drink.items.last?.unit == addition.2)
+        }
+    }
+
+    @Test func estimatesAndAlternativesStayVerbatimWithoutANumericGuess() throws {
+        for amount in ["just over two shots", "about half a teaspoon", "one or two teaspoons",
+                       "one teaspoon or two tablespoons", "a couple of scoops", "a heaping spoonful"] {
+            let step = "Add \(amount) of vanilla."
+            let found = SocialReader.read(source: source, caption: "Seed Latte", supplemental: [
+                .init(kind: .speech, position: 1, text: "Add 130 ml milk. Pour 2 shots espresso."),
+                .init(kind: .speech, position: 7, text: step)
+            ])
+            let recipe = try #require(found.recipes.first)
+            let dose = try #require(recipe.drink.items.first { $0.name == "vanilla" })
+            #expect(dose.amount == nil && dose.unit == amount)
+            #expect(recipe.drink.items.compactMap(\.amount) == [130, 2])
+            #expect(recipe.drink.steps.last == step && !recipe.isCompleteForSocialSave)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+        }
+    }
+
+    @Test func containersDurationsAndOtherServingsCannotSupplyTheMissingDose() throws {
+        for step in ["Pour into a 12 ounce serving glass.", "Mix in a mug with 180 ml capacity.",
+                     "Stir for exactly two minutes.", "Add 40 ml honey to a different drink.",
+                     "Add 70 ml cream to the other recipe."] {
+            let found = SocialReader.read(source: source, caption: "Seed Latte", supplemental: [
+                .init(kind: .speech, position: 1, text: "Add 130 ml milk. Pour 2 shots espresso."),
+                .init(kind: .speech, position: 7, text: step)
+            ])
+            let recipe = try #require(found.recipes.first)
+            #expect(recipe.drink.items.map(\.name) == ["milk", "espresso"])
+        }
+    }
+
+    @Test func anUnsupportedMeasureInTheMethodPreventsDirectConfirmation() throws {
+        let step = "Stir in a little less than three spoonfuls of hazelnut butter."
+        let found = SocialReader.read(source: source, caption: "Seed Latte", supplemental: [
+            .init(kind: .speech, position: 1, text: "Add 130 ml milk. Pour 2 shots espresso."),
+            .init(kind: .speech, position: 7, text: step)
+        ])
+        let recipe = try #require(found.recipes.first)
+        #expect(recipe.drink.steps.last == step)
+        #expect(recipe.drink.items.compactMap(\.amount) == [130, 2])
+        let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+        #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+    }
+
+    @Test func anUnrelatedIntroductionCannotDonateItsFinalIngredientToARealRecipe() throws {
+        for lead in ["A different drink takes", "The sample pack contains", "I don’t use", "The brand lists"] {
+            let caption = "Citrus Tea\n120 ml tea\n15 ml lime juice\nShake well."
+            let found = SocialReader.read(source: source, caption: caption + " " + lead + " 2 oz milk and 2 tsp sugar.")
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["tea", "lime juice"])
+        }
+    }
+
+    @Test func qualifiedLaterIngredientsCannotAttachTheirModifierToTheFirstRow() throws {
+        for dose in ["about 4 g", "just over 4 g", "one or two scoops"] {
+            let action = "Stir 120 ml milk and \(dose) of cocoa."
+            let observed = SocialReader.read(source: source, caption: "Morning Mocha", supplemental: [
+                .init(kind: .speech, position: 1, text: "Add 2 shots espresso."),
+                .init(kind: .speech, position: 5, text: action)
+            ])
+            let draft = try #require(observed.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["espresso", "milk", "cocoa"])
+            #expect(draft.drink.items.map(\.amount) == [2, 120, nil])
+            #expect(draft.drink.items.last?.unit == dose)
+            #expect(draft.drink.steps.last == action)
+        }
+    }
+
     @Test func onlyAnExplicitTapConfirmsASingleReconstructedCaption() throws {
         let text = "Honey Tea:* 120 ml tea* 1 tsp honey* stir together"
         let reading = SocialReader.read(source: source, caption: text)

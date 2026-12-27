@@ -183,6 +183,7 @@ struct SocialPostEvidence: Sendable {
         // missing full stop is common between a heading and the first cue.
         if next.recipeContains(#"^(?:(?:our|my|the) )?(?:first|second|third|next|last|final) (?:coffee )?stop\b"#),
            SocialCafeTag.hasCoffeeContext(prior) { return false }
+        if SocialRecipeDrafts.separateMeasuredRows(prior, next) { return false }
         let dose = SocialRecipeDrafts.beginsMeasurement(next)
         guard dose || SocialRecipeDrafts.isInstruction(next) else { return true }
         if prior.recipeContains(#"(?:[,/+&]|\b(?:with|and|of|into|to|for|or|de|di|con|avec|et|y|e))\s*$"#) { return true }

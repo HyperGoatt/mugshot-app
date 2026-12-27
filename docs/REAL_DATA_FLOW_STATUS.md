@@ -49,6 +49,17 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57),
+the same on-device process checks whether a supplemental list
+belongs to the drink in the caption. Only the minimized draft
+crosses into the private queue. Evidence linking an opening card to
+later narration stays in memory for the current read. A new row or
+link needs review.
+An explicit venue and town in the caption can start a Maps
+query. Rank the returned addresses locally. A matching town
+does not grant permission to save a location. There is no new
+data recipient, storage format or backend contract.
+
 In [build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
 the reader compares the draft with the amounts and method of a
 preparation in the full result. This happens before saving and

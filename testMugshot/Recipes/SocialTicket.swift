@@ -461,6 +461,13 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         previewStatus = .unavailable
     }
 
+    private func earlierCard(in final: SocialFindings) -> [RecipePortion]? {
+        guard findings.awaitingMedia == true, !findings.incomplete, !final.incomplete,
+              findings.draftSource == .narration, final.draftSource == .narration,
+              findings.recipes.count == 1, final.recipes.count == 1 else { return nil }
+        return final.earlierCardItems
+    }
+
     mutating func finishPost(_ result: SocialFindings, rejected: SocialReader.Rejections = .init()) {
         guard media == .preview, action == .whenReady else { return }
         guard result.credit?.valid(for: source) == true,
@@ -509,6 +516,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             }
         }
         reconcilePreparation(shown: findings, into: &result, keepCard: false)
+        let earlier = readOnDevice == true ? earlierCard(in: result) : nil
+        result.earlierCardItems = nil
         let single = findings.recipes.count == 1 && result.recipes.count == 1
         for recipe in findings.recipes {
             if let index = result.recipes.firstIndex(where: { $0.sameDraft(as: recipe, single: single) }) {
@@ -516,7 +525,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 // Match the live sheet. A different measurement or method
                 // must not silently replace what was shown before leaving.
                 if reviewed.isEmpty, excluded.isEmpty, confirmed.isEmpty, completed.isEmpty,
-                   let expanded = recipe.addingBatches(from: next) {
+                   let expanded = recipe.addingDetails(from: next, earlierCard: earlier) {
                     result.recipes[index] = expanded
                     result.captionRecipe = nil
                     result.incomplete = true
@@ -608,6 +617,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
               result.credit == first.findings.credit, result.credit?.valid(for: source) == true,
               result.recipes.allSatisfy({ $0.source == source }) else { return }
         let restoreOrder = !keepOrder && first.findings.cafes.count > 1 && canContinueReading(first)
+        let earlier = checked.stage == .video && result.earlierCardItems != nil && canContinueReading(first)
+            ? earlierCard(in: result) : nil
         if !checked.rejected.recipes {
             reconcilePreparation(shown: first.findings, into: &result, keepCard: keepRecipeCard)
         }
@@ -642,7 +653,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
                 findings.incomplete = true
                 continue
             }
-            if !excluded.contains(recipe.id), let expanded = recipe.addingBatches(from: next) {
+            if !keepRecipeCard, !excluded.contains(recipe.id),
+               let expanded = recipe.addingDetails(from: next, earlierCard: earlier) {
                 findings.recipes[index] = expanded
                 findings.captionRecipe = nil
                 findings.incomplete = true
@@ -652,7 +664,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             if !recipe.matchesVideo(next) {
                 findings.recipes[index].warn("Check the amounts and steps against the original post.")
                 findings.captionRecipe = nil
-            } else if (checked.stage == .video || checked.stage == .frames ||
+            } else if !keepRecipeCard, (checked.stage == .video || checked.stage == .frames ||
                        (checked.stage == .details && result.incomplete && recipe.creator == next.creator &&
                         recipe.source == next.source && !excluded.contains(recipe.id))),
                       next.drink.steps.count == recipe.drink.steps.count + 1, let last = next.drink.steps.last {
@@ -849,6 +861,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     mutating func minimize() {
+        findings.earlierCardItems = nil
         for index in findings.recipes.indices {
             findings.recipes[index].sourceText = ""
             findings.recipes[index].pendingText = nil
@@ -1002,15 +1015,48 @@ extension RecipeImport {
     }
 
     /// A later recipe can explain how to make a measured serving already
-    /// on screen. Import only the new batches and links. Do not substitute
-    /// a different serving, relink a saved version or rebind an editor.
-    fileprivate func addingBatches(from next: RecipeImport) -> RecipeImport? {
-        guard !asComponent, !next.asComponent, components.isEmpty, !next.components.isEmpty,
+    /// on screen. Only add evidence to a pristine, unchanged serving.
+    /// Never substitute a prior amount, relink a saved version or rebind an editor.
+    fileprivate func addingDetails(from next: RecipeImport, earlierCard: [RecipePortion]?) -> RecipeImport? {
+        guard !asComponent, !next.asComponent, components.isEmpty,
               source == next.source, creator == next.creator, pendingText == nil, next.pendingText == nil,
               next.hasMeasuredParts, next.components.allSatisfy(\.included),
               drink.items.allSatisfy({ $0.componentID == nil && $0.savedVersionID == nil }) else { return nil }
         var serving = next.drink
         serving.id = drink.id
+        if next.components.isEmpty {
+            if let earlierCard {
+                // The narration preview must be an exact suffix, including
+                // all directions. Insert only the verified earlier rows,
+                // leaving the displayed portions and their identities intact.
+                guard earlierCard.count >= 2, serving.items.count == earlierCard.count + drink.items.count,
+                      serving.items.count <= 32, serving.items.starts(with: earlierCard),
+                      !warnings.isEmpty, warnings == next.warnings, hasMeasuredParts, hasResolvedPortions,
+                      sourceText == next.sourceText, cover == nil || cover == next.cover,
+                      multipleFromPost != true, next.multipleFromPost != true,
+                      earlierCard.allSatisfy({ $0.amount != nil && !$0.unit.isEmpty && $0.componentID == nil && $0.savedVersionID == nil }),
+                      Set((earlierCard + drink.items).map(\.id)).count == serving.items.count else { return nil }
+                serving.items.removeFirst(earlierCard.count)
+                for index in drink.items.indices { serving.items[index].id = drink.items[index].id }
+                guard serving == drink else { return nil }
+                var expanded = self
+                expanded.drink.items.insert(contentsOf: earlierCard, at: 0)
+                expanded.warn("Check the ingredients on screen and the amounts in the directions.")
+                return expanded
+            }
+            guard next.warnings.contains(SocialRecipeDrafts.additionalMeasureWarning),
+                  serving.items.count > drink.items.count, serving.items.count <= 32 else { return nil }
+            let extra = serving.items.dropFirst(drink.items.count)
+            guard extra.allSatisfy({ $0.amount != nil && !$0.unit.isEmpty && $0.componentID == nil && $0.savedVersionID == nil }),
+                  Set(serving.items.map { $0.name.ingredientKey }).count == serving.items.count else { return nil }
+            serving.items.removeLast(extra.count)
+            for index in drink.items.indices { serving.items[index].id = drink.items[index].id }
+            guard serving == drink else { return nil }
+            var expanded = self
+            expanded.drink.items += extra
+            for warning in next.warnings { expanded.warn(warning) }
+            return expanded
+        }
         guard serving.items.count == drink.items.count else { return nil }
         var linked = Set<UUID>()
         for index in serving.items.indices {
@@ -1020,15 +1066,27 @@ extension RecipeImport {
                 guard linked.insert(id).inserted, let batch = next.components.first(where: { $0.id == id }),
                       batch.name.ingredientKey == item.name.ingredientKey,
                       item.amount != nil, !item.unit.isEmpty,
-                      drink.items.filter({ $0.name.ingredientKey == item.name.ingredientKey }).count == 1,
                       batch.items.allSatisfy({ $0.componentID == nil && $0.savedVersionID == nil }) else { return nil }
+                // The printed method can refer to "the homemade …"
+                // or say when the batch was made. Compare the original
+                // wording locally and require all other fields unchanged.
+                let prior = drink.items[index]
+                if item.name != prior.name {
+                    guard SocialRecipeDrafts.refersToBatch(batch.name, item: prior, in: drink) else { return nil }
+                    serving.items[index].name = prior.name
+                }
+                guard drink.items.filter({
+                    $0.name.ingredientKey == batch.name.ingredientKey ||
+                        SocialRecipeDrafts.refersToBatch(batch.name, item: $0, in: drink)
+                }).count == 1 else { return nil }
                 serving.items[index].componentID = nil
             }
         }
         guard serving == drink, linked.count == next.components.count else { return nil }
         var expanded = self
         expanded.components = next.components
-        for index in drink.items.indices {
+        for index in drink.items.indices where next.drink.items[index].componentID != nil {
+            expanded.drink.items[index].name = next.drink.items[index].name
             expanded.drink.items[index].componentID = next.drink.items[index].componentID
         }
         for warning in next.warnings { expanded.warn(warning) }

@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Compare the caption with the rest of the post
+
+- [Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57)
+  can read an explicit cafe description outside the name and put
+  the matching town first when checking addresses. Review multiple
+  possible branches before choosing a place. A skipped stop on a tour
+  should not erase a different shop on the same screen.
+- Compare the early drink with the other measurements, photos and
+  instructions. Preserve distinct servings and preparations when
+  there is no clear dose linking them. Ask for review when an extra
+  ingredient appears later. Preserve the card while editing. Keep
+  estimates and missing amounts distinct from exact measurements.
+- The direct reader remains a private development feature.
+
 ## 2026-12-26 — Review drink portions and homemade preparations together
 
 - [Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)

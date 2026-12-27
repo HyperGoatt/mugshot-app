@@ -3927,6 +3927,169 @@ struct SocialDeviceReaderTests {
     }
 
 
+    @Test func anUnfinishedTourSubtitleDoesNotEraseSeparateStorefronts() throws {
+        let post = try tiktok(["desc": "Coffee crawl in Lime Hollow"])
+        let signs: [SocialEvidence] = [
+            .init(kind: .frame, position: 7, text: "Cascade Coffee"),
+            .init(kind: .frame, position: 19, text: "Silver Clay Cafe"),
+            .init(kind: .frame, position: 28, text: "Cedar Moon Coffee"),
+            .init(kind: .frame, position: 46, text: "Grain Mill Cafe")
+        ]
+        for caption in ["We decided to skip", "They were skipping…", "So we skipped"] {
+            let frame = SocialEvidence(kind: .frame, position: 24, text: caption)
+            let facts = SocialPostEvidence(caption: post.caption, media: signs + [frame], cues: [])
+            let stops = SocialVenueTimeline.candidates(post, facts)
+            #expect(stops.map(\.second) == signs.map(\.position), "\(caption)")
+            for stop in stops where (18...29).contains(stop.second) {
+                #expect(stop.checked([]) == nil && stop.checked(nil) == nil)
+                let place = SocialMapPlace(id: String(stop.second), name: stop.name, address: "8 Belt Lane, Lime Hollow",
+                                           latitude: 38, longitude: -94, coffeeCategory: true, locality: "Lime Hollow")
+                var fuzzy = place
+                fuzzy.name += " Shop"
+                #expect(stop.checked([fuzzy]) == nil)
+                let row = try #require(stop.checked([place]))
+                #expect(row.choices == [place] && row.chosen == nil && row.requiresLocationConfirmation == true)
+            }
+        }
+    }
+
+    @Test func aTargetedTourWarningOrAnAdjacentCutStillVetoesTheSign() throws {
+        let post = try tiktok(["desc": "Coffee guide in High Meadow"])
+        let signs: [SocialEvidence] = [
+            .init(kind: .frame, position: 3, text: "Copper Valley Cafe"),
+            .init(kind: .frame, position: 26, text: "Mango Fern Coffee"),
+            .init(kind: .frame, position: 41, text: "Copper Birch Cafe")
+        ]
+        for text in ["Skip Mango Fern Coffee.", "We skipped Mango Fern Coffee.", "Don’t visit Mango Fern Coffee",
+                     "We skipped this place", "We skipped\nMango Fern Coffee", "Paid partnership", "Sponsored by a brand",
+                     "Do not visit", "We didn’t go", "Skip it"] {
+            for kind in [SocialEvidence.Kind.frame, .speech] {
+                let cue = SocialEvidence(kind: kind, position: 22, text: text)
+                let facts = SocialPostEvidence(caption: post.caption, media: signs + [cue], cues: [])
+                #expect(SocialVenueTimeline.candidates(post, facts).map(\.second) == [3, 41], "\(text)")
+            }
+        }
+        for time in [25, 26, 27] {
+            let cut = SocialEvidence(kind: .frame, position: time, text: "We decided to skip")
+            let facts = SocialPostEvidence(caption: post.caption, media: signs + [cut], cues: [])
+            #expect(SocialVenueTimeline.candidates(post, facts).map(\.second) == [3, 41])
+        }
+    }
+
+    @Test func aNarratedOmissionMustNotEraseOtherIndependentlyPrintedStops() throws {
+        let post = try tiktok(["desc": "My coffee tour in Stone Heights"])
+        let signs: [SocialEvidence] = [
+            .init(kind: .frame, position: 7, text: "Peridot Cafe"),
+            .init(kind: .frame, position: 32, text: "Orbit Mill Coffee"),
+            .init(kind: .frame, position: 41, text: "Canyon Pearl Cafe"),
+            .init(kind: .frame, position: 74, text: "Viridian Coffee")
+        ]
+        let cut = SocialEvidence(kind: .frame, position: 37, text: "We skipped")
+        let cue = SocialEvidence(kind: .speech, position: 35, text: "Oh, we just realized that we skipped")
+        func stops(_ line: String, track: String? = nil, extra: [SocialEvidence] = []) -> [SocialVenueTimeline.Candidate] {
+            let detail = SocialEvidence(kind: .speech, position: 38, text: line)
+            let subtitle = SocialEvidence(kind: .speech, position: cue.position, text: track ?? cue.text)
+            let facts = SocialPostEvidence(caption: post.caption, media: signs + [cut, detail] + extra, cues: [subtitle])
+            return SocialVenueTimeline.candidates(post, facts)
+        }
+        for aside in ["We realised we'd skipped Oak View.", "We just noticed we completely skipped the East Marsh neighborhood."] {
+            let all = stops(aside)
+            #expect(all.map(\.second) == signs.map(\.position))
+            for item in all where (30...42).contains(item.second) {
+                #expect(item.exactListingOnly && !item.reviewIfMissing && !item.canSearchCategory)
+                let match = SocialMapPlace(id: "branch", name: item.name, address: "45 Rain Rd, Stone Heights",
+                                           latitude: 32, longitude: -111, coffeeCategory: true, locality: "Stone Heights")
+                var fuzzy = match
+                fuzzy.name += " aka Other"
+                #expect(item.checked(nil) == nil && item.checked([fuzzy]) == nil)
+                let shop = try #require(item.checked([match]))
+                #expect(shop.choices == [match] && shop.chosen == nil && shop.requiresLocationConfirmation == true)
+            }
+        }
+        for object in ["Orbit", "The Orbit Mill", "Orbitmill", "Orbyt Mill", "Orbit Mili"] {
+            let nearby = stops("We realized we skipped \(object).")
+            #expect(nearby.map(\.second) == [7, 41, 74], "\(object)")
+        }
+        for warning in ["Skip Orbit Mill Coffee.", "We realized we skipped Orbit Mill Coffee.",
+                        "We skipped the next place.", "Don’t visit this one.", "We realized we skipped it.",
+                        "We realized we skipped a shop.", "We realized we skipped.", "Paid partnership",
+                        "We realized we skipped Oak View. Do not visit!", "We realized we skipped Oak View, aka Orbit."] {
+            #expect(stops(warning).map(\.second) == [7, 74], "\(warning)")
+        }
+        let complete = "We realized we skipped Oak View."
+        #expect(stops(complete, track: "We realized we skipped Canyon Pearl.").map(\.second) == [7, 74])
+        let promo = SocialEvidence(kind: .frame, position: 37, text: "Sponsored by our partner")
+        #expect(stops(complete, extra: [promo]).map(\.second) == [7, 74])
+        let direct = SocialEvidence(kind: .speech, position: 37, text: "Skip this cafe.")
+        #expect(stops(complete, extra: [direct]).map(\.second) == [7, 74])
+    }
+
+    @Test func aRetrospectiveCanFollowAnEvaluationWithoutBorrowingAnUnrelatedCaption() throws {
+        let page = try tiktok(["desc": "Favorite coffee shops in Iron Valley"])
+        let scenes: [SocialEvidence] = [
+            .init(kind: .frame, position: 9, text: "Magnolia Coffee"),
+            .init(kind: .frame, position: 48, text: "We stopped at Tin Harbor Cafe for an espresso."),
+            .init(kind: .frame, position: 56, text: "Orchid Loft Coffee serves a great latte."),
+            .init(kind: .frame, position: 72, text: "Gale Cafe")
+        ]
+        let aside = "Their cortado was wonderful. Then we realized we had skipped"
+        func read(_ line: String, continued: String? = nil, speech: String? = nil,
+                  fragment: Bool = true) -> [Int] {
+            var media = scenes, track = [SocialEvidence(kind: .speech, position: 51, text: line)]
+            if fragment { media.append(.init(kind: .frame, position: 53, text: "We skipped")) }
+            if let speech { media.append(.init(kind: .speech, position: 54, text: speech)) }
+            if let continued { track.append(.init(kind: .speech, position: 55, text: continued)) }
+            let facts = SocialPostEvidence(caption: page.caption, media: media, cues: track)
+            return SocialVenueTimeline.candidates(page, facts).map(\.second)
+        }
+        let complete = "We realized we had skipped Birch Point."
+        let times = scenes.map(\.position)
+        #expect(read(aside, speech: complete) == times)
+        #expect(read(aside + " Birch Point.") == times)
+        #expect(read(aside, continued: "Birch Point.") == times)
+        #expect(read(aside, continued: "Orchid Loft.") == [9, 48, 72])
+        #expect(read(aside, continued: "Tin Harbor.") == [9, 56, 72])
+        #expect(read(aside) == [9, 72])
+        #expect(read(aside, continued: "Birch Point.", fragment: false) == [9, 72])
+        for bad in ["Do not visit. ", "We didn’t go. ", "Sponsored by our partner. ", "Skip Tin Harbor. ", "I never went to this place. "] {
+            #expect(read(bad + aside, speech: complete) == [9, 72])
+        }
+        #expect(read("We skipped Tin Harbor and then we realized we skipped Birch Point.", speech: complete) == [9, 72])
+        #expect(read(aside, continued: "Tin Harbor.", speech: complete) == [9, 72])
+        #expect(read(aside, continued: "the Birch Point neighborhood.") == times)
+        for tail in ["this spot", "Mason Coffee", "the place", "Order now.", "Don't go there.", "I met a friend."] {
+            #expect(read(aside, continued: tail) == [9, 72], "\(tail)")
+        }
+    }
+
+    @Test func aLiteralCafeTitleCanShareAnOverlayWithANarratorsComment() throws {
+        let page = try tiktok(["desc": "Cafe tour in Winter Bluff"])
+        func read(_ title: String, omitted: String = "Wheat Point") -> [SocialVenueTimeline.Candidate] {
+            let media: [SocialEvidence] = [
+                .init(kind: .frame, position: 8, text: "Evergreen Cafe"),
+                .init(kind: .frame, position: 36, text: title),
+                .init(kind: .frame, position: 40, text: "We skipped"),
+                .init(kind: .frame, position: 56, text: "Basket Coffee")
+            ]
+            let cue = SocialEvidence(kind: .speech, position: 39, text: "We noticed we skipped \(omitted).")
+            let facts = SocialPostEvidence(caption: page.caption, media: media, cues: [cue])
+            return SocialVenueTimeline.candidates(page, facts).filter { $0.second == 36 }
+        }
+        for line in ["Gold Petal Cafe I love the soft light.", "Gold Petal Cafe I think they changed the chairs."] {
+            let found = read(line)
+            #expect(found.map(\.name) == ["Gold Petal Cafe"])
+            #expect(found.allSatisfy { $0.exactListingOnly && !$0.canSearchCategory && $0.checked([]) == nil })
+            #expect(read(line, omitted: "Goldpetal").isEmpty)
+            #expect(read(line, omitted: "Petal").isEmpty)
+        }
+        for line in ["Gold Petal Cafe I love the coffee mugs.", "Gold Petal Cafe I like this paid partnership.",
+                     "Gold Petal Cafe I think you should avoid it.", "Gold Petal Cafe I love where I work.",
+                     "Gold Petal Cafe I love their online shop.", "Gold Petal Cafe I think it was a commercial.",
+                     "Gold Petal Cafe I think it is a sponsor.", "Gold Petal @friend Cafe", "Gold Petal I like the seats."] {
+            #expect(read(line).isEmpty, "\(line)")
+        }
+    }
+
     @Test func indexedFramesSeparateATownFromTheDistrictOnEachStop() throws {
         let names = ["Burnt Orange Cafe", "Quiet Hour Coffee"]
         let neighborhoods = ["Market Row", "Heron Park"]
@@ -5517,6 +5680,66 @@ extension SocialDeviceReaderTests {
                 #expect(shop.requiresLocationConfirmation == true && shop.selectedID == nil && shop.tag?.cityOnly == true)
             }
         }
+    }
+
+    @MainActor @Test func captionNamesWithoutCafeWordsStillRequireExactLocalBranches() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let name = "Cobalt Sails", town = "Oak Fjord"
+        let local = SocialMapPlace(id: "a", name: name, address: "8 Sand Lane, Oak Fjord",
+                                   latitude: 32, longitude: -114, coffeeCategory: true, locality: town)
+        var second = local, wrong = local, restaurant = local, fuzzy = local
+        second.id = "b"
+        second.address = "5 Boat Ave, Oak Fjord"
+        wrong.id = "c"
+        wrong.address = "7 Broad St, Lakeport"
+        wrong.locality = "Lakeport"
+        restaurant.id = "d"
+        restaurant.coffeeCategory = false
+        fuzzy.id = "e"
+        fuzzy.name += " Resort"
+        let invalid = [restaurant, wrong, fuzzy]
+        for (n, caption) in ["Cobalt Sails in Oak Fjord is my favorite cafe!",
+                             "Cafe review: Cobalt Sails, Oak Fjord",
+                             "Our favourite coffee shop in Oak Fjord — Cobalt Sails",
+                             "Cobalt Sails, Oak Fjord — espresso bar review"].enumerated() {
+            let item = try n.isMultiple(of: 2) ? tiktok(["desc": caption]) : instagram(["caption": ["text": caption]])
+            let link = try #require(SocialPostLink(n.isMultiple(of: 2) ? source : reel))
+            for hits in [invalid, invalid + [local], invalid + [local, second]] {
+                var requests = [String]()
+                let reader = SocialDeviceReader(load: { _ in item }, searchVenue: { query in
+                    requests.append(query)
+                    return hits
+                }, inspect: { _ in .init(framesDecoded: 4) })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(requests == ["Cobalt Sails, Oak Fjord"], "\(caption)")
+                let matched = Array(hits.dropFirst(invalid.count))
+                #expect(read.findings.cafes.count == (matched.isEmpty ? 0 : 1))
+                if let cafe = read.findings.cafes.first {
+                    #expect(cafe.name == name && cafe.city == town && cafe.choices == matched)
+                    #expect(cafe.requiresLocationConfirmation == true && cafe.chosen == nil)
+                    if matched.count > 1 { #expect(cafe.taggedMatch == nil) }
+                }
+            }
+        }
+    }
+
+    @Test func unrelatedTitlesCannotSupplyAnAutomaticCafeQuery() {
+        for caption in ["Cobalt Sails in Oak Fjord. I had a great latte.",
+                        "Cobalt Sails in Oak Fjord is my favorite coffee blend.",
+                        "Cafe review: @CobaltSails in Oak Fjord", "Cafe review: My Home, Oak Fjord",
+                        "Cafe review: Sister Naomi, Oak Fjord", "Cafe review: Maple Syrup, Oak Fjord",
+                        "Cafe review: Copper Grinder, Oak Fjord", "Cafe review: Island Park, Oak Fjord",
+                        "Cafe review: Maple Latte, Oak Fjord", "Cafe review: Cobalt Sails, Open Daily",
+                        "Sponsored by Cobalt Sails in Oak Fjord. Great cafes!",
+                        "Cafe review: Cobalt Sails, Oak Fjord\nPaid partnership",
+                        "Cafe review: Cobalt Sails, Oak Fjord\nCafe review: Moss Prism, Oak Fjord",
+                        "Cafe review: Cobalt Sails, Oak Fjord\nDo not share my location."] {
+            #expect(SocialCafeTag.locationClue(nil, caption: caption, evidence: []) == nil, "\(caption)")
+        }
+        let mismatch = "Cafe review: Cobalt Sails, Oak Fjord"
+        #expect(SocialCafeTag.locationClue("Lakeport", caption: mismatch, evidence: []) == nil)
     }
 
     @Test func aCompactCaptionCanNameTheTownOnEitherSideOfTheTitle() throws {

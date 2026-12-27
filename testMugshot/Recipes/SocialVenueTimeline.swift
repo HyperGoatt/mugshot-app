@@ -1645,6 +1645,77 @@ enum SocialVenueTimeline {
         return false
     }
 
+    /// Burned-in subtitles can cut a sentence between an action and
+    /// its object. A short subject and verb cannot identify which shop,
+    /// if any, was skipped. Never relax an imperative or a named warning.
+    private static func unfinishedAction(_ text: String) -> Bool {
+        guard text.utf8.count <= 96, !text.contains(where: \.isNewline) else { return false }
+        return text.recipeTrim.recipeContains(
+            #"^(?:(?:and|but|so|then) )?(?:i|we|they)(?:['’](?:m|re|ve|d))? (?:(?:also|just|only|already|had|have|was|were|are|decided to|ended up) )?skip(?:ped|ping)?[.!…]*$"#)
+    }
+
+    /// A retrospective aside can span speech, subtitles and several
+    /// title cards. Its object is local exclusion evidence only. An empty
+    /// object means the cue ended early and needs more evidence.
+    private static func omittedSubject(_ text: String) -> String? {
+        guard text.utf8.count <= 360, !promotional(text), !merchandise(text),
+              publicAddressContext(text), !text.recipeContains(#"[@#:/]|\b(?:sponsored|advert|avoid|don['’]t|do not|never|not)\b"#)
+        else { return nil }
+        let words = text.placeWords
+        let report = #"\b(?:reali[sz](?:e|ed|ing)|notic(?:e|ed|ing)|remember(?:ed)?)(?: that)? (?:i|we|id|wed|ive|weve) "#
+        let action = #"(?:(?:had|have|accidentally|totally|completely|somehow|just|also|actually) ){0,3}skipped\b"#
+        guard let match = words.range(of: report + action, options: .regularExpression),
+              let cut = text.range(of: #"\bskipped\b"#, options: [.caseInsensitive, .regularExpression]),
+              !SocialCafeTag.rejectsVisit(String(text[..<cut.lowerBound])),
+              !SocialCafeTag.rejectsVisit(String(words[..<match.lowerBound])),
+              !String(text[cut.upperBound...]).recipeContains(#"[.!?]\s+\p{L}"#) else { return nil }
+        let subject = String(words[match.upperBound...]).recipeTrim
+        if subject.isEmpty { return "" }
+        guard (3...64).contains(subject.count), subject.split(separator: " ").count <= 7,
+              !SocialCafeTag.hasCoffeeContext(subject), !SocialCafeTag.rejectsVisit(subject),
+              !subject.recipeContains(#"\b(?:a|an|it|this|that|one|some|these|those|all|them|here|there|our|their|next|last|first|other|place|spot|shop|location|store|branch|stop|bar|aka|also|as|called|named|but|and|or|at|in|to|for|visit|go|not|never|skip|skipped|order|now|i|we|you|was|were|she|he|they|is|are|because)\b"#),
+              !subject.contains(where: \.isNumber) else { return nil }
+        return subject
+    }
+
+    /// A partial name, compact spelling or transcription variant is
+    /// enough to withhold the sign. No approximate match can add a row.
+    private static func distinct(_ name: String, from object: String) -> Bool {
+        let kinds: Set<Substring> = ["the", "of", "cafe", "coffee", "shop", "roasters", "espresso", "bar"]
+        let title = name.placeWords.split(separator: " ").filter { !kinds.contains($0) }.map(String.init)
+        let subject = object.split(separator: " ").filter { !kinds.contains($0) }.map(String.init)
+        guard !title.isEmpty, !subject.isEmpty else { return false }
+        for a in title + [title.joined()] {
+            for b in subject + [subject.joined()] {
+                if a == b || (min(a.count, b.count) >= 3 && (a.contains(b) || b.contains(a))) { return false }
+                if min(a.count, b.count) >= 5, abs(a.count - b.count) <= 1, distance(a, b, within: 1) { return false }
+            }
+        }
+        return true
+    }
+
+    /// A creator's comment may share the same overlay as the complete
+    /// cafe name. Require the literal display title on one clean line.
+    private static func printedShop(_ item: Candidate, in frames: [SocialEvidence]) -> Bool {
+        guard SocialCafeTag.isShopName(item.name), SocialCafeTag.displayName(item.name),
+              SocialCafeTag.businessLabel(item.name) != nil else { return false }
+        return frames.contains { frame in
+            guard frame.position == item.second, frame.text.utf8.count <= 900,
+                  publicAddressContext(frame.text), !promotional(frame.text), !merchandise(frame.text),
+                  !SocialCafeTag.rejectsVisit(frame.text),
+                  !frame.text.recipeContains(#"\b(?:not|never|avoid|commercial|advert|ad|staff|work|personal|private|friends?|family)\b"#)
+            else { return false }
+            return frame.text.asciiCafe.split(whereSeparator: \.isNewline).contains { raw in
+                let line = String(raw).recipeTrim
+                guard line.utf8.count <= 220, line == businessText(line),
+                      (" " + line.placeWords + " ").contains(" " + item.name.placeWords + " "),
+                      let span = line.range(of: item.name, options: [.caseInsensitive, .diacriticInsensitive]),
+                      SocialCafeTag.displayName(String(line[span])) else { return false }
+                return SocialCafeTag.describesVisit(line, name: item.name, span: span)
+            }
+        }
+    }
+
     static func candidates(_ post: SocialPublicPost, _ evidence: SocialPostEvidence) -> [Candidate] {
         guard let proper, !SocialCafeTag.hasPrivateAddress(post.caption, evidence: evidence.blocks),
               !SocialReader.describesFiction(post.caption, evidence.blocks) else { return [] }
@@ -1656,11 +1727,22 @@ enum SocialVenueTimeline {
         var counters = Set<String>()
         var keys = [String]()
         var coffee = false
-        var blocked = Set<Int>()
+        var blocked = Set<Int>(), uncertain = Set<Int>()
+        var omissions = [Passage](), fragments = Set<Int>()
         func add(_ text: String, _ second: Int, _ channel: Channel) {
             guard !text.isEmpty, !Task.isCancelled else { return }
-            if (promotional(text) || SocialCafeTag.rejectsVisit(text)) && channel != .caption {
-                blocked.formUnion((second - 6)...(second + 6))
+            if channel != .caption, promotional(text) || SocialCafeTag.rejectsVisit(text) {
+                let scene = (second - 6)...(second + 6)
+                if tour, post.album == nil, channel == .frame, unfinishedAction(text) {
+                    fragments.insert(second)
+                    // Veto the frame and immediate cuts. More distant
+                    // signs need independent, exact directory evidence.
+                    blocked.formUnion((second - 1)...(second + 1))
+                    uncertain.formUnion(scene)
+                } else if tour, post.album == nil, channel == .voice || channel == .track,
+                          let object = omittedSubject(text) {
+                    omissions.append(Passage(channel: channel, second: second, words: object))
+                } else { blocked.formUnion(scene) }
                 return
             }
             // A hashtag can establish the topic locally. Only ordinary
@@ -1714,6 +1796,37 @@ enum SocialVenueTimeline {
         for entry in evidence.audio { add(entry.text, entry.position, .voice) }
         for entry in evidence.subtitles { add(entry.text, entry.position, .track) }
         guard coffee else { return [] }
+        var omitted = [Int: Set<String>]()
+        for cue in omissions {
+            let scene = (cue.second - 6)...(cue.second + 6)
+            let group = omissions.count <= 24 ? omissions.filter { abs($0.second - cue.second) <= 4 } : []
+            var targets = Set(group.map(\.words).filter { !$0.isEmpty })
+            let paired = group.contains { $0.channel != cue.channel }
+            let printed = cue.channel == .track && !group.isEmpty &&
+                fragments.contains { abs($0 - cue.second) <= 4 }
+            // A same-track continuation can supply or contradict the
+            // spoken object. Never cross a sentence to complete it.
+            if printed, cue.words.isEmpty,
+               let i = evidence.subtitles.firstIndex(where: { $0.position == cue.second }),
+               i + 1 < evidence.subtitles.count {
+                let start = evidence.subtitles[i], next = evidence.subtitles[i + 1]
+                let label = next.text.recipeTrim.trimmingCharacters(in: CharacterSet(charactersIn: ".,!…"))
+                let area = label.replacingOccurrences(of: #"(?i)^the | (?:neighbou?rhood|district|area)$"#,
+                                                      with: "", options: .regularExpression)
+                if (1...4).contains(next.position - start.position), !start.text.recipeTrim.recipeContains(#"[.!?。！？]$"#),
+                   SocialCafeTag.printedTown(area) != nil,
+                   let object = omittedSubject(start.text + " " + area), !object.isEmpty {
+                    targets.insert(object)
+                }
+            }
+            guard paired || printed, targets.count == 1, let object = targets.first else {
+                blocked.formUnion(scene)
+                continue
+            }
+            blocked.formUnion((cue.second - 1)...(cue.second + 1))
+            uncertain.formUnion(scene)
+            for time in scene { omitted[time, default: []].insert(object) }
+        }
         let typed = post.taggedCity ?? post.taggedCafe?.city ?? ""
         let context = typed.isEmpty ? Geography(caption: post.caption, evidence: [], namedStores: tour) : nil
         if typed.isEmpty, !tour, promotional(post.caption) || merchandise(post.caption) || SocialCafeTag.rejectsVisit(post.caption) {
@@ -1886,12 +1999,34 @@ enum SocialVenueTimeline {
                 }
             }
         }
+        // Require a separately printed sign or corroborating tracks. A stray
+        // spoken name, the omitted place itself or a mixed-use listing
+        // cannot become a query on the strength of this exception.
+        result.removeAll { item in
+            guard let exclusions = omitted[item.second] else { return false }
+            let label = " " + item.name.placeWords + " "
+            guard !item.mixedUse, !item.city.isEmpty, !exclusions.contains(where: { !distinct(item.name, from: $0) })
+            else { return true }
+            let said = voice.filter { abs($0.second - item.second) <= 4 && $0.words.contains(label) }
+            if item.introduced, said.contains(where: { $0.channel == .voice }), said.contains(where: { $0.channel == .track }) {
+                return false
+            }
+            return !visual.contains { sign in
+                guard sign.second == item.second, !blocked.contains(sign.second), sign.words.contains(label) else { return false }
+                return sign.words == label || item.introduced || !said.isEmpty || printedShop(item, in: evidence.frames)
+            }
+        }
         var relevant = result.filter { item in
             let name = " " + item.name.placeWords + " "
             return !result.contains { other in
                 other.name.placeWords != item.name.placeWords && abs(other.second - item.second) <= 6 &&
                     (" " + other.name.placeWords + " ").contains(name)
             }
+        }
+        for index in relevant.indices where uncertain.contains(relevant[index].second) {
+            relevant[index].exactListingOnly = true
+            relevant[index].canSearchCategory = false
+            relevant[index].reviewIfMissing = false
         }
         // The spoken evidence above removes this sign's own title. If a
         // second storefront remains in that utterance, its neighborhood

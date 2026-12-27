@@ -370,6 +370,54 @@ enum SocialRecipeDrafts {
             (item.amount != nil || item.unit.recipeContains(#"^[\d½¼¾⅓⅔⅛⅜⅝⅞]"#))
     }
 
+    // A second list may give only names or rough measures. Match the
+    // whole label within one part, never a range, alternative or split dose.
+    private static let kitchenDose = #"(?:a )?(?:pinch|dash|splash|drizzle|handful|squeeze|spoonful|drop)"#
+    private static let estimatedDose = "(?:" + approximate + #"\h+(?:"# + numericMeasure + #"\h*|(?:"# +
+        spokenCount + #")\h+)|a couple of\h+)"# + unit
+    private static let looseDose = "(?:" + kitchenDose + "|" + informal + "|" + estimatedDose + ")"
+
+    private static func preferMeasuredPortions(in draft: inout RecipeImport) {
+        var checks = [String]()
+        func clean(_ part: inout RecipePart) {
+            guard part.items.contains(where: { $0.amount == nil }) else { return }
+            let exact = Dictionary(grouping: part.items.filter { $0.amount != nil && !$0.unit.isEmpty },
+                                   by: { $0.name.ingredientKey })
+            guard !exact.isEmpty else { return }
+            var repeats = [(item: RecipePortion, dose: RecipePortion, qualifier: String)]()
+            for item in part.items where item.amount == nil && item.componentID == nil && item.savedVersionID == nil {
+                let raw = (item.unit + " " + item.name).recipeTrim
+                guard raw.count <= 156 else { continue }
+                let pair = raw.recipeGroups("^(" + looseDose + #")\h+(?:of\h+)?(.+)$"#)
+                let label = (pair.last ?? raw).ingredientKey
+                let key = label.hasPrefix("the ") ? String(label.dropFirst(4)) : label
+                guard item.unit.isEmpty || !pair.isEmpty,
+                      let matches = exact[key], matches.count == 1, let dose = matches.first else { continue }
+                repeats.append((item, dose, pair.first ?? ""))
+            }
+            // A lone splash can be an additional portion. Require a
+            // repeated list before dropping an explicit kitchen measure.
+            let list = Set(repeats.map { $0.dose.id }).count > 1
+            var removed = Set<UUID>()
+            for (item, dose, qualifier) in repeats {
+                if !list, isServingMeasure(item) || qualifier.recipeContains("^" + kitchenDose + "$") { continue }
+                if qualifier.recipeContains("^" + estimatedDose + "$"),
+                   !qualifier.ingredientKey.hasSuffix(" " + dose.quantity.ingredientKey) {
+                    guard checks.count < 8 else { continue }
+                    if hasAmbiguousDose(qualifier) { checks.append(separatorWarning) }
+                    checks.append("Check \(dose.name). The post mentions \(dose.quantity) and \(qualifier).")
+                }
+                removed.insert(item.id)
+            }
+            guard !removed.isEmpty else { return }
+            part.items.removeAll { removed.contains($0.id) }
+            if checks.isEmpty { checks.append("Check repeated ingredients against the original post.") }
+        }
+        clean(&draft.drink)
+        for index in draft.components.indices { clean(&draft.components[index]) }
+        for note in checks { draft.warn(note) }
+    }
+
     private static func check(_ item: RecipePortion, against listed: [RecipePortion], in draft: inout RecipeImport) {
         guard draft.warnings.count < 10, item.amount != nil || statedMeasure(item) else { return }
         let name = ingredientIdentity(item.name)
@@ -433,6 +481,36 @@ enum SocialRecipeDrafts {
         return candidates
     }
 
+    // A transcript can break immediately after a unit, or give a count
+    // with the noun before the unit. Neither requires a following word.
+    private static let cueMeasure = try? NSRegularExpression(
+        pattern: #"(?i)(?<![\p{L}\d/.,])(?:"# + measurePattern + "|(?:" + numericMeasure + "|" +
+            spokenCount + #")\h+(?:\p{L}+\h+){1,2}"# + unit + "$)")
+
+    /// Only the two touching rows can be a single utterance. A heading
+    /// earlier in a cue must not hide its last measured ingredient.
+    static func separateMeasuredRows(_ prior: String, _ next: String) -> Bool {
+        guard let cueMeasure, let tail = prior.split(whereSeparator: \.isNewline).last,
+              let head = next.split(whereSeparator: \.isNewline).first else { return false }
+        let left = String(tail).recipeTrim, right = String(head).recipeTrim
+        let full = NSRange(left.startIndex..., in: left)
+        guard let amount = cueMeasure.firstMatch(in: left, options: .anchored, range: full),
+              !left.recipeContains(#"(?:[,/+&]|\b(?:with|and|of|into|to|for|or|de|di|con|avec|et|y|e))$"#)
+        else { return false }
+        // First-person narration or a new sentence about the drink
+        // must never be appended to the ingredient name.
+        if isInstruction(right) || right.recipeContains(#"^(?:(?:i|we|you|he|she|they|it)\b|(?:this|that)(?:['’]s| is| was)\b)"#) {
+            return true
+        }
+        guard let match = cueMeasure.firstMatch(in: right, range: NSRange(right.startIndex..., in: right)),
+              let measure = Range(match.range, in: right) else { return false }
+        // A bare amount still needs the noun before a later dose.
+        if amount.range == full, match.range.location > 0 { return false }
+        let lead = String(right[..<measure.lowerBound]).recipeTrim
+        if lead.hasSuffix(",") { return lead.recipeContains(#"^(?:for|in|on|to|first|then|now|next|finally)\b"#) }
+        return !lead.recipeContains(#"(?:[/+&]|\b(?:with|and|of|plus|over|into|to|by|or|de|di|con|avec|et|y|e))$"#)
+    }
+
     /// Vision and speech can finish out of order. A split spoken measure can
     /// continue in the next cue, but never across images or a gap in speech.
     private static func ordered(_ evidence: [SocialEvidence]) -> [SocialEvidence] {
@@ -444,7 +522,7 @@ enum SocialRecipeDrafts {
                cue.position - last.position <= 4,
                last.text.count + cue.text.count < 512,
                last.text.recipeContains(#"(?:\d|[½¼¾⅓⅔⅛]|\b(?:of|de|and|with|one|two|three|half|quarter|ml|oz|cups?|tsp|tbsp|shots?|grams?|teaspoons?|tablespoons?))\s*$"#),
-               !cue.text.recipeContains(action) {
+               !cue.text.recipeContains(action), !separateMeasuredRows(last.text, cue.text) {
                 speech[speech.count - 1] = .init(kind: .speech, position: last.position,
                                                  text: last.text + " " + cue.text, channel: last.channel)
             } else { speech.append(cue) }
@@ -701,7 +779,7 @@ enum SocialRecipeDrafts {
                     inList = false
                     continue
                 }
-                let isAction = line.recipeContains(action)
+                let isAction = isInstruction(line)
                 if isAction { inList = false }
                 if !comparingOnly, !part.name.isEmpty {
                     if !isAction && line.contains("+") && !line.recipeContains(number) {
@@ -722,8 +800,29 @@ enum SocialRecipeDrafts {
                 // An explicit revision challenges an existing portion. It
                 // is never a new ingredient or an extra method step.
                 let revision = line.recipeContains(#"^correction\h*:|\binstead(?:\h+of\b|[.!?]*$)"#) && line.recipeContains(number)
+                // A batch quantity can challenge a stated dose. Never
+                // reinterpret it as an additional single-serving ingredient.
+                if !comparingOnly, !revision, !part.name.isEmpty, !part.name.recipeContains(preparationType),
+                   line.recipeContains(number), line.recipeContains(batchSuffix) {
+                    let notice = "Check which amounts are for the batch and which are for one drink."
+                    if !conflicts.contains(notice), conflicts.count < 8 { conflicts.append(notice) }
+                    continue
+                }
                 let field = comparingOnly || revision ? measurement(line, for: [part.name.ingredientKey]).text : line
-                var portions = quantities(field, isAction: isAction)
+                var unresolved = false
+                var loose = [String]()
+                var portions = quantities(field, isAction: isAction, unmeasured: { loose.append($0) },
+                                          unresolved: { unresolved = true })
+                if !comparingOnly, !revision, !part.name.isEmpty, hasIngredients || !portions.isEmpty {
+                    unmeasured += loose
+                }
+                if !comparingOnly, !revision, isAction, portions.contains(where: {
+                    $0.amount == nil && $0.unit.recipeContains(doseWord)
+                }) { unresolved = true }
+                if unresolved, !comparingOnly, !revision, conflicts.count < 8 {
+                    let warning = "Check the measurement in the preparation step."
+                    if !conflicts.contains(warning) { conflicts.append(warning) }
+                }
                 if position < 0, !comparingOnly, !part.name.isEmpty, portions.isEmpty,
                    field.hasPrefix("?"), let item = compactPortion(field) {
                     portions.append(item)
@@ -731,7 +830,7 @@ enum SocialRecipeDrafts {
                 }
                 // Speech often lists a few measured ingredients, then
                 // an indefinite addition. Retain it as unmeasured.
-                if !isAction, !comparingOnly, !part.name.isEmpty, hasIngredients,
+                if !isAction, !comparingOnly, !revision, !part.name.isEmpty, hasIngredients,
                    portions.isEmpty, line.recipeContains(#"^some\h+"#) {
                     let entries = line.components(separatedBy: " and ").prefix(6)
                     for raw in entries {
@@ -815,7 +914,14 @@ enum SocialRecipeDrafts {
                         }) { continue }
                         let warning = "Check \(prior.name). The post mentions \(prior.quantity) and \(item.quantity)."
                         if !conflicts.contains(warning), conflicts.count < 8 { conflicts.append(warning) }
-                        disagrees = true
+                        // Preserve the exact dose and its step after an
+                        // early estimate, with both readings in the warning.
+                        if !comparingOnly, !revision, item.amount != nil, prior.amount == nil,
+                           prior.componentID == nil, prior.savedVersionID == nil,
+                           prior.name.ingredientKey == item.name.ingredientKey, prior.unit.recipeContains("^" + looseDose + "$") {
+                            if hasAmbiguousDose(prior.unit), !conflicts.contains(separatorWarning) { conflicts.append(separatorWarning) }
+                            part.items[index] = item
+                        } else { disagrees = true }
                     }
                 }
                 if isAction, !comparingOnly, !disagrees, !revision {
@@ -915,6 +1021,7 @@ enum SocialRecipeDrafts {
         guard text.count <= 58, text.split(separator: " ").count <= 5, plausibleName(text),
               text.recipeContains(#"\b(?:coffee|espresso|matcha|tea|chai|cocoa|chocolate|juice|milk|water|sugar|syrup|jam|honey|cream|foam|spice|powder|salt|ice|yogurt|seltzer|concentrate|cold brew|butter|peels?|zest|nibs|berries|seeds|chips|purée|puree)$"#),
               !text.recipeContains(#"\b(?:my|our|your|the|one|some|it|for|is|of|to|in|at|on|by|from|through|free|shop|menu|large|small|extra|using|no|without|not|too|this|made|available|instead|remaining)\b"#),
+              !text.recipeContains(#"\b(?:about|regarding|on|thoughts?|opinions?|commentary|tips?)\b"#),
               !text.recipeContains(number), !text.recipeContains(#"\b"# + unit + #"\b"#),
               !text.recipeContains(action) else { return nil }
         return text
@@ -983,7 +1090,27 @@ enum SocialRecipeDrafts {
     }
 
     static func isInstruction(_ line: String) -> Bool {
-        line.recipeContains(action)
+        line.recipeContains(action) || introductoryDirection(line) != nil
+    }
+
+    /// Use the verb after a kitchen setting for measurement parsing,
+    /// keeping the full sentence as the instruction. Do not scan ahead
+    /// through arbitrary prose, negation or a different serving.
+    private static let kitchenSetting = try? NSRegularExpression(
+        pattern: #"^(?:(?:in|into|to)\h+(?:a|the|my|our|your)\h+(?:(?:little|small|large|tall)\h+)?"# +
+            #"(?:cup|glass|mug|bowl|jar|blender|pitcher|shaker)|on\h+top\h+of\h+(?:the\h+)?ice|"# +
+            #"(?:grab|take|get)\h+(?:a|the|my|our|your)\h+(?:cup|glass|mug|bowl|jar|pitcher|shaker)\h+and|"# +
+            #"(?:put|place)\h+(?:some\h+)?ice\h+in(?:to)?\h+(?:a|the|my|our|your)\h+(?:cup|glass|mug|jar|shaker)\h+and|"# +
+            #"(?:while|once|after)\h+(?:it|the\h+(?:drink|coffee|tea|milk|syrup))\h+(?:rests|cools|chills|steeps|brews)|"# +
+            #"for\h+(?:(?:the|my|our|this)\h+)?(?:base|drink|serving)|here|(?:i|we|you)\h+also),?\h+"#,
+        options: [.caseInsensitive])
+
+    private static func introductoryDirection(_ line: String) -> String? {
+        guard line.utf8.count <= 512, let setting = kitchenSetting?.firstMatch(
+            in: line, range: NSRange(line.startIndex..., in: line)),
+              let opening = Range(setting.range, in: line), line.recipeContains(number) else { return nil }
+        let direction = String(line[opening.upperBound...])
+        return direction.recipeContains(action) ? direction : nil
     }
 
     // A pause can finish a preparation. Require a change of state,
@@ -999,6 +1126,7 @@ enum SocialRecipeDrafts {
         #"top(?=\s+(?:(?:the|your|it|this|with)\b|[\d.,/½¼¾⅓⅔⅛]+\s*"# + unit + #"\b))|"# +
         #"(?:take|remove)\h+(?:(?:it|this|the \p{L}+)\h+)?(?:off|from)\h+(?:the )?(?:heat|burner|stove|flame|oven|fridge)|"# +
         resting + "|" +
+        #"measure(?: out)?(?=\h+"# + number + #")|(?:bake|broil|cook|reduce|bottle)(?=\h+(?:over|on|in|into|at|it|this|until|gently|for|the mixture|the batch|once|when)\b)|"# +
         #"start with|finish with|put|split|soak|fold|toast|roast|grind|whip|beat|infuse|muddle|layer|squeeze|spread|mash|swirl|blitz|add|combine|whisk|pour|stir|pull|heat|bring|simmer|boil|steep|strain|cool|dissolve|fill|blend|shake|froth|steam|melt|brew|mix|drizzle|garnish|sprinkle|dust|spoon|sift|refrigerate|chill|serve|"# +
         #"(?:warm|filter)(?=\s+(?:[&+]\h+\p{L}+|the|it|this|your|over|into|through|until|before|gently|for|using|up|\d+|(?:"# + spokenCount + #")\h+"# + unit + #")\b)|store(?=\s+(?:in|chilled|covered|cold|refrigerated|for|up to)\b)|"# +
         #"cuela|filtra|espolvorea|revuelve|remueve|exprime|mezcla|añade|sirve|bate|agrega|vierte|calienta|hierve|licúa|m[eé]lang(?:er|ez)|ajout(?:er|ez)|vers(?:er|ez)|serv(?:ir|ez)|chauff(?:er|ez)|batt(?:re|ez)|fouett(?:er|ez)|remu(?:er|ez)|filtr(?:er|ez))\b"#
@@ -1011,7 +1139,7 @@ enum SocialRecipeDrafts {
     // These can also be individual ingredients, serving descriptions or
     // tools. Use only as a provisional heading, never as an ingredient stop.
     static let drinkHeading = #"\b(?:milk|milkshake|shake|shaker|smoothie|slush(?:ie)?|freeze|cooler|refresher|lassi|soda|spritz|fizz|punch|mocktail|juice|cream|fog|dalgona|steamer|chocolate|fr[ií][oa]|helad[oa])$"#
-    private static let unit = #"(?:ml|millilit(?:er|re)s?|lit(?:er|re)s?|l|fl\.?\s*oz|ounces?|oz|g|grams?|kg|mg|cups?|teaspoons?|tablespoons?|tbsp|tsp|shots?|pumps?|scoops?|drops?|parts?|dash(?:es)?|pinch(?:es)?|slices?|sticks?|bags?|sprigs?|tazas?|ramas?|pods?|cubes?|leaves|leaf|cucharadas?|cucharaditas?|gramos?)"#
+    private static let unit = #"(?:ml|millilit(?:er|re)s?|lit(?:er|re)s?|l|fl\.?\s*oz|ounces?|oz|g|grams?|kg|mg|cups?|teaspoons?|tablespoons?|tbsp|tsp|shots?|pumps?|scoops?|(?:tea|table)?spoonfuls?|drops?|parts?|dash(?:es)?|pinch(?:es)?|slices?|sticks?|bags?|sprigs?|tazas?|ramas?|pods?|cubes?|leaves|leaf|cucharadas?|cucharaditas?|gramos?)"#
     private static let smallNumbers = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
                                        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
     private static let tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
@@ -1382,6 +1510,13 @@ enum SocialRecipeDrafts {
         return exact.isEmpty ? titles.indices.filter { titles[$0].hasSuffix(" " + key) } : exact
     }
 
+    // The same dose can appear on a card and in speech. Strip serving
+    // and time phrases identically before comparing or adding the object.
+    // A named preparation or different batch must retain its own scope.
+    private static let servingSuffix = #"(?i)(?:\h+(?:(?:per|for|in|into)\h+(?:(?:my|our|your|the|a|this|each|one)\h+)?(?:cup|glass|mug|serving|drink|mine)|(?:in|into|for) (?:my|our|your|this) (?:tea|coffee|latte|mocha|smoothie)|from (?:my|our|the) (?:fridge|freezer|refrigerator)|today|this time|here)\b){1,2}[.!?]*$"#
+
+    private static let batchSuffix = #"(?i)\h+(?:per|for|in)\h+(?:(?:my|our|the|a|this|each|one)\h+)?batch[.!?]*$"#
+
     /// Strip only grammatical framing around a measurement. Restrict
     /// this to comparisons with an existing ingredient, so a stray number
     /// in narration can never introduce a serving or fill a missing dose.
@@ -1392,9 +1527,8 @@ enum SocialRecipeDrafts {
             .replacingOccurrences(
                 of: #"(?i)^(?:(?:i|we|you)\h+(?:actually\h+)?)?(?:use|used|using|need|needed|(?:[\p{L}]+\h+){0,5}(?:shows?|showing|lists?|listing))\h+(?:(?:just|only|exactly)\h+)?(?="# + number + ")",
                 with: "", options: .regularExpression)
-            .replacingOccurrences(
-                of: #"(?i)(?:\h+(?:(?:per|for|in)\h+(?:(?:my|the|a|this|each|one)\h+)?(?:cup|glass|mug|serving|drink|batch|mine)|today|this time|here)\b){1,2}[.!?]*$"#,
-                with: "", options: .regularExpression)
+            .replacingOccurrences(of: servingSuffix, with: "", options: .regularExpression)
+            .replacingOccurrences(of: batchSuffix, with: "", options: .regularExpression)
         let directed = field.recipeGroups(#"^(.+?)\h+(?:in|into|for)\h+([\p{L} ’'-]{2,75})[.!?]*$"#)
         if directed.count == 2 {
             let matches = targets(directed[1], in: titles)
@@ -1416,18 +1550,27 @@ enum SocialRecipeDrafts {
 
     // Presentation clauses are not ingredients. Strip only affirmative
     // directions that actually introduce a quantity.
+    private static let servingLead = #"(?:mine|ours|it|this(?: one)?|(?:my|our|the|this) (?:version|recipe|drink|serving))\h+(?:takes|calls for|needs|uses|is made with|starts with)|"# +
+        #"(?:(?:here|first|usually|today),?\h+)?(?:i|we|you)(?:(?:['’]ll| will) use|['’](?:m|re) (?:adding|using)|\h+(?:used|like to use|am adding|are adding))|"# +
+        #"(?:what (?:i|we|you) use is|(?:my|our|this) (?:drink|recipe|version) contains|(?:my|our) cup needs|for my version,?|"# +
+        #"(?:i|we) (?:make (?:mine|ours|this) with|go with)|(?:i['’]m|we['’]re) starting with)"#
     private static let leadIn = #"(?i)^(?:(?:for (?:a|one|this|each|the) (?:drink|cup|glass|serving|one)|for mine|in (?:a|the|my|your) (?:(?:little|small|large|tall) )?(?:cup|jug|bowl|glass|jar|mug|blender)),?\h+)?"# +
         #"(?:(?:(?:all )?(?:i|we|you)\h+(?:started with|use|need|have|want|like|(?:am |are )?using|made (?:this|it) with|(?:nearly )?forgot to mention)|there(?:['’]s| is| are)|"# +
         #"(?:i|we|you)(?:['’]ll| will) need|i['’]m using|(?:i|we|you)['’]ve (?:got|chilled|brewed|prepared)|"# +
-        #"(?:my )?recipe(?: card)? (?:reads|says|lists|is)|it['’]s|use|then|and|next)(?: is| the)?\h+)?(?="# + number + ")"
+        #"(?:my )?recipe(?: card)? (?:reads|says|lists|is)|it['’]s|use|using|gather|then|and|next|first,?|"# +
+        #"(?:(?:first|then|next|now|finally|on top of (?:the )?ice),?\h+)(?:(?:i|we|you)\h+)?use|"# +
+        #"for (?:this|(?:my|our|this|the) (?:base|drink|serving)(?: today)?),?|(?:this|it) is made from|"# +
+        #"make (?:the|this|your) (?:drink|serving) by (?:mixing|combining|adding|blending)|"# + servingLead +
+        #")(?: is| the)?\h+)?(?="# + number + #"|(?:about|approximately|roughly|exactly|precisely|just|only|a)\b)"#
     private static let mixedFraction = #"(?i)\b(\d{1,5}|"# + cardinal +
         #")\h+(?:and|y|et)\h+(\d{1,5}/\d{1,5}|[½¼¾⅓⅔⅛⅜⅝⅞]|(?:a |one )?(?:half|quarter))(?=\h*"# + unit + #"\b)"#
     private static let boundary: String = {
-        let join = #"(?i)(?<!hundred)(?:\s+(?:and(?: then)?|along with|followed by|with|plus|in|into|on|onto|over|con|y)|[,&](?:\s+(?:and(?: then)?|then|followed by|along with))?)\s+"#
+        let join = #"(?i)(?<!hundred)(?<!just)(?<!little)(?:\s+(?:and(?: then)?|along with|followed by|with|plus|in|into|on|onto|over|con|y)|[,&](?:\s+(?:and(?: then)?|then|followed by|along with))?)\s+"#
         let command = "(?:" + action.dropFirst() + #"\s+(?:(?:in|with|over|into|on|onto)\s+)?)?"#
         // A spoken fraction can also be part of an ingredient name.
         let fraction = #"(?!half\b(?!\h+(?:(?:of )?an?\h+)?"# + unit + #"\b))"#
-        return "(?:" + join + command + #"|\h*\+\h*)"# + fraction + "(?=" + number + "|" + informal + #"\b)"#
+        return "(?:" + join + command + #"|\h*\+\h*)"# + fraction +
+            "(?=" + number + "|" + informal + "|" + approximate + #"|(?:just|only|precisely|exactly|a couple)\b)"#
     }()
 
     private static let vessel = #"(?:cups?|glass(?:es)?|mugs?|jars?|bowls?|blenders?|kettles?|pots?|pans?|saucepans?|pitchers?|decanters?|tumblers?|shakers?|bottles?|highballs?|jugs?|flasks?|carafes?)"#
@@ -1437,10 +1580,12 @@ enum SocialRecipeDrafts {
     /// destination of a pour stay in the original instruction. All measured
     /// targets have already been split off as separate fields at this point.
     private static func measurementField(_ phrase: String, isAction: Bool) -> String {
-        var field = phrase.replacingOccurrences(
-            of: #"(?i),?\h+(?:to taste|last|overnight|in there|here$|on top|(?:in|into|to) it|depend(?:s|ing) on|(?:in|into|to|around)\h+(?:an? |your |the )?(?:[\p{L}-]+\h+){0,2}"# +
-                vessel + #"|(?:and|then)\s+(?:"# + action.dropFirst() + #"|you['’]re done))\b.*$"#,
-            with: "", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+        var field = phrase.replacingOccurrences(of: servingSuffix, with: "", options: .regularExpression)
+            .replacingOccurrences(of: batchSuffix, with: "", options: .regularExpression)
+            .replacingOccurrences(
+                of: #"(?i),?\h+(?:to taste|last|overnight|in there|here$|on top|(?:in|into|to) it|depend(?:s|ing) on|(?:in|into|to|around)\h+(?:an? |your |the )?(?:[\p{L}-]+\h+){0,2}"# +
+                    vessel + #"|(?:and|then)\s+(?:"# + action.dropFirst() + #"|you['’]re done))\b.*$"#,
+                with: "", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: ", "))
         if field.localizedCaseInsensitiveContains(" per ") {
             field = field.replacingOccurrences(of: "(?i)(" + preparationType + #")\h+per\h+(?:cup|serving|drink|glass|mug)$"#,
                                                with: "$1", options: .regularExpression)
@@ -1462,18 +1607,98 @@ enum SocialRecipeDrafts {
             with: "", options: .regularExpression)
     }
 
-    private static func quantities(_ input: String, isAction: Bool) -> [RecipePortion] {
-        var words = input.replacingOccurrences(of: #"[.!?]+$"#, with: "", options: .regularExpression)
-        guard words.recipeContains(number) || (isAction && words.recipeContains(#"\bdouble (?:shot of )?espresso\b"#)) else {
+    private static let sizeWord = #"(?:(?:slightly )?(?:heaped|heaping|rounded)|level|flat|packed|scant|generous|good|large|small)"#
+    private static let approximate = #"(?:about|around|roughly|approximately|almost|nearly|at least|up to|(?:just|a little) (?:under|over)|a little (?:less|more) than)"#
+    private static let doseWord = #"\b(?:"# + sizeWord + "|" + approximate + #"|a couple|or|spoons?|to)\b"#
+
+    /// Keep the stated count with an exact, qualified unit. An estimate,
+    /// alternative or nonstandard scoop stays literal, including its size.
+    private static func describedMeasure(_ field: String, isAction: Bool) -> RecipePortion? {
+        guard field.count <= 156, field.recipeContains(doseWord) else { return nil }
+        let parts = field.recipeGroups(#"^((.{1,70})(?<!\p{L})("# + unit + #"|spoons?))\h+(?:of\h+)?(.+)$"#)
+        guard parts.count == 4 else { return nil }
+        let name = measurementField(parts[3], isAction: isAction)
+        guard plausibleName(name),
+              !name.recipeContains(#"\b(?:"# + vessel + "|" + tool + #"|capacity|size|serving|container|cart|basket)\b"#)
+        else { return nil }
+        let unitName = parts[2]
+        let raw = parts[1].recipeTrim
+        let count = "(?:" + numericMeasure + "|" + spokenCount + #")(?:\h+and\h+(?:a |one )?(?:half|quarter))?"#
+        let form = raw.recipeGroups("^(" + approximate + #"\h+)?("# + count + #"|a couple of)(?:\h+("# + sizeWord + "))?$")
+        if form.count == 3 {
+            guard !form[0].isEmpty || !form[2].isEmpty || form[1].recipeContains("^a couple of$") else { return nil }
+            let standard = (form[1] + " " + unitName + " " + name)
+                .replacingOccurrences(of: mixedFraction, with: "$1 $2", options: .regularExpression)
+            let base = portion(standard, standalone: false)
+            guard base != nil || unitName.recipeContains("^spoons?$") || form[1].recipeContains("^a couple of$") else { return nil }
+            if form[0].isEmpty, form[2].recipeContains("^(?:level|flat)$"), var item = base, item.amount != nil {
+                item.unit = form[2] + " " + unitName
+                return item
+            }
+        } else {
+            let choice = "^(?:" + approximate + #"\h+)?"# + count + #"(?:\h+(?:"# + sizeWord + #"\h+)?"# + unit + #")?\h+(?:to|or)\h+"# +
+                count + #"(?:\h+"# + sizeWord + ")?$"
+            guard raw.recipeContains(choice) else { return nil }
+        }
+        return RecipePortion(name: name, unit: parts[0])
+    }
+
+    private static func quantities(_ input: String, isAction: Bool, unmeasured: (String) -> Void = { _ in },
+                                   unresolved: () -> Void = {}) -> [RecipePortion] {
+        let command = isAction && !input.recipeContains(action) ? introductoryDirection(input) : nil
+        var words = (command ?? input).replacingOccurrences(of: #"[.!?]+$"#, with: "", options: .regularExpression)
+        guard words.recipeContains(number) || words.recipeContains(#"\ba (?:couple|level|flat|heaping|heaped|rounded|scant)\b"#) ||
+                (isAction && words.recipeContains(#"\bdouble (?:shot of )?espresso\b"#)) else {
             return isAction ? [] : portion(words, standalone: true).map { [$0] } ?? []
         }
         let prefix = isAction ? "(?i)" + action + #"(?:\s+(?:in|with|over|into|on|onto|together)\b)?\s*"# : leadIn
+        // A pour *from* a batch can belong to this serving. Exclude
+        // instructions *for* an earlier one. Compare a local copy
+        // so the stated origin stays in the original direction.
+        let scope = words.replacingOccurrences(of: #"(?i)\bfrom (?:the|my|our) previous batch\b"#, with: "", options: .regularExpression)
+        guard !scope.recipeContains(#"\b(?:other|different|second|previous)\h+(?:drink|recipe|batch|serving)\b|"# +
+                                    #"\b(?:cart|basket|capacity|nutrition facts|savings|(?:my|your|each) order|off each)\b"#)
+        else { return [] }
+        let exact = #"(?i)^(?:exactly|precisely|only|just|the)\h+(?="# + number + #")"#
         words = words.replacingOccurrences(of: prefix, with: "", options: .regularExpression)
+            .replacingOccurrences(of: exact, with: "", options: .regularExpression)
+        if let item = describedMeasure(words, isAction: isAction) { return [item] }
         // Keep the integer and fraction together before separating doses.
-        return words.replacingOccurrences(of: mixedFraction, with: "$1 $2", options: .regularExpression)
+        let clauses = words.replacingOccurrences(of: mixedFraction, with: "$1 $2", options: .regularExpression)
             .replacingOccurrences(of: boundary, with: "\n", options: .regularExpression)
-            .split(whereSeparator: \.isNewline).flatMap { phrase -> [RecipePortion] in
-                let field = measurementField(String(phrase).recipeTrim, isAction: isAction)
+            .split(whereSeparator: \.isNewline)
+        // A second dose does not by itself establish a recipe. A
+        // co-ordinated kitchen list can start with an unmeasured item.
+        // Keep a disavowal, label or unknown sentence out of the list.
+        if !isAction, clauses.count > 1, let lead = clauses.first.map(String.init),
+           !lead.recipeContains("^(?:" + number + "|" + approximate + #"|a couple\b)"#),
+           !isIngredientLabel(lead) {
+            let object = lead.replacingOccurrences(of: "(?i)^" + informal + #"\h+"#, with: "", options: .regularExpression)
+            if lead == object || !isIngredientLabel(object) {
+                // A discarded positive measure must not make an
+                // incomplete procedure eligible for one-tap confirmation.
+                if clauses.dropFirst().contains(where: {
+                    guard let item = portion(String($0).recipeTrim, standalone: false) else { return false }
+                    return item.amount != nil && !item.unit.isEmpty && kitchenIngredient(item.name)
+                }) { unresolved() }
+                return []
+            }
+        }
+        return clauses
+            .flatMap { phrase -> [RecipePortion] in
+                let text = String(phrase).recipeTrim.replacingOccurrences(of: exact, with: "", options: .regularExpression)
+                // A spoken list can put an indefinite addition between two
+                // doses. Keep it on the same deduplicating path as a
+                // separate cue, without borrowing either neighbor's unit.
+                if !isAction, clauses.count > 1, let name = text.recipeGroups(#"^some\h+(.+)$"#).first,
+                   let label = namedIngredient(name) {
+                    unmeasured(label)
+                    return []
+                }
+                if text != words, let item = describedMeasure(text, isAction: isAction) { return [item] }
+                let field = measurementField(text, isAction: isAction)
+                if field.recipeContains("^(?:" + approximate + #")\h+[\d.,/]+\h*"# + unit + #"$|\b(?:in|for) an? (?:hour|minute|second)s?$"#) { return [] }
+                if field != text, let item = describedMeasure(field, isAction: isAction) { return [item] }
                 // Both sides need a full dose and an ingredient. This
                 // keeps ranges, unit equivalents and reduction targets
                 // distinct from adding one measured liquid to another.
@@ -1496,7 +1721,12 @@ enum SocialRecipeDrafts {
                     }
                     if items.count == matches.count { return items }
                 }
-                return portion(field, standalone: !isAction).map { [$0] } ?? []
+                if let item = portion(field, standalone: !isAction) { return [item] }
+                if isAction, field.recipeContains(number), field.recipeContains(#"\b(?:"# + unit + #"|spoons?)\h+\p{L}"#),
+                   !field.recipeContains(#"\b(?:"# + vessel + "|" + tool + #"|capacity|size|serving|container)\b"#) {
+                    unresolved()
+                }
+                return []
             }
     }
 
@@ -1595,8 +1825,10 @@ enum SocialRecipeDrafts {
             .replacingOccurrences(of: "(?i)(" + unit + #")\s+de\s+"#, with: "$1 ", options: .regularExpression)
         guard var item = listedAmount(row) else { return nil }
         if item.amount == nil { return item }
-        if item.unit.isEmpty, let local = item.name.recipeGroups(#"^(tazas?|cucharadas?|cucharaditas?|ramas?|gramos?)\s+"#).first {
+        if item.unit.isEmpty, let local = item.name.recipeGroups(
+            #"^((?:tea|table)?spoonfuls?|tazas?|cucharadas?|cucharaditas?|ramas?|gramos?)\s+"#).first {
             item.name = String(item.name.dropFirst(local.count)).recipeTrim
+                .replacingOccurrences(of: #"(?i)^of\h+"#, with: "", options: .regularExpression)
             item.unit = local
         }
         if item.unit.isEmpty, item.amount != nil {
@@ -1638,16 +1870,46 @@ enum SocialRecipeDrafts {
     // "my homemade …" while the heading names just the preparation.
     private static let referencePrefix = #"(?i)^(?:(?:the|this|that|my|our|your)\h+)?(?:home[- ]?made\h+)?"#
 
+    // A time can follow the name in a measured pour. A different
+    // person or supplier is not a reference to this preparation.
+    private static let referenceTail = #" (?:from (?:yesterday|(?:the|our|my) (?:previous |earlier )?batch)|(?:(?:that )?(?:i|we) )?made (?:in advance|ahead|earlier|yesterday|last night))$"#
+
+    private static func preparationReference(_ key: String) -> String? {
+        guard key.count <= 100, key.contains(" ") else { return nil }
+        let name = key.replacingOccurrences(of: referenceTail, with: "", options: .regularExpression)
+        return name != key && name.contains(" ") ? name : nil
+    }
+
+    /// Separate accounts may name another portion, a replacement
+    /// or a retracted instruction. They cannot expand the first drink.
+    private static func differentServing(_ caption: String, _ evidence: [SocialEvidence]) -> Bool {
+        let text = ([caption] + evidence.map(\.text)).joined(separator: " ")
+        return text.recipeContains(#"\b(?:not|never|no|(?:don|didn|won|isn)['’]t|without|avoid|omit\w*|skip\w*|leav\w* out|left out|"# +
+            #"remov\w*|discard\w*|ignore|forgot|instead|substitut\w*|replac\w*|swap\w*|correction|corrected|wrong|meant|actually|"# +
+            #"rather than|alternative|different|another|variation|separate|other|version|optional|only for|for (?:his|her|their|someone)|"# +
+            #"(?:his|her|their|\p{L}+['’]s) (?:glass|cup|drink|order)|for (?:a|my|our) (?:friend|guest|sister|brother|partner|neighbor|roommate))\b"#)
+    }
+
     private static func references(_ item: RecipePortion) -> [String] {
         guard item.amount != nil, !item.unit.isEmpty else { return [] }
         let key = item.name.placeWords
         let label = key.replacingOccurrences(of: referencePrefix, with: "", options: .regularExpression)
-        return key == label || label.isEmpty ? [key] : [key, label]
+        var names = key == label || label.isEmpty ? [key] : [key, label]
+        if let name = preparationReference(label) { names.append(name) }
+        return names
+    }
+
+    /// The later read may link this pour by its short heading. Require
+    /// that the original phrase will still be visible in the same method.
+    static func refersToBatch(_ batch: String, item: RecipePortion, in serving: RecipePart) -> Bool {
+        let literal = item.name.placeWords
+        guard !literal.isEmpty, references(item).contains(batch.placeWords) else { return false }
+        return serving.steps.contains { (" " + $0.placeWords + " ").contains(" " + literal + " ") }
     }
 
     // An instruction can introduce a subordinate preparation. A separately
     // titled recipe is still a recipe, even if another card mentions it.
-    private static let preparationLead = #"(?i)^(?:for|(?:(?:how\h+)?to\h+)?(?:make|prepare))\h+"#
+    private static let preparationLead = #"(?i)^(?:(?:(?:the\h+)?recipe\h+)?for|start\h+by\h+(?:making|preparing)|(?:(?:(?:how|(?:we|i)\h+need)\h+)?to\h+)?(?:make|prepare))\h+"#
 
     private struct Preparation {
         let name: String
@@ -1658,6 +1920,15 @@ enum SocialRecipeDrafts {
             var batch = Observations()
             batch.part.name = label
             batch.read(lines.joined(separator: "\n"))
+            // A retracted amount can otherwise disappear from the
+            // method, allowing an earlier frame to supply the old dose.
+            if lines.contains(where: {
+                $0.recipeContains(#"\b(?:don['’]t|do not|never|shouldn['’]t|mustn['’]t)\h+(?:use|measure|add|mix|pour|include)\b"#) &&
+                    $0.recipeContains(number)
+            }) {
+                batch.ambiguous = true
+                batch.conflicts.append(correctionWarning)
+            }
             return batch
         }
 
@@ -1696,6 +1967,15 @@ enum SocialRecipeDrafts {
         /// the first measured ingredient. A trailing amount alone belongs
         /// to the label on its left and cannot start a new section.
         static func inline(_ line: String, written: Bool, references: Set<String>) -> Preparation? {
+            // A transcript may run a name into the first direction.
+            // Only a dose that already names it can identify a label
+            // which is not itself a recognizable beverage heading.
+            if !written, !references.isEmpty, let pair = RecipeStream.titledCommand(line, references: references),
+               references.contains(pair[0].placeWords),
+               var section = Preparation(pair[0], written: false, references: references) {
+                section.lines.append(pair[1])
+                return section
+            }
             guard line.first?.isLetter == true, !isInstruction(line),
                   let match = measureStarts?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                   (2...90).contains(match.range.location), let key = Range(match.range, in: line)?.lowerBound,
@@ -1709,9 +1989,12 @@ enum SocialRecipeDrafts {
         init?(_ heading: String, written: Bool, references: Set<String>) {
             guard heading.count <= 88, !isInstruction(heading),
                   !heading.recipeContains(number) else { return nil }
-            let literal = heading.trimmingCharacters(in: .symbols.union(CharacterSet(charactersIn: ":.! \u{fe0f}")))
-                .replacingOccurrences(of: preparationLead, with: "", options: .regularExpression)
-                .replacingOccurrences(of: #"(?i)\s+(?:batch|recipe)$"#, with: "", options: .regularExpression)
+            let title = heading.trimmingCharacters(in: .symbols.union(CharacterSet(charactersIn: ":.! \u{fe0f}")))
+            var literal = title.replacingOccurrences(of: preparationLead, with: "", options: .regularExpression)
+            if literal != title {
+                literal = literal.replacingOccurrences(of: #"(?i)\s+(?:first|next|beforehand)$"#, with: "", options: .regularExpression)
+            }
+            literal = literal.replacingOccurrences(of: #"(?i)\s+(?:batch|recipe)$"#, with: "", options: .regularExpression)
             let label = references.contains(literal.placeWords) ? literal :
                 literal.replacingOccurrences(of: referencePrefix, with: "", options: .regularExpression)
             guard plausibleName(label), label.recipeContains(preparationType + "$") || references.contains(label.placeWords),
@@ -1739,7 +2022,7 @@ enum SocialRecipeDrafts {
         private static let commandStart = try? NSRegularExpression(
             pattern: #"(?i)[,:]?\h+(?="# + action.dropFirst() + ")")
 
-        private static func titledCommand(_ line: String) -> [String]? {
+        static func titledCommand(_ line: String, references: Set<String> = []) -> [String]? {
             guard line.first?.isLetter == true, line.count <= 512,
                   let cuts = commandStart?.matches(in: line, range: NSRange(line.startIndex..., in: line)),
                   !cuts.isEmpty, !isInstruction(line) else { return nil }
@@ -1747,7 +2030,8 @@ enum SocialRecipeDrafts {
                 guard let range = Range(cut.range, in: line) else { continue }
                 let name = String(line[..<range.lowerBound])
                 let command = String(line[range.upperBound...])
-                if Observations.isStandaloneHeading(name), headingPhrase(name) == name, command.recipeContains(number) {
+                if references.contains(name.placeWords) || (Observations.isStandaloneHeading(name) && headingPhrase(name) == name),
+                   command.recipeContains(number) {
                     return [name, command]
                 }
             }
@@ -2069,6 +2353,13 @@ enum SocialRecipeDrafts {
                 batches += additional.batches
             }
             guard !batches.isEmpty, batches.count <= 16, context(caption, evidence) != .listing else { continue }
+            if sections.batches.isEmpty, differentServing(caption, evidence) {
+                // An aside cannot let an incomplete image list
+                // outrank the written instructions it contradicts.
+                guard writtenServing, drafts.count == 1, drafts[0].drink.hasMethod else { continue }
+                for index in drafts.indices { drafts[index].warn(preparationWarning) }
+                return drafts
+            }
             var used = Set<String>()
             var matched = false
             let local = drafts.count == 1 && batches.count == 1 && sections.batches.count == 1
@@ -2191,6 +2482,9 @@ enum SocialRecipeDrafts {
             draft.drink.items[index].name = component.name
             draft.drink.items[index].componentID = component.id
             draft.components.append(component)
+            if let original = names[index].first, !original.hasSuffix(component.name.placeWords) {
+                draft.warn(preparationWarning)
+            }
         }
         if !uncertain.isEmpty { draft.warn(preparationWarning) }
         return !draft.components.isEmpty || !uncertain.isEmpty
@@ -2232,6 +2526,18 @@ enum SocialRecipeDrafts {
         guard part.items.contains(where: { steps.contains(" " + $0.name.placeWords + " ") }) else { return nil }
         part.steps = method.steps
         return part
+    }
+
+    /// A one-line cover may title the immediately following serving.
+    /// Do not move an ingredient, a preparation or an invitation across pages.
+    static func separateServingTitle(_ raw: String) -> String? {
+        let line = explicitTitle(raw) ?? raw.socialTitleText
+        guard Observations.isStandaloneHeading(line),
+              let name = title(line, namedServing: false)?.name, name.placeWords == line.placeWords,
+              !name.recipeContains(preparationType + "$"), !name.recipeContains(#"\b"# + tool + "$"),
+              !name.recipeContains(#"\b(?:for|use|make|sale|discount|subscribe|visit|available|recipes|collection|menu|equipment|machines?|makers?|tools?)\b"#)
+        else { return nil }
+        return name
     }
 
     /// A descriptive heading alone could label anything. Apply the same
@@ -2330,6 +2636,8 @@ enum SocialRecipeDrafts {
             }
             drafts = isolated
         }
+        if drafts.isEmpty, let cards = SocialPhotoRecipes.separateVideoCards(caption, frames: evidence),
+           context(caption, evidence) == .ordinary { drafts = cards }
         // A movie can show several complete written recipe cards. Do not
         // flatten those into a single story or assume consecutive frames
         // are consecutive pages. A batch association takes priority.
@@ -2774,11 +3082,155 @@ extension SocialRecipeDrafts {
     /// must not start a second recipe and clear the first for unattended
     /// filing. Only absorb a fragment wholly accounted for in the main
     /// recipe. Independent preparations and variations keep their cards.
-    static func checkReadings(in result: inout SocialFindings, evidence: [SocialEvidence]) {
+    static let additionalMeasureWarning = "Check the extra ingredients shown with this drink."
+
+    // An otherwise matching drink can be followed by a different
+    // activity. Even familiar ingredients may be for another dish.
+    private static func dividedList(_ evidence: [SocialEvidence]) -> Bool {
+        let narration = evidence.filter { $0.kind == .speech }.map(\.text).joined(separator: " ")
+        return narration.recipeContains(#"\b(?:only|solely|just (?:add|use|pour)|(?:save|set aside|reserve)\w*|"# +
+            #"(?:is|are|was|were|goes|go|meant|used|using|need\w*) for\b|(?:goes|go|went) (?:in|on|into|onto) (?:my|the|a)\b|"# +
+            #"(?:he|she|they|my \p{L}+) (?:uses?|adds?|needs?|gets?|takes?))\b"#)
+    }
+
+    private static func kitchenIngredient(_ name: String) -> Bool {
+        guard !SocialMeasuredRecipe.otherUse(name),
+              !name.recipeContains(#"\b(?:skin|hair|body|face|facial|shav\w*|nail|hand|foot|eye|aftershave|makeup|lotion|scalp|beauty|"# +
+                #"cosmetic\w*|repair|fragrance|scented|perfume|bath|lip|soap|balm|wash|wax|laundry|moisturi\w*|clean\w*|detergent)\b"#)
+        else { return false }
+        return namedIngredient(name) != nil || name.recipeContains(preparationType + "$") ||
+            name.recipeContains(#"\b(?:extract|cordial|nectar|bitters|preserves?|marmalade|curd|compote|emulsion|spices?|cinnamon|nutmeg|cardamom)$"#)
+    }
+
+    /// A caption with two measures and a method can still be missing
+    /// a row from a written list. Require the same title and at least
+    /// one matching dose in a continuous sequence. A partial list must
+    /// also name the new ingredient in the title or instructions.
+    private static func compareServingList(_ evidence: [SocialEvidence], caption: String, draft: inout RecipeImport,
+                                           earlierCard: inout [RecipePortion]?) {
+        let part = draft.drink, title = part.name.placeWords
+        guard !draft.asComponent, draft.components.isEmpty, part.hasMethod, part.items.count >= 2,
+              part.alternatives == nil, part.tools == nil, part.yield.isEmpty, title.contains(" "),
+              caption.utf8.count <= 8192, caption.split(whereSeparator: \.isNewline).first.map({ String($0).placeWords }) == title,
+              evidence.contains(where: { $0.kind == .frame && $0.text.placeWords.hasPrefix(title) }),
+              !evidence.contains(where: { $0.kind == .slide }), context(caption, evidence) == .ordinary else { return }
+        let lists = RecipeStream.tracks(evidence.filter { $0.kind == .frame }).filter {
+            $0.lines.contains { $0.placeWords == title }
+        }
+        guard lists.count == 1, let track = lists.first, let start = track.lines.firstIndex(where: { $0.placeWords == title }),
+              start <= 2, (3...36).contains(track.lines.count - start) else { return }
+        let lines = track.lines.dropFirst(start + 1)
+        guard !lines.contains(where: { $0.placeWords == title }) else {
+            draft.warn("Check the ingredients in each version of this drink.")
+            return
+        }
+        var rows = [RecipePortion](), matches = Set<String>(), doses = [String: String]()
+        var disputed = false
+        var printedOrder = [RecipePortion]()
+        for row in lines where !row.recipeContains(listHeading) {
+            guard row.count <= 160, !isInstruction(row), !hasAmbiguousDose(row) else { return }
+            let items = quantities(row, isAction: false)
+            guard items.count == 1, let item = items.first, item.amount != nil, statedMeasure(item),
+                  !invalidQuantity(item), plausibleName(item.name) else { return }
+            let key = ingredientIdentity(item.name)
+            if let previous = doses[key] {
+                if previous != doseKey(item) { disputed = true }
+                continue
+            }
+            doses[key] = doseKey(item)
+            let printed = part.items.filter { ingredientIdentity($0.name) == key }
+            if printed.isEmpty { rows.append(item) }
+            else if printed.count == 1, let original = printed.first, doseKey(original) == doseKey(item) {
+                matches.insert(key)
+                printedOrder.append(original)
+            } else { disputed = true }
+        }
+        if rows.isEmpty {
+            // The complete read already contains the card in source order.
+            // Preserve that provenance only when the caption, title and
+            // continuous spoken directions describe one unchanged serving.
+            if !disputed, start == 0, caption.placeWords == title,
+               verifiesOpening(printedOrder, in: part, evidence: evidence) {
+                earlierCard = printedOrder
+            }
+            return
+        }
+        draft.warn(additionalMeasureWarning)
+        let method = " " + part.steps.joined(separator: " ").placeWords + " "
+        guard !disputed, !matches.isEmpty, part.items.count + rows.count <= 32,
+              !differentServing(caption, evidence), !dividedList(evidence),
+              rows.allSatisfy({ item in
+                  guard kitchenIngredient(item.name) else { return false }
+                  if matches.count == part.items.count || method.contains(" " + item.name.placeWords + " ") { return true }
+                  return item.name.placeWords.split(separator: " ").contains {
+                      $0.count >= 4 && title.split(separator: " ").contains($0) &&
+                          !["iced", "cold", "warm", "milk", "drink", "coffee"].contains($0)
+                  }
+              }) else { return }
+        // A spoken dose may contradict a new row. It did not exist
+        // in the written recipe, so the usual comparison misses it.
+        for block in evidence where block.kind == .speech && block.text.recipeContains(number) {
+            let words = " " + block.text.placeWords + " "
+            for item in rows where words.contains(" " + item.name.placeWords + " ") {
+                let heard = quantities(block.text, isAction: isInstruction(block.text))
+                guard heard.contains(where: {
+                    ingredientIdentity($0.name) == ingredientIdentity(item.name) && doseKey($0) == doseKey(item)
+                }) else { return }
+            }
+        }
+        draft.drink.items += rows
+    }
+
+    private static func verifiesOpening(_ card: [RecipePortion], in part: RecipePart, evidence: [SocialEvidence]) -> Bool {
+        guard card.count >= 2, part.items.count <= 32, part.items.count > card.count,
+              part.items.starts(with: card), card.allSatisfy({ kitchenIngredient($0.name) }),
+              Set(part.items.map { ingredientIdentity($0.name) }).count == part.items.count,
+              let lastImage = evidence.filter({ $0.kind == .frame }).map(\.position).max(),
+              let firstWord = evidence.filter({ $0.kind == .speech }).map(\.position).min(),
+              lastImage >= 0, firstWord >= lastImage, firstWord - lastImage <= 10,
+              evidence.allSatisfy({ $0.position >= 0 && !$0.text.recipeTrim.isEmpty && $0.text.utf8.count <= 3200 }),
+              RecipeStream.tracks(evidence).count == 2, !differentServing("", evidence),
+              !dividedList(evidence), !retractsMeasurement("", evidence) else { return false }
+        let cues = ordered(evidence.filter { $0.kind == .speech }).map(\.text)
+        let narration = cues.joined(separator: " ")
+        let words = " " + narration.placeWords + " "
+        let remaining = part.items.dropFirst(card.count)
+        let directions = " " + part.steps.joined(separator: " ").placeWords + " "
+        // A cue can list doses immediately before the directions. Every
+        // cue must contribute to this method or its measured ingredients.
+        guard !narration.recipeContains(#"\b(?:batch|yield|makes|servings|halve|double|reserve|bottle|set aside|save for)\b"#),
+              !narration.recipeContains(#"\b(?:make|prepare|for) (?:the |a |our )?(?:\p{L}+ ){0,2}"# + preparationType),
+              part.steps.allSatisfy({ words.contains(" " + $0.placeWords + " ") }),
+              remaining.contains(where: statedMeasure),
+              cues.allSatisfy({ cue in
+                  let clause = " " + cue.placeWords + " "
+                  // Two readings for the same ingredient are not evidence
+                  // of an independent opening list, even in different units.
+                  if cue.recipeContains(number), card.contains(where: {
+                      clause.contains(" " + $0.name.placeWords + " ")
+                  }) { return false }
+                  return directions.contains(clause) || (cue.recipeContains(number) && remaining.contains {
+                      statedMeasure($0) && clause.contains(" " + $0.name.placeWords + " ")
+                  })
+              }) else { return false }
+        return remaining.allSatisfy { item in
+            let key = ingredientIdentity(item.name)
+            guard statedMeasure(item) || isServingMeasure(item),
+                  words.contains(" " + item.name.placeWords + " ") else { return false }
+            return !card.contains {
+                let earlier = ingredientIdentity($0.name)
+                return key.hasSuffix(" " + earlier) || earlier.hasSuffix(" " + key)
+            }
+        }
+    }
+
+    static func checkReadings(in result: inout SocialFindings, evidence: [SocialEvidence], caption: String = "") {
+        result.earlierCardItems = nil
         guard !result.recipes.isEmpty else { return }
         let before = result.recipes.map(\.warnings)
         defer {
             SocialReader.checkCorrections(in: &result, evidence: evidence)
+            for index in result.recipes.indices { preferMeasuredPortions(in: &result.recipes[index]) }
             if result.recipes.map(\.warnings) != before {
                 result.captionRecipe = nil
                 result.draftSource = nil
@@ -2866,7 +3318,12 @@ extension SocialRecipeDrafts {
         }
         if result.recipes.count == 1 {
             if result.recipes[0].drink.hasMethod {
+                var earlier: [RecipePortion]?
+                compareServingList(evidence, caption: caption, draft: &result.recipes[0], earlierCard: &earlier)
                 flagConflicts(in: &result.recipes[0], evidence: evidence)
+                if result.draftSource == .narration, result.recipes[0].warnings == before.first {
+                    result.earlierCardItems = earlier
+                }
             }
             return
         }

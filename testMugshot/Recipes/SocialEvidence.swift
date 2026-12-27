@@ -136,18 +136,42 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         return tag.matches(place, for: numbered) && !tag.matches(place, for: self)
     }
 
+    /// Only a coffee listing with the exact name, Maps city and any
+    /// supplied neighborhood can displace a namesake in another town.
+    /// Keep the provider's order within each group. This is for automatic
+    /// lookups only. A person can always search and choose another address.
+    private func reviewChoices(_ candidates: [SocialMapPlace]) -> [SocialMapPlace] {
+        let town = city.townKey, local = area.townKey, expected = name.placeWords
+        guard candidates.count > 1, !town.isEmpty, !expected.isEmpty else { return candidates }
+        var exact = [SocialMapPlace](), nearby = [SocialMapPlace](), possible = [SocialMapPlace]()
+        for place in candidates {
+            if place.locality?.townKey == town {
+                if place.coffeeCategory, place.name.placeWords == expected,
+                   local.isEmpty || (place.hasLocality(local) && agreesWithGeography(place)) {
+                    exact.append(place)
+                } else {
+                    nearby.append(place)
+                }
+            } else if tag != nil || place.locality == nil || place.hasLocality(town) || place.hasLocality(local) {
+                // A district can have a different postal city. A tagged
+                // street or missing city must never be ruled out by rank.
+                possible.append(place)
+            }
+        }
+        return exact.isEmpty ? candidates : exact + nearby + possible
+    }
+
     /// Text from a post is only a search clue. A nearby point of interest,
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
         differentDistrict = nil
         var seen: Set<String> = []
         let town = city.placeWords, local = area.placeWords, expected = name.placeWords
-        choices = Array(matches.filter { place in
+        let candidates = Array(matches.filter { place in
             guard place.valid else { return false }
             if let tag { return tag.matches(place, for: self) && seen.insert(place.id).inserted }
             guard seen.insert(place.id).inserted else { return false }
-            // A suburb can have a different postal city. Keep exact names for
-            // manual review, but discard a fuzzy name with no local evidence.
+            // Consider exact names together. A fuzzy name must have local evidence.
             let candidate = place.name.placeWords
             if candidate == expected { return true }
             let named = " " + candidate + " "
@@ -155,6 +179,7 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             if town.isEmpty { return true }
             return place.hasLocality(town) || place.hasLocality(local)
         }.prefix(12))
+        choices = reviewChoices(candidates)
         confirmedManually = false
         selectedID = nil
         if tag != nil, choices.isEmpty {
@@ -167,7 +192,8 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         }
         guard tag == nil, requiresLocationConfirmation != true,
               !town.isEmpty, !local.isEmpty, local.townKey != town.townKey, !expected.isEmpty else { return }
-        let inTown = choices.filter { place in
+        // Rank for review only. All matching candidates still count toward a tie.
+        let inTown = candidates.filter { place in
             place.name.placeWords == expected && place.hasLocality(town) && place.hasLocality(local)
         }
         if inTown.count == 1, let single = inTown.first, single.coffeeCategory, agreesWithGeography(single) {
@@ -275,6 +301,13 @@ struct SocialFindings: Equatable, Codable, Sendable {
     /// arrives. Keep this distinction across an interruption or relaunch.
     var awaitingMedia: Bool?
     var isEmpty: Bool { recipes.isEmpty && cafes.isEmpty }
+
+    /// An earlier card is evidence for reconciling this live read only.
+    /// Never persist it or infer that a reopened draft had a matching card.
+    var earlierCardItems: [RecipePortion]?
+    private enum CodingKeys: String, CodingKey {
+        case recipes, cafes, incomplete, credit, captionRecipe, draftSource, awaitingMedia
+    }
 }
 
 extension RecipeImport {
@@ -495,7 +528,7 @@ enum SocialReader {
             let rejected = rejections(originalCaption, originalBlocks)
             rejected.apply(to: &result)
             result.recipes.removeAll(where: unrelatedProduct)
-            SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental)
+            SocialRecipeDrafts.checkReadings(in: &result, evidence: supplemental, caption: caption)
             // A label's net weight can be the only parseable quantity
             // in a post. A package can also appear inside a real recipe.
             if result.recipes.contains(where: { !$0.drink.hasMethod }) {
@@ -1414,7 +1447,8 @@ enum SocialReader {
             }
             normalized.append(line)
         }
-        var draft = RecipeReader.read(normalized.joined(separator: "\n"), source: link)
+        var draft = RecipeReader.read(normalized.joined(separator: "\n"), source: link,
+                                      recognizesStep: SocialRecipeDrafts.isInstruction)
         guard draft.canSave, !draft.drink.items.isEmpty,
               draft.drink.name.recipeContains(#"\b(latte|iced coffee|coffee|tea|matcha|espresso|chai|cappuccino|cold brew|brew|smoothie|mocha|drink|americano|cortado|macchiato|syrup|foam|mix|sauce|concentrate|cream|topping|frappe|lemonade|tonic)\b"#),
               draft.drink.items.contains(where: { $0.amount != nil }) || (draft.drink.hasMethod && draft.drink.items.count > 1)

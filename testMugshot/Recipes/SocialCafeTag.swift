@@ -674,11 +674,12 @@ extension SocialCafeTag {
 
     /// A negated visit and an introduction to a person are not stops,
     /// including when a sign is visible in that same scene.
+    private static let nonVenueSubject = #"(?:someone|cousin|person|friend|sister|brother|dog|cat|drink|recipe|latte|syrup|blend|workshop|product|mug|cup|tumbler|bottle|bag|grinder|machine|kettle|brewer)"#
+
     static func rejectsVisit(_ text: String) -> Bool {
         let context = otherAction?.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text),
                                                            withTemplate: " ") ?? text
-        let subject = #"(?:someone|cousin|person|friend|sister|brother|dog|cat|drink|recipe|latte|syrup|blend|workshop|product|mug|cup|tumbler|bottle|bag|grinder|machine|kettle|brewer)"#
-        return context.recipeContains(#"\b(?:skip(?:ped|ping)?|instead of|(?:never|not|(?:did|do|does|was|were|is|are)n[’']t) (?:at|in|go|went|been|going|visit(?:ed|ing)?|stop(?:ped)?|try|tried)|home cafe|contact (?:our|the|me|us)|"# + subject + #" (?:is |was )?(?:called|named))\b"#)
+        return context.recipeContains(#"\b(?:skip(?:ped|ping)?|instead of|(?:never|not|(?:did|do|does|was|were|is|are)n[’']t) (?:at|in|go|went|been|going|visit(?:ed|ing)?|stop(?:ped)?|try|tried)|home cafe|contact (?:our|the|me|us)|"# + nonVenueSubject + #" (?:is |was )?(?:called|named))\b"#)
     }
 
     /// "At" also introduces times, settings and advertisers. Check the
@@ -789,6 +790,41 @@ extension SocialCafeTag {
         pattern: #"\b(?:in|around)\s+([\p{L}\p{M} ’'-]{2,60}?)\s+(?:(?:is|was)\s+(?:(?:still|now|called|named)\s+)?|(?:called|named)\s+)([\p{L}\p{M} ’'&-]{2,72}?)(?=[.,!?;]|\s+(?:and|before|where|because|when)\b|$)"#,
         options: [.caseInsensitive]
     )
+
+    /// A caption can put the venue type outside its trade name. Bind
+    /// the name, town and explicit cafe description on one complete line.
+    /// Coffee mentioned elsewhere in the post is insufficient.
+    private static let venueTitles: [NSRegularExpression] = {
+        let name = #"(?<name>[\p{L}][\p{L}\p{M} ’'&-]{1,71}?)"#
+        let town = #"(?<town>[\p{L}][\p{L}\p{M} ’'-]{1,59}?)"#
+        let pair = name + #"(?: in |,\h+)"# + town
+        let kind = #"(?:(?:(?:my|our|the) )?(?:favou?rite|go-to|best|new) )?(?:cafe|coffee shop|coffeehouse|coffee bar|espresso bar)"#
+        let label = kind + #"(?: review)?"#
+        let divider = #"\h*[:—–]\h*"#
+        let forms = [label + divider + pair, pair + divider + label,
+                     label + " in " + town + divider + name,
+                     name + " in " + town + " (?:is|was) (?:a |the )?" + kind]
+        return forms.compactMap { try? NSRegularExpression(pattern: "^" + $0 + "$", options: [.caseInsensitive]) }
+    }()
+
+    private static func captionVenue(_ line: String, caption: String) -> (name: String, town: String)? {
+        guard line.utf8.count <= 320, hasCoffeeContext(line) else { return nil }
+        for form in venueTitles {
+            guard let found = form.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                  let title = Range(found.range(withName: "name"), in: line),
+                  let city = Range(found.range(withName: "town"), in: line),
+                  let name = businessLabel(String(line[title])), displayName(name),
+                  !hasCoffeeContext(name), !name.hasRecipeAction, suitableForLookup(name),
+                  !name.recipeContains(#"\b(?:my|our|family|personal|staff|friends?|house|work|merch|beans?|"# + nonVenueSubject + #")\b"#),
+                  let town = printedTown(String(line[city])), name.townKey != town.townKey,
+                  describesVisit(line, name: name, span: title),
+                  SocialVenueTimeline.publicAddressContext(caption), !SocialVenueTimeline.promotional(caption),
+                  !SocialVenueTimeline.merchandise(caption), !rejectsVisit(caption),
+                  !caption.recipeContains(#"(?:#|^)\h*(?:ads?|spon|gifted)\b"#) else { continue }
+            return (name, town)
+        }
+        return nil
+    }
 
     /// The descriptor may follow the trade name. Require a complete
     /// clause with an explicit venue type and one or two geographic fields.
@@ -1245,7 +1281,8 @@ extension SocialCafeTag {
             for (lineIndex, line) in lines.enumerated() where line.count <= 900 {
                 let clean = String(line.prefix { $0 != "#" }).recipeTrim
                 let label = clean.trimmingCharacters(in: CharacterSet(charactersIn: ".!?…")).recipeTrim
-                if index == 0, let heading = SocialVenueTimeline.headline(label) {
+                if index == 0, let heading = SocialVenueTimeline.headline(label) ??
+                    captionVenue(label, caption: caption) {
                     areas[heading.town.townKey] = heading.town
                     record(heading.name, clue: .localized)
                 }

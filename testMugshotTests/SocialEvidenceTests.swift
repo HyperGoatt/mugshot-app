@@ -361,6 +361,67 @@ struct SocialEvidenceTests {
         #expect(read(["For the topping, add", "2 tbsp honey."]) == ["For the topping, add 2 tbsp honey."])
     }
 
+    @Test func independentTranscriptClausesPreserveTheLastMeasuredRow() throws {
+        let title = "Wildflower Tea"
+        let card = title + "\n130 ml green tea\n8 ml pear juice"
+        let endings: [(String, [Double])] = [
+            ("I like 2 tsp honey with 15 ml almond milk.", [2, 15]),
+            ("We use 11 ml mango puree and 1 tsp honey.", [11, 1]),
+            ("for this serving we use 6 g sugar and 12 ml water.", [6, 12]),
+            ("20 ml oat milk", [20]), ("I keep this in the fridge.", []), ("That’s my usual drink.", [])
+        ]
+        for (ending, doses) in endings {
+            let track = [card, ending, "Stir until smooth."].enumerated().map {
+                SocialEvidence(kind: .speech, position: 2 + 3 * $0.offset, text: $0.element)
+            }
+            for spoken in [true, false] {
+                let post = SocialPostEvidence(caption: title, media: spoken ? track : [], cues: spoken ? [] : track)
+                #expect(post.blocks.map(\.text) == track.map(\.text))
+                #expect(post.blocks.map(\.position) == [2, 5, 8])
+                #expect(post.blocks.allSatisfy { $0.channel == (spoken ? .spoken : .timed) })
+                let result = SocialReader.read(source: source, caption: title, supplemental: post.blocks)
+                let draft = try #require(result.recipes.first)
+                #expect(draft.drink.items.contains { $0.name == "pear juice" && $0.amount == 8 && $0.unit == "ml" })
+                #expect(draft.drink.items.compactMap(\.amount) == [130, 8] + doses)
+            }
+        }
+    }
+
+    @Test func aNewMeasuredClauseDoesNotBreakAnUnfinishedDose() {
+        let start = "Juniper Tea\n1 cup black tea\n"
+        let card = start + "3 ml apple juice"
+        let split = [card, "I like 2 tsp", "honey with 12 ml milk."].enumerated().map {
+            SocialEvidence(kind: .speech, position: $0.offset * 3, text: $0.element)
+        }
+        let phrases = SocialPostEvidence(caption: "", media: split, cues: [])
+        #expect(phrases.blocks.map(\.text) == [card, "I like 2 tsp honey with 12 ml milk."])
+        for (left, right) in [("7.5 ml", "ginger syrup"), ("two teaspoons of", "brown sugar"),
+                              ("2 ml plum", "juice and 1 tsp honey."), ("1 tsp honey and", "30 ml water."),
+                              ("1 tbsp", "my homemade syrup and 20 ml oat milk."),
+                              ("8 ml", "ginger syrup over 40 ml milk.")] {
+            let pair = [start + left, right].enumerated().map {
+                SocialEvidence(kind: .speech, position: $0.offset * 3, text: $0.element)
+            }
+            let post = SocialPostEvidence(caption: "", media: pair, cues: pair)
+            #expect(post.blocks.map(\.text) == Array(repeating: start + left + " " + right, count: 2))
+            #expect(post.blocks.map(\.channel) == [.timed, .spoken])
+        }
+    }
+
+    @Test func aBareUnitCannotAbsorbTheNextDoseDuringRecipeAssembly() throws {
+        let title = "Orchard Tea"
+        let words = [title + "\n120 ml green tea\n2 shots", "I like 1 tsp honey with 18 ml oat milk.", "Stir over ice."]
+        for channel in [SocialEvidence.Channel.spoken, .timed] {
+            let track = words.enumerated().map {
+                SocialEvidence(kind: .speech, position: $0.offset * 2, text: $0.element, channel: channel)
+            }
+            let found = SocialReader.read(source: source, caption: title, supplemental: track)
+            let drink = try #require(found.recipes.first?.drink)
+            #expect(drink.items.contains { $0.name == "honey" && $0.amount == 1 && $0.unit == "tsp" })
+            #expect(drink.items.contains { $0.name == "oat milk" && $0.amount == 18 && $0.unit == "ml" })
+        }
+    }
+
     @Test func countedFoodsKeepThePrintedUnitAndASingleTitleAcrossCaptionsAndCards() throws {
         let examples = [
             ("Agua de limón", "110 ml de agua", "2 rodajas de lima", "4 cubos de hielo", "Mezcla todo."),
@@ -497,6 +558,31 @@ struct SocialEvidenceTests {
         #expect(draft.drink.items.contains { $0.name == "green tea" && $0.amount == nil })
         #expect(!draft.isCompleteForSocialSave)
     }
+
+    @Test func anUnmeasuredIngredientBetweenDosesSurvivesDifferentSpeechBreaks() throws {
+        let prefix = "1 cup peach puree"
+        let tail = "some green tea and 120 ml oat milk."
+        for lines in [[prefix + " and " + tail], [prefix + ",", tail], [prefix, tail]] {
+            let text = ["Peach smoothie"] + lines + ["I blend until smooth."]
+            let spoken = text.enumerated().map { SocialEvidence(kind: .speech, position: 5 * $0.offset, text: $0.element) }
+            let result = SocialReader.read(source: source, caption: "", supplemental: spoken)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.compactMap(\.amount) == [1, 120])
+            #expect(draft.drink.items.filter { $0.amount == nil }.map(\.name) == ["green tea"])
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func anInformalAsideIsNotAnIngredientOrASecondDose() throws {
+        for aside in ["some milk", "some commentary about tea", "some thoughts on honey"] {
+            let text = ["Peach latte", "1 shot espresso, 120 ml milk and " + aside + ".", "Mix well."]
+            let spoken = text.enumerated().map { SocialEvidence(kind: .speech, position: 5 * $0.offset, text: $0.element) }
+            let found = SocialReader.read(source: source, caption: "New drink", supplemental: spoken)
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.items.map(\.name) == ["espresso", "milk"])
+        }
+    }
+
     static let spice = """
     Gingerbread Iced Latte
     Double espresso
@@ -744,6 +830,83 @@ struct SocialEvidenceTests {
         })
         #expect(queries == ["Edie’s, Portland", "Edie’s Coffee, Portland"])
         #expect(result.choices == [branch] && result.chosen == nil)
+    }
+
+    private func directoryCafe(_ id: String, _ town: String?, _ district: String? = nil) -> SocialMapPlace {
+        let address = ["7 Maze St", district, town].compactMap { $0 }.joined(separator: ", ")
+        return .init(id: id, name: "Copper Dune Coffee", address: address, latitude: 37, longitude: -115,
+                     coffeeCategory: true, locality: town, district: district)
+    }
+
+    @Test func aVerifiedTownRemovesOnlyUnrelatedNamesakesFromTheReview() throws {
+        let local = directoryCafe("near", "Saint Ember")
+        let away = directoryCafe("away", "Maple Bend")
+        var clue = SocialCafe(name: local.name, city: "St. Ember")
+        clue.requiresLocationConfirmation = true
+        for hits in [[away, local, local], [local, away]] {
+            clue.resolve(hits)
+            #expect(clue.choices == [local])
+            #expect(clue.chosen == nil && clue.taggedMatch == nil && !clue.confirmedManually)
+        }
+        // A deliberate search and selection can correct the post's town.
+        clue.choose(away)
+        let saved = try JSONDecoder().decode(SocialCafe.self, from: JSONEncoder().encode(clue))
+        #expect(saved.confirmedManually && saved.chosen == away)
+    }
+
+    @Test func aPostalTownOrAMissingCityStillLeavesRoomForReview() {
+        let store = directoryCafe("near", "Elm Isle", "West End")
+        let second = directoryCafe("east", "Elm Isle", "East End")
+        let metro = directoryCafe("metro", "Lakeview", "Elm Isle")
+        let suburb = directoryCafe("suburb", "West End")
+        let unclear = directoryCafe("partial", nil)
+        var district = directoryCafe("district", "Hill Ridge")
+        district.address = "9 Maze St, 21101 West End, Hill Ridge"
+        var away = directoryCafe("away", "Another Town")
+        away.address = "12 Elm Isle St, Another Town"
+        var clue = SocialCafe(name: store.name, city: "Elm Isle", area: "West End")
+        clue.requiresLocationConfirmation = true
+        clue.resolve([metro, second, suburb, away, store, unclear, district])
+        #expect(clue.choices == [store, second, metro, suburb, unclear, district])
+        #expect(clue.chosen == nil)
+        clue.resolve([away, unclear])
+        #expect(clue.choices == [away, unclear])
+        clue.city = ""
+        clue.resolve([away, store])
+        #expect(clue.choices == [away, store] && clue.chosen == nil)
+    }
+
+    @Test func anIncompleteOrUnrelatedLocalListingCannotSuppressAnExactName() {
+        let away = directoryCafe("away", "Hawthorn Downs")
+        let local = directoryCafe("near", "Clay Basin", "Copper Row")
+        var clue = SocialCafe(name: local.name, city: "Clay Basin", area: "Copper Row")
+        var incomplete = local
+        incomplete.locality = nil
+        var fuzzy = local
+        fuzzy.name += " on Maze"
+        var another = local
+        another.coffeeCategory = false
+        for weak in [fuzzy, incomplete, another, directoryCafe("other", "Clay Basin", "Garden Side")] {
+            clue.resolve([away, weak])
+            #expect(clue.choices.contains(away))
+        }
+        // Both places have the same two geographical clues in different roles.
+        let reversed = directoryCafe("reversed", "Copper Row", "Clay Basin")
+        clue.resolve([reversed, away, local])
+        #expect(clue.choices == [local, reversed] && clue.chosen == nil)
+    }
+
+    @Test func anExactTaggedStreetAndDistrictCanCrossAPostalBoundaryButStillNeedConfirmation() {
+        let shop = directoryCafe("main", "Elm Vale", "Hill Lane")
+        let postal = directoryCafe("postal", "Oak Hollow", "Hill Lane")
+        let other = directoryCafe("another", "Sand Island")
+        var clue = SocialCafe(name: shop.name, city: "Elm Vale", area: "Hill Lane")
+        clue.tag = .init(street: "7 Maze Street", district: clue.area, alternateName: nil)
+        clue.resolve([postal, other, shop])
+        #expect(clue.choices == [shop, postal])
+        #expect(clue.taggedMatch == nil && clue.chosen == nil)
+        clue.resolve([postal])
+        #expect(clue.taggedMatch == postal && clue.chosen == nil)
     }
 
     @Test func keepAnExactVenueForReviewWithoutOfferingASimilarNameInAnotherCity() {

@@ -283,7 +283,7 @@ enum RecipeReader {
             }.filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("@") }
     }
 
-    static func read(_ input: String, source: String = "") -> RecipeImport {
+    static func read(_ input: String, source: String = "", recognizesStep: (String) -> Bool = { _ in false }) -> RecipeImport {
         let text = String(input.prefix(limit))
         let detectedURL = text.recipeGroups(#"(https://[^\s<>]+)"#).first
         var result = RecipeImport()
@@ -324,14 +324,18 @@ enum RecipeReader {
             // An unpunctuated instruction can end in a batch name such as "cold foam".
             let action = line.recipeContains(#"^(?:\d+[\).]\s|step\s*\d|stir|add|steep|combine|mix|pour|whisk|heat|let|simmer|boil|blend|froth|grind|brew|serve|fill|strain|chill|shake|top|pull|dissolve|place|cool|warm|muddle|steam|bring|remove|scoop|drizzle|garnish|(?:(?:then|next|now)\s+)?finish\s+with(?=\s+\S))\b"#)
             let index = sections.count - 1
-            if !action, !explicitIngredients || line.hasSuffix(":") || line.lowercased().hasPrefix("for "),
+            // A source may supply a more specific cooking vocabulary.
+            // A method cannot name a batch or a new ingredient just
+            // because the object of the action is a syrup or sauce.
+            let direction = action || (!explicitIngredients && !sections[index].name.isEmpty && recognizesStep(line))
+            if !direction, !explicitIngredients || line.hasSuffix(":") || line.lowercased().hasPrefix("for "),
                partHeader, sections[index].hasDetails, line.hasSuffix(":") || line != clean || method {
                 sections.append(RecipePart(name: clean.replacingOccurrences(of: "(?i) recipe$", with: "", options: .regularExpression)))
                 method = false; explicitIngredients = true
             } else if sections.count > 1, line.hasSuffix(":"), clean.ingredientKey == sections[0].name.ingredientKey || clean.recipeContains(#"\b(latte|drink|tea|assembly)$"#) {
                 sections.append(RecipePart(name: sections[0].name))
                 method = false; explicitIngredients = true
-            } else if action || method {
+            } else if direction || method {
                 method = true; explicitIngredients = false
                 let step = line.replacingOccurrences(of: #"(?i)^(?:step\s*)?\d+[.):]\s*"#, with: "", options: .regularExpression)
                 if !step.isEmpty { sections[index].steps.append(step) }

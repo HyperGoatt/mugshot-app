@@ -41,6 +41,19 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57),
+check a drink with a written method against a continuous list
+under the same name. Verify a shared measure and the role of any
+additional ingredient. An extra row requires review. Preserve
+qualified units, such as a level spoonful, and leave estimates
+as text. An introductory card and an adjacent measured serving
+can describe the drink separately from the batch that follows.
+Do not borrow a batch amount or method to finish a serving.
+Keep a spoken ingredient without an amount even when one subtitle
+contains both measured and unmeasured additions. If a creator changes
+an amount, keep the original and show the disagreement for review.
+If someone has begun editing, keep the open recipe intact.
+
 In [build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56),
 an ingredient in a compact list can have an unstated amount, a
 range or a kitchen measure such as a pinch. Preserve the text of
