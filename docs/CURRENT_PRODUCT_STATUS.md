@@ -18,6 +18,12 @@ two selected cafes, a drink, its linked mix and a separate syrup. A failed
 read can leave the original link for another attempt. The direct route is
 off by default and excluded from distribution.
 
+[Build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58)
+can find another coffee stop when the creator names it in a visit,
+a sign or a description. A clear town can help find the branch.
+An address can still need review. A measurement that disagrees
+with the drink or appears only in a direction can also require review.
+
 [Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57)
 checks the town before presenting competing cafe addresses.
 A separate card can supply a missing ingredient or describe a

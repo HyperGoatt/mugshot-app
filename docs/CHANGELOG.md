@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-26
 ---
 
+## 2026-12-26 — Keep cafe visits and drink amounts in context
+
+- [Build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58)
+  checks for named coffee stops in captions, image descriptions,
+  signs and speech. Separate the towns on a trip. Hold back a
+  lookup when the destination is unclear. Keep the first retry
+  after losing a connection to the video.
+- Keep the stated kitchen unit in more languages. Review a changed
+  amount, an extra measure in a direction or an unclear recipe for a
+  homemade ingredient. Keep numbered instructions separate.
+- This is a private development update.
+
 ## 2026-12-26 — Compare the caption with the rest of the post
 
 - [Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57)

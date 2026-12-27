@@ -207,13 +207,28 @@ enum SocialRecipeDrafts {
     /// The numbered and explicitly formatted caption readers own their
     /// ingredient lists. Check supplemental doses against those exact lists
     /// without letting later scenes add, rename or replace a portion.
-    static func flagConflicts(in draft: inout RecipeImport, evidence: [SocialEvidence]) {
-        guard !evidence.isEmpty, evidence.count <= SocialEvidence.blockLimit,
+    static func flagConflicts(in draft: inout RecipeImport, evidence: [SocialEvidence], checkingCaption: String? = nil) {
+        guard !evidence.isEmpty || checkingCaption?.isEmpty == false, evidence.count <= SocialEvidence.blockLimit,
               evidence.reduce(0, { $0 + $1.text.utf8.count }) <= RecipeReader.limit else { return }
         if retractsMeasurement("", evidence) { draft.warn(correctionWarning) }
         var comparison = Observations()
         comparison.part.name = draft.drink.name
         comparison.part.items = draft.drink.items + draft.selected.flatMap(\.items)
+        let modifier = #"(?i)\b((?:i|we|you)\h+)(?:(?:[a-z]{2,20}ly|always|often|also|sometimes|just)\h+){1,2}"#
+        // A complete-looking caption can lose an entire line before
+        // the last pass. Compare only the modified or nested measures,
+        // leaving written alternatives and the serving's method intact.
+        if let caption = checkingCaption, !caption.isEmpty, caption.utf8.count <= 8192,
+           caption.recipeContains(modifier) || caption.recipeContains(#"\b(?:from|of)\b"#) {
+            for line in rows(caption) where line.recipeContains(number) {
+                // Alignment can place a trailing equivalent from one
+                // bullet beside the next bullet's kitchen measure.
+                guard caption.contains(line) else { continue }
+                let plain = line.replacingOccurrences(of: modifier, with: "$1", options: .regularExpression)
+                if plain != line { comparison.read(plain, comparingOnly: true) }
+                if missingNestedDose(plain, in: comparison.part.items) { comparison.unlistedMeasure = true }
+            }
+        }
         func labelKey(_ text: String) -> String {
             text.placeWords.replacingOccurrences(of: #"^(?:our|my|the) "#, with: "", options: .regularExpression)
         }
@@ -237,8 +252,16 @@ enum SocialRecipeDrafts {
                 }
             }
             comparison.read(block.text, comparingOnly: true)
+            // A speaker can put a frequency word between the subject
+            // and a kitchen instruction. Compare the plain clause as
+            // well. Neither reading may add an ingredient or a step.
+            if checkingCaption != nil, block.text.recipeContains(number) {
+                let plain = block.text.replacingOccurrences(of: modifier, with: "$1", options: .regularExpression)
+                if plain != block.text { comparison.read(plain, comparingOnly: true) }
+            }
         }
         for warning in comparison.conflicts { draft.warn(warning) }
+        if checkingCaption != nil, comparison.unlistedMeasure { draft.warn(unlistedMeasureWarning) }
     }
 
     /// The media reader can find a name *after* an otherwise untitled
@@ -537,6 +560,7 @@ enum SocialRecipeDrafts {
     private struct Observations {
         var part = RecipePart()
         var conflicts: [String] = []
+        var unlistedMeasure = false
         var ambiguous = false
         var stepIndex = [String: Int]()
         var timing = [(start: Int, end: Int, ordered: Bool)]()
@@ -816,6 +840,10 @@ enum SocialRecipeDrafts {
                 if !comparingOnly, !revision, !part.name.isEmpty, hasIngredients || !portions.isEmpty {
                     unmeasured += loose
                 }
+                if comparingOnly, !unlistedMeasure,
+                   unlinkedMethod(field, in: part.items) || (missingNestedDose(field, in: part.items) && block.contains(line)) {
+                    unlistedMeasure = true
+                }
                 if !comparingOnly, !revision, isAction, portions.contains(where: {
                     $0.amount == nil && $0.unit.recipeContains(doseWord)
                 }) { unresolved = true }
@@ -897,6 +925,9 @@ enum SocialRecipeDrafts {
                 for item in portions {
                     let key = ingredientIdentity(item.name)
                     guard let index = part.items.firstIndex(where: { ingredientIdentity($0.name) == key }) else {
+                        if comparingOnly, !unlistedMeasure, missingDose(item, in: part.items, instruction: isAction) {
+                            unlistedMeasure = true
+                        }
                         if !comparingOnly && !revision { part.items.append(item) }
                         continue
                     }
@@ -3224,6 +3255,61 @@ extension SocialRecipeDrafts {
         }
     }
 
+    private static let unlistedMeasureWarning = "Check the extra amounts in the post against the ingredients."
+
+    /// A shorter name at the same dose may repeat a listed ingredient.
+    /// Another measured ingredient can prevent confirmation, but cannot
+    /// supply a new row or change a complete written recipe.
+    private static func missingDose(_ item: RecipePortion, in listed: [RecipePortion], instruction: Bool) -> Bool {
+        let key = ingredientIdentity(item.name)
+        guard statedMeasure(item), !invalidQuantity(item), !isServingMeasure(.init(name: key)),
+              kitchenIngredient(key) || (instruction && plausibleName(item.name)) else { return false }
+        return !listed.contains { prior in
+            let label = ingredientIdentity(prior.name)
+            return (key.hasSuffix(" " + label) || label.hasSuffix(" " + key)) && doseKey(item) == doseKey(prior)
+        }
+    }
+
+    /// Some rows count the source of the ingredient or describe a
+    /// measured kitchen portion. Compare only against the stated count.
+    /// Juice from two fruits has no implied volume.
+    private static func missingNestedDose(_ field: String, in listed: [RecipePortion]) -> Bool {
+        guard field.count <= 100, field.recipeContains(#"\b(?:from|of)\b"#) else { return false }
+        let line = field.trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
+            .replacingOccurrences(of: "(?i)" + action + #"\h+(?:(?:in|with)\h+)?"#, with: "", options: .regularExpression)
+        let source = line.recipeGroups(#"^(?:the\h+)?([\p{L}]+(?:\h+\p{L}+){0,2})\h+(?:from|of)\h+(.+)$"#)
+        let item: RecipePortion?
+        if source.count == 2, kitchenIngredient(source[0]) || source[0].recipeContains(#"^(?:leaves|pulp)$"#) {
+            item = portion(source[1], standalone: false)
+        } else {
+            let pair = line.recipeGroups(#"^(?:(?:a|an|one)\h+)?("# + measurePattern +
+                                         #")\h+(?!a\h)"# + kitchenDose + #"\h+of\h+(.+)$"#)
+            guard pair.count == 2 else { return false }
+            item = portion(pair[0] + " " + pair[1], standalone: false)
+        }
+        guard let item, item.amount != nil else { return false }
+        return !listed.contains {
+            ingredientIdentity($0.name) == ingredientIdentity(item.name) && doseKey($0) == doseKey(item)
+        }
+    }
+
+    /// Instructions for making a measured ingredient cannot silently
+    /// become the serving method when the preparation is still unlinked.
+    private static func unlinkedMethod(_ line: String, in listed: [RecipePortion]) -> Bool {
+        guard line.recipeContains(preparationType),
+              let match = measureStarts?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              (3...120).contains(match.range.location), let start = Range(match.range, in: line)?.lowerBound
+        else { return false }
+        let lead = String(line[..<start]).recipeTrim
+        let prefix = lead.replacingOccurrences(
+            of: #"(?i)(?:[:,]|\h+(?:with|using|from|by|(?:is |was )?made|needs?|requires?|calls? for)\b).*$"#,
+            with: "", options: .regularExpression)
+        guard prefix != lead || lead.recipeContains(preparationLead) else { return false }
+        let names = Set(listed.filter { $0.componentID == nil }.flatMap(references))
+        guard let heading = Preparation(prefix, written: true, references: names) else { return false }
+        return names.contains(heading.name.placeWords)
+    }
+
     static func checkReadings(in result: inout SocialFindings, evidence: [SocialEvidence], caption: String = "") {
         result.earlierCardItems = nil
         guard !result.recipes.isEmpty else { return }
@@ -3259,6 +3345,7 @@ extension SocialRecipeDrafts {
                 for step in part.steps where step.recipeContains(number) {
                     let field = measurement(step, for: [part.name.ingredientKey]).text
                     let command = isInstruction(field)
+                    if unlinkedMethod(field, in: part.items) { result.recipes[index].warn(preparationWarning) }
                     for item in quantities(field, isAction: command) {
                         check(item, against: part.items, in: &result.recipes[index])
                         // A second measured list can be swallowed by the
@@ -3275,6 +3362,9 @@ extension SocialRecipeDrafts {
                             check(comparison, against: aliases, in: &result.recipes[index])
                             continue
                         }
+                        if missingDose(item, in: part.items, instruction: command) {
+                            result.recipes[index].warn(unlistedMeasureWarning)
+                        }
                         if draft.asComponent || !command || unlisted.contains(index) || references(item).contains(part.name.placeWords) {
                             result.recipes[index].warn(preparationWarning)
                         }
@@ -3284,7 +3374,8 @@ extension SocialRecipeDrafts {
             }
         }
         checkSeparatePreparations(&result.recipes, unlisted: unlisted)
-        guard !evidence.isEmpty, evidence.count <= SocialEvidence.blockLimit,
+        guard !evidence.isEmpty || (result.recipes.count == 1 && !caption.isEmpty),
+              evidence.count <= SocialEvidence.blockLimit,
               evidence.reduce(0, { $0 + $1.text.utf8.count }) <= RecipeReader.limit else { return }
         func heading(_ draft: RecipeImport) -> String {
             let raw = draft.drink.name.socialTitleText
@@ -3320,7 +3411,7 @@ extension SocialRecipeDrafts {
             if result.recipes[0].drink.hasMethod {
                 var earlier: [RecipePortion]?
                 compareServingList(evidence, caption: caption, draft: &result.recipes[0], earlierCard: &earlier)
-                flagConflicts(in: &result.recipes[0], evidence: evidence)
+                flagConflicts(in: &result.recipes[0], evidence: evidence, checkingCaption: caption)
                 if result.draftSource == .narration, result.recipes[0].warnings == before.first {
                     result.earlierCardItems = earlier
                 }

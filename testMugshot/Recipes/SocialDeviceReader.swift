@@ -96,13 +96,21 @@ actor SocialDeviceReader {
         private typealias Response = [SocialMapPlace]?
         private var completed = [Query: Result<Response, Error>]()
         private var waiting = [Query: [CheckedContinuation<Response, Error>]]()
+        private(set) var omittedSupplement = false
 
-        func lookup(_ terms: String, mixedUse: Bool = false, using search: VenueSearch) async throws -> [SocialMapPlace]? {
+        func lookup(_ terms: String, mixedUse: Bool = false, supplement: Bool = false,
+                    using search: VenueSearch) async throws -> [SocialMapPlace]? {
             try Task.checkCancellation()
             let key = Query(terms: terms, mixedUse: mixedUse)
             if let result = completed[key] { return try result.get() }
             if waiting[key] != nil {
                 return try await withCheckedThrowingContinuation { waiting[key, default: []].append($0) }
+            }
+            // Late evidence shares the visit budget. An already checked
+            // name can still use the answer above when the list is full.
+            if supplement, completed.count + waiting.count >= 24 {
+                omittedSupplement = true
+                return nil
             }
             waiting[key] = []
             let result: Result<Response, Error>
@@ -305,7 +313,12 @@ actor SocialDeviceReader {
             // trustworthy, even if no readable supplemental block remains.
             written.incomplete = written.incomplete || other.truncated
             let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
-            if !other.blocks.isEmpty || !rejected.isEmpty {
+            let retryMedia = finalOnly && attempt?.media == .preview && attempt?.waitingForConnection != true &&
+                SocialTicket.isConnectionFailure(error)
+            let captionVisit = other.blocks.isEmpty && rejected.isEmpty && !other.truncated &&
+                !post.missingDescription && !retryMedia && attempt?.checkingConfirmedRecipe != true &&
+                !SocialCafeTag.explicitStores(in: post.caption).isEmpty
+            if !other.blocks.isEmpty || !rejected.isEmpty || captionVisit {
                 var partial = findings(post, source: source, evidence: other.blocks,
                                        allowStreetRefinement: !other.truncated)
                 partial = try await resolveVenues(directory, in: partial, post: post, written: written, observations: other,
@@ -316,7 +329,22 @@ actor SocialDeviceReader {
                     partial.incomplete = true
                     return Reading(findings: partial, stage: .details, rejected: rejected)
                 }
-                if !partial.isEmpty, !useful || !other.audio.isEmpty ||
+                if captionVisit, partial.cafes.contains(where: { candidate in
+                    // Each parse creates fresh IDs. A different identifier
+                    // alone isn't evidence of a new or more specific stop.
+                    !written.cafes.contains { prior in
+                        prior.query.placeWords == candidate.query.placeWords &&
+                        (prior.hasAddressToReview || !candidate.hasAddressToReview)
+                    }
+                }) {
+                    // Don't let a cafe in a caption bypass the confirmed
+                    // drink and interrupted connection retry guards below.
+                    written.cafes = partial.cafes
+                    written.incomplete = true
+                    if written.recipes.isEmpty {
+                        return Reading(findings: written, stage: .details)
+                    }
+                } else if !captionVisit, !partial.isEmpty, !useful || !other.audio.isEmpty ||
                     Self.addsDetails(partial, to: written) {
                     partial.incomplete = true
                     return Reading(findings: partial, stage: .details)
@@ -339,8 +367,7 @@ actor SocialDeviceReader {
             // A failed film must not erase a separate shop or a written
             // ingredient list. Keep the first queued connection retry.
             guard !written.isEmpty, !other.truncated, attempt?.checkingConfirmedRecipe != true else { throw failure }
-            if finalOnly, attempt?.media == .preview, attempt?.waitingForConnection != true,
-               SocialTicket.isConnectionFailure(error) { throw failure }
+            if retryMedia { throw failure }
             rejected.apply(to: &written)
             Self.keepWrittenDetails(&written, caption: post.caption)
             try check()
@@ -571,6 +598,59 @@ actor SocialDeviceReader {
                 if shop.awaitsLookup { findings.incomplete = true }
             }
         }
+        if !rejected.cafes, !observations.truncated, namedPreview == nil, post.taggedCafe == nil {
+            // The recipe reader can join two sentence fragments. A
+            // tour can instead speak a list of complete names.
+            // Preserve their order in the original track.
+            let segments = observations.audio + observations.subtitles
+            let clues = (segments.isEmpty ? extra : extra.filter { $0.kind != .speech } + segments)
+                .sorted { $0.position < $1.position }
+            let (mentioned, omitted) = SocialVenueTimeline.statedStores(post, evidence: offeredDetails(post) + clues,
+                                                                        found: findings, tour: tour)
+            if omitted { findings.incomplete = true }
+            if !mentioned.isEmpty {
+                let needed = mentioned.filter { item in
+                    !item.city.isEmpty && !findings.cafes.contains { place in
+                        item.name.placeWords == place.name.placeWords && (!place.area.isEmpty ||
+                            place.tag != nil || place.chosen != nil || place.differentDistrict != nil)
+                    }
+                }
+                let located = try await stops(directory, needed, owner: owner, inbox: inbox,
+                                              progress: progress, preview: earlyStops)
+                if await directory.omittedSupplement { findings.incomplete = true }
+                try check()
+                for (offset, item) in mentioned.enumerated() {
+                    let match: SocialCafe
+                    if item.city.isEmpty {
+                        match = item.clue
+                    } else {
+                        guard let place = located.first(where: { $0.name.placeWords == item.name.placeWords &&
+                            $0.city.townKey == item.city.townKey }), !place.choices.isEmpty else { continue }
+                        match = place
+                    }
+                    if let index = findings.cafes.firstIndex(where: {
+                        $0.name.placeWords == match.name.placeWords &&
+                        ($0.city.isEmpty || $0.city.townKey == match.city.townKey)
+                    }) {
+                        let old = findings.cafes[index]
+                        guard old.tag == nil, old.area.isEmpty, old.chosen == nil, old.differentDistrict == nil else { continue }
+                        var updated = match
+                        updated.tip = old.tip
+                        findings.cafes[index] = updated
+                    } else if findings.cafes.count < 24 {
+                        // A later stop may have arrived in the fast pass.
+                        // Fit this one in its original place, without
+                        // disturbing the order of the existing stops.
+                        let following = mentioned.dropFirst(offset + 1)
+                        let next = findings.cafes.firstIndex { shop in
+                            following.contains { $0.name.placeWords == shop.name.placeWords &&
+                                $0.city.townKey == shop.city.townKey }
+                        } ?? findings.cafes.endIndex
+                        findings.cafes.insert(match, at: next)
+                    } else { findings.incomplete = true }
+                }
+            }
+        }
         if !rejected.cafes, !findings.cafes.isEmpty,
            let tagged = post.taggedCafe, !findings.cafes.contains(where: { $0.name.placeWords == tagged.name.placeWords }),
            SocialVenueTimeline.mentions(tagged, in: extra) {
@@ -625,7 +705,8 @@ actor SocialDeviceReader {
                         guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
                         var places: [SocialMapPlace]?
                         if !item.city.isEmpty, let terms = item.clue.directoryQuery {
-                            places = try await directory.lookup(terms, mixedUse: item.mixedUse, using: search)
+                            places = try await directory.lookup(terms, mixedUse: item.mixedUse,
+                                                                 supplement: item.requiresCity, using: search)
                         }
                         if item.canSearchCategory, places?.isEmpty != false {
                             try Task.checkCancellation()
@@ -776,7 +857,7 @@ actor SocialDeviceReader {
         var found = findings(post, source: source, evidence: evidence, supporting: descriptions,
                              allowStreetRefinement: completePages)
         rejected.apply(to: &found)
-        if !rejected.cafes && !details.isEmpty {
+        if !rejected.cafes && (!details.isEmpty || !SocialCafeTag.explicitStores(in: post.caption).isEmpty) {
             // A photo sequence may be a tour or have both a drink and a
             // shop. Preserve card boundaries. A page number is never shown
             // as a time or represented as a decoded video frame.

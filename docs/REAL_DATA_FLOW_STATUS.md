@@ -49,6 +49,19 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58),
+the final pass can also send a named coffee business and town
+from a visit, photo, subtitle or transcript to Apple Maps.
+Withhold that search for ambiguous towns, conflicting destinations,
+private locations and identifiable customer or credit fields.
+These are local checks and can misread an ambiguous label. An
+explicit mention without a town can remain in private review.
+Each read reuses identical searches. It skips supplementary
+searches once 24 distinct requests have started. Skipped results
+can make the reading incomplete. A written visit alone preserves
+the first retry for an interrupted movie. Extra checks on amounts
+stay on the device. The queue format and backend stay the same.
+
 In [build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57),
 the same on-device process checks whether a supplemental list
 belongs to the drink in the caption. Only the minimized draft

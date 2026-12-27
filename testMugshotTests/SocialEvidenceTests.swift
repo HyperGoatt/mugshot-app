@@ -324,6 +324,100 @@ struct SocialEvidenceTests {
         }
     }
 
+    @Test func aRecognizedMethodDoesNotHideUnitsInsideTheIngredientName() throws {
+        let cases = [
+            ("Latte au miel", "120 ml de lait", "2 doses de noisette", "3 grammes de cacao",
+             "Mélangez. Servez.", ["lait", "noisette", "cacao"], ["ml", "doses", "grammes"]),
+            ("Latte de lima", "120 ml de leche", "2 gotas de limón", "3 rodajas de lima",
+             "Mezcla y sirve.", ["leche", "limón", "lima"], ["ml", "gotas", "rodajas"]),
+            ("Latte al miele", "120 ml di latte", "2 cucchiaini di miele", "3 grammi di cacao",
+             "Mescolate e servite.", ["latte", "miele", "cacao"], ["ml", "cucchiaini", "grammi"]),
+            ("Latte de manga", "120 ml de leite", "2 xícaras de manga", "3 colheres de sopa de mel",
+             "Bata tudo. Sirva com gelo.", ["leite", "manga", "mel"], ["ml", "xícaras", "colheres de sopa"])
+        ]
+        for (title, first, second, third, method, names, units) in cases {
+            let text = [title, first, second, third].joined(separator: "\n")
+            let found = SocialReader.read(source: source, caption: text + "\n" + method)
+            let draft = try #require(found.recipes.first)
+            #expect(draft.drink.items.map(\.amount) == [120, 2, 3])
+            #expect(draft.drink.items.map(\.unit) == units)
+            #expect(draft.drink.items.map(\.name) == names)
+            #expect(draft.drink.steps.joined(separator: " ") == method)
+            let ticket = SocialTicket(owner: "guest", source: source, findings: found)
+            #expect(!draft.isCompleteForSocialSave && !draft.warnings.isEmpty)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+        }
+    }
+
+    @Test func localUnitsRetainTheExactFractionWithoutAFormattingRoundTrip() throws {
+        for amount in ["⅓", "1/3"] {
+            let text = "Latte aux épices\n120 ml de lait\n\(amount) tasse de cacao\nMélangez."
+            let draft = try #require(SocialReader.read(source: source, caption: text).recipes.first)
+            let cacao = try #require(draft.drink.items.last)
+            #expect(cacao.unit == "tasse" && cacao.name == "cacao" && cacao.amount == 1.0 / 3)
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func separatingAUnitCannotDropAnotherIngredientOrAPartialRow() {
+        for row in ["2 doses de miel et cannelle", "2 doses de miel\nglaçons", "2 tasses en bois"] {
+            let text = "Latte au miel\n120 ml de lait\n" + row + "\nMélangez."
+            let draft = RecipeImport(source: source, drink: RecipePart(
+                name: "Latte au miel",
+                items: [RecipePortion.parse("120 ml de lait")] +
+                    row.components(separatedBy: "\n").map(RecipePortion.parse),
+                steps: ["Mélangez."]))
+            var findings = SocialFindings(recipes: [draft])
+            SocialMeasuredRecipe.refine(&findings, source: source, caption: text, evidence: [])
+            #expect(findings.recipes.first == draft)
+        }
+    }
+
+    @Test func aLocalizedDoseDisputeSurvivesEvenWhenOnlyOneMeasureWasParsedInitially() throws {
+        for (first, second) in [("2 gotas", "5 g"), ("3 gotas", "7 ml"), ("4 rodajas", "9 g")] {
+            let title = "Latte de lima"
+            let text = "\(title)\n130 ml de leche\n\(first) de limón + \(second) limón\nMezcla y sirve."
+            let findings = SocialReader.read(source: source, caption: text)
+            let draft = try #require(findings.recipes.first)
+            #expect(draft.warnings.contains { $0.contains(first) && $0.contains(second) })
+            let ticket = SocialTicket(owner: "guest", source: source, findings: findings)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+            #expect(!draft.isCompleteForSocialSave)
+        }
+    }
+
+    @Test func aLocalizedDisputeRequiresTheSameTitleIngredientAndQuantity() {
+        let text = "Latte de lima\n130 ml de leche\n2 gotas de limón + 5 g limón\nMezcla y sirve."
+        for (title, second) in [("Latte de coco", "5 g limón"), ("Latte de lima", "5 g miel"),
+                                ("Latte de lima", "8 g limón"), ("Latte de lima", "5 ml limón")] {
+            let draft = RecipeImport(source: source, drink: RecipePart(name: title,
+                items: ["130 ml leche", second].map(RecipePortion.parse), steps: ["Mezcla y sirve."]))
+            var findings = SocialFindings(recipes: [draft], draftSource: .narration)
+            let before = findings
+            SocialMeasuredRecipe.refine(&findings, source: source, caption: text, evidence: [])
+            #expect(findings == before)
+        }
+    }
+
+    @Test func anUnrecognizedUnitCannotTurnAnAmbiguousScaleIntoADecimal() throws {
+        for amount in ["1,000", "2.500", "0,625"] {
+            let text = "Latte de lima\n130 ml de leche\n\(amount) gotas de limón\nMezcla y sirve."
+            let findings = SocialReader.read(source: source, caption: text)
+            let draft = try #require(findings.recipes.first)
+            let lemon = try #require(draft.drink.items.last)
+            #expect(lemon.name == "limón")
+            if amount == "0,625" {
+                #expect(lemon.amount == 0.625 && lemon.unit == "gotas")
+            } else {
+                #expect(lemon.amount == nil && lemon.quantity == amount + " gotas")
+                #expect(draft.warnings.contains(SocialRecipeDrafts.separatorWarning))
+            }
+            let ticket = SocialTicket(owner: "guest", source: source, findings: findings)
+            #expect(!draft.isCompleteForSocialSave)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+        }
+    }
+
     @Test func aTranslatedInstructionCannotChangeTheScaleOfAnAmbiguousMeasurement() throws {
         for amount in ["1,000", "2.500", "0,625"] {
             let text = "Thé glacé\nMélangez \(amount) ml de lait avec 10 g de thé. Servez froid."
@@ -1637,6 +1731,47 @@ struct SocialEvidenceTests {
             return []
         }
         #expect(sent == ["Room 52 Coffee, District 8, Midway"])
+    }
+
+    @Test func explicitShopSpansKeepOriginalOffsetsAndLocalBoundaries() {
+        let text = "🍂 #1. Maple Finch Coffee Roasters, Harbor City • 2) Cafe Lune d’Or — Riverside\n" +
+            "We paused at Velvet Pine Cafe and then at North & Ash Coffee Bar, both in Clarkvale."
+        let stores = SocialCafeTag.explicitStores(in: text)
+        let expected = ["Maple Finch Coffee Roasters", "Cafe Lune d’Or", "Velvet Pine Cafe", "North & Ash Coffee Bar"]
+        #expect(stores.map { $0.name } == expected)
+        #expect(stores.map { String(text[$0.span]) } == expected)
+
+        let slide = "📍 1. Rain Lily\nCOFFEE\n2. CafE\u{301}\nOrchid Hill\n3. Stage Light Roasters"
+        let labels = SocialCafeTag.explicitStores(in: slide)
+        #expect(labels.map { $0.name } == ["Rain Lily COFFEE", "CafE Orchid Hill", "Stage Light Roasters"])
+        #expect(labels.map { String(slide[$0.span]) } == ["Rain Lily\nCOFFEE", "CafE\u{301}\nOrchid Hill", "Stage Light Roasters"])
+    }
+
+    @Test func explicitShopSpansAcceptSpokenStopsAndExcludeNonVenues() {
+        let speech = "we stopped at brass fawn coffee in hilltop. then we visited cafe quartz by the station."
+        #expect(SocialCafeTag.explicitStores(in: speech).map { $0.name } == ["brass fawn coffee", "cafe quartz"])
+        for lead in ["my next stop was", "we also stopped at", "the first cafe we tried was",
+                     "our first stop for espresso was", "cold brew at", "try the espresso at"] {
+            for shop in ["paper birch roasters", "Cafe Juniper"] {
+                let post = "\(lead) \(shop)."
+                #expect(SocialCafeTag.explicitStores(in: post).map { String(post[$0.span]) } == [shop])
+            }
+        }
+        let street = "📍Blue Finch Coffee, 32 Forest Ave"
+        #expect(SocialCafeTag.explicitStores(in: street).map { $0.name } == ["Blue Finch Coffee"])
+        for text in [
+            "I never went to Brass Fawn Coffee.", "We skipped Cafe Quartz.", "I met my friend called Brass Fawn Coffee.",
+            "Rain Lily Coffee beans are on sale.", "Paid partnership with Cafe Quartz.", "Order Brown Sugar Coffee.",
+            "Try Vanilla Oat Coffee in a glass.", "Best Local Coffee Shop", "My favorite coffee in Hilltop",
+            "Our home address is 21 Birch St. Visit Rain Lily Coffee.", "Do not share my location. Cafe Quartz.",
+            "Email team@Quartz.Coffee", "Visit @Beryl Coffee", "Visit #Beryl Coffee", "Rain Lily\n\nCoffee",
+            "I ordered a bag of Bright Leaf Roasters.", "We went to the cafe in Hilltop.",
+            "My partner is named Cafe Juniper.", "I didn't make it to Bright Leaf Roasters.",
+            "I made a drink called Paper Birch Coffee.", "Paper Birch Coffee, 2 teaspoons",
+            "Get 20% off at Cafe Quartz.", "Visit @Rain Lily Coffee.", "Late lunch in Rain Lily\nCOFFEE"
+        ] {
+            #expect(SocialCafeTag.explicitStores(in: text).isEmpty, "\(text)")
+        }
     }
 }
 #endif

@@ -328,6 +328,50 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking visits and amounts in build 58
+
+**Coffee stops.** On the final read, look for a named coffee business
+in the creator's description, accessibility text, a sign, a slide,
+subtitles or speech. A clear destination for the whole tour can
+apply to several stops. A town attached to one shop does not
+establish the location of the others. A change of town can end
+the earlier context. Preserve the order of stops and any earlier
+address choice. A tag or earlier verified match takes priority.
+
+A supplementary search needs a town, a business name and a
+corresponding local coffee listing to suggest an address. A clear
+visit without a town can leave the name in private review. Check
+for conflicting places, requests to leave a place out, credit lines
+and receipt fields before a lookup. Reuse a previous search in
+that read and bound additional searches. Keep the first retry
+for an interrupted video even when the caption supplies a name.
+
+**Drinks.** When a direction includes a measure missing from the
+recipe, check for a changed amount, a separate preparation or an
+extra ingredient before offering confirmation. Retain the written
+ingredient when the evidence conflicts. An alternate amount on a
+bullet should stay with its own ingredient. Several common units
+and ingredient phrases in French, Italian, Portuguese and Spanish
+can now stay together. Review ambiguous decimal separators.
+
+**Limits of the checks.** The iOS Simulator run passed 951 tests in
+21 suites. In 324 simulated visits containing 510
+expected stops, the reader returned 468 correct directory matches.
+It also offered 18 additional names without addresses. There were
+no automatic selections. Of 448 separate simulated checks for
+unwanted searches, two still sent a search to the test directory.
+The same ambiguous city label appeared on both platforms.
+
+On 33 rendered recipe cards, local recognition and parsing matched
+134 of 138 expected measurements. Four were missing and three
+unexpected ones appeared. On a separate, independently graded
+set, 20 of 30 relevant posts yielded a useful result and six met
+all the requirements. One of six unrelated controls still produced
+a suggestion. One recipe offered confirmation with a missing
+measurement. Review results against the original before saving.
+These are development checks with simulated posts. They do not
+establish live coverage, device acceptance or distribution approval.
+
 ### Reconciling a caption and its media in build 57
 
 The direct reader still runs on the device in the private pilot.

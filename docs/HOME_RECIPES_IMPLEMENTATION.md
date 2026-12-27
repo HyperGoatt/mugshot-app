@@ -41,6 +41,15 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58),
+keep more units with the ingredient in French, Italian, Portuguese
+and Spanish, including drops and spoonfuls. Preserve an ambiguous number
+as written and ask for review. Keep each numbered instruction with
+its own line when checking alternate measurements. A conflicting
+quantity, an extra dose in a direction or an unlinked method for a
+homemade ingredient can stop quick confirmation. Verify that the dose
+belongs in the drink before adding a row. Avoid changing an open edit.
+
 In [build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57),
 check a drink with a written method against a continuous list
 under the same name. Verify a shared measure and the role of any

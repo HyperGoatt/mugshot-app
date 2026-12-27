@@ -4246,3 +4246,111 @@ extension SocialRecipeDraftTests {
     }
 }
 #endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func anUnlistedMeasuredAdditionCannotClearACompleteWrittenServing() throws {
+        let caption = "Citrus chai\n110 ml black tea\n65 ml oat milk\nStir and serve."
+        let source = "https://www.instagram.com/reel/QuietMorning/"
+        func check(_ kind: SocialEvidence.Kind, _ text: String) -> SocialTicket {
+            let result = SocialReader.read(source: source, caption: caption,
+                                           supplemental: [.init(kind: kind, position: 1, text: text)])
+            return SocialTicket(owner: "guest", source: source, findings: result)
+        }
+        for kind in [SocialEvidence.Kind.frame, .speech, .slide] {
+            for extra in ["Add 12 ml orange syrup.", "Stir in two teaspoons of honey.", "6 g cinnamon",
+                          "I used 4 ml fruit syrup in my drink today.", "6 g cinnamon (optional)",
+                          "I usually add 13 ml orange syrup.", "We always finish with 8 g cocoa."] {
+                var ticket = check(kind, extra)
+                let draft = try #require(ticket.findings.recipes.first)
+                #expect(draft.drink.items.map(\.amount) == [110, 65])
+                #expect(draft.drink.steps == ["Stir and serve."])
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(kind) \(extra)")
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+            for same in ["Add 110 ml tea.", "65 milliliters oat milk", "Stir for 12 seconds.",
+                         "I used 65 ml oat milk in my drink today.", "I usually add 65 ml oat milk.",
+                         "We always buy a 300 ml shaker.", "I also whisk for 25 seconds.",
+                         "Use a 300 ml mug.", "Nutrition facts\n6 g protein"] {
+                let ticket = check(kind, same)
+                let draft = try #require(ticket.findings.recipes.first)
+                #expect(draft.isCompleteForSocialSave || ticket.draftForConfirmation != nil ||
+                        ticket.captionForConfirmation != nil, "\(kind) \(same)")
+            }
+        }
+    }
+
+    @Test func measuredDirectionsForAnUnlinkedPreparationRequireReview() throws {
+        let caption = "Citrus chai\n110 ml black tea\n65 ml oat milk\n12 ml orange syrup\nStir and serve."
+        let method = "Make the orange syrup with 32 g sugar and 48 ml water. Simmer until clear."
+        let inline = SocialReader.read(source: short, caption: caption + "\n" + method)
+        let voice = SocialReader.read(source: short, caption: caption, supplemental: [
+            .init(kind: .speech, position: 2, text: method)
+        ])
+        let card = SocialReader.read(source: short, caption: caption, supplemental: [
+            .init(kind: .frame, position: 1, text: "To make the orange syrup, use 42 g sugar and 80 ml water.")
+        ])
+        let image = read("", slides: ["Citrus chai\n110 ml black tea\n65 ml oat milk\nAdd 12 ml orange syrup."])
+        for result in [inline, voice, card, image] {
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.prefix(2).map(\.amount) == [110, 65])
+            #expect(draft.selected.isEmpty)
+            #expect(!draft.isCompleteForSocialSave)
+            var ticket = SocialTicket(owner: "guest", source: draft.source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+}
+#endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func aCountBehindAnIngredientAndAMeasureBeforeAKitchenPortionStillMatter() throws {
+        let caption = "Market tea\n100 ml black tea\n14 g honey\nStir to dissolve."
+        for text in ["Juice of two limes.", "Seeds from three vanilla pods.", "A 9 ml splash of milk.",
+                     "One 6 g spoonful of jam."] {
+            let result = SocialReader.read(source: short, caption: caption, supplemental: [
+                .init(kind: .speech, position: 1, text: text)
+            ])
+            var ticket = SocialTicket(owner: "guest", source: short, findings: result)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.map(\.amount) == [100, 14])
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(text)")
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty)
+        }
+        for text in ["A 14 g drizzle of honey.", "A 200 ml mug of tea.", "A 100 g bag of coffee"] {
+            let result = SocialReader.read(source: short, caption: caption, supplemental: [
+                .init(kind: .frame, position: 1, text: text)
+            ])
+            let ticket = SocialTicket(owner: "guest", source: short, findings: result)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.isCompleteForSocialSave || ticket.draftForConfirmation != nil ||
+                    ticket.captionForConfirmation != nil, "\(text)")
+        }
+    }
+}
+#endif
+
+#if DEBUG
+extension SocialRecipeDraftTests {
+    @Test func aDiscardedCaptionClauseCannotAuthorizeAPartialDrink() throws {
+        let base = "Quiet chai\n90 ml black tea\n35 ml soy milk\nStir and serve."
+        for phrase in ["I usually add 8 ml orange syrup.", "Juice of two lemons.",
+                       "Add the juice of two limes.", "A 3 ml splash of cream."] {
+            let result = SocialReader.read(source: short, caption: base + "\n" + phrase)
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.items.map(\.amount) == [90, 35])
+            var ticket = SocialTicket(owner: "guest", source: short, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil, "\(phrase)")
+            ticket.confirm(.whenReady)
+            #expect(ticket.readyIDs(automatic: true).isEmpty, "\(phrase)")
+        }
+    }
+}
+#endif

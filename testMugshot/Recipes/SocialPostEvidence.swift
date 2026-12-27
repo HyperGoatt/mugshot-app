@@ -238,7 +238,7 @@ enum SocialMeasuredRecipe {
         var items = [RecipePortion]()
         var steps = [String]()
         var seen = Set<String>()
-        var warnings = [String]()
+        var disputes = [(RecipePortion, RecipePortion)]()
         let lines = text.split(whereSeparator: \.isNewline)
         guard lines.count <= 512 else { return }
         for raw in lines {
@@ -254,7 +254,7 @@ enum SocialMeasuredRecipe {
                     for value in measures {
                         if let previous = items.first(where: { $0.name.ingredientKey == value.name.ingredientKey }) {
                             if previous.amount != value.amount || previous.unit.ingredientKey != value.unit.ingredientKey {
-                                warnings.append("Check \(value.name). The post mentions \(previous.quantity) and \(value.quantity).")
+                                disputes.append((previous, value))
                             }
                         } else { items.append(value) }
                     }
@@ -265,7 +265,7 @@ enum SocialMeasuredRecipe {
                     opening = sentence
                 }
             }
-            guard items.count <= 32, steps.count <= 24, warnings.count <= 4 else { return }
+            guard items.count <= 32, steps.count <= 24, disputes.count <= 4 else { return }
         }
         // A short heading can name the flavors instead of the beverage.
         // Both words must independently reappear in different measured
@@ -283,6 +283,20 @@ enum SocialMeasuredRecipe {
         }
         guard !title.isEmpty, items.count >= 2, !steps.isEmpty, let lead = lines.first,
               !otherUse(String(lead)) else { return }
+        var warnings = [String]()
+        for (first, other) in disputes {
+            let warning = "Check \(other.name). The post mentions \(first.quantity) and \(other.quantity)."
+            warnings.append(warning)
+            // Even when the richer list cannot replace the original,
+            // an exact conflicting portion still prevents quick approval.
+            guard let original = result.recipes.first, original.drink.name.ingredientKey == title.ingredientKey,
+                  original.drink.items.contains(where: { sameRow($0, first) || sameRow($0, other) }) else { continue }
+            result.recipes[0].warn(warning)
+            result.captionRecipe = nil
+            result.draftSource = nil
+        }
+        var draft = RecipeImport(source: source, drink: RecipePart(name: title, items: items, steps: steps),
+                                 asComponent: title.ingredientKey.recipeContains(batch))
         if let old = result.recipes.first {
             // Do not discard a row, a competing dose, or a linked method
             // in order to make a more compact version of the same facts.
@@ -292,21 +306,35 @@ enum SocialMeasuredRecipe {
                 // Reparse only the *same* quantity and ingredient. In
                 // particular, two items can easily have the same amount.
                 let raw = value.quantity + " " + value.name
-                let previous = portions(in: raw, instruction: false)?.first ?? value
+                let previous = remaining.first(where: { sameRow(value, $0) }) ??
+                    portions(in: raw, instruction: false)?.first ?? value
                 guard let index = remaining.firstIndex(where: {
                     $0.amount == previous.amount && $0.unit.ingredientKey == previous.unit.ingredientKey &&
                     $0.name.ingredientKey == previous.name.ingredientKey
                 }) else { return }
                 remaining.remove(at: index)
             }
-            guard !old.drink.hasMethod || !remaining.isEmpty else { return }
+            // Recognizing a method does not mean every unit was parsed.
+            // Split a unit out of an ingredient only if this is the same
+            // complete list, in order, with no lost words or changed doses.
+            if old.drink.hasMethod, remaining.isEmpty {
+                guard old.drink.name.ingredientKey == title.ingredientKey,
+                      old.drink.steps.joined(separator: " ").ingredientKey == steps.joined(separator: " ").ingredientKey,
+                      old.drink.items.count == items.count, measured.contains(where: \.unit.isEmpty) else { return }
+                draft = old
+                for (index, item) in items.enumerated() {
+                    guard sameRow(old.drink.items[index], item) else { return }
+                    draft.drink.items[index].name = item.name
+                    draft.drink.items[index].amount = item.amount
+                    draft.drink.items[index].unit = item.unit
+                }
+                draft.drink.steps = steps
+            }
             for step in old.drink.steps where !steps.contains(step) {
                 if !steps.joined(separator: " ").ingredientKey.contains(step.ingredientKey) { return }
             }
             warnings.append(contentsOf: old.warnings)
         }
-        var draft = RecipeImport(source: source, drink: RecipePart(name: title, items: items, steps: steps),
-                                 asComponent: title.ingredientKey.recipeContains(batch))
         draft.warn("Check the amounts and steps in the original language.")
         if items.contains(where: { $0.amount == nil }) { draft.warn(SocialRecipeDrafts.separatorWarning) }
         for warning in warnings { draft.warn(warning) }
@@ -327,6 +355,31 @@ enum SocialMeasuredRecipe {
         return name
     }
 
+    private static func ingredient(_ text: String) -> String {
+        text.recipeTrim.replacingOccurrences(of: #"(?i)^(?:(?:de|di|du|da|do|del|della|das|dos|des)\h+|d['’])"#,
+                                             with: "", options: .regularExpression)
+    }
+
+    /// Compare the original number directly. Printed thirds lose precision.
+    /// Require the connecting word for a unit inside the name, so an object
+    /// such as a wooden cup cannot supply a serving measure.
+    private static func sameRow(_ prior: RecipePortion, _ item: RecipePortion) -> Bool {
+        guard prior.amount != nil else { return false }
+        var unit = item.unit
+        if item.amount == nil {
+            // Reproduce the earlier decimal interpretation only to identify
+            // its source row. Keep the literal and remove the numeric guess.
+            guard prior.unit.isEmpty, let start = unit.firstIndex(where: \.isLetter),
+                  SocialRecipeDrafts.hasAmbiguousScale(String(unit[..<start]).recipeTrim),
+                  RecipePortion.parse(unit + " " + item.name).amount == prior.amount else { return false }
+            unit = String(unit[start...])
+        } else if prior.amount != item.amount { return false }
+        if !prior.unit.isEmpty { return prior.unit == unit && ingredient(prior.name) == item.name }
+        guard prior.name.hasPrefix(unit + " ") else { return false }
+        let suffix = String(prior.name.dropFirst(unit.count)).recipeTrim
+        return suffix != item.name && ingredient(suffix) == item.name
+    }
+
     private static func portions(in sentence: String, instruction: Bool) -> [RecipePortion]? {
         guard let matches = measure?.matches(in: sentence, range: NSRange(sentence.startIndex..., in: sentence)),
               let first = matches.first, instruction || first.range.location == 0 else { return nil }
@@ -335,9 +388,7 @@ enum SocialMeasuredRecipe {
         for (index, match) in matches.enumerated() {
             let start = NSMaxRange(match.range)
             let end = index + 1 < matches.count ? matches[index + 1].range.location : ns.length
-            var name = ns.substring(with: NSRange(location: start, length: end - start)).recipeTrim
-            name = name.replacingOccurrences(of: #"(?i)^(?:(?:de|di|du|da|do|del|della|das|dos|des)\h+|d['’])"#,
-                                              with: "", options: .regularExpression)
+            var name = ingredient(ns.substring(with: NSRange(location: start, length: end - start)))
             name = name.replacingOccurrences(of: #"(?i)(?:\h+(?:con|com|avec|y|e|et|en|per|até|hasta|dans|sul|a|al|sur)\b|[,;]).*$"#,
                                               with: "", options: .regularExpression)
                 .trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
