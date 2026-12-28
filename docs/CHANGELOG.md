@@ -4,6 +4,22 @@ status: current
 last_verified: 2026-12-27
 ---
 
+## 2026-12-27 — Read more of a spoken recipe or cafe visit
+
+- [Build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66) can read timed text inside a public video and
+  check a spoken visit when a map search finds no address.
+  A name without a verified location still needs a choice.
+- A second local speech model can flag a correction when the
+  primary model lacks the language or a usable audio format.
+  Its suggestions need review. Check amounts and steps on
+  recipes recovered from frames alone.
+- A second share of the same verified post can retract a
+  suggestion even if that check returns no results. The
+  original request keeps the warning through a retry.
+- A dispute about a linked preparation also blocks quick
+  confirmation of the parent drink. A corrected visit can
+  retire an earlier suggestion without choosing a replacement.
+
 ## 2026-12-27 — Keep corrections with the right drink or cafe
 
 - [Build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65) compares written and spoken amounts, including

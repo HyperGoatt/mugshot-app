@@ -3,7 +3,196 @@ import Foundation
 import Testing
 @testable import testMugshot
 
+struct SocialDoseRevisionTests {
+    private let source = "https://www.instagram.com/reel/UnitCorrection/"
+    private let caption = "Bramble Latte\n45 ml espresso\n150 ml milk\n2 tsp cherry syrup\nMix well."
+
+    private func ticket(_ notes: [String], kind: SocialEvidence.Kind = .speech) -> SocialTicket {
+        let evidence = notes.enumerated().map {
+            SocialEvidence(kind: kind, position: $0.offset + 6, text: $0.element)
+        }
+        let findings = SocialReader.read(source: source, caption: caption, supplemental: evidence)
+        return SocialTicket(owner: "guest", source: source, findings: findings)
+    }
+
+    @Test func conflictingDoseNeedsReviewAndKeepsTheWrittenList() throws {
+        for line in ["Replace 2 tsp cherry syrup with 3 tsp.", "Cherry syrup should be 3 instead of 2.",
+                     "Ignore the 2 teaspoons of cherry syrup on screen.", "The amount of cherry syrup is 3 teaspoons."] {
+            var share = ticket([line])
+            let recipe = try #require(share.findings.recipes.first)
+            #expect(recipe.warnings.count == 2)
+            #expect(recipe.warnings.contains { $0.contains("cherry syrup") })
+            let portion = try #require(recipe.drink.items.first { $0.name == "cherry syrup" })
+            #expect(portion.amount == 2)
+            #expect(portion.unit == "tsp")
+            #expect(share.captionForConfirmation == nil)
+            #expect(share.draftForConfirmation == nil)
+            share.confirm(.whenReady)
+            share.minimize()
+            let restored = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(share))
+            #expect(restored.valid)
+            #expect(restored.selectedIDs.isEmpty)
+            #expect(restored.readyIDs(automatic: true).isEmpty)
+            #expect(restored.findings.recipes.first?.warnings == recipe.warnings)
+        }
+    }
+
+    @Test func consistentOrUnrelatedNotesKeepTheShortcut() {
+        for line in ["Cherry syrup should be 2 instead of 3.", "Swap 2 tsp cherry syrup for 10 ml.",
+                     "If doubling, replace 2 tsp cherry syrup with 4 tsp.", "Replace 2 tsp berry puree with 3 tsp.",
+                     "For the other drink:\nChange 2 tsp cherry syrup to 3 tsp.",
+                     "Change 2 tsp cherry syrup to 3 tsp\nif the cup is larger."] {
+            let share = ticket([line])
+            #expect(share.draftForConfirmation != nil || share.captionForConfirmation != nil)
+        }
+    }
+
+    @Test func nearbyConditionsCannotApplyToAnotherServing() {
+        for notes in [["For another serving:", "Change 2 tsp cherry syrup to 3 tsp."],
+                      ["Cherry syrup should be 3 instead of 2", "if the cup is larger."]] {
+            let share = ticket(notes, kind: .frame)
+            #expect(share.draftForConfirmation != nil || share.captionForConfirmation != nil)
+        }
+    }
+}
+
+struct SocialCorrectionWarningTests {
+    private let source = "https://www.instagram.com/reel/UnitCorrections/"
+
+    private func ticket(_ unit: String, notes: [String]) -> SocialTicket {
+        let caption = "Willow Latte\n45 ml espresso\n5 oz steamed milk\n1 \(unit) pear syrup\n1 \(unit) maple syrup\nStir well."
+        let evidence = notes.enumerated().map {
+            SocialEvidence(kind: .speech, position: 6 + $0.offset * 8, text: $0.element)
+        }
+        let findings = SocialReader.read(source: source, caption: caption, supplemental: evidence)
+        return SocialTicket(owner: "guest", source: source, findings: findings)
+    }
+
+    @Test func spokenUnitsDoNotDuplicateOneCorrection() throws {
+        for (unit, word) in [("tsp", "teaspoons"), ("tbsp", "tablespoons"), ("ml", "millilitres"), ("g", "grams")] {
+            var share = ticket(unit, notes: ["Correction: 3 \(word) pear syrup.", "Correction: 3 \(unit) pear syrup."])
+            let draft = try #require(share.findings.recipes.first)
+            #expect(draft.drink.items.first { $0.name == "pear syrup" }?.quantity == "1 \(unit)")
+            let conflicts = draft.warnings.filter { $0.hasPrefix("Check pear syrup. The post mentions ") }
+            #expect(conflicts.count == 1)
+            #expect(conflicts.first?.contains("1 \(unit) and 3 ") == true)
+            #expect(share.captionForConfirmation == nil && share.draftForConfirmation == nil)
+            share.confirm(.whenReady)
+            share.minimize()
+            let saved = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(share))
+            #expect(saved.valid && saved.readyIDs(automatic: true).isEmpty)
+            #expect(saved.findings.recipes.first?.warnings == draft.warnings)
+        }
+    }
+
+    @Test func distinctDosesAndIngredientsKeepTheirOwnWarnings() throws {
+        let share = ticket("tsp", notes: ["Correction: 3 teaspoons pear syrup.", "Correction: 3.5 teaspoons pear syrup.",
+                                          "Correction: 3 tablespoons pear syrup.", "Correction: 3 teaspoons maple syrup."])
+        let draft = try #require(share.findings.recipes.first)
+        let conflicts = draft.warnings.filter { $0.contains(". The post mentions ") }
+        #expect(conflicts.count == 4)
+        #expect(conflicts.contains("Check pear syrup. The post mentions 1 tsp and 3 teaspoons."))
+        #expect(conflicts.contains("Check pear syrup. The post mentions 1 tsp and 3.5 teaspoons."))
+        #expect(conflicts.contains("Check pear syrup. The post mentions 1 tsp and 3 tablespoons."))
+        #expect(conflicts.contains("Check maple syrup. The post mentions 1 tsp and 3 teaspoons."))
+    }
+}
+
 struct SocialRecipeDraftTests {
+    @Test func anIngredientCanBeCorrectedWithoutGivingANewAmount() throws {
+        let source = "https://www.instagram.com/reel/HarvestTea/"
+        let caption = "Recipe: Autumn Tea\n1 cup green tea\n2 tsp apricot puree\n40 ml oat milk\nStir and serve."
+        for message in ["Correction: mango puree, not apricot puree.", "I got the oat milk wrong.",
+                        "Oops, I changed to soy milk.", "Sorry, instead of grains, use almond milk."] {
+            let note = SocialEvidence(kind: .speech, position: 20, text: message)
+            let result = SocialReader.read(source: source, caption: caption, supplemental: [note])
+            let recipe = try #require(result.recipes.first)
+            #expect(recipe.drink.items.map(\.name) == ["green tea", "apricot puree", "oat milk"])
+            #expect(recipe.drink.items.map(\.quantity) == ["1 cup", "2 tsp", "40 ml"])
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+            #expect(ticket.selectedIDs.isEmpty)
+        }
+        for line in ["I got the box wrong.", "Oops, the price of soy milk went up.", "Sorry about the noise.",
+                     "Would you use almond milk instead of cream?", "Correction: the mug, not the glass."] {
+            let note = SocialEvidence(kind: .frame, position: 4, text: line)
+            let draft = try #require(SocialReader.read(source: source, caption: caption, supplemental: [note]).recipes.first)
+            #expect(!draft.warnings.contains { $0.contains("later directions") })
+        }
+    }
+
+    @Test func aPriorPostStillNeedsReviewWithoutClaimingAnErrorInThisServing() throws {
+        let source = "https://www.instagram.com/reel/LooseNotes/"
+        let caption = "Recipe: Garden Tea\n100 ml tea\n1 tsp honey\nStir well."
+        let other = SocialEvidence(kind: .speech, position: 3, text: "The measurements in my last video were incorrect.")
+        let current = SocialEvidence(kind: .speech, position: 5, text: "The amounts in this post are wrong.")
+        for notes in [[other], [current], [other, current]] {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: notes)
+            let serving = try #require(result.recipes.first)
+            #expect(serving.drink.items.map(\.quantity) == ["100 ml", "1 tsp"])
+            #expect(!serving.warnings.isEmpty)
+            #expect(serving.warnings.contains { $0.contains("mentions a correction") } == (notes.last?.position == 5))
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil && ticket.selectedIDs.isEmpty)
+        }
+    }
+
+    @Test func withdrawnOrDisputedTitlesStillMatchAfterRestoringTheFirstLine() throws {
+        let source = "https://www.instagram.com/reel/SameServing/"
+        let body = "Maple\nLatte\n40 ml espresso\n10 ml maple syrup\n140 ml milk\nStir well."
+        let card = SocialEvidence(kind: .frame, position: 4, text: body)
+        for line in ["I withdraw my Maple Latte recipe.", "Do not use the Maple Latte recipe."] {
+            let note = SocialEvidence(kind: .speech, position: 12, text: line)
+            let result = SocialReader.read(source: source, caption: "", supplemental: [card, note])
+            #expect(result.recipes.isEmpty)
+        }
+        for line in ["The Maple Latte measurements are wrong.", "I got the proportions wrong."] {
+            let note = SocialEvidence(kind: .speech, position: 12, text: line)
+            let result = SocialReader.read(source: source, caption: "", supplemental: [card, note])
+            let draft = try #require(result.recipes.first)
+            #expect(draft.drink.name == "Maple Latte")
+            let ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+        }
+    }
+
+    @Test func measuredNamesCanSupportTwoLinesOnTheSameTitleCard() throws {
+        let source = "https://www.instagram.com/reel/WrapCard/"
+        let heading = "Lemon Zest\nIced Tea"
+        let steps = "120 ml black tea\n1 tsp lemon zest\n2 tsp honey\nShake over ice."
+        let whole = heading + "\n" + steps
+        for (caption, media) in [
+            (whole, [SocialEvidence]()),
+            ("", [.init(kind: .slide, position: 1, text: whole)]),
+            ("", [.init(kind: .frame, position: 0, text: heading), .init(kind: .frame, position: 3, text: steps)])
+        ] {
+            let result = SocialReader.read(source: source, caption: caption, supplemental: media)
+            let serving = try #require(result.recipes.first)
+            #expect(result.recipes.count == 1)
+            #expect(serving.drink.name == "Lemon Zest Iced Tea")
+            #expect(serving.drink.items.compactMap(\.amount).count == 3)
+            #expect(serving.drink.steps.last?.contains("Shake") == true)
+        }
+    }
+
+    @Test func aMeasuredWordAloneCannotRenameAnUnrelatedCard() {
+        let source = "https://www.instagram.com/reel/SeparateCards/"
+        let body = "Latte\n60 ml espresso\n1 tbsp fig syrup\n2 tsp honey\n120 ml milk\nStir well."
+        func titles(_ first: String, _ second: String = "", caption: String = "") -> [String] {
+            let frames = [first, second].enumerated().compactMap { i, text in
+                text.isEmpty ? nil : SocialEvidence(kind: .frame, position: i + 1, text: text)
+            }
+            return SocialReader.read(source: source, caption: caption, supplemental: frames).recipes.map(\.drink.name)
+        }
+        #expect(titles("Fig", body) == ["Latte"])
+        #expect(titles("Fig\n\n" + body) == ["Latte"])
+        #expect(titles("Fig\n" + body, caption: "Latte") == ["Latte"])
+        #expect(titles("Fig\n" + body, "Honey\nLatte") != ["Fig Latte"])
+        #expect(titles("For you\n" + body) == ["Latte"])
+        #expect(titles("Floral\n" + body) == ["Latte"])
+        #expect(titles("Latte\n" + body) != ["Latte Latte"])
+    }
+
     @Test func extraMeasuredClausesChallengeOnlyTheProposedIngredientList() throws {
         let source = "https://www.instagram.com/reel/ImaginedRecipe/"
         let caption = "Sage Latte\n60 ml brewed coffee\n120 ml soy milk\n15 ml rose syrup\nWhisk until smooth."

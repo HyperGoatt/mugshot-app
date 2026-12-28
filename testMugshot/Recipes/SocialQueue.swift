@@ -169,7 +169,7 @@ enum SocialFiles {
             retained.senderRejections.apply(to: &found)
             // A final check can disprove only one earlier name, or every
             // place and still leave a drink. Keep the verdict in memory.
-            let removesRow = retained.findings.recipes.contains { rejected.excludesDrink($0.drink.name) } ||
+            let removesRow = retained.findings.recipes.contains(where: rejected.affects) ||
                 retained.findings.cafes.contains { rejected.excludes($0.name) }
             if !found.isEmpty || removesRow {
                 for index in found.recipes.indices {
@@ -195,12 +195,15 @@ enum SocialFiles {
                     retained = merged
                 }
             }
-            // A finished alias can disprove a title absent from the
-            // current preview. A later retry must not bring it back.
-            if retained.media == .preview, rejected.hasTitles {
-                var titles = SocialReader.Rejections()
-                titles.useTitles(from: rejected)
-                retained.retainSenderChecks(titles, incomplete: false)
+            // Even an empty alias can rule out a category or title
+            // before the first request discovers it. A possible address
+            // reference needs review but may be corroborated on retry.
+            if retained.media == .preview {
+                var checks = SocialReader.Rejections(recipes: rejected.recipes,
+                                                     cafes: rejected.cafes && !rejected.possibleAddressReference)
+                checks.useTitles(from: rejected)
+                let review = read.findings.incomplete || rejected.possibleAddressReference || rejected.conflictingLocation
+                retained.retainSenderChecks(checks, incomplete: review)
             }
         }
         return retained == prior ? prior : try write(retained, in: directory)

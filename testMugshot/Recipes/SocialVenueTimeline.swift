@@ -1809,7 +1809,7 @@ enum SocialVenueTimeline {
 
     /// A partial name, compact spelling or transcription variant is
     /// enough to withhold the sign. No approximate match can add a row.
-    private static func distinct(_ name: String, from object: String) -> Bool {
+    static func distinct(_ name: String, from object: String) -> Bool {
         let kinds: Set<Substring> = ["the", "of", "cafe", "coffee", "shop", "roasters", "espresso", "bar"]
         let title = name.placeWords.split(separator: " ").filter { !kinds.contains($0) }.map(String.init)
         let subject = object.split(separator: " ").filter { !kinds.contains($0) }.map(String.init)
@@ -2369,6 +2369,46 @@ extension SocialVenueTimeline {
         return SocialCafeTag.addressCard([name, location], city: town, coffeeContext: false)
     }
 
+    /// A pin or a caption can disagree with a later storefront card
+    /// even in the same town. Use only complete, independently named
+    /// cards. Never infer a second address from a directory response.
+    static func disputedBranch(_ post: SocialPublicPost, observations: SocialPostEvidence,
+                                found: SocialFindings, supporting: [SocialEvidence]) -> SocialCafe? {
+        guard found.cafes.count == 1, let shop = found.cafes.first, !shop.confirmedManually,
+              !shop.city.isEmpty, !Task.isCancelled else { return nil }
+        let name = shop.name.placeWords
+        let sources = [post.caption] + (observations.blocks + supporting.prefix(SocialEvidence.blockLimit)).map(\.text)
+        guard sources.contains(where: { $0.contains(where: \.isNumber) }),
+              !isTour(post.caption, observations) else { return nil }
+        func address(_ item: SocialCafe?) -> (house: Int, road: Set<Substring>)? {
+            guard let item, item.name.placeWords == name, !item.city.isEmpty,
+                  let street = item.tag?.street, !street.isEmpty else { return nil }
+            var fields = [street]
+            guard let road = SocialCafeTag.takeStreet(from: &fields, explicit: true) else { return nil }
+            let words = SocialCafeTag.streetKey(road).split(separator: " ")
+            guard let first = words.first, let house = Int(first.prefix(while: \.isNumber)) else { return nil }
+            return (house, Set(words.dropFirst().dropLast().filter { $0.count > 2 }))
+        }
+        var earlier = address(post.taggedCafe) ?? address(shop)
+        var conflict = false
+        for raw in sources {
+            // A list, an unrelated photo credit or a historical card
+            // cannot establish which branch the post is about.
+            guard !Task.isCancelled, raw.utf8.count <= 900, !mentionsTour(raw), publicAddressContext(raw),
+                  !raw.recipeContains(#"\b(?:branches|locations|(?:first|next|second|third|another|other) (?:stop|branch|location)|(?:old|former|previous) address)\b"#)
+            else { return nil }
+            guard raw.contains(where: \.isNumber), let first = raw.split(whereSeparator: \.isNewline).first,
+                  String(first).placeWords.contains(name),
+                  let cards = addressRows(raw, tagged: nil, city: nil, written: true), cards.count == 1,
+                  let next = address(cards.first) else { continue }
+            if let prior = earlier {
+                if prior.house != next.house || (!prior.road.isEmpty && !next.road.isEmpty &&
+                    prior.road.isDisjoint(with: next.road)) { conflict = true }
+            } else { earlier = next }
+        }
+        return conflict ? shop : nil
+    }
+
     /// Two incompatible region fields for the same visit withdraw the
     /// directory suggestion, including one shown in a fast preview. A
     /// bare code, a different business or a longer town is not a correction.
@@ -2896,6 +2936,25 @@ extension SocialVenueTimeline {
         return label.recipeContains("^" + speaker + visit + "$") ||
             label.recipeContains("^" + heading + stop + #"(?: to| of the (?:day|week|month)| for coffee)?$"#) ||
             label.recipeContains(#"^(?:welcome to|come (?:along|with (?:me|us)) to(?: visit)?)$"#)
+    }
+
+    /// Without a listing or region, retain a single complete visit for
+    /// review only. Repeated labels can support it. Other context could
+    /// change its meaning. A cover or page description alone cannot.
+    static func isolatedVisit(to shop: SocialCafe, context: [String], evidence: [SocialEvidence],
+                              frames: [SocialEvidence]) -> String? {
+        let name = shop.name.placeWords, town = shop.city.placeWords
+        let labels: Set<String> = ["", name, town, name + " " + town]
+        let statements = Set(context.map(\.placeWords)).subtracting(labels)
+        let ending = " " + name + " in " + town
+        guard statements.count == 1, let words = statements.first, words.hasSuffix(ending),
+              visitIntro(String(words.dropLast(ending.count))),
+              !context.contains(where: { $0.contains("?") || $0.contains("？") }) else { return nil }
+        let speech = evidence.filter { $0.kind == .speech && $0.channel != nil }
+        return (speech + frames).first { item in
+            item.text.utf8.count <= 900 && item.text.recipeTrim.first?.isLetter == true &&
+                item.text.placeWords == words && publicAddressContext(item.text)
+        }?.text
     }
 
     /// A creator may name the town in a question, introduce the cafe,

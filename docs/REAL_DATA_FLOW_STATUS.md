@@ -49,6 +49,24 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66), a public movie read may include a timed text
+track inside the temporary file. Published subtitles, screen
+text and speech stay separate during extraction. A competing
+track can supply a warning. Its words cannot complete a
+different sentence. A backup speech model must already be
+installed locally for the requested language. It is used
+only for the direct public post check when the primary
+model or its audio format is unavailable. Neither that model
+nor the embedded track expands the optional analysis of a
+supplied file.
+
+When two links resolve to the same post, an empty result can
+still carry a withdrawal. The remaining request can keep it
+through another check. An uncertain address or location
+dispute asks for review. These decisions use the existing
+owner, post, creator and revision checks. No new backend
+field, upload or permission is required.
+
 In [build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65), a video or directory provider can stop after
 a shared link resolves. The foreground queue can keep the
 verified destination and creator on that request while waiting

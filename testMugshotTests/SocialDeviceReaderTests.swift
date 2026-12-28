@@ -5,6 +5,875 @@ import Testing
 
 struct SocialDeviceReaderTests {
     @MainActor
+    @Test func aCorrectionIsNotTheTitleOrAnIngredientOfTheCardItChanges() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let card = "Forest Latte\n50 ml espresso\n2 tbsp maple syrup\n130 ml milk\nStir until smooth."
+        for note in ["The correct amount of maple syrup is 4 tbsp.", "Correction for the maple syrup. The recipe needs 4 tbsp.",
+                     "The measurement for maple syrup on the card should read 4 tbsp."] {
+            let posts = [(try tiktok(["desc": note]), source), (try instagram(["caption": ["text": note]]), reel)]
+            for (post, url) in posts {
+                let link = try #require(SocialPostLink(url))
+                let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                    .init(evidence: [.init(kind: .frame, position: 2, text: card)], framesDecoded: 3)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let ticket = SocialTicket(owner: "guest", source: url, findings: read.findings)
+                let serving = try #require(ticket.findings.recipes.first)
+                #expect(serving.drink.name == "Forest Latte")
+                #expect(serving.drink.items.map(\.name) == ["espresso", "maple syrup", "milk"])
+                #expect(serving.drink.items.map(\.quantity) == ["50 ml", "2 tbsp", "130 ml"])
+                #expect(serving.warnings.contains { $0.contains("2 tbsp") && $0.contains("4 tbsp") })
+                #expect(ticket.draftForConfirmation == nil && ticket.captionForConfirmation == nil)
+                #expect(ticket.selectedIDs.isEmpty && ticket.readyIDs(automatic: true).isEmpty)
+                var pending = ticket
+                pending.confirm(.whenReady)
+                pending.minimize()
+                let restored = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(pending))
+                let draft = try #require(restored.findings.recipes.first)
+                #expect(restored.valid && restored.selectedIDs.isEmpty && restored.readyIDs(automatic: true).isEmpty)
+                #expect(draft.warnings == serving.warnings && draft.drink == serving.drink)
+            }
+        }
+    }
+
+    @Test func aReplacementNeedsACompleteStatementAboutTheIdentityOfTheShop() {
+        let old = "Riverbloom Cafe"
+        let new = "Pebble Bridge Coffee"
+        for notice in ["Correction: \(old) should be \(new). We visited \(new) in Little Brook.",
+                       "Correction: \(old) should be Pebble Bridge Cafe.",
+                       "We did not visit \(old), we visited \(new) in Little Brook.",
+                       "We never visited \(old) but went to \(new).",
+                       "The tag for \(old) is wrong. We visited \(new) in Little Brook."] {
+            let read = SocialReader.rejections("A day out.", [.init(kind: .speech, position: 12, text: notice)],
+                                               taggedBusiness: old)
+            #expect(read.excludes(old), "\(notice)")
+            #expect(!read.cafes && !read.excludes(new))
+            #expect(!read.excludesDrink(old) && !read.excludes("North " + old))
+        }
+        for other in ["The phone number for \(old) is wrong.",
+                      "We had planned to visit \(new) but went to \(old).",
+                      "Correction: \(old) should be open at noon.",
+                      "Correction: \(old) should be Honey Almond Coffee.",
+                      "The tag for \(old) is wrong. We visited \(old) in Little Brook.",
+                      "Correction: The tag for the grinder is wrong.",
+                      "What if we did not visit \(old), but visited \(new)?",
+                      "The owner asked:\nCorrection: \(old) should be \(new).",
+                      "Correction: \(old) should be \(new)?",
+                      "Correction: \(old) should be \(old) North."] {
+            let rejected = SocialReader.rejections(other, [], taggedBusiness: old)
+            #expect(!rejected.excludes(old), "\(other)")
+        }
+    }
+
+    @MainActor
+    @Test func missingSoundCannotPreselectAWrittenServing() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let recipe = "Recipe: Orchard Tea\n180 ml black tea\n2 tsp apple syrup\nStir well."
+        for (post, url) in [(try tiktok(["desc": recipe]), source), (try instagram(["caption": ["text": recipe]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                .init(framesDecoded: 3, speechUnavailable: true)
+            })
+            let preview = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(checked.stage == .frames && checked.findings.incomplete)
+            let initial = SocialTicket(owner: "guest", source: url, findings: preview.findings)
+            var merged = initial
+            merged.checkVideo(checked, against: initial)
+            var deferred = initial
+            deferred.media = .preview
+            deferred.confirm(.whenReady)
+            deferred.finishPost(checked.findings, rejected: checked.rejected)
+            let fresh = SocialTicket(owner: "guest", source: url, findings: checked.findings)
+            for var ticket in [fresh, merged, deferred] {
+                #expect(ticket.findings.recipes.count == 1)
+                let row = try #require(ticket.findings.recipes.first)
+                #expect(row.drink.items.count == 2)
+                #expect(ticket.selectedIDs.isEmpty && ticket.readyIDs(automatic: true).isEmpty)
+                #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                let reopened = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
+                #expect(reopened.valid && reopened.selectedIDs.isEmpty)
+                ticket.reviewed.insert(row.id)
+                #expect(ticket.selectedIDs == [row.id])
+            }
+        }
+    }
+
+    @Test func pairedVenueCorrectionsWithdrawOnlyTheSupersededName() {
+        let earlier = "Cinder Wren Cafe"
+        let later = "Juniper Sail Coffee"
+        for line in [
+            "Correction: Juniper Sail Coffee, not Cinder Wren Cafe.",
+            "I meant Juniper Sail Coffee, not Cinder Wren Cafe.",
+            "Correction: Not Cinder Wren Cafe, but Juniper Sail Coffee.",
+            "We visited Juniper Sail Coffee instead of Cinder Wren Cafe."
+        ] {
+            let rejected = SocialReader.rejections("", [.init(kind: .speech, position: 12, text: line)])
+            #expect(rejected.excludes(earlier))
+            #expect(!rejected.excludes(later) && !rejected.excludesDrink(earlier) && !rejected.cafes)
+        }
+        for line in [
+            "Correction: Cinder Wren Coffee, not Cinder Wren Cafe.",
+            "They wrote:\nCorrection: Juniper Sail Coffee, not Cinder Wren Cafe.",
+            "Correction: Juniper Sail Coffee, not Cinder Wren Cafe?",
+            "Correction: Juniper Sail Coffee, not Cinder Wren Cafe. Just kidding!",
+            "Correction: Image By Juniper Sail Coffee, not Cinder Wren Cafe.",
+            "Correction: Juniper Sail Coffee, not North Cinder Wren Cafe."
+        ] {
+            #expect(!SocialReader.rejections(line, []).excludes(earlier))
+        }
+    }
+
+    @MainActor
+    @Test func contradictoryNumberedCardsKeepTheCafeWithoutSuggestingABranch() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let name = "Cinder Wren Cafe"
+        let caption = name + "\n43 Fable Road, Larkhaven"
+        let posts = [(try tiktok(["desc": caption]), source), (try instagram(["caption": ["text": caption]]), reel)]
+        let listings = ["43 Fable Road", "65 Sprig Street"].map { street in
+            SocialMapPlace(id: street, name: name, address: street + ", Larkhaven", latitude: 7, longitude: 3,
+                           coffeeCategory: true, locality: "Larkhaven", district: nil)
+        }
+        let cases = [(name + "\n65 Sprig Street, Larkhaven", true),
+                     (name + "\n43 Fable Rd., Larkhaven", false),
+                     ("Willow Rill Cafe\n65 Sprig Street, Larkhaven", false)]
+        for (post, url) in posts {
+            let link = try #require(SocialPostLink(url))
+            for (line, disputed) in cases {
+                let reader = SocialDeviceReader(load: { _ in post }, searchVenue: { _ in listings }, inspect: { _ in
+                    .init(evidence: [.init(kind: .frame, position: 14, text: line)], framesDecoded: 3)
+                })
+                let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let initial = SocialTicket(owner: "guest", source: url, findings: first.findings)
+                var merged = initial
+                let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                merged.checkVideo(checked, against: initial)
+                var deferred = initial
+                deferred.media = .preview
+                deferred.confirm(.whenReady)
+                deferred.finishPost(checked.findings, rejected: checked.rejected)
+                if disputed {
+                    var manual = initial
+                    let index = try #require(manual.findings.cafes.firstIndex { $0.name == name })
+                    manual.findings.cafes[index].choose(listings[0])
+                    manual.checkVideo(checked, against: initial)
+                    #expect(manual.findings.cafes.first?.confirmedManually == true)
+                    #expect(manual.findings.cafes.first?.chosen?.id == listings[0].id)
+                    #expect(deferred.readyIDs(automatic: true).isEmpty)
+                }
+                for items in [checked.findings, merged.findings, deferred.findings] {
+                    let retained = try #require(items.cafes.first { $0.name == name })
+                    #expect(retained.chosen == nil)
+                    if disputed {
+                        #expect(retained.requiresLocationConfirmation == true && retained.directoryChecked == true)
+                        #expect(retained.choices.isEmpty && retained.tag == nil && !retained.awaitsLookup)
+                    } else {
+                        #expect(retained.tag?.street == "43 Fable Road")
+                    }
+                }
+                #expect(checked.rejected.conflictingLocation == disputed)
+            }
+        }
+    }
+
+    private func subtitleBox(_ type: String, _ content: Data) -> Data {
+        let size = content.count + 8
+        return Data([0, 0, UInt8(size >> 8), UInt8(size & 255)]) + Data(type.utf8) + content
+    }
+
+    @Test func webSubtitleBoxesOnlyExposeTimedWords() throws {
+        let label = "I visited Copper Lake Cafe in Spring Hill."
+        let name = subtitleBox("iden", Data(label.utf8))
+        let style = subtitleBox("sttg", Data("align:center".utf8))
+        let comment = subtitleBox("vtta", Data("90 ml milk".utf8))
+        let body = subtitleBox("payl", Data("<v Friend><b>Honey Tea</b>\n2 tsp honey\n60 ml tea</v>".utf8))
+        let cue = subtitleBox("vttc", name + style + body)
+        let other = subtitleBox("vttc", subtitleBox("payl", Data("Check <00:00:03.000>the steps.".utf8)))
+        let lines = try SocialMovieReader.webSubtitle(comment + cue, start: 2000, end: 4000)
+        #expect(lines == ["Honey Tea\n2 tsp honey\n60 ml tea"])
+        #expect(try SocialMovieReader.webSubtitle(subtitleBox("vtte", Data()), start: 0, end: 750).isEmpty)
+        let voices = try SocialMovieReader.webSubtitle(cue + other, start: 2000, end: 4000)
+        #expect(voices.count == 2 && voices.last?.recipeTrim.hasPrefix("Check ") == true)
+        #expect(throws: RecipeImportError.self) { try SocialMovieReader.webSubtitle(other, start: 0, end: 2000) }
+    }
+
+    @Test func mislabeledOrBrokenWebSubtitlesCannotSupplyAPreparation() {
+        let payload = subtitleBox("payl", Data("100 ml milk".utf8))
+        let cue = subtitleBox("vttc", payload)
+        let bad: [Data] = [
+            Data(), Data([0, 0, 0, 0, 118, 116, 116, 99]), Data(repeating: 255, count: 8), Data(cue.dropLast()),
+            payload, subtitleBox("vttc", payload + payload), subtitleBox("vtte", payload),
+            subtitleBox("vttc", subtitleBox("iden", Data("1 tsp sugar".utf8))),
+            subtitleBox("vttc", subtitleBox("payl", Data([0xff, 0xff]))),
+            subtitleBox("vttc", subtitleBox("payl", Data(repeating: 65, count: 641))),
+            Data(Array(repeating: Array(cue), count: 17).joined()), Data(repeating: 65, count: 8193)
+        ]
+        for data in bad {
+            #expect(throws: RecipeImportError.self) { try SocialMovieReader.webSubtitle(data, start: 0, end: 300) }
+        }
+        for text in ["https://example.invalid/", "<script>1 tsp sugar</script>", "a\u{2068}b", "1\u{0}2", "1<00:00:00.200>3 ml"] {
+            let packet = subtitleBox("vttc", subtitleBox("payl", Data(text.utf8)))
+            #expect(throws: RecipeImportError.self) { try SocialMovieReader.webSubtitle(packet, start: 0, end: 300) }
+        }
+    }
+
+    @MainActor
+    @Test func spokenMeasuresStayDistinctFromTimedActions() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let cases = [
+            (try tiktok(["desc": "Garden Tea"]), source,
+             "One cup of green tea, 2 tablespoons of honey, mix for six minutes",
+             ["green tea", "honey"], ["1 cup", "2 tablespoons"], ["mix for six minutes"]),
+            (try instagram(["caption": ["text": "Sky Chai"]]), reel,
+             "Combine three ounces of black tea in one cup of almond milk, whisk for 4 seconds, let it cool.",
+             ["black tea", "almond milk"], ["3 ounces", "1 cup"],
+             ["Combine three ounces of black tea in one cup of almond milk", "whisk for 4 seconds", "let it cool."]),
+            (try tiktok(["desc": "Plum Syrup"]), source,
+             "Add two tablespoons of brown sugar and one cup of plum juice simmer for four minutes let it cool",
+             ["brown sugar", "plum juice"], ["2 tablespoons", "1 cup"],
+             ["Add two tablespoons of brown sugar and one cup of plum juice", "simmer for four minutes", "let it cool"])
+        ]
+        for (clip, url, text, names, doses, steps) in cases {
+            let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+                .init(evidence: [.init(kind: .speech, position: 3, text: text)], framesDecoded: 3)
+            })
+            let link = try #require(SocialPostLink(url))
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            let recipe = try #require(result.findings.recipes.first)
+            #expect(result.findings.recipes.count == 1)
+            #expect(recipe.drink.items.map(\.name) == names)
+            #expect(recipe.drink.items.map(\.quantity) == doses)
+            #expect(recipe.drink.steps == steps)
+            var ticket = SocialTicket(owner: "guest", source: url, findings: result.findings)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @MainActor
+    @Test func aMeasuredSubtitleHeadingWaitsForTheFilmTitle() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let track: Fields = ["Url": movie, "Format": "webvtt", "Size": 280, "LanguageCodeName": "en"]
+        let clip = try tiktok(["desc": "", "video": ["duration": 24, "playAddr": movie, "subtitleInfos": [track]]])
+        let reader = SocialDeviceReader(load: { _ in clip }, subtitles: { _ in
+            [.init(kind: .speech, position: 2, text: "One cup of green tea, 2 tablespoons of honey. mix for six minutes")]
+        }, inspect: { _ in
+            .init(evidence: [.init(kind: .frame, position: 1, text: "Garden Tea")], framesDecoded: 3, speechUnavailable: true)
+        })
+        let link = try #require(SocialPostLink(source))
+        let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+        let recipe = try #require(read.findings.recipes.first)
+        #expect(read.findings.recipes.count == 1)
+        #expect(recipe.drink.name == "Garden Tea")
+        #expect(recipe.drink.items.map(\.name) == ["green tea", "honey"])
+        #expect(recipe.drink.items.map(\.quantity) == ["1 cup", "2 tablespoons"])
+    }
+
+    @Test func measuredSpeechKeepsTheDoseWhenTheTitleNamesTwoIngredients() throws {
+        let readings = [
+            (source, "Black Tea and Honey", "Six ounces of black tea, 2 teaspoons of honey.", "Stir and serve.",
+             ["black tea", "honey"], ["6 ounces", "2 teaspoons"]),
+            (reel, "Milk and Cream", "Half a cup of milk, 2 ounces of cream.", "Stir well.",
+             ["milk", "cream"], ["0.5 cup", "2 ounces"])
+        ]
+        for (url, name, list, method, ingredients, amounts) in readings {
+            let tracks: [[SocialEvidence]] = [
+                [.init(kind: .speech, position: 0, text: list), .init(kind: .speech, position: 3, text: " " + method)],
+                [.init(kind: .speech, position: 1, text: list + " " + method)]
+            ]
+            for track in tracks {
+                let findings = SocialReader.read(source: url, caption: name, supplemental: track)
+                let recipe = try #require(findings.recipes.first)
+                #expect(findings.recipes.count == 1)
+                #expect(recipe.drink.name == name)
+                #expect(recipe.drink.items.map(\.name) == ingredients)
+                #expect(recipe.drink.items.map(\.quantity) == amounts)
+                #expect(recipe.drink.steps == [method])
+                var ticket = SocialTicket(owner: "guest", source: url, findings: findings)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @Test func spokenRepairRequiresTheSameNamedDosesAndPreservesRowIdentity() throws {
+        let first = RecipePortion(name: "Two cups of oat milk")
+        let second = RecipePortion(name: "cream", amount: 3, unit: "teaspoons")
+        let method = "Whisk until frothy."
+        let drink = RecipePart(name: "Oat Milk and Cream", items: [first, second], steps: [method])
+        let prior = RecipeImport(source: source, drink: drink, warnings: [SocialRecipeDrafts.mediaWarning])
+        func read(_ sentence: String) throws -> RecipeImport {
+            var result = SocialFindings(recipes: [prior])
+            SocialRecipeDrafts.reconcile(&result, source: source, caption: drink.name, evidence: [
+                .init(kind: .speech, position: 0, text: sentence),
+                .init(kind: .speech, position: 4, text: method)
+            ])
+            return try #require(result.recipes.first)
+        }
+        let recovered = try read("Two cups of oat milk, 3 teaspoons of cream.")
+        #expect(recovered.id == prior.id)
+        #expect(recovered.drink.items.map(\.id) == [first.id, second.id])
+        #expect(recovered.drink.items.first?.quantity == "2 cups")
+        #expect(recovered.drink.items.first?.name == "oat milk")
+        #expect(recovered.drink.items.last == second)
+        #expect(recovered.drink.steps == drink.steps)
+        for line in [
+            "Two cups of oat milk or cream, 3 teaspoons of cream.",
+            "Two cups of oat milk, 3 teaspoons of milk.",
+            "Two cups of oat milk, 3 teaspoons of cream if doubling.",
+            "Two cups of oat milk, 4 teaspoons of cream.",
+            "Two cups of oat milk, 3 teaspoons of cream. Correction: use three cups of oat milk."
+        ] {
+            let held = try read(line)
+            #expect(held.drink.items == drink.items)
+            #expect(held.drink.steps == drink.steps)
+        }
+    }
+
+    @Test func aWithdrawalOnlyRemovesTheIdentifiedMeasuredRecipe() {
+        let first = "Recipe: Grove Latte\n1 cup coffee\n2 tablespoons oat milk\nStir and serve."
+        let last = "Recipe: Cedar Tea\n160 ml green tea\n8 g honey\nMix until smooth."
+        let menu = first + "\n\n" + last
+        for message in ["I am retracting my Grove Latte recipe.", "Disregard the first recipe.",
+                        "Do not use recipe number one."] {
+            let note = SocialEvidence(kind: .speech, position: 32, text: message)
+            let notice = SocialReader.rejections(menu, [note])
+            #expect(!notice.recipes && notice.excludesDrink("Grove Latte"))
+            #expect(!notice.excludesDrink("Cedar Tea"))
+            let result = SocialReader.read(source: source, caption: menu, supplemental: [note])
+            #expect(result.recipes.map(\.drink.name) == ["Cedar Tea"])
+        }
+        let note = SocialEvidence(kind: .frame, position: 15, text: "The second recipe has been withdrawn.")
+        let result = SocialReader.read(source: reel, caption: menu, supplemental: [note])
+        #expect(result.recipes.map(\.drink.name) == ["Grove Latte"])
+        for note in ["Do not make this recipe.", "Do not use the first recipe without a grinder.",
+                     "I made a mistake in the lighting.", "I did not withdraw the second recipe."] {
+            let notice = SocialReader.rejections(menu, [.init(kind: .speech, position: 6, text: note)])
+            #expect(!notice.excludesDrink("Grove Latte") && !notice.excludesDrink("Cedar Tea"))
+        }
+    }
+
+    @Test func unsafeRecipeCannotSurviveAWrappedHeading() {
+        let card = SocialEvidence(kind: .frame, position: 4,
+                                  text: "Forest\nMocha\n60 ml espresso\n2 tsp syrup\n140 ml milk\nStir well.")
+        for notice in ["Do not make this recipe. It is unsafe.", "This recipe is unsafe.",
+                       "Do not use the recipe as posted."] {
+            let result = SocialReader.read(source: reel, caption: notice, supplemental: [card])
+            #expect(result.recipes.isEmpty)
+        }
+        let qualified = SocialReader.read(source: reel, caption: "Do not make this recipe if you dislike milk.",
+                                          supplemental: [card])
+        #expect(qualified.recipes.count == 1)
+    }
+
+    @Test func aDisputedAmountRetainsTheEvidenceButRequiresReview() throws {
+        let recipe = "Pear Chai\n1 cup tea\n2 tablespoons oat milk\nStir well."
+        for line in ["I got the proportions wrong.", "The measurements in the caption are inaccurate.",
+                     "Please disregard these quantities.", "For oat milk, use 3 tbsp."] {
+            let note = SocialEvidence(kind: .speech, position: 15, text: line)
+            let result = SocialReader.read(source: source, caption: recipe, supplemental: [note])
+            let row = try #require(result.recipes.first)
+            #expect(row.drink.items.map(\.quantity) == ["1 cup", "2 tablespoons"])
+            #expect(row.drink.steps == ["Stir well."])
+            var ticket = SocialTicket(owner: "guest", source: source, findings: result)
+            #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+        }
+        for track in [["For milk, use 3 tbsp."], ["For oat milk, use 3 tbsp.", "Only if you want it sweeter."],
+                      ["For oat milk, use 2 tbsp."], ["The quantities in my previous post were wrong."]] {
+            let notes = track.enumerated().map { SocialEvidence(kind: .speech, position: $0.offset, text: $0.element) }
+            let result = SocialReader.read(source: source, caption: recipe, supplemental: notes)
+            let row = try #require(result.recipes.first)
+            #expect(!row.warnings.contains { $0.contains("3 tbsp") || $0.contains("mentions a correction") })
+        }
+    }
+
+    @Test func timedSpeechPreservesCorrectionsAndUncertainObjects() throws {
+        let title = "Rose Foam"
+        let action = "Add one cup of cream and three tablespoons of milk whisk for three minutes let it cool"
+        let cue = SocialEvidence(kind: .speech, position: 7, text: action)
+        let split = try #require(SocialRecipeDrafts.separatedSpokenList(title, [cue]))
+        #expect(split.count == 1)
+        #expect(split.first?.position == cue.position)
+        #expect(split.first?.text.split(whereSeparator: \.isNewline).count == 3)
+        let correction = SocialEvidence(kind: .frame, position: 8, text: "Correction: use two cups of cream.")
+        #expect(SocialRecipeDrafts.separatedSpokenList(title, [cue, correction]) == nil)
+        for tail in [" if doubling", " unless cold", " but use a different dose", " or skip it"] {
+            let other = SocialEvidence(kind: .speech, position: 3, text: action + tail)
+            #expect(SocialRecipeDrafts.separatedSpokenList(title, [other]) == nil)
+        }
+    }
+
+    @MainActor
+    @Test func aSpokenVisitCanRetainAProperNameWithoutGuessingAnAddress() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let posts = [(try tiktok(["desc": ""]), source), (try instagram(["caption": ["text": ""]]), reel)]
+        let visits = [
+            ("Today we are at the Dune Point coffee in St. Vega.", "Dune Point Coffee", "St. Vega"),
+            ("We stopped at Pepper Leaf caf\u{00E9} in Clear Bay.", "Pepper Leaf Cafe", "Clear Bay"),
+            ("I visited a cafe called Orchid Barrel coffee in Mt. Elm.", "Orchid Barrel Coffee", "Mt. Elm"),
+            ("First stop: The Cloud Dune coffee in Oak Harbor.", "The Cloud Dune Coffee", "Oak Harbor")
+        ]
+        for (post, url) in posts {
+            let link = try #require(SocialPostLink(url))
+            for (line, name, city) in visits {
+                let audio = SocialEvidence(kind: .speech, position: 1, text: line, channel: .dictation)
+                let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                    .init(evidence: [audio], framesDecoded: 3)
+                })
+                let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let shop = try #require(checked.findings.cafes.first)
+                #expect(checked.stage == .partial && checked.findings.incomplete)
+                #expect(checked.findings.cafes.count == 1 && shop.name == name && shop.city == city)
+                #expect(shop.requiresLocationConfirmation == true && shop.chosen == nil && shop.choices.isEmpty)
+                var ticket = SocialTicket(owner: "guest", source: url, findings: checked.findings)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+            let title = "Today we are at the Anchor Pearl coffee in West Ash."
+            let excluded: [(String, Set<String>)] = [
+                (title, ["anchor pearl coffee"]), (title, ["the anchor pearl coffee"]),
+                ("We walked to the Hill Phoenix cafe in Glen St.", []),
+                ("We walked to the Hill Phoenix cafe in 34 Elm Dr.", []),
+                ("Today we are at the ocean breeze cafe in Somerton.", []),
+                ("We never visited Hill Phoenix coffee in West Milan.", []),
+                ("We walked to the Hill Phoenix cafe in Glen City. Do not share this location.", [])
+            ]
+            for (line, names) in excluded {
+                let audio = SocialEvidence(kind: .speech, position: 1, text: line, channel: .dictation)
+                let reader = SocialDeviceReader(load: { _ in post }, senderRejections: .init(objects: names),
+                                                inspect: { _ in .init(evidence: [audio], framesDecoded: 3) })
+                let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(checked.findings.cafes.isEmpty)
+            }
+        }
+    }
+
+    @MainActor
+    @Test func aBackupVoiceCannotSupplyANewDrinkOnABrokenFilm() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let text = "Orange Latte\n35 ml espresso\n120 ml milk\n15 ml orange syrup\nStir well."
+        let voice = SocialEvidence(kind: .speech, position: 5, text: text, channel: .dictation)
+        let stop = SocialEvidence(kind: .speech, position: 6, text: "For external use only. Do not drink it.", channel: .dictation)
+        for (make, url) in [(try tiktok(["desc": "Our morning"]), source),
+                            (try instagram(["caption": ["text": "Our morning"]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            for decoded in [0, 2] {
+                let reader = SocialDeviceReader(load: { _ in make }, inspect: { _ in
+                    .init(evidence: [voice], incomplete: true, framesDecoded: decoded)
+                })
+                do {
+                    let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                    #expect(read.findings.recipes.isEmpty && read.findings.incomplete)
+                } catch RecipeImportError.unreadable {
+                    #expect(decoded == 0)
+                }
+            }
+        }
+        for (post, url) in [(try tiktok(["desc": text]), source), (try instagram(["caption": ["text": text]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            for decoded in [0, 2] {
+                let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                    .init(evidence: [stop], incomplete: true, framesDecoded: decoded)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(read.findings.recipes.isEmpty && read.rejected.recipes)
+            }
+        }
+    }
+
+    @Test func aBackupTranscriptIsLocalToPublicReadsAndKeepsItsSource() {
+        var words = SocialMovieReader.Transcript()
+        words.reviewOnly = true
+        words.receive("Earlier draft", final: false, start: 1, limit: 20)
+        words.receive("Our second stop", final: true, start: 4, limit: 20)
+        var post = SocialMovieReader.Result()
+        var supplied = post
+        post.incorporate(words, publicPost: true)
+        supplied.incorporate(words, publicPost: false)
+        #expect(supplied.incomplete && supplied.evidence.isEmpty)
+        let cues = SocialPostEvidence(caption: "", media: post.evidence, cues: [])
+        #expect(cues.audio.count == 1 && cues.audio.first?.channel == .dictation)
+        #expect(cues.blocks.map(\.text) == ["Our second stop"] && cues.blocks.first?.position == 4)
+        #expect(cues.blocks.first?.channel == .spoken && cues.subtitles.isEmpty)
+    }
+
+    @MainActor
+    @Test func aBackupTranscriptCanDisputeButCannotConfirmOrReplaceARecipe() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let title = "Spiced Latte"
+        let list = title + "\n30 ml espresso\n140 ml milk\n2 tsp honey\nStir well."
+        for (post, url) in [(try tiktok(["desc": list]), source), (try instagram(["caption": ["text": list]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            for cue in ["Welcome back.", "Change the honey to 3 tsp.", "For external use only. Do not drink it."] {
+                let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                    .init(evidence: [.init(kind: .speech, position: 3, text: cue, channel: .dictation)], framesDecoded: 8)
+                })
+                let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(result.stage == .partial && result.findings.incomplete)
+                #expect(result.findings.captionRecipe == nil && result.findings.draftSource == nil)
+                let initial = SocialTicket(owner: "guest", source: url, findings: first.findings)
+                var visible = initial
+                visible.checkVideo(result, against: initial)
+                #expect(visible.selectedIDs.isEmpty && visible.captionForConfirmation == nil)
+                var ticket = initial
+                ticket.saveWhenReady(continuing: initial)
+                ticket.finishPost(result.findings, rejected: result.rejected)
+                #expect(ticket.selectedIDs.isEmpty && ticket.readyIDs(automatic: true).isEmpty)
+                if cue.hasPrefix("For") {
+                    #expect(result.findings.recipes.isEmpty && ticket.findings.recipes.isEmpty)
+                } else {
+                    let recipe = try #require(result.findings.recipes.first)
+                    #expect(recipe.drink.name == title && recipe.drink.items.map(\.quantity) == ["30 ml", "140 ml", "2 tsp"])
+                    if cue.hasPrefix("Change") { #expect(!recipe.warnings.isEmpty) }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test func aCompleteBackupListCanBeReviewedButPartialNarrationCannotFillInAnIngredient() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        for (post, url) in [(try tiktok(["desc": "Peach Tea"]), source), (try instagram(["caption": ["text": "Peach Tea"]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            for (cue, keep) in [("160 ml black tea 30 ml peach juice then stir well", true),
+                                ("My morning walk by the river", false),
+                                ("160 ml black tea 30 ml peach juice", false)] {
+                let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                    .init(evidence: [.init(kind: .speech, position: 4, text: cue, channel: .dictation)], framesDecoded: 8)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(read.stage == .partial && read.findings.incomplete)
+                #expect(read.findings.recipes.count == (keep ? 1 : 0))
+                if keep {
+                    let recipe = try #require(read.findings.recipes.first)
+                    #expect(recipe.drink.items.map(\.name) == ["black tea", "peach juice"])
+                    #expect(recipe.drink.steps == ["then stir well"])
+                    var ticket = SocialTicket(owner: "guest", source: url, findings: read.findings)
+                    #expect(ticket.captionForConfirmation == nil && ticket.draftForConfirmation == nil)
+                    ticket.confirm(.whenReady)
+                    ticket.minimize()
+                    #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+                }
+            }
+        }
+    }
+
+    @Test func aSpokenSplitCannotDiscardConditionsOrOtherEvidence() {
+        let title = "Meadow Tea"
+        let list = "60 ml green tea 120 ml lemon juice 2 g honey"
+        for ending in [" if doubling shake well", " then shake hands", " mix powder", " shake well unless making one",
+                       " and some sugar shake well", " with a little syrup stir well", " then add 5 ml water"] {
+            let cue = SocialEvidence(kind: .speech, position: 2, text: list + ending)
+            #expect(SocialRecipeDrafts.separatedSpokenList(title, [cue]) == nil)
+        }
+        let cue = SocialEvidence(kind: .speech, position: 2, text: list + " shake until frothy")
+        let note = SocialEvidence(kind: .frame, position: 5, text: "Correction: 3 grams of honey.")
+        #expect(SocialRecipeDrafts.separatedSpokenList(title, [cue, note]) == nil)
+        #expect(SocialRecipeDrafts.separatedSpokenList(title + "\n1 tsp syrup", [cue]) == nil)
+    }
+
+
+    @Test func aDamagedTrackCanOnlySupplyReasonsToWithholdASuggestion() {
+        let protected = SocialEvidence(kind: .speech, position: 3, text: "Where I live.", channel: .noticeOnly)
+        let street = SocialEvidence(kind: .frame, position: 2, text: "51 Library Lane")
+        let recipe = SocialEvidence(kind: .speech, position: 7, text: "130 ml juice\n20 ml lime syrup", channel: .noticeOnly)
+        let notes = SocialPostEvidence(caption: "", media: [protected, street, recipe], cues: [])
+        #expect(notes.audio.isEmpty && notes.subtitles.isEmpty && notes.truncated)
+        #expect(notes.notices.cafes)
+        #expect(notes.blocks.map(\.text) == [street.text])
+        let veto = SocialEvidence(kind: .speech, position: 1, text: "We never visited Marble Lookout.", channel: .timed)
+        let selected = SocialEvidence(kind: .speech, position: 1, text: "A quick coffee.")
+        let alternate = SocialPostEvidence(caption: "", media: [veto], cues: [selected], taggedBusiness: "Marble Lookout")
+        #expect(alternate.notices.excludes("Marble Lookout") && !alternate.notices.excludes("Another place"))
+        #expect(!alternate.blocks.contains { $0.text.contains("Marble") })
+    }
+
+    @MainActor
+    @Test func aSingleSpokenListCanEndWithItsOwnPreparation() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let title = "Grove Latte"
+        let clips = [
+            (try tiktok(["desc": title]), source, "60ml espresso 120ml milk 2tsp pear syrup stir well", "stir well"),
+            (try instagram(["caption": ["text": title]]), reel,
+             "60 ml espresso 120 ml milk 2 tsp pear syrup then whisk until smooth", "then whisk until smooth")
+        ]
+        for (clip, url, text, step) in clips {
+            let link = try #require(SocialPostLink(url))
+            let reader = SocialDeviceReader(load: { _ in clip }, inspect: { _ in
+                .init(evidence: [.init(kind: .speech, position: 2, text: text)], framesDecoded: 3)
+            })
+            let result = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            let recipe = try #require(result.findings.recipes.first)
+            #expect(recipe.drink.items.map(\.name) == ["espresso", "milk", "pear syrup"])
+            #expect(recipe.drink.items.map(\.quantity) == ["60 ml", "120 ml", "2 tsp"])
+            #expect(recipe.drink.steps == [step])
+            var ticket = SocialTicket(owner: "guest", source: url, findings: result.findings)
+            ticket.confirm(.whenReady)
+            ticket.minimize()
+            #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @MainActor
+    @Test func repeatedSubtitleDoesNotBindTheVerbToTheLastIngredient() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let track: Fields = ["Url": movie, "Format": "webvtt", "Size": 286, "LanguageCodeName": "en"]
+        let clip = try tiktok(["desc": "Grove Latte", "video": ["duration": 24, "playAddr": movie, "subtitleInfos": [track]]])
+        let link = try #require(SocialPostLink(source))
+        let reader = SocialDeviceReader(load: { _ in clip }, subtitles: { _ in
+            [.init(kind: .speech, position: 2, text: "60 ml espresso 120 ml milk 2 tsp pear syrup stir well"),
+             .init(kind: .speech, position: 9, text: "stir well")]
+        }, inspect: { _ in .init(evidence: [], framesDecoded: 3, speechUnavailable: true) })
+        let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+        let recipe = try #require(first.findings.recipes.first)
+        #expect(recipe.drink.items.last?.name == "pear syrup")
+        #expect(recipe.drink.steps == ["stir well"])
+    }
+
+    @Test func aResidenceNoticeCanReferToAnAddressInAnotherSource() {
+        let residence = SocialEvidence(kind: .speech, position: 1, text: "This is my house.", channel: .timed)
+        let voice = SocialEvidence(kind: .speech, position: 5, text: "The market opens at dawn.")
+        let label = "72 Garden Road"
+        let selected = SocialEvidence(kind: .speech, position: 1, text: "Our morning.")
+        for field in ["cover", "frame", "voice", "sidecar", "description"] {
+            let title = SocialEvidence(kind: field == "frame" ? .frame : .speech, position: 5, text: label)
+            var media = [residence, voice]
+            if field == "frame" || field == "voice" { media.append(title) }
+            let evidence = SocialPostEvidence(caption: "A morning stop", media: media,
+                                              cues: field == "sidecar" ? [selected, title] : [selected],
+                                              cover: field == "cover" ? label : nil,
+                                              description: field == "description" ? label : nil)
+            #expect(evidence.truncated && evidence.notices.cafes, "\(field)")
+            #expect(!evidence.notices.possibleAddressReference)
+            #expect(!evidence.blocks.contains { $0.text.contains("house") })
+        }
+        let publicNote = SocialPostEvidence(caption: "Sunday coffee", media: [residence], cues: [selected])
+        #expect(!publicNote.notices.cafes)
+    }
+
+    @MainActor
+    @Test func aCompetingSubtitleCanProtectAnAddressOnThePhotoOrSharedText() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let coverLine = "📍 Star Arch Coffee\n72 Garden Road, Moss Vale"
+        for (seed, url) in [(try tiktok(["desc": ""]), source), (try instagram(["caption": ["text": ""]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            var input = seed
+            input.subtitles = input.movie
+            let post = input
+            for sender in [true, false] {
+                let host: SocialHostEvidence? = sender ? .init(caption: coverLine, evidence: [], incomplete: false) : nil
+                let page = SocialDeviceReader(load: { _ in post }, host: host, subtitles: { _ in
+                    [.init(kind: .speech, position: 0, text: "A morning stop.")]
+                }, inspect: { _ in
+                    var items = [SocialEvidence(kind: .speech, position: 1, text: "This is my house.", channel: .timed)]
+                    if !sender { items.append(.init(kind: .frame, position: 1, text: coverLine)) }
+                    return .init(evidence: items, framesDecoded: 5)
+                })
+                let read = try await page.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(read.rejected.cafes && read.findings.cafes.isEmpty && read.findings.incomplete)
+            }
+        }
+    }
+
+    @Test func localMovieCuesRecognizeOnlyTheDeclaredBytes() throws {
+        func packet(_ bytes: Data) -> Data {
+            Data([UInt8(bytes.count >> 8), UInt8(bytes.count & 255)]) + bytes
+        }
+        let wrapped = "Tea\n60 ml water\n1 tsp honey"
+        let visible = Data(wrapped.utf8)
+        let styled = packet(visible) + Data([0, 0, 0, 10, 115, 116, 121, 108, 0, 0])
+        #expect(try SocialMovieReader.subtitleText(styled) == wrapped)
+        #expect(try SocialMovieReader.subtitleText(packet(Data([239, 187, 191]) + visible)) == wrapped)
+        for (encoding, prefix) in [(String.Encoding.utf16LittleEndian, Data([255, 254])), (.utf16BigEndian, Data([254, 255]))] {
+            let cue = "📍 Tea House"
+            let body = try #require(cue.data(using: encoding))
+            #expect(try SocialMovieReader.subtitleText(packet(prefix + body)) == cue)
+        }
+        #expect(try SocialMovieReader.subtitleText(Data([0, 0])) == "")
+        #expect(try SocialMovieReader.subtitleText(packet(Data(repeating: 97, count: 640))).utf8.count == 640)
+    }
+
+    @Test func aBadMovieCueCannotBeReadAsAnotherIngredientOrAddress() {
+        let invalid = [Data(), Data([1]), Data([0, 3, 97]), Data([0, 1, 0xC2]),
+                       Data([0, 3, 0xFE, 0xFF, 65]), Data(repeating: 0, count: 8193)]
+        for bad in invalid {
+            #expect(throws: RecipeImportError.self) { try SocialMovieReader.subtitleText(bad) }
+        }
+        for text in ["water\0salt", "1 tsp\u{202e} honey", "<b>coffee</b>", "https://example.invalid/",
+                     String(repeating: "a", count: 641)] {
+            let size = text.utf8.count
+            let packet = Data([UInt8(size >> 8), UInt8(size & 255)]) + Data(text.utf8)
+            #expect(throws: RecipeImportError.self) { try SocialMovieReader.subtitleText(packet) }
+        }
+    }
+
+
+    @MainActor
+    @Test func aNamedRetractionInTheMovieOutranksTheEarlierTag() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let caption = "An afternoon coffee."
+        let posts = [
+            (try tiktok(["desc": caption, "poi": taggedShop]), source),
+            (try instagram(["caption": ["text": caption], "location": reelTag]), reel)
+        ]
+        for (post, url) in posts {
+            let tag = try #require(post.taggedCafe)
+            let link = try #require(SocialPostLink(url))
+            let notice = SocialEvidence(kind: .speech, position: 8,
+                                        text: "We never actually visited \(tag.name).")
+            let reader = SocialDeviceReader(load: { _ in post }, inspect: { _ in
+                .init(evidence: [notice], framesDecoded: 4)
+            })
+            let first = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+            try #require(first.stage == .caption && first.findings.cafes.first?.name == tag.name)
+            let checked = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+            #expect(checked.rejected.excludes(tag.name) && !checked.rejected.cafes)
+            #expect(checked.findings.cafes.isEmpty)
+            let initial = SocialTicket(owner: "guest", source: url, findings: first.findings)
+            var live = initial
+            live.checkVideo(checked, against: initial)
+            #expect(live.findings.cafes.isEmpty)
+            var saved = initial
+            saved.saveWhenReady(continuing: initial)
+            saved.minimize()
+            saved.finishPost(checked.findings, rejected: checked.rejected)
+            #expect(saved.valid && saved.findings.cafes.isEmpty && saved.readyIDs(automatic: true).isEmpty)
+        }
+    }
+
+    @MainActor
+    @Test func anIsolatedMediaVisitRemainsUnresolvedWithoutAListing() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let seeds = [(try tiktok(["desc": ""]), source), (try instagram(["caption": ["text": ""]]), reel)]
+        for (seed, url) in seeds {
+            let link = try #require(SocialPostLink(url))
+            let line = "I visited Paddle Stone Coffee in North Creek."
+            let speech = SocialEvidence(kind: .speech, position: 3, text: line)
+            let frame = SocialEvidence(kind: .frame, position: 3, text: line)
+            let cases: [([SocialEvidence], [SocialEvidence])] = [([speech], []), ([], [speech]), ([], [frame])]
+            for (cues, media) in cases {
+                var item = seed
+                item.subtitles = cues.isEmpty ? nil : item.movie
+                let post = item
+                let reader = SocialDeviceReader(load: { _ in post }, subtitles: { _ in cues }, inspect: { _ in
+                    .init(evidence: media, framesDecoded: 4)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: false)
+                let shop = try #require(read.findings.cafes.first)
+                #expect(read.findings.cafes.count == 1 && shop.name == "Paddle Stone Coffee" && shop.city == "North Creek")
+                #expect(shop.requiresLocationConfirmation == true && shop.choices.isEmpty && shop.chosen == nil)
+                var ticket = SocialTicket(owner: "guest", source: url, findings: read.findings)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+            let question = SocialEvidence(kind: .speech, position: 1, text: "I visited Paddle Stone Coffee in North Creek?")
+            let caution = SocialEvidence(kind: .frame, position: 6, text: "A private popup for our family at home.")
+            for media in [[question], [speech, caution]] {
+                let reader = SocialDeviceReader(load: { _ in seed }, inspect: { _ in
+                    .init(evidence: media, framesDecoded: 4)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                #expect(read.findings.cafes.isEmpty)
+            }
+        }
+    }
+
+    @Test func embeddedCuesHaveTheirOwnTimelineAndCannotCompleteAnUnrelatedUtterance() {
+        let voice = SocialEvidence(kind: .speech, position: 1, text: "For the next cup, use three")
+        let pressed = SocialEvidence(kind: .speech, position: 2, text: "teaspoons of cocoa", channel: .timed)
+        let notes = SocialPostEvidence(caption: "", media: [voice, pressed], cues: [])
+        #expect(notes.audio.map(\.text) == [voice.text])
+        #expect(notes.subtitles.map(\.text) == [pressed.text])
+        #expect(notes.blocks.count == 2 && !notes.truncated)
+        #expect(!notes.blocks.contains { $0.text.contains("three teaspoons") })
+        #expect(notes.blocks.contains { $0.channel == .timed && $0.position == 2 })
+        let sidecar = SocialEvidence(kind: .speech, position: 2, text: pressed.text)
+        let equal = SocialPostEvidence(caption: "", media: [pressed], cues: [sidecar])
+        #expect(!equal.truncated && equal.audio.isEmpty)
+        #expect(equal.blocks.count == 1 && equal.blocks.first?.channel == .timed)
+    }
+
+    @Test func conflictingSubtitleTracksCanVetoABusinessButCannotCreateANewStop() {
+        let other = [
+            SocialEvidence(kind: .speech, position: 0, text: "Please do not share this address.", channel: .timed),
+            SocialEvidence(kind: .speech, position: 8, text: "A stop at Clover Bell Coffee.", channel: .timed)
+        ]
+        let main = SocialEvidence(kind: .speech, position: 2, text: "Our weekend.")
+        let observations = SocialPostEvidence(caption: "Third stop", media: other, cues: [main])
+        #expect(observations.truncated && observations.notices.cafes)
+        #expect(observations.audio.isEmpty)
+        #expect(observations.blocks.map(\.text) == [main.text])
+    }
+
+    @MainActor
+    @Test func aMissingAdvertisedTranscriptStillMattersWithTextInsideTheMovie() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let line = "Recipe: Winter Tea\n130 ml tea\n2 tsp orange syrup\nStir and serve."
+        let text = SocialEvidence(kind: .speech, position: 2, text: line, channel: .timed)
+        for (seed, url) in [(try tiktok(["desc": ""]), source), (try instagram(["caption": ["text": ""]]), reel)] {
+            let link = try #require(SocialPostLink(url))
+            for missing in [false, true] {
+                var candidate = seed
+                if missing { candidate.subtitles = candidate.movie }
+                let post = candidate
+                let reader = SocialDeviceReader(load: { _ in post }, subtitles: { _ in [] }, inspect: { _ in
+                    .init(evidence: [text], framesDecoded: 9, speechUnavailable: true)
+                })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let recipe = try #require(read.findings.recipes.first)
+                #expect(recipe.drink.items.map(\.quantity) == ["130 ml", "2 tsp"])
+                #expect(recipe.drink.steps == ["Stir and serve."])
+                #expect(read.findings.incomplete == missing)
+                #expect(read.stage == (missing ? .partial : .video))
+                var ticket = SocialTicket(owner: "guest", source: url, findings: read.findings)
+                ticket.confirm(.whenReady)
+                ticket.minimize()
+                #expect(ticket.valid && ticket.readyIDs(automatic: true).isEmpty)
+            }
+        }
+    }
+
+    @MainActor
     @Test func aTownOnTheTitleCardCanContradictOnlyTheLocationOfAPreview() async throws {
         let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: inbox.root) }

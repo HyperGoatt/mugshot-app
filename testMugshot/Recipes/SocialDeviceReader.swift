@@ -269,6 +269,7 @@ actor SocialDeviceReader {
         // location. They are a provisional reading until we see the film.
         let previewTrack = written.isEmpty && !finalOnly && loaded.movie != nil &&
             loaded.subtitles != nil && loaded.taggedCafe == nil
+        var waitForMethod = false
         if previewTrack {
             if timedCaption == nil { timedCaption = await subtitles(loaded) }
             try check()
@@ -282,6 +283,23 @@ actor SocialDeviceReader {
                    let drink = spoken.recipes.first, drink.hasMeasuredParts, !drink.warnings.isEmpty {
                     written = spoken
                     written.captionRecipe = nil
+                    // A repeated subtitle can make a direction double as the
+                    // last ingredient. Keep it available for a failed movie,
+                    // but wait for the complete tracks before binding the row.
+                    if loaded.caption.isEmpty, SocialRecipeDrafts.beginsMeasurement(drink.drink.name),
+                       track.blocks.contains(where: { $0.text.placeWords.hasPrefix(drink.drink.name.placeWords + " ") }) {
+                        // Wait for a title from the film before binding the
+                        // first measured portion as the drink name.
+                        waitForMethod = true
+                    } else if let split = SocialRecipeDrafts.separatedSpokenList(loaded.caption, track.blocks) {
+                        let lines = split.flatMap { $0.text.split(whereSeparator: \.isNewline) }
+                            .map { " " + String($0).placeWords + " " }
+                        waitForMethod = drink.drink.items.contains { item in
+                            let name = item.name.placeWords
+                            return drink.drink.steps.contains { name.hasSuffix(" " + $0.placeWords) } ||
+                                (drink.drink.items.count > 1 && !lines.contains { $0.contains(" " + name + " ") })
+                        }
+                    }
                 } else if !rejected.cafes, spoken.recipes.isEmpty, SocialVenueTimeline.isTour(loaded.caption, track) {
                     // Give the reader a head start on long lists. Check a
                     // single batch, retaining only exact local matches for
@@ -329,7 +347,7 @@ actor SocialDeviceReader {
             draft.hasMeasuredParts || (draft.multipleFromPost == true && draft.canSave &&
                 draft.drink.hasMethod && draft.drink.items.contains { $0.amount != nil })
         }
-        if useful || !earlyStops.isEmpty, !finalOnly, post.movie != nil {
+        if useful || !earlyStops.isEmpty, !finalOnly, post.movie != nil, !waitForMethod {
             if !earlyStops.isEmpty { written.cafes = earlyStops }
             written.awaitingMedia = true
             cached = Preview(owner: owner, link: link.identity, post: post, cues: timedCaption,
@@ -365,13 +383,17 @@ actor SocialDeviceReader {
             if SocialTicket.isReadCancellation(error) { throw error }
             let failure = attempt?.failedMedia(error, verified: post.credit) ?? error
             let coverText = await image
-            let other = await SocialPostEvidence(caption: post.caption, media: speechOnly, cues: track,
-                                                 cover: coverText, description: post.accessibilityText,
-                                                 additionalDescription: post.additionalDescription)
+            let published = await track
+            let other = SocialPostEvidence(caption: post.caption, media: speechOnly, cues: published,
+                                           cover: coverText, description: post.accessibilityText,
+                                           additionalDescription: post.additionalDescription,
+                                           noticeContext: offeredDetails(post, forNotices: true),
+                                           taggedBusiness: (post.taggedCafe ?? post.venueToCheck)?.name)
             try check()
             // A missing movie cannot make a dropped description or cue
             // trustworthy, even if no readable supplemental block remains.
-            written.incomplete = written.incomplete || other.truncated || (post.cover != nil && coverText == nil)
+            written.incomplete = written.incomplete || other.truncated || (post.cover != nil && coverText == nil) ||
+                (post.subtitles != nil && published.isEmpty)
             let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
             // Another short link for the same post may have different
             // rows. Return the verdict even when this read lost no names.
@@ -389,8 +411,12 @@ actor SocialDeviceReader {
                 !post.missingDescription && !retryMedia && attempt?.checkingConfirmedRecipe != true &&
                 !SocialCafeTag.explicitStores(in: post.caption).isEmpty
             if !other.blocks.isEmpty || contradicted || captionVisit {
-                var partial = findings(post.checkingTitles(rejected), source: source, evidence: other.blocks,
-                                       allowStreetRefinement: !other.truncated)
+                let eligible = post.checkingTitles(rejected)
+                var partial = findings(eligible, source: source, evidence: other.blocks, allowStreetRefinement: !other.truncated)
+                if other.audio.contains(where: { $0.channel == .dictation }) {
+                    checkDictatedRecipes(in: &partial, source: source, eligible: eligible, extra: other.blocks,
+                                         rejected: rejected, completeVideo: false)
+                }
                 partial = try await resolveVenues(directory, in: partial, post: post, written: written, observations: other,
                                                   rejected: rejected, preview: earlyStops, named: namedPreview,
                                                   owner: owner, inbox: inbox, progress: progress, check: check)
@@ -447,28 +473,36 @@ actor SocialDeviceReader {
         // No offered image, a decoded image without text ("") and a
         // failed read (nil) have different implications for confirmation.
         let coverText = await image
-        let observations = await SocialPostEvidence(caption: post.caption, media: result.evidence, cues: track,
-                                                     cover: coverText, description: post.accessibilityText,
-                                                     additionalDescription: post.additionalDescription)
+        let published = await track
+        let observations = SocialPostEvidence(caption: post.caption, media: result.evidence, cues: published,
+                                              cover: coverText, description: post.accessibilityText,
+                                              additionalDescription: post.additionalDescription,
+                                              noticeContext: offeredDetails(post, forNotices: true),
+                                              taggedBusiness: (post.taggedCafe ?? post.venueToCheck)?.name)
         try check()
         let extra = observations.blocks
         var rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
         // A published timed track may contain a correction missing from
         // both the caption and local speech recognition. Only use a finished
         // reading to expand a serving. A partial one can still dispute it.
-        let missedTrack = post.subtitles != nil && observations.subtitles.isEmpty
+        let missedTrack = post.subtitles != nil && published.isEmpty
         let missedCover = post.cover != nil && coverText == nil
+        let backup = observations.audio.contains(where: { $0.channel == .dictation })
         let partial = result.incomplete || observations.truncated || post.missingDescription || missedTrack || missedCover
         let eligible = post.checkingTitles(rejected)
         var findings = self.findings(eligible, source: source, evidence: extra,
                                      allowStreetRefinement: !observations.truncated,
-                                     allowDirectionAdditions: useful && !partial)
+                                     allowDirectionAdditions: useful && !partial && !backup, completeVideo: !partial)
         if findings.isEmpty && !observations.subtitles.isEmpty && !observations.audio.isEmpty {
             // A machine translation can obscure the original narration.
-            let local = SocialPostEvidence(caption: post.caption, media: result.evidence, cues: [])
+            let local = SocialPostEvidence(caption: post.caption, media: observations.frames + observations.audio, cues: [])
             findings = self.findings(eligible, source: source, evidence: local.blocks,
                                      allowStreetRefinement: !local.truncated && !observations.truncated)
             rejected.apply(to: &findings)
+        }
+        if backup {
+            checkDictatedRecipes(in: &findings, source: source, eligible: eligible, extra: extra,
+                                 rejected: rejected, completeVideo: !partial)
         }
         if !useful && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave)) {
             findings.incomplete = true
@@ -479,7 +513,7 @@ actor SocialDeviceReader {
         // An ambiguous address remains blocked during discovery. When
         // the published sign explains it, keep only the original tag.
         // Never turn words from the disputed passage into a map query.
-        if rejected.cafes, rejected.possibleAddressReference, !rejected.hasTitles,
+        if rejected.cafes, rejected.possibleAddressReference, !rejected.hasTitles, !observations.truncated,
            !senderRejections.cafes, !post.secondaryRejections.cafes, !notices.cafes,
            written.cafes.count == 1, let original = post.taggedCafe,
            written.cafes.first?.id == original.id,
@@ -497,7 +531,7 @@ actor SocialDeviceReader {
         // Keep the visual result and explicit choices, but do not commit
         // an unattended write on the strength of a partial check.
         let unheard = result.speechUnavailable && observations.subtitles.isEmpty
-        findings.incomplete = findings.incomplete || partial ||
+        findings.incomplete = findings.incomplete || partial || backup ||
             (unheard && (!findings.cafes.isEmpty || findings.recipes.contains(where: \.isCompleteForSocialSave)))
         var signs = [String: String]()
         for place in findings.cafes {
@@ -511,10 +545,42 @@ actor SocialDeviceReader {
             }
         }
         try check()
-        let stage: Reading.Stage = partial ? .partial :
+        let stage: Reading.Stage = partial || backup ? .partial :
             unheard ? .frames : .video
         let reading = Reading(findings: findings, stage: stage, signs: signs, rejected: rejected)
         return locationChecked(reading, post: post, observations: observations)
+    }
+
+    private func checkDictatedRecipes(in findings: inout SocialFindings, source: String, eligible: SocialPublicPost,
+                                       extra: [SocialEvidence], rejected: SocialReader.Rejections, completeVideo: Bool) {
+        guard !findings.recipes.isEmpty else { return }
+        // A backup transcript can turn a title card into ingredients
+        // when it loses punctuation. Preserve independent written rows
+        // and require a method and measured ingredients for new drafts.
+        var original = self.findings(eligible, source: source,
+                                     evidence: extra.filter { $0.channel != .spoken },
+                                     allowStreetRefinement: false, completeVideo: completeVideo)
+        SocialRecipeDrafts.checkReadings(in: &original, evidence: extra, caption: eligible.caption)
+        rejected.apply(to: &original)
+        if original.recipes.isEmpty {
+            findings.recipes.removeAll { draft in
+                !completeVideo || !draft.hasMeasuredParts || !SocialReader.supportsAutomaticSave(draft) ||
+                    ([draft.drink] + draft.selected).contains { part in
+                        part.items.contains { !SocialRecipeDrafts.isIngredientLabel($0.name) }
+                    }
+            }
+        } else {
+            findings.recipes = original.recipes
+        }
+        // A clean caption may already have a checkmark. A second voice
+        // model cannot silently keep that selection after a partial read.
+        for index in findings.recipes.indices where findings.recipes[index].warnings.isEmpty {
+            findings.recipes[index].warn("Check the amounts and steps against the original post.")
+        }
+        findings.captionRecipe = nil
+        findings.draftSource = nil
+        findings.earlierCardItems = nil
+        findings.incomplete = true
     }
 
     /// A speaker can point to a shop's published contact card.
@@ -567,8 +633,10 @@ actor SocialDeviceReader {
                                  observations: SocialPostEvidence) -> Reading {
         var found = reading.findings
         guard !reading.rejected.cafes,
-              var shop = SocialVenueTimeline.disputedCity(post, observations: observations, found: found,
-                                                         supporting: offeredDetails(post)) ??
+              var shop = SocialVenueTimeline.disputedBranch(post, observations: observations, found: found,
+                                                            supporting: offeredDetails(post)) ??
+                SocialVenueTimeline.disputedCity(post, observations: observations, found: found,
+                                                 supporting: offeredDetails(post)) ??
                 SocialVenueTimeline.disputedRegion(post, observations: observations, found: found,
                                                    supporting: offeredDetails(post)),
               !reading.rejected.excludes(shop.name) else { return reading }
@@ -766,7 +834,7 @@ actor SocialDeviceReader {
                 findings.incomplete = findings.incomplete || supported.count != candidates.count || merged.count > 24
             } else if findings.isEmpty,
                       let shop = try await cityCafe(directory, post, evidence: extra, progress: progress, check: check,
-                                                    retainVisit: !tour && !observations.truncated) {
+                                                    retainVisit: !tour && !observations.truncated, frames: observations.frames) {
                 findings.includeTaggedCafe(shop)
                 if shop.awaitsLookup { findings.incomplete = true }
             }
@@ -911,10 +979,16 @@ actor SocialDeviceReader {
     /// the query. Even one exact address requires an explicit confirmation.
     private func cityCafe(_ directory: Directory, _ post: SocialPublicPost, evidence: [SocialEvidence],
                           progress: Progress?, check: () throws -> Void, introductionOnly: Bool = false,
-                          retainVisit: Bool = false) async throws -> SocialCafe? {
-        guard post.taggedCafe == nil, !rejections(post, evidence: evidence).cafes,
-              var shop = SocialCafeTag.locationClue(post.taggedCity, caption: post.caption,
-                                                    evidence: evidence, introductionOnly: introductionOnly),
+                          retainVisit: Bool = false, frames: [SocialEvidence] = []) async throws -> SocialCafe? {
+        guard post.taggedCafe == nil, !rejections(post, evidence: evidence).cafes else { return nil }
+        let spoken: SocialCafe? = {
+            guard retainVisit, !introductionOnly, post.taggedCity == nil, post.caption.isEmpty,
+                  host?.incomplete != true, offeredDetails(post).isEmpty, evidence.count == 1,
+                  let line = evidence.first, line.kind == .speech, line.channel != nil else { return nil }
+            return SocialCafeTag.spokenVisit(line.text, post: post)
+        }()
+        guard var shop = SocialCafeTag.locationClue(post.taggedCity, caption: post.caption,
+                                                    evidence: evidence, introductionOnly: introductionOnly) ?? spoken,
               post.permitsCafe(shop.name), let terms = shop.directoryQuery
         else { return nil }
         await progress?(.location)
@@ -954,7 +1028,16 @@ actor SocialDeviceReader {
                 (" " + String($0).placeWords).hasSuffix(" " + key)
             }) { return nil }
         }
-        let statements = tag.regionCode == nil ? [post.caption] : blocks
+        if tag.regionCode == nil, spoken?.query == shop.query {
+            shop.requiresLocationConfirmation = true
+            shop.directoryChecked = matches != nil
+            return shop
+        }
+        var statements = tag.regionCode == nil ? [post.caption] : blocks
+        if tag.regionCode == nil, let line = SocialVenueTimeline.isolatedVisit(to: shop, context: blocks,
+                                                                             evidence: evidence, frames: frames) {
+            statements.append(line)
+        }
         guard let visit = statements.first(where: { line in
             let words = line.placeWords
             guard let title = words.range(of: key + " in " + shop.city.placeWords),
@@ -1033,7 +1116,9 @@ actor SocialDeviceReader {
             let page = index + 1
             covered.insert(index)
             if let observed = evidence.first(where: { $0.position == page }) {
-                if observed.text != text { descriptions.append(.init(kind: .frame, position: page, text: text)) }
+                if observed.text != text {
+                    descriptions.append(.init(kind: .frame, position: page, text: text, isSupportingDetail: true))
+                }
             } else {
                 filledGap = true
                 evidence.append(.init(kind: .slide, position: page, text: text))
@@ -1087,7 +1172,7 @@ actor SocialDeviceReader {
         if !offered.isEmpty && !post.caption.contains(offered) && offered.utf8.count <= 8192 {
             details.insert(.init(kind: .frame, position: 0, text: offered), at: 0)
         }
-        return details
+        return details.map(\.supportingDetail)
     }
 
     private func rejections(_ post: SocialPublicPost, evidence: [SocialEvidence]) -> SocialReader.Rejections {
@@ -1106,7 +1191,7 @@ actor SocialDeviceReader {
                 }
             }
         }
-        let all = SocialReader.rejections(post.caption, page + hostDetails + evidence,
+        let all = SocialReader.rejections(post.caption, page.map(\.supportingDetail) + hostDetails + evidence,
                                           taggedBusiness: (post.taggedCafe ?? post.venueToCheck)?.name)
         return all.including(post.secondaryRejections).including(senderRejections).including(.init(cafes: post.missingDescription))
     }
@@ -1411,7 +1496,7 @@ actor SocialDeviceReader {
 
     private func findings(_ post: SocialPublicPost, source: String, evidence: [SocialEvidence],
                           supporting: [SocialEvidence] = [], allowStreetRefinement: Bool = true,
-                          allowDirectionAdditions: Bool = false) -> SocialFindings {
+                          allowDirectionAdditions: Bool = false, completeVideo: Bool = false) -> SocialFindings {
         let offered = offeredDetails(post)
         let details = offered + supporting
         let combined = details + evidence
@@ -1424,7 +1509,10 @@ actor SocialDeviceReader {
         // A host thumbnail, note, or unrelated album caption is not a
         // second observation of the quantities on the requested post.
         let canExpand = allowDirectionAdditions && details.isEmpty && host?.incomplete != true
-        var result = SocialReader.read(source: source, caption: post.caption, supplemental: album ? evidence : combined,
+        // An early subtitle may be qualified or corrected by another track.
+        let separated = completeVideo && details.isEmpty && host?.incomplete != true
+            ? SocialRecipeDrafts.separatedSpokenList(post.caption, evidence) : nil
+        var result = SocialReader.read(source: source, caption: post.caption, supplemental: separated ?? (album ? evidence : combined),
                                        allowDirectionAdditions: canExpand)
         // A share thumbnail has no place on the movie's timeline. Read
         // one measured serving from the movie alone, then let the share

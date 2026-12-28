@@ -37,13 +37,19 @@ enum SocialMovieReader {
         mutating func incorporate(_ speech: Transcript, publicPost: Bool) {
             // Do not expand the inputs to the optional analysis of a
             // supplied file. Only direct reads can use a partial track.
+            if speech.reviewOnly && !publicPost {
+                incomplete = true
+                return
+            }
             if speech.interrupted {
                 incomplete = true
                 if !publicPost { return }
                 notices = notices.including(speech.notices)
             }
-            if !publicPost || incomplete {
-                evidence += speech.lines.map { .init(kind: .speech, position: $0.position, text: $0.text) }
+            if !publicPost || incomplete || speech.reviewOnly {
+                evidence += speech.lines.map {
+                    .init(kind: .speech, position: $0.position, text: $0.text, channel: speech.reviewOnly ? .dictation : nil)
+                }
             } else {
                 evidence.append(contentsOf: speech.lines)
             }
@@ -56,6 +62,7 @@ enum SocialMovieReader {
         private(set) var notices = SocialReader.Rejections()
         private var remaining = RecipeReader.limit
         var interrupted = false
+        var reviewOnly = false
 
         mutating func receive(_ text: String, final: Bool, start: Double, limit: Double,
                               timing: [SocialEvidence.WordTime]? = nil) {
@@ -250,6 +257,161 @@ enum SocialMovieReader {
         }
     }
 
+    /// An MP4 may carry its own timed subtitle track in addition to
+    /// sounds and pixels. Read the text portion only. The two-byte length
+    /// excludes styling atoms, which are never evidence of a place or dose.
+    static func subtitleText(_ packet: Data) throws -> String {
+        guard (2...8192).contains(packet.count) else { throw RecipeImportError.unreadable }
+        let count = packet.prefix(2).reduce(0) { ($0 << 8) | Int($1) }
+        guard count <= packet.count - 2, count <= 1282 else { throw RecipeImportError.unreadable }
+        let payload = packet.dropFirst(2).prefix(count)
+        let unicode = payload.starts(with: [0xFE, 0xFF]) || payload.starts(with: [0xFF, 0xFE])
+        guard !unicode || count.isMultiple(of: 2),
+              let decoded = String(data: payload, encoding: unicode ? .utf16 : .utf8),
+              let text = SocialPostHTTP.cueText(decoded.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}")),
+                                                preservingLines: true) else {
+            throw RecipeImportError.unreadable
+        }
+        return text
+    }
+
+    /// AVFoundation delivers a WebVTT sample as length-prefixed boxes.
+    /// Read cue payloads only. Settings, notes and speaker labels can
+    /// contain arbitrary words. They must not become a shop or ingredient.
+    static func webSubtitle(_ packet: Data, start: Int, end: Int) throws -> [String] {
+        guard (8...8192).contains(packet.count), start >= 0, start < end else { throw RecipeImportError.unreadable }
+        func boxes(_ data: Data) throws -> [(String, Data)] {
+            var parts = [(String, Data)]()
+            var rest = data
+            while !rest.isEmpty {
+                guard rest.count >= 8, parts.count < 16 else { throw RecipeImportError.unreadable }
+                let size = rest.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+                guard (8...rest.count).contains(size),
+                      let type = String(data: rest.dropFirst(4).prefix(4), encoding: .ascii) else {
+                    throw RecipeImportError.unreadable
+                }
+                parts.append((type, rest.dropFirst(8).prefix(size - 8)))
+                rest = rest.dropFirst(size)
+            }
+            return parts
+        }
+        let entries = try boxes(packet)
+        var lines = [String]()
+        for (type, contents) in entries {
+            if type == "vtta" { continue }
+            if type == "vtte", entries.count == 1, contents.isEmpty { return [] }
+            guard type == "vttc" else { throw RecipeImportError.unreadable }
+            let fields = try boxes(contents)
+            let texts = fields.filter { $0.0 == "payl" }
+            guard fields.allSatisfy({ ["iden", "ctim", "sttg", "vsid", "payl"].contains($0.0) }),
+                  texts.count == 1, let data = texts.first?.1, data.count <= 640,
+                  let body = String(data: data, encoding: .utf8),
+                  let text = SocialPostHTTP.webSubtitleText(body, start: start, end: end) else {
+                throw RecipeImportError.unreadable
+            }
+            if !text.isEmpty { lines.append(text) }
+        }
+        return lines
+    }
+
+    /// Preserve one language and never turn chapter names or metadata
+    /// into a transcript. A malformed or ambiguous track stays incomplete.
+    private static func embeddedCaptions(_ asset: AVAsset, seconds: Double,
+                                         language: String?, into lines: inout [SocialEvidence]) async throws {
+        let tracks = try await asset.load(.tracks).filter {
+            $0.mediaType == .subtitle || $0.mediaType == .text || $0.mediaType.rawValue == "subt"
+        }
+        guard !tracks.isEmpty else { return }
+        guard tracks.count <= 8 else { throw RecipeImportError.tooLarge }
+        var captions = [(AVAssetTrack, FourCharCode)]()
+        for track in tracks {
+            try Task.checkCancellation()
+            let formats = try await track.load(.formatDescriptions)
+            let codes = Set(formats.map { CMFormatDescriptionGetMediaSubType($0) })
+            // A chapter track is often plain text. Only accept the
+            // specific WebVTT format outside a subtitle track.
+            guard codes.count == 1, let code = codes.first,
+                  code == kCMSubtitleFormatType_WebVTT ||
+                    (track.mediaType == .subtitle && code == kCMSubtitleFormatType_3GText) else {
+                if track.mediaType == .subtitle { throw RecipeImportError.unsupported }
+                continue
+            }
+            captions.append((track, code))
+        }
+        guard !captions.isEmpty else { return }
+        if captions.count > 1 {
+            let requested = SocialPublicPost.localeHint(language)?.split(separator: "-").first
+            var matching = [(AVAssetTrack, FourCharCode)]()
+            for entry in captions {
+                let locale = try await entry.0.load(.languageCode)
+                if let requested, SocialPublicPost.localeHint(locale)?.split(separator: "-").first == requested {
+                    matching.append(entry)
+                }
+            }
+            captions = matching
+        }
+        guard captions.count == 1, let (track, code) = captions.first else { throw RecipeImportError.unsupported }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        guard reader.canAdd(output) else { throw RecipeImportError.unsupported }
+        reader.add(output)
+        guard reader.startReading() else { throw RecipeImportError.unreadable }
+        defer { if reader.status == .reading { reader.cancelReading() } }
+        var packets = 0, bytes = 0, textBytes = 0
+        var invalidText = false
+        var previous = 0.0
+        while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            packets += 1
+            guard packets <= 2056 else { throw RecipeImportError.tooLarge }
+            // Boundary markers have no samples and may have invalid times.
+            if sample.numSamples == 0 && sample.totalSampleSize == 0 { continue }
+            let time = sample.presentationTimeStamp.seconds
+            let duration = sample.duration.seconds
+            guard sample.numSamples == 1, time.isFinite, time >= previous, time < seconds,
+                  duration.isFinite, duration > 0, time + duration <= seconds + 1,
+                  let format = sample.formatDescription,
+                  CMFormatDescriptionGetMediaSubType(format) == code,
+                  let block = sample.dataBuffer else { throw RecipeImportError.unreadable }
+            previous = time
+            let size = CMBlockBufferGetDataLength(block)
+            guard (2...8192).contains(size), size == sample.totalSampleSize,
+                  bytes + size <= SocialPostHTTP.Part.subtitles.limit else { throw RecipeImportError.tooLarge }
+            bytes += size
+            var data = Data(count: size)
+            let status = data.withUnsafeMutableBytes { raw -> OSStatus in
+                guard let address = raw.baseAddress else { return -1 }
+                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: size, destination: address)
+            }
+            guard status == noErr else { throw RecipeImportError.unreadable }
+            // One malformed cue rules out using this track for proposals.
+            // Still check subsequent packets for a privacy or safety notice.
+            let cues: [String]
+            do {
+                if code == kCMSubtitleFormatType_WebVTT {
+                    cues = try webSubtitle(data, start: Int((time * 1000).rounded()),
+                                           end: Int(((time + duration) * 1000).rounded()))
+                    // Simultaneous speakers can disagree. Use the words
+                    // for warnings only, never as a single instruction.
+                    if cues.count > 1 { invalidText = true }
+                } else {
+                    cues = [try subtitleText(data)]
+                }
+            } catch {
+                invalidText = true
+                continue
+            }
+            for text in cues where !text.isEmpty {
+                textBytes += text.utf8.count + (lines.isEmpty ? 0 : 1)
+                guard textBytes <= 24 * 1024, lines.count < 1024 else { throw RecipeImportError.tooLarge }
+                lines.append(.init(kind: .speech, position: Int(time), text: text, channel: .timed))
+            }
+        }
+        guard !invalidText, reader.status == .completed else { throw RecipeImportError.unreadable }
+    }
+
+
+
     private static func read(_ url: URL, includeImages: Bool, publicPost: Bool, languageHint: String? = nil,
                              progress: SocialDeviceReader.Progress? = nil) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
@@ -269,6 +431,21 @@ enum SocialMovieReader {
         frames.requestedTimeToleranceBefore = CMTime(seconds: publicPost ? 0.08 : 0.2, preferredTimescale: 600)
         frames.requestedTimeToleranceAfter = frames.requestedTimeToleranceBefore
         var result = Result()
+        if publicPost {
+            var timed = [SocialEvidence]()
+            do {
+                try await embeddedCaptions(asset, seconds: seconds, language: languageHint, into: &timed)
+                result.evidence = timed
+            } catch {
+                try Task.checkCancellation()
+                // A partial track can still contain a privacy request.
+                // Never use it to propose a save.
+                result.notices = SocialReader.rejections("", timed, fragment: true)
+                result.evidence = timed.map { .init(kind: .speech, position: $0.position,
+                                                    text: $0.text, channel: .noticeOnly) }
+                result.incomplete = true
+            }
+        }
         var seen: Set<String> = []
         var samples = [Int: (position: Int, score: Int, bytes: Data)]()
         for (index, second) in times.enumerated() {
@@ -388,9 +565,32 @@ enum SocialMovieReader {
     @available(iOS 26.0, *)
     private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double,
                                     includeTiming: Bool) async throws -> Transcript {
-        guard SpeechTranscriber.isAvailable else { throw RecipeImportError.unsupported }
-        let installed = await SpeechTranscriber.installedLocales
-        guard let language = speechLocale(languageHint, installed: installed),
+        let installed = SpeechTranscriber.isAvailable ? await SpeechTranscriber.installedLocales : []
+        try Task.checkCancellation()
+        var primary: SpeechTranscriber?
+        if let language = speechLocale(languageHint, installed: installed) {
+            let module = SpeechTranscriber(locale: language, transcriptionOptions: [],
+                                           reportingOptions: [], attributeOptions: includeTiming ?
+                                               [.audioTimeRange, .transcriptionConfidence] : [])
+            // A listed locale may not have a usable input format.
+            // Keep the existing behavior for separately attached movies.
+            if !includeTiming { primary = module }
+            else if !(await module.availableCompatibleAudioFormats).isEmpty { primary = module }
+        }
+        try Task.checkCancellation()
+        // Only the public reader may use installed local dictation.
+        let fallback = includeTiming && primary == nil ?
+            speechLocale(languageHint, installed: await DictationTranscriber.installedLocales) : nil
+        try Task.checkCancellation()
+        var backup: DictationTranscriber?
+        if let fallback {
+            let module = DictationTranscriber(locale: fallback, contentHints: [], transcriptionOptions: [.punctuation],
+                                              reportingOptions: [], attributeOptions: [])
+            guard !(await module.availableCompatibleAudioFormats).isEmpty else { throw RecipeImportError.unsupported }
+            backup = module
+        }
+        try Task.checkCancellation()
+        guard primary != nil || backup != nil,
               let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
             throw RecipeImportError.unsupported
         }
@@ -403,18 +603,29 @@ enum SocialMovieReader {
         try await export.export(to: audio, as: .m4a)
         try Task.checkCancellation()
         let file = try AVAudioFile(forReading: audio)
-        let module = SpeechTranscriber(locale: language, transcriptionOptions: [],
-                                       reportingOptions: [], attributeOptions: includeTiming ?
-                                           [.audioTimeRange, .transcriptionConfidence] : [])
+        if let primary {
+            return try await transcribe(file, with: primary, text: { $0.text }, limit: limit, includeTiming: includeTiming)
+        }
+        guard let backup else { throw RecipeImportError.unsupported }
+        var words = try await transcribe(file, with: backup, text: { $0.text }, limit: limit, includeTiming: false)
+        words.reviewOnly = true
+        return words
+    }
+
+    @available(iOS 26.0, *)
+    private static func transcribe<Module: SpeechModule>(_ file: AVAudioFile, with module: Module,
+                                                        text: @escaping @Sendable (Module.Result) -> AttributedString,
+                                                        limit: Double, includeTiming: Bool) async throws -> Transcript {
         let analyzer = SpeechAnalyzer(modules: [module])
         let collect = Task { () -> Transcript in
             var transcript = Transcript()
             do {
                 for try await word in module.results {
                     try Task.checkCancellation()
-                    transcript.receive(String(word.text.characters), final: word.isFinal,
+                    let value = text(word)
+                    transcript.receive(String(value.characters), final: word.isFinal,
                                        start: word.range.start.seconds, limit: limit,
-                                       timing: includeTiming && word.isFinal ? speechTimes(word.text) : nil)
+                                       timing: includeTiming && word.isFinal ? speechTimes(value) : nil)
                 }
             } catch {
                 transcript.interrupted = true

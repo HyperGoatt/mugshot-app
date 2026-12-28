@@ -328,6 +328,155 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Reading names, amounts and subtitles in build 66
+
+**Try a post that changes its mind.** Compare the creator’s
+original instructions and the correction with the proposed
+drink. If the two disagree, check the linked preparations as
+well. Check the town and branch of a cafe even if the post
+tagged a place. A sign, recommendation or map result can
+refer to another business.
+
+- A continuous spoken list can supply several separate measures
+  and a final action. A title across two lines can describe one
+  drink. A second explicit title still starts its own recipe.
+  A disputed linked preparation can stop quick confirmation of
+  its parent. A withdrawal must stay out of the preparation steps.
+- A cafe visit can supply an unverified name when no directory
+  listing is available. Unverified names remain suggestions.
+  A creator can withdraw a name, qualify just the location or
+  say a stop was skipped. A proposed replacement needs its own
+  supporting evidence. Indirect references and corrections
+  across frames can still leave an old name on the list.
+- The reader can check one unambiguous embedded subtitle track
+  in a compatible movie, including timed text and WebVTT. A cut
+  or malformed track can carry a warning without completing a
+  recipe. External captions, internal subtitles, speech and text
+  in the picture can disagree. Preserve their separate origins
+  when comparing measurements, names and corrections.
+- On a compatible phone an installed backup dictation model
+  can read a public clip when the primary model has no suitable
+  language or audio format. A backup result requires review.
+  A missing transcript, no recorded audio and an incomplete
+  check are different conditions. A silent picture does not
+  supply speech. A missed correction can leave a convincing
+  but wrong proposal even if the visible words are clear.
+- A repeated share with no remaining proposals can still carry
+  a warning for the same verified post. Compare the original
+  parent and its parts before removing links to withdrawn items.
+  Preserve the owner’s edits for review. Ignore a different
+  account, creator, post or stale attempt.
+
+**Controlled checks.** The enabled development build passed
+1,236 tests across 25 iOS Simulator suites. Separate offline
+exercises used invented inputs and simulated map results.
+The counts below cover specific questions. The exercises
+overlap and do not estimate performance on public traffic.
+
+| Question | Result |
+|---|---|
+| Can a spoken recipe retain its title, measured amounts and method? | 890 of 952 after the full read and 887 after updating a preview. The earlier reader had 560 and 533. |
+| What if quantities are spoken as words? | 312 of 396 retained the measures. 252 met the fuller check. |
+| Does a later warning leave the quantities readable? | 144 of 144 warnings were present with all details and no quick confirmations after merging. The 144 other recipes retained their details too. Only 43 still offered quick confirmation after the merge. |
+| What happens to the original cafe after a correction? | A stale suggestion remained in 12 of 178 cases, down from 98. All 238 comparison cases were unchanged. |
+| What about different sources warning about the same recipe? | A separate 220-case exercise withdrew all 132 named targets in the final result and kept all 88 comparison cases. In 28 previews a later withdrawal was still unknown. |
+
+**Actual media on the development Mac.** Local test movies
+went through Apple’s media, text and speech frameworks and
+both platform readers. The 67 movies included spoken clues,
+silent images, conflicting instructions, timed text, WebVTT
+and broken or oversized subtitle data. Each pair of readers
+agreed. There were no automatic saves. The primary recognizer
+preserved the amounts in six of six spoken recipes. It also
+misheard a short action. Three of six spoken cafes were
+recovered without a directory. These are small artificial
+cases. Running both readers on the same movie counts once.
+
+Repeating a subset of 33 movies with the primary language or
+audio format made unavailable exercised the backup recognizer.
+It returned text for 32, recovered three of the six recipes and
+one of the six cafes, and offered no quick confirmation. With
+both recognizers unavailable, three of eight controls still
+showed suggestions from other sources. None was automatically
+ready. These are Mac exercises. A phone’s installed models and
+recordings can differ.
+
+**First use of an independent 80-post test.** The inputs,
+expected answers and grading criteria were locked before the
+reader ran. The harness supplied fictional captions, page data,
+timed evidence and map choices. This exercise measured extraction
+and review. It did not test live access, recognition of pixels
+or audio, or people using the interface. The reader had no
+access to the answer key.
+
+| After updating the preview | At least one useful lead | All targets useful | All details correct |
+|---|---|---|---|
+| 24 ordinary posts | 22 | 21 | 18 |
+| 38 more complex posts | 27 | 23 | 14 |
+| 62 posts with valid targets | 49 | 44 | 32 |
+
+Of 18 negative cases, 13 produced no suggestion. The five misses
+involved withdrawn recommendations or recipes. One withdrawn
+recipe still offered quick confirmation. Four risky early recipe
+selections cleared when the remaining evidence arrived. None
+of the final 71 proposals had an automatic path, a selected
+recipe or a chosen location. Seven positive posts produced
+nothing without an incomplete flag. A successful read does
+not establish that the result is complete or correct.
+
+- The result included 27 useful cafes of 38 expected. Among
+  32 clear locations, 22 appeared as options. Eighteen of 20
+  recommended locations were right. Two were wrong.
+- Thirty of 40 intended recipes were useful. Twenty-six were
+  complete. The reader preserved 99 of 125 numerical portions
+  and 65 of 78 ordered actions and times. Missing ingredients,
+  disputed values, wrong units and incomplete preparations still
+  matter. Check the original before saving.
+- Replaying three older sets produced 41 of 68, 43 of 60 and
+  40 of 52 complete positive results. The reader withheld 14 of
+  16, 11 of 12 and nine of 12 controls. Those sets were used
+  during development. A future run of the 80 is also a replay.
+
+**Share sheet.** A URL-only test sender shared five public
+TikToks, two Reels and two TikTok photo posts in the iOS
+Simulator. A tenth run covered **Save when ready** on the tour.
+All ten checks passed. The five videos showed reading status
+after 4.6 to 5.7 seconds. Capturing the results took 19.6 to
+139.6 seconds from tapping Mugshot. These are single test runs
+that include automation overhead. The tour grew from two early
+suggestions to 16 after resuming, with no location selected.
+The checks for one cafe and one recipe included a relaunch and
+a repeat share. They found the existing receipts. No paired
+reader was used. The temporary sender was removed.
+
+Replaying the text previously captured from eight photos
+recovered four syrups and all 20 measured quantities. A tip
+without a named target was missing from the cards. One drink
+had a unit without a legible number. A Reel yielded six measured
+ingredients but only one of two steps. The review screen
+flagged the missing transcript. A separate tagged Reel returned
+a cafe. The six older share checks in the walkthrough use
+build 65 evidence. Build 66 passed development signing and
+configuration checks. It was not installed or tested on the
+owner’s phone.
+
+**Limits and rollout.** The phone processes temporary public
+media locally. The pilot contacts the platform and can send
+place search terms to Apple Maps. The private import can
+retain the proposed information, warnings, original link and
+attribution. It does not add a raw transcript or video archive
+to the library. The backup path does not install models, send
+speech to an external service or require a paired computer.
+Existing account boundaries, review actions and posting choices
+still apply.
+
+This is an enabled development build. These checks do not
+establish coverage for every language, location, public post,
+short link, device or app version. The original apps can share
+different data from a test sender. The two cannot be treated as
+equivalent. Production access, distribution, TestFlight and
+owner acceptance remain separate.
+
 ### Checking corrections and retries in build 65
 
 **What to try.** Share a public post that gives an amount in

@@ -571,6 +571,19 @@ struct SocialPublicPost: Sendable {
         }
         return result
     }
+
+    /// Normalize ISO 639-2 / 639-3 and BCP 47 forms for speech locale
+    /// selection. Unrecognized identifiers never become a request locale.
+    static func localeHint(_ value: Any?) -> String? {
+        guard let raw = value as? String, raw.utf8.count <= 16,
+              raw.recipeContains(#"^[a-z]{2,3}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?\z"#),
+              let code = Locale.Language(identifier: raw).languageCode,
+              let short = code.identifier(.alpha2) ?? code.identifier(.alpha3),
+              !["und", "zxx", "mul"].contains(short) else { return nil }
+        var pieces = raw.split { $0 == "-" || $0 == "_" }.map(String.init)
+        pieces[0] = short
+        return pieces.joined(separator: "-")
+    }
 }
 
 private extension SocialPublicPost {
@@ -635,19 +648,6 @@ private extension SocialPublicPost {
         guard let first = sorted.first else { return [] }
         let alternate = sorted.first { $0.host != first.host } ?? sorted.first { $0 != first }
         return [first, alternate].compactMap { $0 }
-    }
-
-    /// Normalize ISO 639-2 / 639-3 and BCP 47 forms for speech locale
-    /// selection. Unrecognized identifiers never become a request locale.
-    static func localeHint(_ value: Any?) -> String? {
-        guard let raw = value as? String, raw.utf8.count <= 16,
-              raw.recipeContains(#"^[a-z]{2,3}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?\z"#),
-              let code = Locale.Language(identifier: raw).languageCode,
-              let short = code.identifier(.alpha2) ?? code.identifier(.alpha3),
-              !["und", "zxx", "mul"].contains(short) else { return nil }
-        var pieces = raw.split { $0 == "-" || $0 == "_" }.map(String.init)
-        pieces[0] = short
-        return pieces.joined(separator: "-")
     }
 
     struct TimedTrack {

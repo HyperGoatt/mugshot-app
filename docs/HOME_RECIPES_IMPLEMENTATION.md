@@ -41,6 +41,13 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66), a sequence of measured ingredients can end
+with a spoken instruction without a pause or punctuation.
+Keep the original numbers and units. A correction can require
+review even when it omits a repeated unit. The review screen can flag a missing
+transcript above the ingredients. A recipe recovered by backup dictation needs
+review before it can enter the library.
+
 In [build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65), a spoken measure and a written fraction can
 describe the same dose. The reader normalizes them only for
 comparison. If a measured addition appears in a direction

@@ -181,6 +181,22 @@ enum SocialPhotoRecipes {
         return afterTitle && text.recipeContains(#"^(?:an?|the|my|our|for)\b|\h(?:and|for|like|to|with)\h|!$"#)
     }
 
+    /// A short card can inherit its category from a collection heading.
+    /// Use the same identity for extracting and withdrawing a preparation.
+    static func cardTitle(_ heading: String, kind: String?) -> String? {
+        guard heading.recipeContains(#"^[\p{L}][\p{L} '&’.-]{1,49}$"#),
+              !heading.recipeContains(#"\b(?:ingredients?|method|directions|serves|www|https?|visit|save|store|buy|available|shop|online|sale|discount|subscribe|follow|flavou?rs?|recipes?)\b|\.[a-z]{2,8}$"#),
+              heading.split(separator: " ").count <= 6, !isAction(heading),
+              !heading.recipeContains(#"^(?:makes|yields?|sponsored)\b"#),
+              !heading.recipeContains(SocialRecipeDrafts.cardYield), !heading.recipeContains(servingLabel),
+              !isCardNote(heading, afterTitle: false)
+        else { return nil }
+        if let kind, !heading.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#) {
+            return heading.capitalized + " " + kind
+        }
+        return heading.capitalized
+    }
+
     /// A creator can put multiple recipes on one picture. Only a named
     /// heading with a measured list can open a new card. Never scan past
     /// the next such heading while collecting preparation instructions.
@@ -191,14 +207,7 @@ enum SocialPhotoRecipes {
         var methodStart = 0
         for title in 0..<(rows.count - 2) {
             guard title >= methodStart else { continue }
-            let heading = rows[title]
-            guard heading.recipeContains(#"^[\p{L}][\p{L} '&’.-]{1,49}$"#),
-                  !heading.recipeContains(#"\b(?:ingredients?|method|directions|serves|www|https?|visit|save|store|buy|available|shop|online|sale|discount|subscribe|follow|flavou?rs?|recipes?)\b|\.[a-z]{2,8}$"#),
-                  heading.split(separator: " ").count <= 6, !isAction(heading),
-                  !heading.recipeContains(#"^(?:makes|yields?|sponsored)\b"#),
-                  !heading.recipeContains(SocialRecipeDrafts.cardYield), !heading.recipeContains(servingLabel),
-                  !isCardNote(heading, afterTitle: false)
-            else { continue }
+            guard let heading = cardTitle(rows[title], kind: kind) else { continue }
             // A heading may own one yield and one short note immediately
             // before the list. Never scan across another heading or item.
             var start = title + 1
@@ -235,14 +244,10 @@ enum SocialPhotoRecipes {
             }
             guard items.count >= 2, items.contains(where: { !$0.unit.isEmpty }) else { continue }
             if heldFraction || informal, items.filter({ $0.amount != nil && !$0.unit.isEmpty }).count < 2 { continue }
-            var suffix = ""
-            if let kind, !heading.recipeContains(#"\b(?:syrup|sauce|foam|mix|concentrate|topping)$"#) {
-                suffix = " " + kind
-            }
             if let last = cards.indices.last {
                 cards[last].part?.steps = method(Array(rows[methodStart..<title]))
             }
-            cards.append((page, RecipePart(name: heading.capitalized + suffix, items: items, yield: yield)))
+            cards.append((page, RecipePart(name: heading, items: items, yield: yield)))
             methodStart = start + items.count
         }
         guard let last = cards.indices.last else { return [(page, nil)] }

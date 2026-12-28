@@ -165,9 +165,17 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         return recipes + " and " + places
     }
 
+    /// A complete ingredient list can come from a partially checked post.
+    /// Ask for a choice without changing the recipe itself. An explicit
+    /// selection already committed before a retry remains authoritative.
+    func requiresRecipeReview(_ recipe: RecipeImport) -> Bool {
+        !recipe.isCompleteForSocialSave ||
+            (findings.incomplete && !(action == .selection && confirmed.contains(recipe.id)))
+    }
+
     var selectedIDs: Set<UUID> {
         let places = findings.cafes.filter { $0.chosen != nil }.map(\.id)
-        let drinks = findings.recipes.filter { $0.canSave && ($0.isCompleteForSocialSave || reviewed.contains($0.id)) }.map(\.id)
+        let drinks = findings.recipes.filter { $0.canSave && (reviewed.contains($0.id) || !requiresRecipeReview($0)) }.map(\.id)
         return Set(places + drinks).intersection(pendingIDs)
     }
 
@@ -287,13 +295,14 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         guard let reading, reading.stage != .caption,
               reading.findings.credit == findings.credit else { return }
         let result = reading.findings
-        guard !reading.rejected.excludesDrink(approved.drink.name),
+        guard !reading.rejected.affects(approved),
               !result.incomplete, result.cafes.isEmpty, result.recipes.count == 1,
               let checked = result.recipes.first, checked.source == source,
               result.captionRecipe == checked.id, checked.warnings.allSatisfy(approved.warnings.contains),
               approved.matchesVideo(checked) else {
             findings.captionRecipe = nil
             reviewed.remove(approved.id)
+            reading.rejected.unlinkWithdrawnParts(in: &findings)
             findings.recipes[0].warn("Check the recipe against the video before saving.")
             confirm(.review)
             return
@@ -355,7 +364,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let cafes = all.cafes
         senderVeto = recipes ? (cafes ? .both : .recipes) : (cafes ? .cafes : nil)
         senderTitles = all.pendingTitles(for: id)
-        all.apply(to: &findings)
+        applyChecks(all)
         if cafes || (all.hasTitles && findings.cafes.isEmpty) { needsLookup = false }
         findings.incomplete = findings.incomplete || incomplete
     }
@@ -368,7 +377,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         let pending = next.media == .preview
         if blocked.hasTitles {
             guard !next.findings.cafes.contains(where: { blocked.excludes($0.name) }),
-                  !next.findings.recipes.contains(where: { blocked.excludesDrink($0.drink.name) }),
+                  !next.findings.recipes.contains(where: blocked.affects),
                   !pending || blocked.titleChecks.allSatisfy({ request, checks in
                       checks.isSubset(of: next.senderTitles?[request] ?? [])
                   }) else { return false }
@@ -530,6 +539,18 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         return final.earlierCardItems
     }
 
+    /// Any confirmed or reviewed selection belongs to the earlier
+    /// version of the recipe. A withdrawn batch changes that version.
+    private mutating func applyChecks(_ decision: SocialReader.Rejections) {
+        let changed = Set(findings.recipes.filter(decision.affects).map(\.id))
+        reviewed.subtract(changed)
+        confirmed.subtract(changed)
+        excluded.subtract(changed.filter { id in
+            findings.recipes.contains { $0.id == id && decision.excludesDrink($0.drink.name) }
+        })
+        decision.apply(to: &findings)
+    }
+
     mutating func finishPost(_ result: SocialFindings, rejected: SocialReader.Rejections = .init()) {
         guard media == .preview, action == .whenReady else { return }
         guard result.credit?.valid(for: source) == true,
@@ -542,10 +563,9 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         var result = result
         let sender = senderRejections
         clearSenderChecks()
-        sender.apply(to: &findings)
-        sender.apply(to: &result)
-        rejected.apply(to: &findings)
-        rejected.apply(to: &result)
+        let checks = sender.including(rejected)
+        applyChecks(checks)
+        checks.apply(to: &result)
         guard !result.isEmpty else {
             finishPreview(result)
             return
@@ -683,6 +703,12 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
         var shown = first.findings
         rejected.apply(to: &shown)
         rejected.apply(to: &result)
+        // Detaching a withdrawn batch also changes its parent. Compare
+        // the person's version before that automatic change.
+        let untouched = Set(findings.recipes.filter { first.findings.recipes.contains($0) }.map(\.id))
+        let changed = rejected.unlinkWithdrawnParts(in: &findings)
+        reviewed.subtract(changed)
+        confirmed.subtract(changed)
         let earlier = checked.stage == .video && result.earlierCardItems != nil && canContinueReading(first)
             ? earlierCard(in: result) : nil
         if !rejected.recipes {
@@ -697,7 +723,10 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
             findings.captionRecipe = nil
             findings.draftSource = nil
             findings.earlierCardItems = nil
-            findings.recipes.removeAll { removed.contains($0.id) && first.findings.recipes.contains($0) }
+            let omitted = removed.intersection(untouched)
+            findings.recipes.removeAll { omitted.contains($0.id) }
+            excluded.subtract(omitted)
+            confirmed.subtract(removed)
             reviewed.subtract(removed)
             for index in findings.recipes.indices where rejected.recipes || removed.contains(findings.recipes[index].id) {
                 reviewed.remove(findings.recipes[index].id)

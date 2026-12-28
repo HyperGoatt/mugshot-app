@@ -34,6 +34,7 @@ struct SocialHostEvidence: Sendable {
         guard !notices.recipes else { return result }
         Self.includeTitleRecipe(label, source: source, in: &result)
         SocialRecipeDrafts.checkReadings(in: &result, evidence: evidence, caption: caption)
+        notices.apply(to: &result)
         return result
     }
 
@@ -78,29 +79,52 @@ struct SocialPostEvidence: Sendable {
     private(set) var truncated = false
 
     init(caption: String, media: [SocialEvidence], cues: [SocialEvidence],
-         cover: String? = nil, description: String? = nil, additionalDescription: String? = nil) {
+         cover: String? = nil, description: String? = nil, additionalDescription: String? = nil,
+         noticeContext: [SocialEvidence] = [], taggedBusiness: String? = nil) {
         let limit = Int(SocialPublicPost.maxSeconds)
         func ordered(_ input: [SocialEvidence], _ kind: SocialEvidence.Kind) -> [SocialEvidence] {
             input.filter { $0.kind == kind && (0...limit).contains($0.position) && !$0.text.isEmpty }
                 .sorted { $0.position < $1.position }
         }
         frames = ordered(media, .frame)
-        audio = ordered(media, .speech)
-        subtitles = ordered(cues, .speech)
+        let recordings = ordered(media, .speech)
+        audio = recordings.filter { $0.channel == nil || $0.channel == .spoken || $0.channel == .dictation }
+        let embedded = recordings.filter { $0.channel == .timed }
+        let published = ordered(cues, .speech).filter { $0.channel != .noticeOnly }
+        subtitles = published.isEmpty ? embedded : published
+        // Never splice a translated or conflicting subtitle into a
+        // published track. A disagreement can still veto a suggestion.
+        let competing = !published.isEmpty && !embedded.isEmpty && !published.elementsEqual(embedded) {
+            $0.position == $1.position && $0.text == $1.text
+        }
+        let discarded = (competing ? embedded : []) + (recordings + cues).filter { $0.channel == .noticeOnly }
 
         // A long utterance, a repeated card, a footer or the last
         // subtitle can contain the only warning. Check before filtering,
         // deduplication and ranking. Only the two decisions flow forward.
         let details = [cover, description, additionalDescription].compactMap { text in
-            text.map { SocialEvidence(kind: .frame, position: 0, text: $0) }
+            text.map { SocialEvidence(kind: .frame, position: 0, text: $0, isSupportingDetail: true) }
         }
-        notices = SocialReader.rejections(caption, details + frames + subtitles + audio, fragment: true)
+        let visible = details + frames + subtitles + audio
+        let included = SocialReader.rejections(caption, visible, fragment: true)
+        if discarded.isEmpty {
+            notices = included
+        } else {
+            // A street can be on the sign or in the share while only
+            // a different track says whose home it is. Compare everything
+            // for vetoes before dropping the disputed words. Never feed
+            // that combination to recipe extraction or directory search.
+            let related = SocialReader.rejections(caption, noticeContext + visible + discarded,
+                                                  taggedBusiness: taggedBusiness, fragment: true)
+            let separate = SocialReader.rejections(caption, discarded, taggedBusiness: taggedBusiness, fragment: true)
+            notices = included.including(related).including(separate)
+        }
 
         // Deduplicate whole observations, preserving decimals, units and
         // repeated lines inside one observation. Never join different frames.
         var seen = Set<String>()
         var input = [SocialEvidence]()
-        var dropped = false
+        var dropped = !discarded.isEmpty
         func add(_ item: SocialEvidence) {
             var rows = [String]()
             var size = 0
@@ -112,13 +136,15 @@ struct SocialPostEvidence: Sendable {
                 // the first transcript ownership of the other's words.
                 let track: String
                 switch item.channel {
-                case .spoken: track = "spoken"
+                case .spoken, .dictation: track = "spoken"
                 case .timed: track = "timed"
+                case .noticeOnly: return
                 case nil: track = item.kind.rawValue
                 }
                 let key = track + " " + text.lowercased()
                 if seen.insert(key).inserted {
-                    input.append(.init(kind: item.kind, position: item.position, text: text, channel: item.channel))
+                    input.append(.init(kind: item.kind, position: item.position, text: text, channel: item.channel,
+                                       isSupportingDetail: item.isSupportingDetail))
                 }
                 size = 0
                 rows.removeAll(keepingCapacity: true)
@@ -154,7 +180,12 @@ struct SocialPostEvidence: Sendable {
         }
         // An accessibility description is supporting text. It is never
         // evidence of a decoded frame, a checked movie, or an address tag.
-        for item in details where !item.text.isEmpty { add(item) }
+        // A matching decoded frame owns the timestamp. Deduplicating
+        // against an earlier preview must not throw that frame away.
+        let actual = Set(frames.map { $0.text.recipeTrim.lowercased() })
+        for item in details where !item.text.isEmpty && !actual.contains(item.text.recipeTrim.lowercased()) {
+            add(item)
+        }
         for item in frames { add(item) }
         for item in Self.phrases(subtitles, channel: .timed) { add(item) }
         for item in Self.phrases(audio, channel: .spoken) { add(item) }

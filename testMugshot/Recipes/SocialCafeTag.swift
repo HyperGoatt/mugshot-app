@@ -1077,8 +1077,48 @@ extension SocialCafeTag {
         let title = word + "(?:" + join + word + "){0,4}"
         let suffix = #"(?i:cafe|coffee(?: roasters| bar| house| shop| room| co(?:mpany|\.)?| & tea)?|coffeeshop|coffeehouse|roasters|roastery|espresso(?: bar)?)"#
         return try? NSRegularExpression(pattern:
-            #"(?<![\p{L}\p{N}@＠.#＃_])(?:"# + title + "? " + suffix + "|(?:CAFE|Cafe) " + title + #")(?![\p{L}\p{N}@＠_])"#)
+            #"(?<![\p{L}\p{N}@＠.#＃_])(?:"# + title + "? (?<category>" + suffix + ")|(?:CAFE|Cafe) " + title + #")(?![\p{L}\p{N}@＠_])"#)
     }()
+
+    /// A single narrated visit can use a lowercase article before a
+    /// proper name, or a lowercase shop category after it. Preserve the
+    /// brand verbatim and require both location readers to agree.
+    static func spokenVisit(_ text: String, post: SocialPublicPost) -> SocialCafe? {
+        let line = text.asciiCafe.recipeTrim
+        guard let namedShop, line.utf8.count <= 240, safeDirectoryText(line),
+              !line.recipeContains(#"[?？#＃]"#), SocialVenueTimeline.publicAddressContext(line),
+              !SocialVenueTimeline.promotional(line), !SocialVenueTimeline.merchandise(line) else { return nil }
+        let hits = namedShop.matches(in: line, range: NSRange(line.startIndex..., in: line))
+        guard hits.count == 1, let hit = hits.first, let span = Range(hit.range, in: line),
+              let category = Range(hit.range(withName: "category"), in: line) else { return nil }
+        var lead = String(line[..<span.lowerBound]).recipeTrim
+        if lead.hasSuffix(" the") { lead.removeLast(4) }
+        let action = #"(?:we|i) (?:finally )?(?:visited|arrived at|stopped (?:at|by)|(?:walked|went|headed) to|checked out)"#
+        let present = #"(?:we (?:are|were)|we['’]re|i (?:am|was)|i['’]m) (?:here )?(?:at|visiting|checking out)"#
+        let speaker = #"(?:(?:today|yesterday|now),? )?(?:"# + action + "|" + present + ")"
+        let stop = #"(?:(?:our|my|the) )?(?:first|next|last|final) (?:coffee )?stop(?: (?:is|was)|:)"#
+        let type = #"(?: (?:a|the) (?:cafe|coffee shop|coffeehouse|roastery) (?:called|named))?"#
+        guard lead.recipeContains("^(?:" + speaker + "|" + stop + ")" + type + "$") else { return nil }
+        let brand = String(line[span.lowerBound..<category.lowerBound]).recipeTrim
+        // A lone adjective followed by “coffee” can name a drink.
+        // Require two distinctive words or a possessive business name.
+        let modifiers: Set<String> = ["the", "and", "of", "de", "del", "la", "new", "old",
+                                      "first", "second", "third", "fourth", "fifth", "next", "last", "final"]
+        let words = Set(brand.placeWords.split(separator: " ").map(String.init)).subtracting(modifiers)
+        guard words.count >= 2 || (!words.isEmpty && brand.recipeContains(#"['’]s$"#)) else { return nil }
+        let label = brand + " " + line[category].capitalized
+        let bare = label.hasPrefix("The ") ? String(label.dropFirst(4)) : label
+        let tail = String(line[span.upperBound...])
+        let statement = lead + " " + label + tail
+        guard displayName(label), isShopName(label), businessLabel(label) != nil,
+              post.permitsCafe(bare), post.permitsCafe("The " + bare),
+              storefronts(in: statement).map(\.name) == [label],
+              let found = locationClue(nil, caption: statement, evidence: [], introductionOnly: true),
+              found.name == label, tail.placeWords == "in " + found.city.placeWords,
+              streetKey(found.city) == found.city.placeWords,
+              SocialVenueTimeline.sharedTown(statement)?.townKey == found.city.townKey else { return nil }
+        return found
+    }
 
     /// An introduction may not use a shop descriptor in the proper name.
     /// A visit without a venue type needs an independently printed title.

@@ -196,15 +196,17 @@ struct SocialReviewView: View {
                         } else if ticket.previewStatus == .found {
                             Label("We found these details in the preview. Check them against the original.", systemImage: "eye")
                                 .font(.callout)
+                        } else if stage == .frames && !ticket.findings.recipes.isEmpty {
+                            Label("No transcript was available. Check the amounts and steps before saving.", systemImage: "captions.bubble")
+                                .font(.callout)
+                                .accessibilityIdentifier("social.checkRecipeAudio")
                         } else if ticket.findings.incomplete && (!ticket.findings.recipes.isEmpty ||
                                     !ticket.findings.cafes.contains(where: { $0.requiresLocationConfirmation == true })) {
-                            if stage == .frames {
-                                Label("No transcript was available. Check the details against the video.", systemImage: "captions.bubble")
-                                    .font(.callout)
-                            } else {
-                                Label("Part of the post couldn’t be read. Check the details before saving.", systemImage: "exclamationmark.circle")
-                                    .font(.callout)
-                            }
+                            Label(stage == .frames
+                                  ? "No transcript was available. Check the details against the video."
+                                  : "Part of the post couldn’t be read. Check the details before saving.",
+                                  systemImage: stage == .frames ? "captions.bubble" : "exclamationmark.circle")
+                                .font(.callout)
                         }
                         if !ticket.completed.isEmpty {
                             if ticket.savedItems.isEmpty {
@@ -236,6 +238,7 @@ struct SocialReviewView: View {
                                                  excluded: $ticket.excluded,
                                                  reviewed: $ticket.reviewed,
                                                  openedEditor: $openedRecipeEditor,
+                                                 requiresReview: ticket.requiresRecipeReview(recipe),
                                                  confirmInFooter: ticket.captionForConfirmation?.id == recipe.id ||
                                                     ticket.draftForConfirmation?.id == recipe.id,
                                                  choosing: choosingRecipes,
@@ -957,6 +960,7 @@ private struct SocialRecipeCard: View {
     @Binding var excluded: Set<UUID>
     @Binding var reviewed: Set<UUID>
     @Binding var openedEditor: Bool
+    let requiresReview: Bool
     let confirmInFooter: Bool
     let choosing: Bool
     let showName: Bool
@@ -965,7 +969,7 @@ private struct SocialRecipeCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var showAmounts: Bool {
-        expanded ?? (!recipe.isCompleteForSocialSave ||
+        expanded ?? (requiresReview ||
                      (!showName && recipe.drink.items.count <= 6 && recipe.drink.steps.count <= 3))
     }
 
@@ -1085,6 +1089,9 @@ private struct SocialRecipeCard: View {
                                 if !component.yield.isEmpty {
                                     Text("Makes " + component.yield).font(.caption).foregroundStyle(Color.roastBrown)
                                 }
+                                if let tools = component.tools, !tools.isEmpty {
+                                    Text("Use " + tools.joined(separator: ", ")).font(.caption).foregroundStyle(Color.roastBrown)
+                                }
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }.buttonStyle(.plain)
                         Toggle("Save " + component.name, isOn: part.included)
@@ -1092,7 +1099,7 @@ private struct SocialRecipeCard: View {
                     }
                     .padding(10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 14))
                 }
-                if !recipe.isCompleteForSocialSave && !confirmInFooter && !choosing {
+                if requiresReview && !confirmInFooter && !choosing {
                     ForEach(Array(recipe.warnings.enumerated()), id: \.offset) { _, warning in
                         Text(warning).font(.callout).foregroundStyle(Color.roastBrown)
                     }

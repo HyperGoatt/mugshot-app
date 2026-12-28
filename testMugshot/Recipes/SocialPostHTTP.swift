@@ -145,6 +145,15 @@ struct SocialPostHTTP {
         let utterances: [Cue]
     }
 
+    /// Apply the same text policy to cues in a movie and a sidecar.
+    /// Wrapped lines are ordinary whitespace, not new transcript sources.
+    static func cueText(_ text: String, preservingLines: Bool = false) -> String? {
+        guard text.utf8.count <= 640 else { return nil }
+        let line = text.replacingOccurrences(of: #"[ \t\r\n]+"#, with: " ", options: .regularExpression)
+        guard !line.recipeContains(#"[<>]|:\s*//|[\p{Cc}\u202a-\u202e\u2066-\u2069]"#) else { return nil }
+        return (preservingLines ? text : line).recipeTrim
+    }
+
     /// Both formats use the same timing, per-cue and total text budget.
     /// No other text fields from the track enter the evidence.
     static func cues(_ data: Data, duration: Double = SocialPublicPost.maxSeconds) -> [SocialEvidence] {
@@ -170,11 +179,9 @@ struct SocialPostHTTP {
                   cue.text.utf8.count <= 640 else { return [] }
             bytes += cue.text.utf8.count + (result.isEmpty ? 0 : 1)
             guard bytes <= 24 * 1024 else { return [] }
-            let line = cue.text.replacingOccurrences(of: #"[ \t\r\n]+"#, with: " ", options: .regularExpression)
-            guard !line.recipeTrim.isEmpty,
-                  !line.recipeContains(#"[<>]|:\s*//|[\p{Cc}\u202a-\u202e\u2066-\u2069]"#) else { return [] }
+            guard let line = cueText(cue.text), !line.isEmpty else { return [] }
             previous = cue.startTime
-            result.append(.init(kind: .speech, position: cue.startTime / 1000, text: line.recipeTrim))
+            result.append(.init(kind: .speech, position: cue.startTime / 1000, text: line))
         }
         return result
     }
@@ -203,6 +210,14 @@ struct SocialPostHTTP {
             result.append(.init(text: line, startTime: start, endTime: end))
         }
         return result
+    }
+
+    /// Embedded and separate WebVTT share the same language, voice,
+    /// styling and clock rules. Preserve lines within one printed card.
+    static func webSubtitleText(_ text: String, start: Int, end: Int) -> String? {
+        guard text.utf8.count <= 640,
+              let words = spokenLine(spokenText(in: text), start: start, end: end) else { return nil }
+        return cueText(words, preservingLines: true)
     }
 
     private static let wordTime = try? NSRegularExpression(
