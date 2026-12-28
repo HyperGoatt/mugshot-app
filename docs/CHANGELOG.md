@@ -4,6 +4,14 @@ status: current
 last_verified: 2026-12-27
 ---
 
+## 2026-12-27 — Check the full set of possible cafe branches
+
+- [Build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) checks for competing locations before limiting the
+  list of addresses. A busy video can still supply another stop
+  through speech or subtitles.
+- Read a larger text image from eligible high resolution videos
+  while keeping the existing maximum number of pixels.
+
 ## 2026-12-27 — Read more of a spoken recipe or cafe visit
 
 - [Build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66) can read timed text inside a public video and

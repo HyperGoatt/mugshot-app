@@ -328,6 +328,48 @@ App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/revie
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.
 
+### Checking visits and branches in build 67
+
+**What changed.** A location tag can identify one stop in a
+longer guide. During tour detection, earlier images no longer
+consume the first 40 slots and hide all the timed text and
+speech that follows. The reader still uses the existing limit
+on evidence per post and checks whether each stop is supported.
+
+The location search validates and deduplicates the returned
+rows before it displays at most 12. Two eligible branches still
+count as a tie even if one would have been below that cutoff.
+A reply with over 64 rows is unavailable. When a completed
+search provides no applicable local result, an eligible name
+can get a more specific coffee search. A provider failure does
+not trigger that extra search.
+
+For qualifying high resolution public videos the text reader
+can use an upright 810 by 1440 frame or its landscape equivalent.
+The pixel ceiling is unchanged. Smaller frames, uncertain
+geometry and attachments keep their prior treatment. In a
+separate synthetic H.264 movie on the Mac, 22 of 24 recipe
+cards had all their numbered rows in order before the change
+and 24 did afterward, allowing differences in unit spacing.
+This measures one fixture. The larger frame can cost time
+and memory. It does not establish iPhone performance.
+
+**Verification.** Four new tests failed before the changes.
+A broader run then found two cases where an earlier address
+with the same provider ID hid the matching branch. The reader
+now checks the tag before dropping duplicate IDs. The corrected
+build passed 747 tests across eight iOS Simulator suites.
+
+In 64 controlled reads the same two visits appeared with and
+without unrelated frames on the speech and timed text paths.
+All 16 positive cases kept both locations. The 48 controls
+kept the actual visit and excluded the other mention. These
+inputs used fictional listings. Signing and configuration were
+checked locally for development build 67.
+The share sheet walkthrough below covers builds 66 and 65.
+The new build has no direct social app or owner acceptance.
+Distribution remains on hold.
+
 ### Reading names, amounts and subtitles in build 66
 
 **Try a post that changes its mind.** Compare the creator’s

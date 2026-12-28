@@ -412,6 +412,54 @@ enum SocialMovieReader {
 
 
 
+    /// Spend the existing 1080-square pixel budget along the long edge
+    /// of a full-resolution 16:9 frame. Use the displayed orientation
+    /// because the frame generator applies the preferred transform.
+    static func recognitionFrameSize(
+        publicPost: Bool, videoTracks: Int,
+        load: () async throws -> (CGSize, CGAffineTransform, [CMFormatDescription])
+    ) async throws -> CGSize {
+        try Task.checkCancellation()
+        guard publicPost else { return CGSize(width: 1280, height: 1280) }
+        let ordinary = CGSize(width: 1080, height: 1080)
+        guard videoTracks == 1 else { return ordinary }
+        do {
+            let (size, transform, formats) = try await load()
+            try Task.checkCancellation()
+            guard formats.count == 1, let format = formats.first, format.mediaType == .video,
+                  format.mediaSubType == .h264 || format.mediaSubType == .hevc,
+                  format.extensions[.containsAlphaChannel] == nil,
+                  format.extensions[.hasLeftStereoEyeView] == nil, format.extensions[.hasRightStereoEyeView] == nil,
+                  format.extensions[.hasAdditionalViews] == nil, format.extensions[.projectionKind] == nil,
+                  size.width == CGFloat(format.dimensions.width), size.height == CGFloat(format.dimensions.height),
+                  format.presentationDimensions() == size,
+                  format.cleanAperture(originIsAtTopLeft: true) == CGRect(origin: .zero, size: size)
+            else { return ordinary }
+            let long = max(size.width, size.height)
+            guard long >= 1440, long * 9 == min(size.width, size.height) * 16,
+                  abs(transform.tx) <= long, abs(transform.ty) <= long else { return ordinary }
+            // Ignore only the floating-point residue of a right angle.
+            let epsilon: CGFloat = 1e-12
+            let upright = abs(transform.a) == 1 && transform.a == transform.d &&
+                abs(transform.b) < epsilon && abs(transform.c) < epsilon
+            let sideways = abs(transform.b) == 1 && transform.b == -transform.c &&
+                abs(transform.a) < epsilon && abs(transform.d) < epsilon
+            guard upright || sideways else { return ordinary }
+            if transform.tx != 0 || transform.ty != 0 {
+                let bounds = CGRect(origin: .zero, size: size).applying(transform)
+                guard abs(bounds.minX) < 0.000001, abs(bounds.minY) < 0.000001 else { return ordinary }
+            }
+            let portrait = (size.height > size.width) != sideways
+            return portrait ? CGSize(width: 810, height: 1440) : CGSize(width: 1440, height: 810)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Optional sizing information must not prevent a normal read.
+            try Task.checkCancellation()
+            return ordinary
+        }
+    }
+
     private static func read(_ url: URL, includeImages: Bool, publicPost: Bool, languageHint: String? = nil,
                              progress: SocialDeviceReader.Progress? = nil) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
@@ -420,14 +468,14 @@ enum SocialMovieReader {
         ])
         let seconds = try await asset.load(.duration).seconds
         let plan = try publicPost ? postTimes(for: seconds) : sampleTimes(for: seconds)
-        guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else {
-            throw RecipeImportError.unsupported
-        }
+        let videos = try await asset.loadTracks(withMediaType: .video)
+        guard let video = videos.first else { throw RecipeImportError.unsupported }
         let times = try await publicPost ? adaptiveTimes(plan, asset: asset, progress: progress) : plan
         let frames = AVAssetImageGenerator(asset: asset)
         frames.appliesPreferredTrackTransform = true
-        let side: CGFloat = publicPost ? 1080 : 1280
-        frames.maximumSize = CGSize(width: side, height: side)
+        frames.maximumSize = try await recognitionFrameSize(publicPost: publicPost, videoTracks: videos.count) {
+            try await video.load(.naturalSize, .preferredTransform, .formatDescriptions)
+        }
         frames.requestedTimeToleranceBefore = CMTime(seconds: publicPost ? 0.08 : 0.2, preferredTimescale: 600)
         frames.requestedTimeToleranceAfter = frames.requestedTimeToleranceBefore
         var result = Result()

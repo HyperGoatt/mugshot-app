@@ -71,8 +71,13 @@ enum SocialMapLookup {
         // Older pending tickets and alternate names may predate the
         // field-level privacy check. Validate even an injected lookup.
         guard let terms = clue.directoryQuery else { throw RecipeImportError.missingDetails }
-        let results = try await search(terms)
-        try Task.checkCancellation()
+        func fetch(_ query: String) async throws -> [SocialMapPlace] {
+            let rows = try await search(query)
+            try Task.checkCancellation()
+            guard rows.count <= SocialMapPlace.directoryLimit else { throw URLError(.dataLengthExceedsMaximum) }
+            return rows
+        }
+        let results = try await fetch(terms)
         if let tag = clue.tag {
             let direct = results.filter { $0.valid && tag.matches($0, for: clue) }
             guard direct.isEmpty, !tag.street.isEmpty else { return direct }
@@ -82,18 +87,20 @@ enum SocialMapLookup {
             var local = clue
             local.name = alternate
             guard let alternateTerms = local.directoryQuery else { return [] }
-            let listings = try await search(alternateTerms)
-            try Task.checkCancellation()
+            let listings = try await fetch(alternateTerms)
             return listings.filter { $0.valid && (tag.matches($0, for: clue) || clue.canReviewDistrict(of: $0)) }
         }
         guard clue.area.isEmpty, !clue.city.isEmpty,
               !clue.name.recipeContains(#"\b(?:coffee|cafe|roasters)\b"#) else { return results }
         var probe = clue
         probe.resolve(results)
-        guard probe.choices.isEmpty else { return results }
+        // A same-name listing in a different known town cannot establish
+        // a local match. Keep uncertain postal geography available for review.
+        guard !probe.choices.contains(where: { $0.locality == nil || $0.hasLocality(clue.city) })
+        else { return results }
         probe.name += " Coffee"
         guard let broader = probe.directoryQuery else { return [] }
-        return try await search(broader)
+        return try await fetch(broader).filter { $0.valid && $0.hasLocality(clue.city) }
     }
 
     /// Both an initial query and each fallback must still belong to the
@@ -152,20 +159,33 @@ enum SocialMapLookup {
             return []
         }
         try Task.checkCancellation()
-        var seen: Set<String> = []
-        return response.mapItems.prefix(12).compactMap { item in
-            guard let identifier = item.identifier?.rawValue, seen.insert(identifier).inserted,
-                  let name = item.name, let address = item.placemark.title else { return nil }
+        return try collect(response.mapItems) { item in
+            guard let identifier = item.identifier?.rawValue, let name = item.name,
+                  let address = item.placemark.title else { return nil }
             if let category = item.pointOfInterestCategory, [.restaurant, .nightlife, .hotel].contains(category),
                name.compare(requestedName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame { return nil }
             let coordinate = item.placemark.coordinate
-            let place = SocialMapPlace(id: identifier, name: name.asciiCafe, address: address,
-                                       latitude: coordinate.latitude, longitude: coordinate.longitude,
-                                       coffeeCategory: item.pointOfInterestCategory == .cafe,
-                                       locality: SocialCafeTag.localityLabel(item.placemark.locality),
-                                       district: SocialCafeTag.localityLabel(item.placemark.subLocality))
-            return place.valid ? place : nil
+            return SocialMapPlace(id: identifier, name: name.asciiCafe, address: address,
+                                  latitude: coordinate.latitude, longitude: coordinate.longitude,
+                                  coffeeCategory: item.pointOfInterestCategory == .cafe,
+                                  locality: SocialCafeTag.localityLabel(item.placemark.locality),
+                                  district: SocialCafeTag.localityLabel(item.placemark.subLocality))
         }
+    }
+
+    /// A malformed row must not reserve an identifier, and an unseen
+    /// branch could change a singleton into a tie. Fail oversized replies
+    /// as unavailable so the reader can retry without choosing an address.
+    static func collect<Row>(_ rows: [Row], place: (Row) -> SocialMapPlace?) throws -> [SocialMapPlace] {
+        guard rows.count <= SocialMapPlace.directoryLimit else { throw URLError(.dataLengthExceedsMaximum) }
+        // Drop identical rows here. The same ID can have different
+        // addresses. Only the caller knows which one matches the tag.
+        var places = [SocialMapPlace]()
+        for row in rows {
+            guard let value = place(row), value.valid, !places.contains(value) else { continue }
+            places.append(value)
+        }
+        return places
     }
 
     /// The caption name and an existing Maps result are the only inputs.

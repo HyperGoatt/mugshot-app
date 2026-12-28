@@ -950,17 +950,28 @@ actor SocialDeviceReader {
                             places = try await directory.lookup(terms, mixedUse: item.mixedUse,
                                                                  supplement: item.requiresCity, using: search)
                         }
-                        if item.canSearchCategory, places?.isEmpty != false {
-                            try Task.checkCancellation()
-                            guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
-                            var expanded = item.clue
-                            expanded.name += " Coffee"
-                            if let terms = expanded.directoryQuery,
-                               let more = try await directory.lookup(terms, mixedUse: item.mixedUse, using: search) { places = more }
-                        }
                         try Task.checkCancellation()
                         guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
-                        return (index, item.checked(places))
+                        var match = item.checked(places)
+                        // Only retry a completed search with no usable listings.
+                        // Competing local names can each be plausible in isolation.
+                        if item.canSearchCategory, let places, match?.hasAddressToReview != true,
+                           !places.contains(where: { item.checked([$0])?.hasAddressToReview == true }) {
+                            var expanded = item.clue
+                            expanded.name += " Coffee"
+                            if let terms = expanded.directoryQuery {
+                                try Task.checkCancellation()
+                                guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
+                                let more = try await directory.lookup(terms, mixedUse: item.mixedUse, using: search)
+                                try Task.checkCancellation()
+                                guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
+                                if let alternative = item.checked(more),
+                                   alternative.hasAddressToReview || (more == nil && match != nil) {
+                                    match = alternative
+                                }
+                            }
+                        }
+                        return (index, match)
                     }
                     next += 1
                     active += 1

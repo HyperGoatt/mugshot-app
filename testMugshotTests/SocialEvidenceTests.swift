@@ -1499,6 +1499,115 @@ struct SocialEvidenceTests {
                      coffeeCategory: true, locality: town, district: district)
     }
 
+    @Test func theDisplayLimitCannotHideALateBranchOrInventASingleton() throws {
+        let local = directoryCafe("local", "Ivy Shore", "East Quay")
+        var other = local
+        other.id = "second"
+        other.address = "9 Lake Road, East Quay, Ivy Shore"
+        let away = (0..<15).map { directoryCafe("remote-\($0)", "River Mill", "North Point") }
+        for offset in [0, 11, 12, 15] {
+            var rows = away
+            rows.insert(local, at: offset)
+            var clue = SocialCafe(name: local.name, city: "Ivy Shore", area: "East Quay")
+            clue.resolve(rows)
+            #expect(clue.chosen == local && clue.choices == [local])
+            var single = SocialTicket(owner: "qa", source: source, findings: .init(cafes: [clue]))
+            single.confirm(.whenReady)
+            #expect(single.readyIDs(automatic: true) == [clue.id])
+
+            rows.append(other)
+            clue.resolve(rows)
+            #expect(Set(clue.choices.map(\.id)) == [local.id, other.id])
+            #expect(clue.chosen == nil && clue.selectedID == nil)
+            var ticket = SocialTicket(owner: "qa", source: source, findings: .init(cafes: [clue]))
+            ticket.confirm(.whenReady)
+            let restored = try JSONDecoder().decode(SocialTicket.self, from: JSONEncoder().encode(ticket))
+            #expect(restored.valid && restored.readyIDs(automatic: true).isEmpty)
+        }
+        // An address without a structured locality must still be visible.
+        var postal = local
+        postal.locality = nil
+        postal.district = nil
+        var clue = SocialCafe(name: local.name, city: "Ivy Shore", area: "East Quay")
+        clue.resolve(away + [postal])
+        #expect(clue.choices.count <= 12 && clue.chosen == postal)
+        clue.resolve(away + [postal, other])
+        #expect(clue.chosen == nil && clue.choices.contains(postal) && clue.choices.contains(other))
+    }
+
+    @Test func providerRowsAreValidatedBeforeAnAddressCanBeOfferedForConfirmation() throws {
+        let store = directoryCafe("store", "Fern Valley", "Stone Hill")
+        var malformed = store
+        malformed.latitude = 130
+        var second = store
+        second.id = "another"
+        let unrelated = (0..<15).map { directoryCafe("other-\($0)", "Cove Ridge", "Old Park") }
+        var shop = SocialCafe(name: store.name, city: "Fern Valley", area: "Stone Hill")
+        shop.tag = .init(street: "7 Maze Street", district: shop.area, alternateName: nil)
+        var neighbor = store
+        neighbor.address = "70 Maze Street, Stone Hill, Fern Valley"
+        let variations = try SocialMapLookup.collect([neighbor, store, store]) { $0 }
+        shop.resolve(variations)
+        #expect(shop.taggedMatch == store && shop.choices == [store])
+        for offset in [0, 10, 11, 15] {
+            var rows = unrelated
+            rows.insert(store, at: offset)
+            rows = [malformed] + rows + [store]
+            let unique = try SocialMapLookup.collect(rows) { $0 }
+            #expect(unique.count == unrelated.count + 1)
+            shop.resolve(unique)
+            #expect(shop.taggedMatch == store && shop.chosen == nil)
+            let tied = try SocialMapLookup.collect(rows + [second]) { $0 }
+            shop.resolve(tied)
+            #expect(shop.choices == [store, second])
+            #expect(shop.taggedMatch == nil && shop.chosen == nil)
+        }
+    }
+
+    @Test func anOversizedProviderReplyCannotChooseFromItsPrefix() throws {
+        let first = directoryCafe("first", "North Pine", "Wind Court")
+        var last = first
+        last.id = "last"
+        let oversized = Array(repeating: first, count: SocialMapPlace.directoryLimit) + [last]
+        var projected = 0
+        do {
+            _ = try SocialMapLookup.collect(oversized) { projected += 1; return $0 }
+            Issue.record("An incomplete provider result cannot establish a sole branch")
+        } catch let error as URLError {
+            #expect(error.code == .dataLengthExceedsMaximum)
+        }
+        #expect(projected == 0)
+        var clue = SocialCafe(name: first.name, city: "North Pine", area: "Wind Court")
+        clue.resolve([first])
+        #expect(clue.chosen == first)
+        clue.resolve(oversized)
+        #expect(clue.choices.isEmpty && clue.chosen == nil && clue.selectedID == nil)
+        let crowded = (0..<20).map { directoryCafe("id-\($0)", "North Pine", "Wind Court") }
+        clue.resolve(crowded)
+        #expect(clue.choices == Array(crowded.prefix(12)) && clue.chosen == nil)
+    }
+
+    @MainActor @Test func aCategoryRetryRequiresACompletedSearchWithoutALocalMatch() async throws {
+        let shop = SocialCafe(name: "Sable Wing", city: "Elm Basin")
+        var elsewhere = directoryCafe("elsewhere", "Plain Grove")
+        elsewhere.name = shop.name
+        var local = directoryCafe("local", shop.city)
+        local.name = shop.name + " Coffee"
+        let fallback = local.name + ", " + shop.city
+        for first in [nil, [], [elsewhere], [local]] as [[SocialMapPlace]?] {
+            var searches = [String]()
+            let rows = try? await SocialMapLookup.matches(for: shop) { query in
+                searches.append(query)
+                guard let first else { throw URLError(.timedOut) }
+                return query == fallback ? [elsewhere, local] : first
+            }
+            let retry = first != nil && first != [local]
+            #expect(searches == (retry ? [shop.query, fallback] : [shop.query]))
+            if first == nil { #expect(rows == nil) }
+            else { #expect(rows == [local]) }
+        }
+    }
+
     @Test func aVerifiedTownRemovesOnlyUnrelatedNamesakesFromTheReview() throws {
         let local = directoryCafe("near", "Saint Ember")
         let away = directoryCafe("away", "Maple Bend")

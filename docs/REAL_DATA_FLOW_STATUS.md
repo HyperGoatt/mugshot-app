@@ -49,6 +49,14 @@ note or image. Closing the extension cancels intake and place searches.
 The device reads embedded text and uses installed speech assets.
 The direct route sends no movie, images or transcript to an AI service.
 
+In [build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) the phone checks up to 64 returned map rows
+before shortening the review list to 12. An oversized reply
+is unavailable. A failed lookup does not justify broadening
+the query. Eligible public video frames can use a different
+aspect ratio for local text recognition. The download,
+retention, network destinations and account boundaries are
+unchanged.
+
 In [build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66), a public movie read may include a timed text
 track inside the temporary file. Published subtitles, screen
 text and speech stay separate during extraction. A competing

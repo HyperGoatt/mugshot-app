@@ -2194,13 +2194,17 @@ enum SocialVenueTimeline {
         let plural = caption.recipeContains(#"\b(?:(?:two|three|four|five|[2-9])(?: of)? (?:\w+ ){0,3}(?:places|picks|favou?rites?|spots|stops|shops|finds|visits|treats)|by (?:neighbou?rhood|district|area))\b"#)
         var multiple = plural
         var titled = Set<String>()
-        for entry in evidence.blocks.prefix(40) where entry.text.utf8.count <= 520 {
+        // Blocks are already bounded by the post's text and count limits.
+        // Frames precede subtitles and speech, so a prefix can silence
+        // both of those channels. Skip ineligible rows before parsing.
+        for entry in evidence.blocks where entry.text.utf8.count <= 520 {
+            guard !Task.isCancelled else { return false }
+            guard multiple || entry.kind == .speech else { continue }
             let line = entry.text.asciiCafe
             guard !promotional(line) else { continue }
             if !multiple && entry.kind == .speech {
                 multiple = line.recipeContains(#"\b(?:second|third|fourth|next|another|following) (?:coffee )?stop\b"#)
             }
-            guard multiple || entry.kind == .speech else { continue }
             if SocialCafeTag.hasCoffeeContext(line) {
                 if entry.kind == .speech && !line.recipeContains(#"\b(?:at|to|stop|visited|next|first)\b"#) { continue }
                 for cell in line.components(separatedBy: CharacterSet(charactersIn: "\n·•|–—")) {

@@ -8,6 +8,7 @@ last_verified: 2026-12-27
 
 | Area | Implemented in Debug | Still to establish |
 | --- | --- | --- |
+| Cafe branch checks | [Build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) checks matching locations before shortening the list and can keep a later spoken stop. | Missing, conflicting and oversized search results can still require review. The reader remains a development pilot. |
 | Spoken visits and recipes | [Build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66) reads embedded timed text, keeps some disputed amounts for review and can flag a withdrawal across duplicate shares. | A missing language model, inaccessible post or ambiguous correction can still leave incomplete or wrong details. The public reader is a development pilot. |
 | Shared post corrections and retries | [Build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65) checks for missing or conflicting amounts, keeps a correction with its subject and preserves a verified post on retry. | A partial check may leave a link. A missing tag, unclear sign or ambiguous serving can still require review. |
 | Recipe directions and cafe regions | [Build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64) separates an instruction from the last measured caption row and checks a shop's stated region against candidate addresses. | Alternatives and incomplete directions can need editing. A name alone may require a manual location search. |

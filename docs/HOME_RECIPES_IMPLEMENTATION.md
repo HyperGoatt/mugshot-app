@@ -41,6 +41,11 @@ If a transfer is interrupted, **Try again** or reopen Mugshot to retry once.
 A refusal or second failure keeps the source in Saved. The original
 recipe, confirmation, review and repeat protections still apply.
 
+In [build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) the reader can use more of a high resolution
+public frame for ingredient and direction text. A larger
+image still needs the same checks for a missing quantity or
+conflicting step. Supplied files keep their existing size.
+
 In [build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66), a sequence of measured ingredients can end
 with a spoken instruction without a pause or punctuation.
 Keep the original numbers and units. A correction can require

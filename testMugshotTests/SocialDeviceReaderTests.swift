@@ -4,6 +4,27 @@ import Testing
 @testable import testMugshot
 
 struct SocialDeviceReaderTests {
+    @Test func unrelatedFramesCannotSilenceVisitsFromAnotherChannel() {
+        let title = "An evening with friends."
+        let frames = (0..<65).map { SocialEvidence(kind: .frame, position: $0, text: "Train window \($0)") }
+        let visits = [SocialEvidence(kind: .speech, position: 14, text: "We visited Garden Hill Cafe."),
+                      SocialEvidence(kind: .speech, position: 36, text: "Our next stop is White Elm Roasters.")]
+        for noise in [[], frames] {
+            for timed in [false, true] {
+                func tour(_ words: [SocialEvidence]) -> Bool {
+                    let inputs = SocialPostEvidence(caption: title, media: noise + (timed ? [] : words),
+                                                    cues: timed ? words : [])
+                    return SocialVenueTimeline.isTour(title, inputs)
+                }
+                #expect(tour(visits))
+                #expect(!tour([visits[0], .init(kind: .speech, position: 36,
+                                                text: "Our next stop is a railway museum.")]))
+                #expect(!tour([visits[0], .init(kind: .speech, position: 36,
+                                                text: "We skipped White Elm Roasters.")]))
+            }
+        }
+    }
+
     @MainActor
     @Test func aCorrectionIsNotTheTitleOrAnIngredientOfTheCardItChanges() async throws {
         let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
@@ -4924,6 +4945,47 @@ struct SocialDeviceReaderTests {
         #expect(result.findings.cafes.map(\.name) == places.map(\.name))
     }
 
+    @Test @MainActor func aTourExpandsOnlyCompletedLookupsWithoutApplicableResults() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let caption = "Today's stops #coffee"
+        let city = "Pine Harbor"
+        let title = "Maple Ridge"
+        let tag: Fields = ["name": city, "category_name": "City"]
+        let clips = [(try tiktok(["desc": caption, "poi": cityTag]), source),
+                     (try instagram(["caption": ["text": caption], "location": tag]), reel)]
+        let media = [SocialEvidence(kind: .speech, position: 2, text: "My pick is " + title + "."),
+                     SocialEvidence(kind: .frame, position: 3, text: title)]
+        let local = SocialMapPlace(id: "near", name: title + " Coffee", address: "8 Crane Road, " + city,
+                                   latitude: 44, longitude: -70, coffeeCategory: true, locality: city)
+        let distant = SocialMapPlace(id: "far", name: title, address: "7 Crane Road, Birch Water",
+                                     latitude: 45, longitude: -69, coffeeCategory: true, locality: "Birch Water")
+        for (clip, url) in clips {
+            let link = try #require(SocialPostLink(url))
+            let evidence = SocialPostEvidence(caption: caption, media: media, cues: [])
+            let clue = try #require(SocialVenueTimeline.candidates(clip, evidence).first { $0.name == title })
+            try #require(clue.canSearchCategory)
+            let primary = title + ", " + city
+            let expanded = local.name + ", " + city
+            for first in [nil, [], [distant], [local]] as [[SocialMapPlace]?] {
+                var calls = [String]()
+                let reader = SocialDeviceReader(load: { _ in clip }, searchVenue: { query in
+                    calls.append(query)
+                    if query == expanded { return [local] }
+                    guard let first else { throw URLError(.notConnectedToInternet) }
+                    return first
+                }, inspect: { _ in .init(evidence: media, framesDecoded: 4) })
+                let read = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true)
+                let retry = first != nil && first != [local]
+                #expect(calls == (retry ? [primary, expanded] : [primary]))
+                #expect(read.findings.cafes.allSatisfy { $0.chosen == nil })
+                let listings = read.findings.cafes.flatMap(\.choices)
+                #expect(listings == (first == nil ? [] : [local]))
+            }
+        }
+    }
+
     @Test func aCoffeeHashtagSuppliesContextForAnIndependentlyNamedStopOnly() throws {
         let clip = try tiktok(["desc": "Today's stops #coffee @TravelLog", "poi": cityTag])
         let cues = SocialPostEvidence(caption: clip.caption, media: [
@@ -9746,6 +9808,90 @@ extension SocialDeviceReaderTests {
         }
         let keep = "Add 1.5 tsp. Do not boil."
         #expect(SocialReader.removingCredit(keep + " The song is called Snow Moon.") == keep)
+    }
+}
+#endif
+
+#if DEBUG
+import CoreGraphics
+import CoreMedia
+
+extension SocialDeviceReaderTests {
+    @Test func movieRecognitionUsesTheDisplayedFrameWithinTheExistingPixelBudget() async throws {
+        let landscape = CGSize(width: 1440, height: 810)
+        let portrait = CGSize(width: 810, height: 1440)
+        for (width, height) in [(1920, 1080), (1080, 1920), (1440, 810), (2160, 3840)] {
+            let size = CGSize(width: width, height: height)
+            for codec in [CMFormatDescription.MediaSubType.h264, .hevc] {
+                let format = try CMFormatDescription(videoCodecType: codec, width: width, height: height)
+                let rotations: [CGAffineTransform] = [
+                    .identity, .init(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0),
+                    .init(rotationAngle: .pi), .init(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: size.width)
+                ]
+                for (index, transform) in rotations.enumerated() {
+                    let box = try await SocialMovieReader.recognitionFrameSize(publicPost: true, videoTracks: 1) {
+                        (size, transform, [format])
+                    }
+                    let vertical = (height > width) == index.isMultiple(of: 2)
+                    #expect(box == (vertical ? portrait : landscape))
+                    #expect(box.width * box.height <= 1080 * 1080)
+                }
+            }
+        }
+    }
+
+    @Test func movieRecognitionLeavesAmbiguousOrSmallerRendersAlone() async throws {
+        let ordinary = CGSize(width: 1080, height: 1080)
+        let size = CGSize(width: 1920, height: 1080)
+        let hd = try CMFormatDescription(videoCodecType: .h264, width: 1920, height: 1080)
+        let other = try CMFormatDescription(videoCodecType: .jpeg, width: 1920, height: 1080)
+        func expectOrdinary(_ source: CGSize, _ transform: CGAffineTransform,
+                            _ formats: [CMFormatDescription]) async throws {
+            let box = try await SocialMovieReader.recognitionFrameSize(publicPost: true, videoTracks: 1) {
+                (source, transform, formats)
+            }
+            #expect(box == ordinary)
+        }
+        for (width, height) in [(1280, 720), (540, 960), (1440, 1440), (1600, 1200), (1920, 800)] {
+            let format = try CMFormatDescription(videoCodecType: .h264, width: width, height: height)
+            try await expectOrdinary(CGSize(width: width, height: height), .identity, [format])
+        }
+        for width in [CGFloat.nan, .infinity, 0, -1920, 1920.5, 3840] {
+            try await expectOrdinary(CGSize(width: width, height: 1080), .identity, [hd])
+        }
+        for transform: CGAffineTransform in [.init(scaleX: -1, y: 1), .init(scaleX: 2, y: 2),
+                                             .init(translationX: 2, y: 6), .init(rotationAngle: .pi / 4), .init(translationX: .infinity, y: 0)] {
+            try await expectOrdinary(size, transform, [hd])
+        }
+        for formats in [[], [hd, hd], [other]] {
+            try await expectOrdinary(size, .identity, formats)
+        }
+        var anamorphic = CMFormatDescription.Extensions()
+        anamorphic[.pixelAspectRatio] = .pixelAspectRatio(horizontalSpacing: 4, verticalSpacing: 3)
+        var cropped = CMFormatDescription.Extensions()
+        cropped[.cleanAperture] = .cleanAperture(width: 1600, height: 900, horizontalOffet: 0, verticalOffset: 0)
+        var layered = CMFormatDescription.Extensions()
+        layered[.hasLeftStereoEyeView] = .init(kCFBooleanTrue)
+        for detail in [anamorphic, cropped, layered] {
+            let format = try CMFormatDescription(videoCodecType: .hevc, width: 1920, height: 1080, extensions: detail)
+            try await expectOrdinary(size, .identity, [format])
+        }
+        for (post, tracks) in [(false, 1), (true, 0), (true, 2)] {
+            let box = try await SocialMovieReader.recognitionFrameSize(publicPost: post, videoTracks: tracks) {
+                Issue.record("Unexpected metadata request")
+                return (size, .identity, [hd])
+            }
+            #expect(box == (post ? ordinary : CGSize(width: 1280, height: 1280)))
+        }
+        let fallback = try await SocialMovieReader.recognitionFrameSize(publicPost: true, videoTracks: 1) {
+            throw RecipeImportError.unreadable
+        }
+        #expect(fallback == ordinary)
+        await #expect(throws: CancellationError.self) {
+            _ = try await SocialMovieReader.recognitionFrameSize(publicPost: true, videoTracks: 1) {
+                throw CancellationError()
+            }
+        }
     }
 }
 #endif

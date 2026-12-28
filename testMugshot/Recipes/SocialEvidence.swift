@@ -28,6 +28,10 @@ struct SocialMapPlace: Identifiable, Equatable, Sendable, Codable {
     var locality: String?
     var district: String?
 
+    // The persisted shortlist has a separate 12-place limit. Never
+    // infer uniqueness from a prefix of an oversized provider response.
+    static let directoryLimit = 64
+
     var valid: Bool {
         !id.recipeTrim.isEmpty && !name.recipeTrim.isEmpty && !address.recipeTrim.isEmpty &&
             id.utf8.count <= 1024 && name.utf8.count <= 512 && address.utf8.count <= 1200 &&
@@ -184,12 +188,17 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
         differentDistrict = nil
+        confirmedManually = false
+        selectedID = nil
+        guard matches.count <= SocialMapPlace.directoryLimit else {
+            choices = []
+            return
+        }
         var seen: Set<String> = []
+        let valid = matches.filter(\.valid)
         let town = city.placeWords, local = area.placeWords, expected = name.placeWords
-        let candidates = Array(matches.filter { place in
-            guard place.valid else { return false }
-            if let tag { return tag.matches(place, for: self) && seen.insert(place.id).inserted }
-            guard seen.insert(place.id).inserted else { return false }
+        let candidates = valid.filter { place in
+            if let tag { return tag.matches(place, for: self) }
             // Consider exact names together. A fuzzy name must have local evidence.
             let candidate = place.name.placeWords
             if candidate == expected { return true }
@@ -197,25 +206,35 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             guard !expected.isEmpty, named.contains(" " + expected + " ") else { return false }
             if town.isEmpty { return true }
             return place.hasLocality(town) || place.hasLocality(local)
-        }.prefix(12))
-        choices = reviewChoices(candidates)
-        confirmedManually = false
-        selectedID = nil
+        }.filter { seen.insert($0.id).inserted }
+        // Only the displayed choices are capped. An otherwise complete
+        // postal address can lack the provider's structured locality fields.
+        let ranked = reviewChoices(candidates)
+        let canSelect = tag == nil && requiresLocationConfirmation != true &&
+            !town.isEmpty && !local.isEmpty && local.townKey != town.townKey && !expected.isEmpty
+        let inTown = canSelect || ranked.count > 12 ? candidates.filter { place in
+            !town.isEmpty && place.name.placeWords == expected && place.hasLocality(town) &&
+                (local.isEmpty || place.hasLocality(local))
+        } : []
+        if ranked.count > 12, !inTown.isEmpty {
+            let ids = Set(inTown.map(\.id))
+            let grouped = ranked.filter { ids.contains($0.id) } + ranked.filter { !ids.contains($0.id) }
+            choices = Array(grouped.prefix(12))
+        } else {
+            choices = Array(ranked.prefix(12))
+        }
         if tag != nil, choices.isEmpty {
-            let alternatives = matches.filter { canReviewDistrict(of: $0) }
+            let alternatives = valid.filter { canReviewDistrict(of: $0) && seen.insert($0.id).inserted }
             if alternatives.count == 1 {
                 differentDistrict = alternatives.first
                 requiresLocationConfirmation = true
                 directoryChecked = true
             }
         }
-        guard tag == nil, requiresLocationConfirmation != true,
-              !town.isEmpty, !local.isEmpty, local.townKey != town.townKey, !expected.isEmpty else { return }
-        // Rank for review only. All matching candidates still count toward a tie.
-        let inTown = candidates.filter { place in
-            place.name.placeWords == expected && place.hasLocality(town) && place.hasLocality(local)
-        }
-        if inTown.count == 1, let single = inTown.first, single.coffeeCategory, agreesWithGeography(single) {
+        // Every candidate still counts toward a tie, including branches
+        // omitted from the visible shortlist.
+        if canSelect, inTown.count == 1, let single = inTown.first, single.coffeeCategory,
+           agreesWithGeography(single), choices.contains(where: { $0.id == single.id }) {
             selectedID = single.id
         }
     }
