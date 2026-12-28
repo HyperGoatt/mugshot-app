@@ -19,6 +19,7 @@ struct testMugshotApp: App {
         let manager = DataManager.shared
         _ = NearbyCafeReminderCoordinator.shared
 #if DEBUG
+        try? SocialShareCheck.shared?.configure(ProcessInfo.processInfo.arguments)
         MugshotLaunchEnvironment.prepareDebugFailureHooks()
         _ = try? MugsyVectorReferenceExporter.exportIfRequested()
         if MugshotLaunchEnvironment.isUITesting {

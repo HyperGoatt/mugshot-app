@@ -853,6 +853,9 @@ struct CafeDetailView: View {
 
                 detailPrimaryAction
                 detailUtilitiesSection
+                #if DEBUG
+                SocialCafeAttribution(cafe: currentCafe, owner: .forUserID(authModel.authenticatedUser?.id))
+                #endif
                 privateDiscoveryNoteSection
                 personalRelationshipSection
 
@@ -888,6 +891,9 @@ struct CafeDetailView: View {
                     }
                     detailPrimaryAction
                     detailUtilitiesSection
+                    #if DEBUG
+                    SocialCafeAttribution(cafe: currentCafe, owner: .forUserID(authModel.authenticatedUser?.id))
+                    #endif
                     privateDiscoveryNoteSection
                     personalRelationshipSection
 

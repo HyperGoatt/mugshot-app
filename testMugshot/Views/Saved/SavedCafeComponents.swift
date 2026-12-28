@@ -15,12 +15,11 @@ struct SavedCafeComfortableCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var visits: [Visit] { dataManager.getVisitsForCafe(cafe.id) }
+    private var visits: [Visit] { dataManager.getVisitsForCafe(cafe.id).filter { $0.context == .cafe } }
     private var visitCount: Int { max(cafe.visitCount, visits.count) }
     private var personalScore: Double? {
-        let scores = visits.map(\.overallScore).filter { $0 > 0 }
-        if !scores.isEmpty { return scores.reduce(0, +) / Double(scores.count) }
-        return cafe.averageRating > 0 ? cafe.averageRating : nil
+        let score = SavedCafeEntry.personalScore(cafe, visits: visits)
+        return score > 0 ? score : nil
     }
 
     var body: some View {
@@ -265,7 +264,7 @@ struct SavedCafeCompactRow: View {
     }
 
     private var compactMetadata: String {
-        let count = max(cafe.visitCount, dataManager.getVisitsForCafe(cafe.id).count)
+        let count = max(cafe.visitCount, dataManager.getVisitsForCafe(cafe.id).count(where: { $0.context == .cafe }))
         let state = [cafe.isFavorite ? "Favorite" : nil, cafe.wantToTry ? "Want to Try" : nil, count > 0 ? "Visited" : nil]
             .compactMap { $0 }
             .joined(separator: " · ")
@@ -320,7 +319,7 @@ struct SavedCafeImage: View {
             origin: .library,
             isFavorite: cafe.isFavorite,
             wantToTry: cafe.wantToTry,
-            hasVisited: max(cafe.visitCount, dataManager.getVisitsForCafe(cafe.id).count) > 0
+            hasVisited: max(cafe.visitCount, dataManager.getVisitsForCafe(cafe.id).count(where: { $0.context == .cafe })) > 0
         )
     }
 

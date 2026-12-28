@@ -58,6 +58,7 @@ enum MugshotMotion {
 enum MugshotHaptic {
     case selection
     case softImpact
+    case mediumImpact
     case refreshArmed
     case success
     case warning
@@ -70,6 +71,8 @@ enum MugshotHaptic {
             UISelectionFeedbackGenerator().selectionChanged()
         case .softImpact:
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        case .mediumImpact:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .refreshArmed:
             UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.72)
         case .success:

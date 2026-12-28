@@ -1,8 +1,224 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-27
 ---
+
+## Private post imports — development only, 2026-12-27
+
+[Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or
+Saved → Import. Local evidence can produce a group of cafes and recipes.
+A bare link can be kept. A confirmed delayed request resumes in the app.
+The [on-device test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test)
+in development 0.5.3 (67) can check eligible public TikTok videos,
+TikTok photo posts and Instagram Reels on the iPhone. It needs internet access.
+No Mac or paid extraction provider is needed. All three original URL-only
+shares reached real frames in the unpaired Simulator. The library retained
+two selected cafes, a drink, its linked mix and a separate syrup. A failed
+read can leave the original link for another attempt. The direct route is
+off by default and excluded from distribution.
+
+[Build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) checks for matching branches beyond the first
+12 results. In a tour, an early tag and many text frames no
+longer cut off later spoken stops at a fixed index. Results
+still require checking against the post.
+
+[Build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66) can recover a cafe name from a spoken visit
+or separate ingredients and instructions in a continuous
+spoken recipe. The private test can use an installed backup
+speech model. Check amounts, steps and suggested locations
+against the post. Some titles, addresses and quantities are
+still missing or incorrect.
+
+[Build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65) keeps a partial check visible in Saved and can
+retry a paused import. A correction can remove a suggestion
+or flag a drink for review. Check the original before relying
+on a measurement or a suggested address. Testing on individual
+links does not establish support for every public post.
+
+[Build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64) can keep a step on the last ingredient line. A
+public shop name can remain in review after a directory search
+turns up only an identically named business in another region.
+The town can be wrong or incomplete, especially in a longer guide.
+Check the address before saving.
+
+[Build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63) can match a spoken reference to a public address
+shown in the same scene. The tagged cafe goes to review.
+A title or thumbnail can reveal a new warning when a person
+shares the same link again. A printed fraction can still be
+misread. Check the post before using an uncertain quantity.
+
+[Build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62) checks which picture, portion and instruction belong
+to each recipe. A clear heading can keep one ingredient from
+triggering warnings on every drink. When a printed amount is
+uncertain, check the original before using it. A link can still
+return a partial result or miss a place. A repeat share can open
+a previous receipt without checking the original again.
+A second share of an untouched pending link can identify a
+new warning. **Update check** applies it. Closing leaves
+the earlier check alone.
+
+[Build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61)
+shows the tagged business name alongside a matching listing when
+the two names differ. The selected listing determines the saved
+name and address. A clearer photo or subtitle can fill in a drink
+or call an amount into question. Check every address and ingredient.
+Even a recipe offered for quick confirmation can omit a step.
+
+[Build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60)
+looks for a shared town in an explicit guide to coffee stops. A
+matching sign and spoken visit can suggest a cafe for review. Check
+each branch before saving. An unclear quantity on a recipe card can
+leave the amount blank. Unavailable audio, short appearances and
+unclear headings can still leave a post incomplete.
+
+[Build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59)
+checks alternate post descriptions for missing text, conflicting
+amounts and instructions to leave a place out. A completed read
+can suggest a missing measured ingredient for review when the
+directions clearly refer to the written drink.
+
+[Build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58)
+can find another coffee stop when the creator names it in a visit,
+a sign or a description. A clear town can help find the branch.
+An address can still need review. A measurement that disagrees
+with the drink or appears only in a direction can also require review.
+
+[Build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57)
+checks the town before presenting competing cafe addresses.
+A separate card can supply a missing ingredient or describe a
+homemade preparation. Additional measures require review. A missing
+link between a serving and a preparation can leave two cards.
+An open editor keeps its original ingredients and directions.
+
+[Build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
+keeps more unmeasured ingredients and ranges in short lists. A
+missing dose or uncertain homemade recipe can require a closer look.
+The reader compares the batch in a preview with the finished drink
+before replacing either card. A changed quantity, link or instruction
+can require review.
+
+[Build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55)
+reads sentences in longer speech segments and checks warnings before
+reducing the text. A cafe can appear with its opening hours. A drink
+can need review when the creator changes a quantity or uses something
+prepared in an earlier recipe. Private review is still necessary for
+many posts. A successful read can miss details.
+
+[Build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54)
+recognizes more untagged shop names in reviews and on title cards.
+It can keep a measured caption for review if a photo or published
+subtitle track is missing. A later share of the same post can
+recover a useful result while keeping the first pending entry.
+An unchanged syrup from a preview can appear once inside the finished
+drink. Confirm the serving and the preparation before saving.
+
+[Build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53)
+checks separate ingredient labels and amounts, ordered photo
+instructions, repeated headings and homemade recipe links. A cafe
+pin can sit beside a drink. Numbered addresses stay local during
+automatic place searches. Updating an early suggestion still requires
+confirmation when a printed street narrows the choice of branches.
+When a transfer fails after the page identified the post, retrying
+keeps the same post and creator. A usable partial result can go to
+Saved → To review. A link with no reliable details stays a link.
+All nine links yielded suggestions in the build 53 Simulator check.
+In a separate test on unfamiliar fictional posts only seven of
+30 relevant posts had complete results. Four tagged venues surfaced
+but only two of 20 untagged venues did. One incomplete drink qualified
+for automatic saving in the test. These are development observations.
+
+[Build 52](SOCIAL_IMPORT_PILOT.md#separating-recipes-in-build-52)
+checks repeated portions before adding a second recipe card. A
+different title alone may describe how someone uses a batch. The
+development reader can still miss ingredients, steps, places and
+links between recipes. In the first independent check of build 52,
+16 of 40 relevant posts had complete results. Nine URL-only shares
+returned suggestions in the Simulator.
+
+[Build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51)
+combines writing, place tags, subtitles, pictures, signs and on-device
+speech when available. Early results can expand into several stops or a
+linked recipe. **Save when ready** continues in the same library when
+the app opens. An unverified address, incomplete recipe or disagreement
+can stay in Saved → To review. The source can withhold material and
+recognition can miss or misread details.
+
+Development 0.5.3 (51) installed and launched over build 50 with 51
+compared files unchanged. The isolated iPhone reader returned suggestions
+for five TikToks and two Reels. One Reel produced an extra recipe card.
+In the Simulator, a confirmed cafe and component survived relaunch and
+repeat sharing. A longer tour expanded in private review. Direct shares
+from the two social apps and owner acceptance remain separate checks.
+
+[Build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50)
+can pair a tagged city with a shop name in the caption, on screen or
+in narration. A single matching coffee shop in Apple Maps still needs
+confirmation. The Simulator recovered one previously missed TikTok,
+showed the name on screen and saved the chosen address to Want to Try.
+The isolated iPhone reader found the same address. Build 50 installed
+and launched in place after 51 compared files matched. The owner's
+native TikTok share and review of Saved remain open.
+
+Saved → Cafes has independent filters in Favorites, Want to Try and
+All Cafes. Search and filter by city, visits, personal score or saved
+details. The filter sheet previews the result count before applying.
+The choices stay local to the current view and clear on account change.
+
+[Reel locations and feedback](SOCIAL_IMPORT_PILOT.md#instagram-locations-and-share-feedback-in-build-49)
+use the public business or a tagged city with a pinned caption address.
+The Simulator found one cafe from a Reel URL, matched the street, kept
+the confirmed listing after relaunch and recognized a repeat share.
+**Save when ready** waited for a location choice in Saved. A synthetic
+Reel test found a cafe from the business tag alone. The isolated iPhone
+reader matched the same address. Build 49 installed and launched in place
+after 55 compared files matched. Mugsy moves during reading and reacts
+to confirmation. Haptic choices passed logic checks.
+The owner still needs to assess the physical feedback and native handoff.
+
+For a [tagged TikTok cafe](SOCIAL_IMPORT_PILOT.md#tagged-cafe-review-in-build-48),
+the sheet can show a business name and the Maps listing at the tagged
+address while the phone checks the movie. The listing needs confirmation.
+The Simulator saved one cafe from a link that previously returned two
+sentences, retained it after relaunch and recognized a repeat share.
+A separate iPhone reader check found the same one address. Build 48
+installed and launched in place after 55 compared files matched.
+The owner's native share and broader accuracy checks remain open.
+
+Four [additional TikToks](SOCIAL_IMPORT_PILOT.md#tiktok-recipe-recovery-in-build-47)
+had failed on the owner's iPhone. In the updated Simulator extension all
+four reached review from their links. The test library saved four drinks
+and seven components. Four prior bookmarks also recovered in Saved.
+Reconstructed recipes require a person to confirm the details.
+An isolated iPhone test with the same reader also found all nine
+recipes and both linked preparations. Build 47 installed and launched
+in place. All 54 compared files matched before launch. The owner's
+native TikTok retest remains open.
+
+Build 46 installed and launched in place on the owner's iPhone.
+All 54 compared files matched before first launch. With the Mac reader off,
+an isolated share extension checked three ordinary URLs, including a cafe
+sign and a spoken recipe step. A unique branch name matching the sign can
+lead the list without being selected. The installed extension and Saved
+both offered the missing branch in the existing review. The [test record](SOCIAL_IMPORT_PILOT.md#branch-review-on-iphone)
+separates these checks from acceptance in the source apps.
+
+Two TikTok shares and one Instagram Reel delivered links alone in the
+[build 36 iPhone checks](SOCIAL_IMPORT_PILOT.md#iphone-share-checks).
+The [paired Mac test](SOCIAL_IMPORT_PILOT.md#paired-mac-test) retrieved all
+three movies. On build 42 the iPhone received replies for both TikToks.
+The owner saw a checked six-ingredient, two-step component after sharing
+the Instagram Reel. A visible review does not establish a library save.
+Development build 43 added a separate test for public Reels and TikTok
+videos the owner actively shares. The Mac starts with no post list.
+The owner shared a new TikTok. Its first recipe included promotional
+lines. After build 44 launched in place, readback found one copy of
+that earlier drink. Build 44 can offer a corrected version for review.
+All four URL-only Simulator shares passed. The new drink had nine
+ingredients and six steps. Physical acceptance of the correction,
+the controlled device matrix, reliability on other posts and production
+activation remain open.
+Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21
 

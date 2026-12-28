@@ -8,6 +8,9 @@ struct RecipeDrinkView: View {
     let onEdit: (HomeRecipeEditorDraft) -> Void
     let onUse: (RecipeUse) -> Void
     @State private var original = false
+    #if DEBUG
+    @State private var correction: HomeRecipeEditorDraft?
+    #endif
     @State private var adjustment: HomeRecipeContent?
     @State private var changing = false
     private struct SelectedCover: Identifiable {
@@ -43,6 +46,20 @@ struct RecipeDrinkView: View {
                         Text(cup.name).mugshotDisplay(size: 32)
                             .accessibilityAddTraits(.isHeader)
                         if record.versions.count > 1 { versionPicker(record) }
+                        #if DEBUG
+                        if let correction, record.reference == shown, adjustment == nil,
+                           correction.baseVersionID == shown.versionID, owner == store.scope {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("We found the measurements in the original post. Review them before saving a new version.")
+                                    .font(.callout).foregroundStyle(Color.roastBrown)
+                                Button("Review corrected recipe", systemImage: "text.badge.checkmark") {
+                                    onEdit(correction)
+                                }
+                                .buttonStyle(RecipeActionStyle(primary: false))
+                                .accessibilityIdentifier("recipe.reviewCorrection")
+                            }
+                        }
+                        #endif
                         if let serving, !serving.isEmpty {
                             Text("Use \(serving) in the drink").font(.headline).foregroundStyle(Color.mugshotSageText)
                         }
@@ -53,6 +70,11 @@ struct RecipeDrinkView: View {
                         }
                         RecipeIngredients(store: store, cup: cup, adjust: isPart ? nil : { changing = true })
                         RecipeDirections(cup: cup)
+                        let options = cup.fields.filter { $0.stableKey?.hasPrefix("creator-variation-") == true && $0.isVisible }
+                        if !options.isEmpty {
+                            Text("Variations").font(.headline)
+                            ForEach(options) { option in Text(option.value) }
+                        }
                         if !cup.notes.recipeTrim.isEmpty {
                             Text("My notes").font(.headline)
                             Text(cup.notes)
@@ -78,6 +100,20 @@ struct RecipeDrinkView: View {
         .navigationBarTitleDisplayMode(.inline)
         .background(Color.creamWhite.ignoresSafeArea())
         .onAppear { if owner == nil { owner = store.scope } }
+        #if DEBUG
+        .task(id: shown) {
+            correction = nil
+            guard let record = recipe, record.versions.count == 1, !record.isArchived,
+                  let version = record.current, version.id == shown.versionID,
+                  let inbox = RecipeInbox.shared else { return }
+            let scope = store.scope
+            let proposed = await Task.detached(priority: .utility) {
+                record.correction(in: inbox, owner: scope.defaultsComponent)
+            }.value
+            guard !Task.isCancelled, store.scope == scope, recipe?.reference == shown else { return }
+            correction = proposed
+        }
+        #endif
         .photosPicker(isPresented: $coverPicker, selection: $picture, matching: .images)
         .task(id: picture) {
             guard let picture else { return }

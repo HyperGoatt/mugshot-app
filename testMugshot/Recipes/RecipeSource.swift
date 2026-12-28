@@ -1,4 +1,7 @@
 import Foundation
+#if DEBUG
+import os
+#endif
 
 /// A reviewed recipe in transit. Only plain values cross the share extension boundary.
 /// A portion belongs to its parent drink. A component has a separate batch and method.
@@ -85,6 +88,8 @@ struct RecipePart: Identifiable, Equatable, Codable, Sendable {
     var steps: [String] = []
     var yield = ""
     var included = true
+    var alternatives: [String]?
+    var tools: [String]?
     var hasDetails: Bool { items.contains { !$0.name.recipeTrim.isEmpty } || steps.contains { !$0.recipeTrim.isEmpty } }
     var hasMethod: Bool { steps.contains { !$0.recipeTrim.isEmpty } }
 }
@@ -96,6 +101,7 @@ struct RecipeImport: Identifiable, Equatable, Codable, Sendable {
     var drink = RecipePart()
     var components: [RecipePart] = []
     var asComponent = false
+    var multipleFromPost: Bool?
     var warnings: [String] = []
     var cover: Data?
     var sourceText = ""
@@ -195,6 +201,53 @@ struct RecipeImport: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+#if DEBUG
+/// Compile a recurring grammar once while interpreting one post. Bound
+/// the number and total size of patterns, including those built at runtime.
+/// No source strings or results belong to this cache.
+final class RecipeMatchers: Sendable {
+    @TaskLocal private static var current: RecipeMatchers?
+    private struct Key: Hashable {
+        let bytes: Data
+        let ignoreCase: Bool
+    }
+    private struct Store {
+        var entries = [Key: NSRegularExpression]()
+        var bytes = 0
+    }
+    private let store = OSAllocatedUnfairLock(initialState: Store())
+
+    static func duringRead<T>(_ body: () -> T) -> T {
+        if current != nil { return body() }
+        return $current.withValue(RecipeMatchers(), operation: body)
+    }
+
+    static func cached(_ pattern: String, ignoreCase: Bool = true) -> NSRegularExpression? {
+        guard let current, pattern.utf8.count <= 16_384 else { return nil }
+        // Regexes can distinguish canonically equivalent Unicode forms.
+        let key = Key(bytes: Data(pattern.utf8), ignoreCase: ignoreCase)
+        return current.store.withLock { store in
+            if let expression = store.entries[key] { return expression }
+            guard store.entries.count < 384, store.bytes + key.bytes.count <= 96 * 1024,
+                  let expression = try? NSRegularExpression(pattern: pattern, options: ignoreCase ? .caseInsensitive : [])
+            else { return nil }
+            store.entries[key] = expression
+            store.bytes += key.bytes.count
+            return expression
+        }
+    }
+}
+
+extension String {
+    func recipeReplacing(_ pattern: String, with template: String) -> String {
+        guard let regex = RecipeMatchers.cached(pattern, ignoreCase: false) else {
+            return replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return regex.stringByReplacingMatches(in: self, range: NSRange(startIndex..., in: self), withTemplate: template)
+    }
+}
+#endif
+
 extension String {
     var recipeTrim: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var ingredientKey: String {
@@ -209,11 +262,27 @@ extension String {
     }
 
     func recipeContains(_ pattern: String) -> Bool {
-        range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        #if DEBUG
+        // A fraction can be a digit or a word character to String.range, but
+        // not to NSRegularExpression. Keep the original matcher for these
+        // inputs regardless of how many patterns the read has compiled.
+        if let regex = RecipeMatchers.cached(pattern),
+           !unicodeScalars.contains(where: {
+               !$0.isASCII && ($0.properties.generalCategory == .otherNumber || $0.properties.generalCategory == .letterNumber)
+           }) {
+            return regex.rangeOfFirstMatch(in: self, range: NSRange(startIndex..., in: self)).location != NSNotFound
+        }
+        #endif
+        return range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     func recipeGroups(_ pattern: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+        #if DEBUG
+        let prior = RecipeMatchers.cached(pattern)
+        #else
+        let prior: NSRegularExpression? = nil
+        #endif
+        guard let regex = prior ?? (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])),
               let match = regex.firstMatch(in: self, range: NSRange(startIndex..., in: self))
         else { return [] }
         return (1..<match.numberOfRanges).map { i in
@@ -280,7 +349,7 @@ enum RecipeReader {
             }.filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("@") }
     }
 
-    static func read(_ input: String, source: String = "") -> RecipeImport {
+    static func read(_ input: String, source: String = "", recognizesStep: (String) -> Bool = { _ in false }) -> RecipeImport {
         let text = String(input.prefix(limit))
         let detectedURL = text.recipeGroups(#"(https://[^\s<>]+)"#).first
         var result = RecipeImport()
@@ -318,16 +387,21 @@ enum RecipeReader {
                 .trimmingCharacters(in: CharacterSet(charactersIn: ": "))
             let partHeader = clean.recipeContains(#"(?i)\b(syrup|cold foam|foam|cream|sauce|puree|topping|compote|concentrate|base|drizzle|whip|butter|mix)(?: recipe)?$"#)
                 && !line.recipeContains(#"^[\d½¼¾⅓⅔⅛⅜⅝⅞]"#) && clean.count < 80
-            let action = line.recipeContains(#"^(?:\d+[\).]\s|step\s*\d|stir|add|steep|combine|mix|pour|whisk|heat|let|simmer|boil|blend|froth|grind|brew|serve|fill|strain|chill|shake|top|pull|dissolve|place|cool|warm|muddle|steam|bring|remove|scoop|drizzle|garnish|shake)\b"#)
+            // An unpunctuated instruction can end in a batch name such as "cold foam".
+            let action = line.recipeContains(#"^(?:\d+[\).]\s|step\s*\d|stir|add|steep|combine|mix|pour|whisk|heat|let|simmer|boil|blend|froth|grind|brew|serve|fill|strain|chill|shake|top|pull|dissolve|place|cool|warm|muddle|steam|bring|remove|scoop|drizzle|garnish|(?:(?:then|next|now)\s+)?finish\s+with(?=\s+\S))\b"#)
             let index = sections.count - 1
-            if !action, !explicitIngredients || line.hasSuffix(":") || line.lowercased().hasPrefix("for "),
+            // A source may supply a more specific cooking vocabulary.
+            // A method cannot name a batch or a new ingredient just
+            // because the object of the action is a syrup or sauce.
+            let direction = action || (!explicitIngredients && !sections[index].name.isEmpty && recognizesStep(line))
+            if !direction, !explicitIngredients || line.hasSuffix(":") || line.lowercased().hasPrefix("for "),
                partHeader, sections[index].hasDetails, line.hasSuffix(":") || line != clean || method {
                 sections.append(RecipePart(name: clean.replacingOccurrences(of: "(?i) recipe$", with: "", options: .regularExpression)))
                 method = false; explicitIngredients = true
             } else if sections.count > 1, line.hasSuffix(":"), clean.ingredientKey == sections[0].name.ingredientKey || clean.recipeContains(#"\b(latte|drink|tea|assembly)$"#) {
                 sections.append(RecipePart(name: sections[0].name))
                 method = false; explicitIngredients = true
-            } else if action || method {
+            } else if direction || method {
                 method = true; explicitIngredients = false
                 let step = line.replacingOccurrences(of: #"(?i)^(?:step\s*)?\d+[.):]\s*"#, with: "", options: .regularExpression)
                 if !step.isEmpty { sections[index].steps.append(step) }

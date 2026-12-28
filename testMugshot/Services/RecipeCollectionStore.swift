@@ -14,6 +14,10 @@ extension RecipePart {
         value.creatorCredit = creator.recipeTrim
         if !source.isEmpty { value.sourceReuseAllowed = false }
         value.yieldDescription = yield.recipeTrim
+        value.equipment = (tools ?? []).map { EquipmentSnapshot(role: .other, displayName: $0) }
+        for choice in alternatives ?? [] {
+            value.fields.append(HomeCustomField(label: "Variation", value: choice, stableKey: "creator-variation-\(value.fields.count)"))
+        }
         value.ingredients = try items.map { item in
             guard !item.name.recipeTrim.isEmpty else {
                 throw HomeRecipeWorkspaceError.invalid("Name each ingredient or remove the empty row.")
@@ -76,6 +80,22 @@ extension HomeRecipeWorkspaceStore {
                         continue
                     }
                     let part = try component.content(in: state, type: .component, source: draft.source, creator: draft.creator)
+                    #if DEBUG
+                    if draft.multipleFromPost == true, let batch = state.record(component.id) {
+                        // A second serving may point to the exact batch already
+                        // committed from this same import. A name is insufficient.
+                        guard !batch.isArchived, batch.isComponent, let first = batch.original,
+                              first.content.sourceURL == part.sourceURL, first.content.creatorCredit == part.creatorCredit,
+                              first.content.name == part.name, first.content.ingredients == part.ingredients,
+                              first.content.yieldDescription == part.yieldDescription,
+                              first.content.steps.map(\.instruction) == part.steps.map(\.instruction),
+                              first.content.fields.map(\.value) == part.fields.map(\.value),
+                              first.content.equipment.map(\.displayName) == part.equipment.map(\.displayName)
+                        else { throw HomeRecipeWorkspaceError.conflict }
+                        links[component.id] = .init(recipeID: batch.id, versionID: first.id)
+                        continue
+                    }
+                    #endif
                     try Self.stageRecipe(.init(id: component.id, content: part), in: &state)
                     guard let reference = state.record(component.id)?.reference else {
                         throw HomeRecipeWorkspaceError.unavailableReference

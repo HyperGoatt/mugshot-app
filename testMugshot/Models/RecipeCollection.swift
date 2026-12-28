@@ -44,6 +44,26 @@ extension HomeRecipeRecord {
         current.map { HomeRecipeReference(recipeID: id, versionID: $0.id) }
     }
     var displayName: String { current?.content.name ?? "Recipe" }
+
+    #if DEBUG
+    /// Offer a versioned edit for an old import made entirely of subtitles.
+    /// No automatic writes or requests. Keep the source, notes and original.
+    func correction(in inbox: RecipeInbox, owner: String) -> HomeRecipeEditorDraft? {
+        guard versions.count == 1, !isArchived, let version = current,
+              version.content.template == .drink, !version.content.sourceURL.isEmpty,
+              version.content.ingredients.allSatisfy({ $0.recipe == nil && $0.amount == nil }) else { return nil }
+        var content = version.content
+        let previous = RecipePart(name: content.name, items: content.ingredients.map { RecipePortion(name: $0.name) })
+        let prior = RecipeImport(source: content.sourceURL, creator: content.creatorCredit, drink: previous)
+        guard let recovered = inbox.cachedCorrection(for: prior, owner: owner) else { return nil }
+        content.name = recovered.drink.name
+        content.ingredients = recovered.drink.items.map {
+            HomeRecipeIngredient(name: $0.name, amount: $0.amount, unit: $0.unit)
+        }
+        content.steps = recovered.drink.steps.map { HomePreparationStep(instruction: $0) }
+        return HomeRecipeEditorDraft(recipeID: id, baseVersionID: version.id, content: content)
+    }
+    #endif
 }
 
 extension HomeRecipeWorkspace {
@@ -83,7 +103,7 @@ extension HomeRecipeWorkspace {
             // A post identifies the drink. Its foam and syrup share that URL,
             // so a component must also match the original part name.
             let isSocialDrink = !draft.asComponent && RecipeReader.isSocial(URL(string: source)?.host ?? "")
-            return isSocialDrink || origin.name.ingredientKey == draft.drink.name.ingredientKey
+            return (isSocialDrink && draft.multipleFromPost != true) || origin.name.ingredientKey == draft.drink.name.ingredientKey
         }
     }
 

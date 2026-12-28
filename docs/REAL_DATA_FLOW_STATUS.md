@@ -1,8 +1,462 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-27
 ---
+
+## Social shares in Debug — 2026-12-27
+
+The extension and Saved use a development-only owner folder under the
+existing recipe inbox. Source links lose tracking parameters. The protected
+request contains compact results, choices, a revision and completed IDs.
+A movie has a separate short-lived file. A delayed save resumes on app
+activation. Repeated activations of the same owner let the active check
+finish and rescan for later arrivals. A change of owner cancels pending
+work. The app rechecks active ownership across lookups, keeps
+unresolved results separate and acknowledges each committed library write.
+The same user can reopen a prior post. Unclaimed requests never transfer
+to another account. Owner deletion removes the folder. Export includes
+the requests and receipts without raw source media. An unused inbox
+exports an empty collection. A mismatched active owner cannot read an
+existing inbox. An export never changes the active owner or drains work.
+
+In the [on-device video test](SOCIAL_IMPORT_PILOT.md#on-device-public-video-test),
+choosing Mugshot for a supported public link starts a direct request.
+The source platform and its media hosts see the device's network address
+and request. The app strips tracking parameters from the post URL. A
+signed-out, ephemeral session can use its own temporary site cookies.
+No login cookies, web view, shared credential store or disk HTTP cache
+participate. Only validated, same-platform short links can expand.
+The reader accepts inline JSON matching the public post and creator.
+It checks the playback host, response, byte count and movie signature
+before opening a protected temporary file with external references disabled.
+Movie and audio copies are removed when the operation returns or throws.
+A forced termination can leave protected files in the system temp folder.
+The app does not persist playback URLs, frame text, speech transcripts or
+the original caption in the ticket. Recipe details, creator, source link
+and applicable place clues follow the usual private import rules.
+
+In [build 51](SOCIAL_IMPORT_PILOT.md#reading-the-whole-post-in-build-51),
+the extension can read related text or a picture from the same share
+provider. The platform can supply a cover, descriptions, captions,
+location, subtitle tracks and more than one media URL. These contribute
+to a single post. A known post ID or creator mismatch stops reuse.
+A temporary transfer failure before any bytes arrive can use an
+alternate address from the same post. Refusal stops the transfer.
+When a sender offers a URL but no usable link arrives, the Debug
+extension asks for a retry. It does not search Maps with a neighboring
+note or image. Closing the extension cancels intake and place searches.
+The device reads embedded text and uses installed speech assets.
+The direct route sends no movie, images or transcript to an AI service.
+
+In [build 67](SOCIAL_IMPORT_PILOT.md#checking-visits-and-branches-in-build-67) the phone checks up to 64 returned map rows
+before shortening the review list to 12. An oversized reply
+is unavailable. A failed lookup does not justify broadening
+the query. Eligible public video frames can use a different
+aspect ratio for local text recognition. The download,
+retention, network destinations and account boundaries are
+unchanged.
+
+In [build 66](SOCIAL_IMPORT_PILOT.md#reading-names-amounts-and-subtitles-in-build-66), a public movie read may include a timed text
+track inside the temporary file. Published subtitles, screen
+text and speech stay separate during extraction. A competing
+track can supply a warning. Its words cannot complete a
+different sentence. A backup speech model must already be
+installed locally for the requested language. It is used
+only for the direct public post check when the primary
+model or its audio format is unavailable. Neither that model
+nor the embedded track expands the optional analysis of a
+supplied file.
+
+When two links resolve to the same post, an empty result can
+still carry a withdrawal. The remaining request can keep it
+through another check. An uncertain address or location
+dispute asks for review. These decisions use the existing
+owner, post, creator and revision checks. No new backend
+field, upload or permission is required.
+
+In [build 65](SOCIAL_IMPORT_PILOT.md#checking-corrections-and-retries-in-build-65), a video or directory provider can stop after
+a shared link resolves. The foreground queue can keep the
+verified destination and creator on that request while waiting
+for a retry. The owner, active task, request and revision
+must still match. A changed post or creator cannot replace
+that identity. A sign-out or task cancellation drops the late
+result. No new storage field or backend is needed.
+
+A specific drink withdrawal can travel across a pending save
+in the same request-scoped title checks as a cafe exclusion.
+A separate prefix prevents a matching cafe name from being
+removed. These comparisons are private and temporary. They
+are cleared at completion and left out of exports. A kept
+link can retain a partial result flag without keeping the
+caption, transcript, images or media address.
+
+In [build 64](SOCIAL_IMPORT_PILOT.md#checking-directions-and-regions-in-build-64), a single complete visit can supply a region
+from the caption, speech, a subtitle or on-screen text. The
+reader compares it locally with directory results. It does
+not add the code or surrounding prose to a Maps request. A
+conflict can clear the suggested location on the private
+review row, including one shown before the video finished.
+An explicitly chosen address is preserved. Existing local
+fields carry the result. No new table, upload or tracking
+event is involved.
+
+In [build 63](SOCIAL_IMPORT_PILOT.md#checking-shared-titles-signs-and-recipe-cards-in-build-63), a structured title can supply a warning or a
+measured recipe for review within 1,024 UTF-8 bytes. A longer
+label cannot extend the original 200-character place search
+window. A repeat can check one thumbnail from the same verified
+link provider within a shared 2.5-second limit. Recheck the owner,
+revision, lifetime and untouched state before applying an update.
+A timeout must not clear a warning. No new request fields.
+
+A reference to a business address can leave the original tag
+for review when the same scene shows the name, numbered street
+and town. Keep this decision local. Do not search with the
+disputed text. A region code printed after a town is another
+local check on the listing. Pixel checks for fractions run in
+memory. The image and intermediate readings stay out of the
+receipt. The Supabase and distribution contracts are unchanged.
+
+In [build 62](SOCIAL_IMPORT_PILOT.md#checking-the-evidence-for-each-recipe-and-place-in-build-62), a public post can carry a song, book or other
+title that looks like a cafe. The share extension can use a
+sender-only contradiction after it defers a read. The optional
+local `senderTitles` field stores SHA-256 comparisons of normalized
+labels scoped to the individual request UUID. These values can
+be compared with guesses. Treat them as private data. Never
+send them to Maps, include them in an account export or log
+them. A same-owner alias can retain earlier comparisons. Keep
+at most 32 request keys and 192 comparisons. Reject an invalid
+merge. Clear the comparisons on completion or abandonment.
+Earlier receipts can omit the field.
+
+The share extension can offer to apply an additional explicit
+warning to the same pending link. Recheck the owner, request
+and revision before writing. The person can leave the earlier
+request unchanged. A completed item or a manual edit stays
+separate. A new share never authorizes a background read by
+itself.
+
+A cafe tag can hold an optional public two-letter region code.
+Use it locally to check the region printed with a town in a
+directory result. The search query stays the same. A conflict
+between the post and a city tag can clear an unconfirmed address
+from a preview without removing an independent recipe. No
+device location enters the check.
+
+A second Vision pass can crop an aligned column in memory.
+The crop and alternate readings stay on the device during the
+check. The stored draft can contain a missing amount or a
+warning. No change to Supabase, paid processing or distribution.
+
+In [build 61](SOCIAL_IMPORT_PILOT.md#checking-the-address-and-the-serving-in-build-61),
+an available timed caption can stop the location lookup before a
+tagged place goes to Maps. Review the whole post again when the
+remaining sources arrive. The reader can pass a rejection to the
+active queue operation without writing the source text. For two
+verified links to one post in the same library, reconcile an
+untouched preview with a completed read before removing the
+duplicate. A materially changed result stays private for review.
+Keep edited and completed entries under their original ownership.
+Alternate text recognition candidates and compiled patterns are
+temporary. There is no new stored field or backend contract.
+
+In [build 60](SOCIAL_IMPORT_PILOT.md#reading-coffee-guides-and-recipe-cards-in-build-60),
+the local speech reader can use the timing and confidence of
+individual words to compare a visit with a sign. These details
+end with the read. They never enter the saved ticket, library or
+directory. A list of names under an explicit coffee guide can
+supply business and town queries to Apple Maps. Stop when a list
+changes subject or a privacy warning spans caption fields. Check
+Reel caption ownership, including identifiable public coauthors.
+There is no change to storage, backend contracts or distribution.
+
+In [build 59](SOCIAL_IMPORT_PILOT.md#reading-alternate-descriptions-in-build-59),
+inspect alternate caption fields only on the verified public post.
+Ignore records with conflicting post or creator identifiers.
+The reading can retain a decision to withhold a place or recipe
+even when the field itself was unsuitable for display. Check
+those decisions before a lookup and on the final read. Compare
+amounts for the same named preparation on the device. Keep
+discarded alternatives out of the draft, queue and directory.
+No new service, account, network destination or saved data field
+is required.
+
+In [build 58](SOCIAL_IMPORT_PILOT.md#checking-visits-and-amounts-in-build-58),
+the final pass can also send a named coffee business and town
+from a visit, photo, subtitle or transcript to Apple Maps.
+Withhold that search for ambiguous towns, conflicting destinations,
+private locations and identifiable customer or credit fields.
+These are local checks and can misread an ambiguous label. An
+explicit mention without a town can remain in private review.
+Each read reuses identical searches. It skips supplementary
+searches once 24 distinct requests have started. Skipped results
+can make the reading incomplete. A written visit alone preserves
+the first retry for an interrupted movie. Extra checks on amounts
+stay on the device. The queue format and backend stay the same.
+
+In [build 57](SOCIAL_IMPORT_PILOT.md#reconciling-a-caption-and-its-media-in-build-57),
+the same on-device process checks whether a supplemental list
+belongs to the drink in the caption. Only the minimized draft
+crosses into the private queue. Evidence linking an opening card to
+later narration stays in memory for the current read. A new row or
+link needs review.
+An explicit venue and town in the caption can start a Maps
+query. Rank the returned addresses locally. A matching town
+does not grant permission to save a location. There is no new
+data recipient, storage format or backend contract.
+
+In [build 56](SOCIAL_IMPORT_PILOT.md#keeping-a-preparation-with-its-drink-in-build-56)
+the reader compares the draft with the amounts and method of a
+preparation in the full result. This happens before saving and
+requires no additional network request. A previous explicit
+confirmation can return to review if a later check adds a warning.
+Preserve edited cards and completed receipts. Keep uncertain
+measurements in private review.
+
+In [build 55](SOCIAL_IMPORT_PILOT.md#checking-the-whole-reading-in-build-55)
+an on-device check can rule out a place or a recipe before the reader
+reduces the available observations. The check covers text that would
+otherwise be removed, including long speech, dense signs and interface
+labels. Only the two decisions cross that boundary. A notice does not
+provide a search query, ingredient or method. The normal reading still
+has a separate 32 KiB limit. The notice scan accepts up to 2,048
+observations and 1 MiB of text. Over that limit withhold both kinds
+of suggestion. The check cannot cover material the platform, audio
+service or image reader did not supply. A later warning can retract
+a preview. It cannot undo an earlier search or an explicit save.
+
+Within a read, identical name and locality searches in the same
+directory mode can share one response. This includes an empty
+response or temporary connection failure. Compare each requested
+branch separately. Discard the shared lookup state at the end of the
+read. An explicit visit can still be offered for manual search.
+
+A second pending share can finish a timed-out read of the same verified
+post in either order. Keep the account boundary, original identity and
+both sets of restrictions. Check an already completed request before
+calling the reader again.
+
+In [build 54](SOCIAL_IMPORT_PILOT.md#reviewing-incomplete-posts-in-build-54)
+the reader removes supported whole-cue voice and language labels before
+using speech. It does not use a speaker label in a business query.
+After removing a repeated album description, check each remaining
+slide description for warnings. A canceled provider operation stops
+the affected read. It cannot start another directory query or replace
+the queued entry with a failed result. If a second pending share reads
+the same verified post after a timeout, preserve the original entry
+and apply both shares' restrictions to recovered suggestions.
+
+In [build 53](SOCIAL_IMPORT_PILOT.md#reading-cards-and-addresses-in-build-53)
+the automatic Apple Maps search uses a business name and available
+neighborhood and city clues. A street stays on the device for comparison
+with the returned listings. This also applies to alternate names and
+previously saved clues. A follow-up can use a returned place as its
+search center. A manual search sends the query the person submits.
+The editor can include the street in that query.
+
+Before a directory search or preview, check the available post, video
+and slide descriptions for location warnings, even when image loading
+has not started. A known malformed or oversized description can hide a
+warning. Suppress the cafe lookup and mark the read incomplete. Keep
+independent drink evidence available for private review. This check
+cannot account for warnings a platform never supplies or words that
+appear only in media that has not been read yet.
+
+When the public page has been verified but a movie or photo fails,
+the original share or its pending check can keep that post identity
+and creator. The retry checks both before processing more material.
+Account changes, cancellation or a different revision cannot assign a
+new identity to an earlier share. The failure itself and the temporary
+media address are not stored. If local speech processing stops early,
+only finalized phrases can inform the partial direct read. Treat it as
+incomplete. A supplied file does not gain new analysis inputs on failure.
+
+Two pending links can resolve to one post. Once the creator matches,
+restrictions from either share carry into the pending read, including
+when the first read has no usable details. Recovery of an interrupted
+upgrade checks the creator before removing a credited bookmark. A full
+TikTok URL contains the handle. A bare Reel code cannot provide it.
+
+The reader requires no device location. The ticket can retain a pending
+media check, partial findings, address candidates and a separately marked
+district conflict. These are optional fields on the existing private
+record. A delayed read fetches the post again under the active owner.
+The ticket can retain a warning that the sender's material was
+incomplete or ruled out a drink or a place. It does not queue the
+original sender text or picture for another read. A failed media
+check cannot turn a provisional recipe into an automatic save.
+The reader checks for contact information before sending a place
+query. A conflicting creator prevents reuse of an existing receipt.
+The check stops on an owner change. A subsequent confirmation uses
+the existing library and sync paths. There is no new server table,
+analytics event or background service.
+
+In [build 50](SOCIAL_IMPORT_PILOT.md#city-tags-and-cafe-filters-in-build-50),
+a city on the validated post can scope a search for one named cafe.
+Timed caption text can remain in the current reader while the video
+finishes. Apple Maps receives the candidate name and city. A streetless
+city tag requires an exact coffee shop in that city. Results pass the
+active library check again before review. A matching frame can add a
+time marker to the review. No raw text or new location permission is
+needed in the saved record.
+
+The Saved view filters the active person's local cafes, cafe visits
+and cached map data. City comes from the existing pin or address.
+The sheet holds proposed filters until applied. Each category has its
+own selection in memory, cleared on account change. Filtering does
+not send search text or require a new backend query or schema.
+
+Build 49 reads the location on the validated, publicly accessible
+Instagram Reel. A recognizable coffee business can supply its name
+directly. With no category or coffee term, a bounded place name can go
+to Apple Maps for an exact coffee shop check if the post has no other
+findings. A failed lookup leaves the movie available to the reader.
+The app checks the active library again after the lookup. A city tag
+can accompany a single caption pin with an adjacent numbered street.
+An optional flag on the existing private tag distinguishes that case
+from a business tag. See the current automatic search fields above.
+The raw Instagram location, ID, coordinates and
+caption stay out of the queue. The lookup never selects a branch.
+
+Build 48 can use a coffee business tagged in the same validated TikTok
+post. The existing private cafe record can contain the name, city and
+neighborhood. Its optional tag adds the street line, district and an
+alternate business name supported by the caption. The reader does not
+store the raw tag, its platform ID, tagged coordinates or tagged postal
+code. Maps receives only a place and geographic clues. The reader
+does not use the person's location or a creator profile location.
+Maps candidates keep their own addresses and coordinates under the
+existing review rules. The chosen Maps place follows the existing
+Want to Try path. Completing the item removes the pending tag.
+There is no new hosted field, provider, permission or analytics event.
+
+Build 47 can request the same public TikTok post's photo metadata,
+checking its ID, creator, visibility and photo list. It can request up to
+ten ordered stills from validated TikTok hosts. Each is at most 4 MiB and
+24 megapixels, with a maximum side of 8192 pixels. The reader examines
+one thumbnail at a time, at most 2048 pixels on its longest side.
+If the written video caption is insufficient, the reader can also check
+an English WebVTT track offered for that video, capped at 64 KiB.
+Photo and subtitle requests reject redirects. These inputs stay in memory.
+The inbox keeps no slide images, raw text, timed cues or media URLs.
+An optional source label distinguishes recovered drafts for manual review.
+Existing bookmarks can be checked on request without changing owners.
+
+Only **Save when ready**, a matching early confirmation or an explicit
+retry can schedule a new on-device read in the owning app. The temporary
+reader choice is mutually exclusive with a Mac session and is omitted from
+export. It clears on completion or final failure. A transient connection
+failure on a pending check can retry once. Removing the item, disabling
+sharing or changing accounts prevents a late result from being delivered.
+There is no server fallback or OpenAI request for a direct link. A Maps
+lookup still sends place clues to Apple. Confirmed cafe saves retain the
+existing membership sync.
+
+In the separate [development pairing](SOCIAL_IMPORT_PILOT.md#paired-mac-test)
+the active library can hold a six-hour session outside its receipts.
+The operator stages a one-use file in the development app cache and
+launches it with the paired UUID. After checking the active library
+under the inbox lock, the app writes the pairing into its development
+App Group with complete protection and backup exclusion. It removes
+the consumed staging file even on a rejected claim. The
+file is absent from account export and is deleted with its owner folder.
+The operator chooses one of two modes. Apple developer tools check a
+session folder in the App Group's `Library/Caches`. Marking the folder
+ready cannot start an import.
+
+- Fixed list mode uses a key for each approved post. A request names an
+  index and a random ID. A new short code can require an Apple preview to
+  match the list. No new URL goes to the Mac.
+- Public video mode requires development build 43 or later. When the tester chooses
+  Mugshot in Share, a single supported link without useful details can
+  send its normalized HTTPS address to the paired Mac. The request omits
+  query strings, fragments, cookies, account IDs and the rest of the share.
+  A session-specific HMAC-SHA256 value groups repeats without putting the
+  address in the filename. Each request has a new random ID. CryptoKit
+  uses a separate AES-GCM key for the payloads and authenticates the session
+  and full filename for requests and replies. The Mac opens only named
+  requests, validates the link again and accepts a short link only after
+  a direct same-platform redirect to a supported video. A deferred check
+  retains a session UUID on that ticket until resolution. Previously saved
+  links cannot initiate public reads when pairing or changing accounts.
+
+There is no incoming server or local network permission. On each read the
+app or extension checks owner, expiry and post identity before accepting a
+result. Only the fixed list mode uses a session and index for reply binding.
+Replacing a pairing or reading an expired one attempts to remove the
+old cache. Owner deletion removes the key even if encrypted files remain
+in the cache. The foreground reader removes the Mac pairing on normal
+exit. After a forced stop the operator should check for residual files.
+
+The public video session identifier is omitted from exported tickets.
+The build 44 correction checks the existing encrypted reply for this
+owner, link, creator and drink title. It requires a checked result with
+measured ingredients. It cannot request media, write an edit or replace
+a prior recipe version. An explicit save uses the existing editor and
+version store.
+
+The foreground reader contacts source and media hosts for authorized
+posts and returns bounded caption, screen and speech evidence. Without a
+caption, the Mac selects explicit places or recipe excerpts and marks the
+result partial. Temporary movie, audio and frame files stay on the Mac
+and are removed at the end of each handled job. A branch sign can appear in the
+sheet without entering the map query. Committed records, exports and
+optional sync continue through the existing flows. No new Supabase,
+PostHog, push or OpenAI contract is involved.
+
+The existing workspace stores recipe versions and linked batch references.
+The local cafe save and pending operation are written together. Only the
+verified place and the signed-in owner's Want to Try membership go through
+the existing cafe route. The private creator tip stays on the device.
+Source access, retention and rollout limits are in the
+[device pilot](SOCIAL_IMPORT_PILOT.md). An ordinary preview check uses Apple
+Link Presentation on the device. It can contact the source platform.
+An accepted preview can add a clean canonical address and the creator
+handle from that address to the original owner-scoped request. They are
+part of the existing local export and deletion path. They can identify a
+repeat share but cannot select a place or complete a recipe. No preview
+image, platform session, query string or player URL is kept. Preview
+candidates require review. A failed check leaves a private bookmark.
+
+Verified aliases remain within one owner's inbox. Singular and plural
+Instagram Reel routes compare by the exact, case-sensitive post code.
+The saved source keeps its original spelling. After an interrupted richer
+write, recovery can remove an older link-only record that matches the
+verified post. It preserves edited drafts, completed records and other owners.
+The optional caption review marker links only to a draft in this request.
+Only an explicit confirmation can file that reconstructed draft.
+New completed records can retain the saved name, kind and up to eight
+component names, each limited to 120 characters, in the same owner-scoped
+receipt. A repeat share can identify a prior result without opening the
+main library. These are historical labels. The app uses the current library
+names for finished items when available. Labels follow the existing export
+and deletion rules. Older receipts continue to work without labels.
+
+The share sheet checks its active owner before resuming an existing request.
+It can display a small host thumbnail in memory. Up to three lookups of
+place clues run together. An inconclusive city-only query can retry once
+with the word Coffee. The city stays the same. The reader can suggest a
+business name from a tagged recommendation within a named coffee roundup.
+These suggestions require manual address selection and the raw tag is never
+part of the Maps query. A late result cannot override a changed address.
+In the enabled phone test, the card can check a single named branch
+against other Apple Maps suggestions when the card opens or a sign
+appears. The search uses the venue name and a region around the first
+Maps result. The comparison uses the sign only in memory. Neither the
+device position nor the sign is a query input. At most three additional
+completions are resolved in sequence per check. Verified candidates can
+travel with the existing private choices. A match never selects a place.
+The 120-second local movie limit is independent of the optional service's
+0 to 90 second timestamp range.
+
+The separate `read-social-post` function and
+[budget migration](SUPABASE_RELEASE_WORKFLOW.md) are undeployed. Both the
+client and service switches default off. Only an eligible signed-in owner
+can opt into analysis of an attached movie. The app sends the owner and job
+IDs for authorization. Only bounded text excerpts and up to four small
+frames go to OpenAI. The application database would retain an expiring
+allowance and opaque job IDs, with no media or prompt storage. Model output
+can propose drafts only. The normal app writers retain authority.
 
 ## Home recipe preview — 2026-12-21
 

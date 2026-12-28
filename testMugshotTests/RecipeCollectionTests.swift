@@ -315,6 +315,13 @@ extension RecipeCollectionTests {
 }
 
 extension RecipeCollectionTests {
+    @Test func finishWithColdFoamIsAnInstructionEvenWithoutAPeriod() {
+        let recipe = RecipeReader.read("Maple latte\n2 shots espresso\n150 ml milk\nFinish with cold foam")
+        #expect(recipe.drink.items.map(\.name) == ["espresso", "milk"])
+        #expect(recipe.drink.steps == ["Finish with cold foam"])
+        #expect(recipe.components.isEmpty)
+    }
+
     @Test func oneLineCaptionAndFinalAssemblyDoNotBecomeSyrupInstructions() throws {
         let caption = "Oat latte: 2 shots espresso, 150 ml oat milk, 20 ml pumpkin syrup. Stir over ice."
         let first = RecipeReader.read(caption)

@@ -23,6 +23,10 @@ final class RecipeInboxCoordinator: ObservableObject {
     private var owner: LocalAccountScope?
     private var generation = UUID()
     private let inbox: RecipeInbox?
+    #if DEBUG
+    var socialInbox: RecipeInbox? { inbox }
+    private var pendingActivation: UUID?
+    #endif
     private let storage: HomeRecipeWorkspaceStore
 
     init(inbox: RecipeInbox? = .shared, store: HomeRecipeWorkspaceStore? = nil) {
@@ -31,6 +35,21 @@ final class RecipeInboxCoordinator: ObservableObject {
     }
 
     func activate(_ scope: LocalAccountScope?) {
+        #if DEBUG
+        // A scene transition can arrive synchronously inside a cafe or
+        // recipe save. Finish the receipt before locking the inbox again.
+        // A newer account transition supersedes any deferred activation.
+        pendingActivation = nil
+        if inbox?.coordinatingHere == true {
+            let id = UUID()
+            pendingActivation = id
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingActivation == id else { return }
+                self.activate(scope)
+            }
+            return
+        }
+        #endif
         let next = RoadmapFeatureFlags.libraryEnabled ? scope : nil
         if owner != next {
             owner = next
@@ -40,9 +59,20 @@ final class RecipeInboxCoordinator: ObservableObject {
         }
         generation = UUID()
         do { try inbox?.activate(next?.defaultsComponent, sharesEnabled: RoadmapFeatureFlags.shareEnabled) }
-        catch { issue = error.localizedDescription; return }
-        guard let next else { return }
-        storage.activate(next)
+        catch {
+            #if DEBUG
+            if self === RecipeInboxCoordinator.shared { SocialImportCenter.shared.activate(nil) }
+            #endif
+            issue = error.localizedDescription
+            return
+        }
+        if let next { storage.activate(next) }
+        #if DEBUG
+        if self === RecipeInboxCoordinator.shared {
+            SocialImportCenter.shared.activate(RoadmapFeatureFlags.shareEnabled ? next : nil)
+        }
+        #endif
+        guard next != nil else { return }
         refresh()
     }
 
