@@ -42,16 +42,9 @@ struct RecipeHomeStart: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let firstSipGuide { firstSipGuide }
-                MugshotScreenHeader("Log a Sip")
-                VStack(alignment: .leading, spacing: 18) {
-                    MugshotSegmentedControl(
-                        options: [JournalEntryContext.cafe, .home, .elsewhere],
-                        selection: Binding(get: { draft.context == .recipe ? .home : draft.context },
-                                           set: { draft.selectV3Context($0) }),
-                        title: { $0.rawValue }, icon: { $0.systemImage },
-                        accessibilityIdentifier: { "logASipV3.context.\($0.rawValue.lowercased())" },
-                        stacksAtAccessibilitySizes: true
-                    )
+                SipFlowStartHeader(count: resumeCount, onResume: onResumeDraft)
+                VStack(alignment: .leading, spacing: 15) {
+                    SipFlowContextPicker(draft: $draft)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("What are you making?").mugshotDisplay(size: 25).accessibilityAddTraits(.isHeader)
                         RecipeSearchField(text: $draft.drinkName, prompt: "Search recipes or name this sip")
@@ -62,15 +55,17 @@ struct RecipeHomeStart: View {
                         shortcuts
                         starters
                     }
-                    Button {
-                        destination = .create(component: false)
-                        library = true
-                    } label: { Label("New drink recipe", systemImage: "plus").frame(minHeight: 44) }
-                        .accessibilityIdentifier("home.newDrink")
                     resume
-                    Button(action: onAdvanced) {
-                        Label("Brew tools", systemImage: "timer").frame(minHeight: 44).contentShape(Rectangle())
-                    }.accessibilityIdentifier("home.brewTools")
+                    VStack(spacing: 0) {
+                        homeAction("New drink recipe", icon: "plus") {
+                            destination = .create(component: false)
+                            library = true
+                        }.accessibilityIdentifier("home.newDrink")
+                        Divider().padding(.leading, 66)
+                        homeAction("Brew tools", icon: "timer", action: onAdvanced)
+                            .accessibilityIdentifier("home.brewTools")
+                    }
+                    .sipFlowCard()
                     if textSize.isAccessibilitySize { quickAction }
                 }
                 .font(.body).tint(.mugshotSageText)
@@ -80,8 +75,7 @@ struct RecipeHomeStart: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !textSize.isAccessibilitySize {
-                quickAction.padding(.horizontal, DesignSystem.Space.md).padding(.vertical, 10)
-                    .background(Color.creamWhite).overlay(alignment: .top) { Divider() }
+                quickAction
             }
         }
         .fullScreenCover(isPresented: $library) {
@@ -103,13 +97,29 @@ struct RecipeHomeStart: View {
         }
     }
 
+    private func homeAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                SipFlowTile(systemImage: icon)
+                Text(title).font(.body.weight(.medium))
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(Color.mugshotSageText)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
     private var quickAction: some View {
-        Button(action: logNamed) {
-            Label(name.isEmpty ? "I already made it" : "Log \(name)", systemImage: "cup.and.saucer")
-                .lineLimit(2).multilineTextAlignment(.center)
-        }
-        .buttonStyle(RecipeActionStyle(primary: !name.isEmpty))
-        .accessibilityIdentifier("logASipV3.home.quick")
+        LogASipV3BottomAction(
+            title: name.isEmpty ? "I already made it" : "Log \(name)",
+            subtitle: "",
+            systemImage: "arrow.right",
+            identifier: "logASipV3.home.quick",
+            action: logNamed
+        )
+        .lineLimit(2)
     }
 
     private func logNamed() {
@@ -157,18 +167,34 @@ struct RecipeHomeStart: View {
                     Spacer()
                     allRecipes
                 }
-                RecipeGrid {
-                    ForEach(Array(recent.enumerated()), id: \.element.id) { index, sip in
-                        let isPin = pinned?.attempt == sip.id ||
-                            (sip.recipe != nil && pinned?.recipe == sip.recipe?.recipeID)
-                        let label = index == 0 && sip.savedAt != nil ? "Last made" : isPin ? "Pinned" : "Recently made"
-                        let recipe = sip.recipe.flatMap { store.workspace.record($0.recipeID) }
-                        Button { onUse(.repeatSip(sip, in: store.workspace)) } label: {
-                            RecipeTile(store: store, id: recipe?.id, name: recipe?.displayName ?? sip.name, caption: label,
-                                       highlighted: true, photo: recipe == nil ? sip.photoNames.first : nil, ratio: 1.4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(recent.enumerated()), id: \.element.id) { index, sip in
+                            let isPin = pinned?.attempt == sip.id ||
+                                (sip.recipe != nil && pinned?.recipe == sip.recipe?.recipeID)
+                            let label = index == 0 && sip.savedAt != nil ? "Last made" : isPin ? "Pinned" : "Recently made"
+                            let recipe = sip.recipe.flatMap { store.workspace.record($0.recipeID) }
+                            let drink = recipe?.displayName ?? sip.name
+                            Button { onUse(.repeatSip(sip, in: store.workspace)) } label: {
+                                VStack(spacing: 0) {
+                                    RecipeArtwork(store: store, id: recipe?.id, name: drink,
+                                                  personalPhoto: recipe == nil ? sip.photoNames.first : nil,
+                                                  ratio: 1.65, radius: 0)
+                                    Text(drink).font(.subheadline.weight(.semibold))
+                                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                }
+                                .frame(width: textSize.isAccessibilitySize ? 220 : 144)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .sipFlowCard(radius: 16)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(drink), \(label)")
+                            .accessibilityIdentifier("home.again.\(index)")
                         }
-                        .buttonStyle(.plain).accessibilityIdentifier("home.again.\(index)")
                     }
+                    .padding(.bottom, 6)
                 }
             }
         }
@@ -181,7 +207,8 @@ struct RecipeHomeStart: View {
                 Spacer()
                 if choices.isEmpty { allRecipes }
             }
-            RecipeGrid {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                                     count: textSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
                 ForEach(["Latte", "Espresso", "Matcha", "Tea"], id: \.self) { item in
                     Button {
                         var cup = HomeRecipeContent.namedCup(item)
@@ -193,8 +220,7 @@ struct RecipeHomeStart: View {
                                 .frame(width: 36, height: 36)
                             Text(item).font(.body.weight(.medium))
                             Spacer(minLength: 0)
-                        }.padding(9).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mugshotLine))
+                        }.padding(9).sipFlowCard(radius: 14)
                     }.buttonStyle(.plain).accessibilityIdentifier("home.base.\(item)")
                 }
             }
@@ -202,11 +228,6 @@ struct RecipeHomeStart: View {
     }
 
     @ViewBuilder private var resume: some View {
-        if resumeCount > 0 {
-            Button(action: onResumeDraft) {
-                Label("Resume a draft", systemImage: "clock.arrow.circlepath").frame(minHeight: 44).contentShape(Rectangle())
-            }
-        }
         ForEach(store.workspace.sessions.filter { [.preparing, .awaitingReflection].contains($0.currentPhase) }) { session in
             Button { onResumeSession(session.id) } label: {
                 Label("Resume \(session.attempt.name)", systemImage: "play.circle")

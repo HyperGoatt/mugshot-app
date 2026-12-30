@@ -231,7 +231,8 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(confirmRemoval.waitForExistence(timeout: 2))
         confirmRemoval.tap()
         XCTAssertFalse(element("logASipV3.sip.criterion.presentation.rating", in: app).exists)
-        XCTAssertTrue(app.staticTexts["17 ideas"].exists)
+        XCTAssertTrue(element("logASipV3.sip.suggestion.presentation", in: app).exists)
+        XCTAssertTrue((element("logASipV3.sip.suggestions", in: app).value as? String)?.contains("of 17 ideas") == true)
         attachScreenshot(named: "criteria-parity-sip", app: app)
 
         tapPrimaryAction(in: app)
@@ -244,7 +245,8 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
             atmosphereImportance.value as? String,
             "Most"
         )
-        XCTAssertTrue(app.staticTexts["21 ideas"].exists)
+        XCTAssertFalse(element("logASipV3.cafe.suggestion.atmosphere", in: app).exists)
+        XCTAssertTrue((element("logASipV3.cafe.suggestions", in: app).value as? String)?.contains("of 21 ideas") == true)
         attachScreenshot(named: "criteria-parity-cafe", app: app)
     }
 

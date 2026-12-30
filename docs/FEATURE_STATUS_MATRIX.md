@@ -4,6 +4,13 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## Log a sip and share — development preview, 2026-12-30
+
+| Area | Implemented | Still to establish |
+| --- | --- | --- |
+| Add | Photo setup, ratings, personal notes, review and saved receipt | Owner acceptance of camera, edits and recovery on iPhone |
+| [Share a sip](REPAIR_SHARING_STATUS.md#sharing-a-saved-sip) | Native image sharing, Receipt, Prints, Edge, crop and selection, Story and Post sizes | Device and destination acceptance, including direct Stories with provider configuration |
+
 ## Shared posts — development preview, 2026-12-27
 
 | Area | Implemented in Debug | Still to establish |

@@ -471,13 +471,11 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         capture("review-editor", in: app)
         let own = app.buttons["logASipV3.publish-sip.suggestion.add-own"].firstMatch
-        let suggestions = app.staticTexts["Suggested for this drink"].firstMatch
-        XCTAssertTrue(suggestions.waitForExistence(timeout: 4))
-        for _ in 0..<4 where !suggestions.isHittable || suggestions.frame.maxY > app.frame.maxY - 60 {
+        XCTAssertTrue(own.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !own.isHittable || own.frame.maxY > app.frame.maxY - 60 {
             let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 1.2))
             start.withOffset(CGVector(dx: 0, dy: 195)).press(forDuration: 0.05, thenDragTo: start)
         }
-        XCTAssertTrue(suggestions.isHittable)
         XCTAssertGreaterThanOrEqual(own.frame.minX, sheet.frame.minX)
         XCTAssertLessThanOrEqual(own.frame.maxX, sheet.frame.maxX)
         capture("review-editor-add", in: app)

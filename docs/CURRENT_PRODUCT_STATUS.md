@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## Add and share a sip — 2026-12-30
+
+The development candidate puts photos and the drink name together in Add.
+Cafe visits keep separate sip and cafe ratings. Review shows them on the
+selected cover, above the caption and audience controls. Users can check
+who can see their journal notes before saving. Home, recipe and Elsewhere
+retain their own requirements and private fields.
+
+The saved receipt opens the [native share sheet](REPAIR_SHARING_STATUS.md#sharing-a-saved-sip).
+Receipt is the default. The editor can use every photo from one sip or
+a selection, with Prints available for multiple photos and Edge for one
+or more. This candidate still needs owner testing on iPhone and has no
+TestFlight acceptance.
+
 ## Feed, Journal and sip details — 2026-12-30
 
 The development candidate restores the floating Liquid Glass tab bar

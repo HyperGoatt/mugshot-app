@@ -4,6 +4,15 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## 2026-12-30 — Log a sip and share its photos
+
+- Add keeps the draft through setup, separate ratings, notes and review.
+  A saved receipt shows the drink, place, ratings and audience.
+- Share opens the iOS share sheet with a Receipt collage. Edit collage offers
+  Prints and Edge, photo selection, ordering, crops and a choice of Story or
+  Post size. The [sharing rules](REPAIR_SHARING_STATUS.md#sharing-a-saved-sip)
+  describe which details can leave the app.
+
 ## 2026-12-30 — Find a sip by photo, drink or day
 
 - Feed fits a portrait post, a two-line caption and its actions above the
