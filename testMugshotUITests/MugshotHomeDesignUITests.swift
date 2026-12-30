@@ -359,6 +359,9 @@ final class MugshotHomeDesignUITests: XCTestCase {
         let home = app.buttons["Home"].firstMatch
         reveal(home, in: app)
         home.tap()
+        let workspace = app.buttons["Open Home"].firstMatch
+        reveal(workspace, in: app)
+        workspace.tap()
         let makes = app.buttons["My makes"].firstMatch
         XCTAssertTrue(makes.waitForExistence(timeout: 6))
         makes.tap()

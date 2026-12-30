@@ -116,21 +116,30 @@ final class MugsyReminderUITests: XCTestCase {
         app.buttons["mugshot.tab.journal"].tap()
         let journalHeader = app.staticTexts["mugshot.screen.title.journal"]
         XCTAssertTrue(journalHeader.waitForExistence(timeout: 5))
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(journalHeader.frame.height, 0)
-        XCTAssertTrue(app.frame.contains(journalHeader.frame), "The real Journal title must remain visible above the reminder.")
-        XCTAssertLessThanOrEqual(journalHeader.frame.maxY, card.frame.minY + 2,
-            "The reminder belongs below the Journal header in normal document flow.")
-        XCTAssertTrue(app.buttons["mugsy.card.open"].isHittable)
-        let originalCardY = card.frame.minY
-        capture(app, "08-journal-reminder-inline")
-        XCTAssertGreaterThanOrEqual(app.buttons["mugsy.card.open"].frame.height + 0.001, 44)
-
+        XCTAssertTrue(app.frame.contains(journalHeader.frame), "The Journal title must be visible at the top.")
         let journalScroll = app.scrollViews.firstMatch
         XCTAssertTrue(journalScroll.exists)
-        journalScroll.swipeUp()
-        XCTAssertTrue(!card.exists || card.frame.minY < originalCardY - 8,
-            "The reminder must scroll with Journal content, rather than stay in a fixed overlay.")
+        let open = app.buttons["mugsy.card.open"]
+        let dock = app.buttons["mugshot.tab.journal"]
+        var scrolled = false
+        for _ in 0..<5 where !open.isHittable || open.frame.maxY > dock.frame.minY {
+            scrolled = true
+            journalScroll.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(open.isHittable)
+        XCTAssertLessThanOrEqual(open.frame.maxY, dock.frame.minY)
+        XCTAssertGreaterThanOrEqual(open.frame.height + 0.001, 44)
+        if journalHeader.exists {
+            XCTAssertLessThanOrEqual(journalHeader.frame.maxY, card.frame.minY + 2,
+                "The reminder belongs below the Journal header in normal document flow.")
+        }
+        let originalCardY = card.frame.minY
+        capture(app, "08-journal-reminder-inline")
+        if scrolled { journalScroll.swipeDown() } else { journalScroll.swipeUp() }
+        XCTAssertTrue(!card.exists || abs(card.frame.minY - originalCardY) > 8,
+            "The reminder must scroll with Journal content instead of covering the header.")
         capture(app, "09-journal-reminder-scrolled")
 
         feed.tap()

@@ -1838,7 +1838,9 @@ enum SocialRecipeDrafts {
               !fields.contains(where: { $0.recipeContains(price) || $0.recipeContains(commercial) }) else { return nil }
         func replacingFields(_ rows: [String]) -> String {
             adjusted.insert(heading.name.placeWords)
-            return (lines[..<start] + rows + lines[end...]).joined(separator: "\n")
+            var updated = lines
+            updated.replaceSubrange(start..<end, with: rows)
+            return updated.joined(separator: "\n")
         }
 
         var pairs: [(label: String, dose: String)] = []

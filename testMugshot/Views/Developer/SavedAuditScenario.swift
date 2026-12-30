@@ -68,12 +68,37 @@ enum SavedAuditFixtures {
 
     static func appData(for scenario: SavedAuditScenario, signedOut: Bool) -> AppData {
         let populated = scenario.usesPopulatedFixture
+        let portrait = MugshotLaunchEnvironment.isUITesting &&
+            ProcessInfo.processInfo.arguments.contains("--ui-testing-portrait-sips")
         var fixtureCafes = populated ? cafes : []
         var fixtureVisits = populated ? visits : []
         if populated, MugshotLaunchEnvironment.isUITesting {
             // Keep dates, scores, identities and neighboring entries constant across layouts.
             let arguments = ProcessInfo.processInfo.arguments
-            if arguments.contains("--journal-without-photo") {
+            if portrait {
+                let names = ["Orange iced latte", "Honey oat latte", "Cortado", "Flat white",
+                             "Masala chai", "Earl Grey", "House coffee", "Maple cortado"]
+                let dates = [0, 3, 4, 1, 5, 8, 10, 35]
+                fixtureCafes[0].name = "Caffe del Ponte"
+                for index in fixtureVisits.indices {
+                    var sip = fixtureVisits[index]
+                    sip.createdAt = Calendar.current.date(byAdding: .day, value: -dates[index], to: Date()) ?? Date()
+                    sip.photos = [portraitKey(index % 3)]
+                    sip.customDrinkType = names[index]
+                    if index == 0 {
+                        sip.photos.append(portraitKey(1))
+                        sip.visibility = .everyone
+                        sip.caption = "Missed the water taxi. Had time for a second latte by the canal and honestly I’d miss it again. Ask for the orange peel twist."
+                    }
+                    sip.v3Reflection = V3VisitReflection(
+                        visitID: sip.id, sipScore: sip.overallScore, contextScore: index == 0 ? 3.5 : 4.2,
+                        contextCriteria: [], sipRawNote: "Orange peel on the rim. Ask for the half pump.",
+                        contextRawNote: "The window table overlooks the canal.", rawNoteVisibility: .private,
+                        photoFallback: nil, homeMakeAgain: nil
+                    )
+                    fixtureVisits[index] = sip
+                }
+            } else if arguments.contains("--journal-without-photo") {
                 fixtureVisits[0].photos = []
             } else if arguments.contains("--journal-long-text") {
                 fixtureCafes[0].name = "Harborlight Coffee Roasters at the Ferry Building"
@@ -86,8 +111,8 @@ enum SavedAuditFixtures {
         return AppData(
             currentUser: signedOut ? nil : User(
                 id: userID,
-                username: "saved_audit",
-                displayName: "Saved Audit",
+                username: portrait ? "joe" : "saved_audit",
+                displayName: portrait ? "Joe" : "Saved Audit",
                 location: "San Francisco, CA"
             ),
             cafes: fixtureCafes,
@@ -97,7 +122,22 @@ enum SavedAuditFixtures {
         )
     }
 
+    private static func portraitKey(_ index: Int) -> String { "portrait-sip-\(index)" }
+
     static func seedLocalPhotos() {
+        guard MugshotLaunchEnvironment.isUITesting else { return }
+        // Seed in the same scope MainTabView activates after the fixture is loaded.
+        let scope: LocalAccountScope = MugshotLaunchEnvironment.isUITestingSignedOut ? .guest : .user(userID)
+        do { try PhotoCache.shared.activate(scope: scope) } catch { return }
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-portrait-sips") {
+            for (index, name) in ["V3OrangeCreamsicleSquare", "V3CreamyLatte", "V3QuietCafeCorner"].enumerated() {
+                guard let source = UIImage(named: name)?.cgImage else { continue }
+                let width = min(source.width, source.height * 3 / 4)
+                let rect = CGRect(x: (source.width - width) / 2, y: 0, width: width, height: source.height)
+                guard let image = source.cropping(to: rect) else { continue }
+                try? PhotoCache.shared.storeDurably(UIImage(cgImage: image), forKey: portraitKey(index))
+            }
+        }
         if let image = UIImage(named: "V3QuietCafeCorner") {
             try? PhotoCache.shared.storeDurably(image, forKey: photoKey)
         }

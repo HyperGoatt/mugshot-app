@@ -43,6 +43,9 @@ final class JournalService {
             analysesRequest,
             ownerBrewRequest
         )
+        let reflections = try await ownerReflections(
+            userID: userID, visits: summaries.filter { $0.visit.userId == userID }.map(\.id)
+        )
         let notesByVisit = Dictionary(uniqueKeysWithValues: notes.map { ($0.visitID, $0.note) })
         let bookmarkedIDs = Set(bookmarks.map(\.visitID))
         let analysesByVisit = Dictionary(uniqueKeysWithValues: analyses.map { ($0.visitID, $0) })
@@ -55,9 +58,35 @@ final class JournalService {
                 summary: enrichedSummary,
                 privateNote: notesByVisit[summary.id],
                 isBookmarked: bookmarkedIDs.contains(summary.id),
-                drinkAnalysis: analysesByVisit[summary.id]
+                drinkAnalysis: analysesByVisit[summary.id],
+                reflection: reflections[summary.id]
             )
         }
+    }
+
+    /// Owner-only RLS plus an explicit account and visit scope. A missing
+    /// projection on an older server must not hide the entire Journal.
+    private func ownerReflections(userID: UUID, visits: [UUID]) async throws -> [UUID: JournalReflectionFields] {
+        var result: [UUID: JournalReflectionFields] = [:]
+        for batch in VisitService.v3ProjectionBatches(visitIDs: visits) {
+            try Task.checkCancellation()
+            do {
+                let rows: [JournalReflectionFields] = try await client
+                    .from("visit_v3_reflections")
+                    .select("visit_id,user_id,context_score,sip_raw_note,context_raw_note")
+                    .eq("user_id", value: userID.uuidString)
+                    .in("visit_id", values: batch.map(\.uuidString))
+                    .execute()
+                    .value
+                for row in rows where row.userID == userID && batch.contains(row.visitID) {
+                    result[row.visitID] = row
+                }
+            } catch {
+                try Task.checkCancellation()
+                break
+            }
+        }
+        return result
     }
 
     func setBookmarked(_ bookmarked: Bool, visitID: UUID, userID: UUID) async throws {
@@ -110,7 +139,8 @@ private extension RemoteVisitSummary {
             recommendationReasonType: recommendationReasonType,
             sessionSipCount: sessionSipCount,
             cafePulseProjection: cafePulseProjection,
-            v3FeedProjection: v3FeedProjection
+            v3FeedProjection: v3FeedProjection,
+            photoURLs: photoURLs
         )
     }
 }

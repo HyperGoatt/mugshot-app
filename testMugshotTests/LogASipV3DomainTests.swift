@@ -105,47 +105,22 @@ struct LogASipV3DomainTests {
         #expect(!ids.contains("whisk-texture"))
     }
 
-    @Test func feedScopeBarHoldsThenReleasesContinuously() {
-        let barHeight: CGFloat = 52
-        let stackSpacing = DesignSystem.Space.sm
-        let contentTopInset = DesignSystem.Space.xxs
-        let contentReservation = FeedScopeBarMotion.contentReservation(
-            barHeight: barHeight,
-            stackSpacing: stackSpacing,
-            contentTopInset: contentTopInset
-        )
-        let pulled = FeedScopeBarMotion.metrics(offset: -80, barHeight: barHeight)
-        let resting = FeedScopeBarMotion.metrics(offset: 0, barHeight: barHeight)
-        let early = FeedScopeBarMotion.metrics(offset: 59, barHeight: barHeight)
-        let threshold = FeedScopeBarMotion.metrics(
-            offset: resting.holdDistance,
-            barHeight: barHeight
-        )
-        let partiallyReleased = FeedScopeBarMotion.metrics(
-            offset: resting.holdDistance + 30,
-            barHeight: barHeight
-        )
-        let released = FeedScopeBarMotion.metrics(
-            offset: resting.holdDistance + barHeight,
-            barHeight: barHeight
-        )
+    @Test func feedPostUsesOneViewportAboveTheFloatingDock() {
+        // iPhone 16 Pro. The 102pt heading and filters stay above the free scroll.
+        let available: CGFloat = 874 - 62 - 34 - 102
+        let postHeight = FeedViewport.postHeight(in: available)
+        #expect(postHeight == 585)
+        #expect(postHeight + FeedViewport.dockHeight == available)
+        #expect(FeedViewport.postHeight(in: 250) == 320)
+    }
 
-        #expect(FeedScopeBarMotion.restingTopInset == 0)
-        #expect(
-            contentTopInset + contentReservation + stackSpacing - barHeight
-                == FeedScopeBarMotion.restingContentGap
-        )
-        #expect(resting.holdDistance == 60)
-        #expect(pulled.verticalOffset == 0)
-        #expect(resting.verticalOffset == 0)
-        #expect(early.verticalOffset == 0)
-        #expect(threshold.verticalOffset == 0)
-        #expect(threshold.releaseProgress == 0)
-        #expect(abs(partiallyReleased.verticalOffset + 30) < 0.0001)
-        #expect(partiallyReleased.releaseProgress == 30 / barHeight)
-        #expect(released.verticalOffset == -barHeight)
-        #expect(released.releaseProgress == 1)
-        #expect(released.shadowOpacity == 0)
+    @Test func feedTimeLabelsUseConsistentShortUnitsAndClampFutureDates() {
+        let now = Date(timeIntervalSinceReferenceDate: 100_000)
+        for (seconds, expected) in [(-8, "Now"), (59, "Now"), (60, "1m"), (1_440, "24m"),
+                                    (3_600, "1h"), (86_399, "23h"), (86_400, "1d")] {
+            let date = now.addingTimeInterval(-TimeInterval(seconds))
+            #expect(FeedTimeLabel.string(for: date, now: now) == expected)
+        }
     }
 
     @Test func legacySipDraftDecodesWhenV3OptionalStorageIsAbsent() throws {

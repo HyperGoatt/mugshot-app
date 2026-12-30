@@ -1,8 +1,35 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
+
+## Feed, Journal and sip details — 2026-12-30
+
+The development candidate restores the floating Liquid Glass tab bar
+and its sliding selection. Feed and Journal scroll beneath it. Tapping the
+selected tab returns to the top. Feed keeps Your Mix, Friends and Everyone
+above a freely scrolling stream. A photo opens the selected image in detail.
+The caption sits above reactions, comments and the cafe bookmark.
+
+Journal shows a separate profile and a card for each recent sip. See all
+and the calendar button open the most recent month with entries. A date
+filters the cards below the calendar. Returning from detail keeps that day.
+Show list groups sips by date. Search includes the owner's own journal
+writing and keeps the text off the cards. The existing Archive still offers
+bookmarks and map browsing. The account Journal retains its existing
+window of up to 500 recent sips, including for calendar and search.
+
+Detail displays the full photo, caption, allowed sip and cafe notes, and a
+rating receipt. Notes start expanded. Their audience can be narrower than
+the post's. The action bar stays visible during scrolling. Owners get Edit
+sip and, where available, Log again for private sips. A viewer can react,
+comment and save the cafe where permitted. The composer replaces the bar
+during a reply.
+
+Development 0.5.3 (68) retains the pending social-import pilot. The
+verified in-place update from build 67 preserved all 51 compared files
+before launch. Owner acceptance and TestFlight distribution remain separate.
 
 ## Private post imports — development only, 2026-12-27
 

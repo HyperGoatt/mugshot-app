@@ -809,14 +809,15 @@ struct SocialEvidenceTests {
         let text = "Plum tea cooler"
         let rows = ["80 ml mint tea", "2 tsp plum jam", "50 ml soda water"]
         let line = "Stir tea and jam. Top with soda water."
-        for (lead, parts) in [
+        let examples: [(String, [String])] = [
             ("Studio diary", [text] + rows + [line]),
             ("", ["A quick update from this week.", text, "Getting through the fruit bowl today."] + rows + [line]),
             ("", ["This week's tea", text + "\n" + rows.joined(separator: "\n"), line]),
             ("Back in the kitchen", [text, "mint tea\n80 ml", "plum jam\n2 tsp", "soda water\n50 ml", line]),
             ("New glasses", ["On the card it says “\(text)”. Ingredients: 80 ml mint tea, 2 tsp plum jam and 50 ml soda water. \(line)"])
-        ] {
-            let media = lead.isEmpty ? [] : parts.enumerated().map {
+        ]
+        for (lead, parts) in examples {
+            let media: [SocialEvidence] = lead.isEmpty ? [] : parts.enumerated().map {
                 SocialEvidence(kind: .frame, position: $0.offset * 3, text: $0.element)
             }
             let caption = lead.isEmpty ? parts.joined(separator: "\n") : lead
@@ -824,7 +825,8 @@ struct SocialEvidenceTests {
             #expect(found.recipes.count == 1, "Missing \(parts)")
             guard let draft = found.recipes.first else { continue }
             #expect(draft.drink.name.ingredientKey == text.ingredientKey, "\(parts)")
-            #expect(draft.drink.items.map { $0.quantity + " " + $0.name } == rows, "\(parts)")
+            let ingredients = draft.drink.items.map { $0.quantity + " " + $0.name }
+            #expect(ingredients == rows, "\(parts)")
             #expect(draft.drink.steps.joined(separator: " ").contains(line), "\(parts)")
         }
     }

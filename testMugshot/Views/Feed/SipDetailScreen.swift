@@ -358,19 +358,23 @@ struct SipDetailCapabilities: Equatable {
         canRepeat: Bool,
         canCorrectDrink: Bool = true
     ) -> SipDetailCapabilities {
-        var dock: [SipDetailAction] = [.comment]
+        var dock: [SipDetailAction] = []
+        if canComment {
+            dock.append(.comment)
+        } else if canRepeat {
+            dock.append(.repeatSip)
+        }
         if hasCafe { dock.append(.saveCafe) }
-        dock.append(.share)
-        dock.append(.more)
+        dock.append(.edit)
 
-        var menu: [SipDetailAction] = [.edit]
+        var menu: [SipDetailAction] = [.share, .edit]
         if canCorrectDrink { menu.append(.correctDrink) }
         if canRepeat { menu.append(.repeatSip) }
         menu.append(.delete)
 
         return SipDetailCapabilities(
             isOwner: true,
-            dockActions: Array(dock.prefix(4)),
+            dockActions: dock,
             menuActions: menu,
             canComment: canComment
         )
@@ -384,24 +388,15 @@ struct SipDetailCapabilities: Equatable {
     ) -> SipDetailCapabilities {
         var dock: [SipDetailAction] = [.like, .comment]
         if hasCafe { dock.append(.saveCafe) }
-        if canRecommend {
-            dock.append(.recommend)
-        } else if canShareExternally {
-            dock.append(.share)
-        }
-        if dock.count < 4 {
-            dock.append(.more)
-        }
 
         var menu: [SipDetailAction] = []
-        if canRecommend && canShareExternally {
-            menu.append(.share)
-        }
+        if canRecommend { menu.append(.recommend) }
+        if canShareExternally { menu.append(.share) }
         menu.append(contentsOf: [.report, .block])
 
         return SipDetailCapabilities(
             isOwner: false,
-            dockActions: Array(dock.prefix(4)),
+            dockActions: dock,
             menuActions: menu,
             canComment: canComment
         )
@@ -497,7 +492,12 @@ enum SipDetailPresentationAdapter {
         let isOwner = visit.userId == currentUserID
         let authorName = detail.summary.authorDisplayName
         let caption = consumerCaption(visit.caption)
-        let rawNoteSections = rawNoteSections(detail.v3Reflection, context: visit.journalContext)
+        let rawNoteSections = rawNoteSections(
+            detail.v3Reflection,
+            context: visit.journalContext,
+            isOwner: isOwner,
+            authenticatedProjection: currentUserID != nil
+        )
         let rawNote = combinedRawNote(rawNoteSections)
         let displayedScore = detail.v3Reflection?.mugshotScore
             ?? detail.summary.v3FeedProjection?.mugshotScore
@@ -524,7 +524,7 @@ enum SipDetailPresentationAdapter {
             authorUsername: "@\(detail.summary.authorUsername)",
             authorAvatarURL: detail.summary.author?.avatarURL,
             timestamp: SipDetailFormat.timestamp(visit.createdAtDate),
-            visibility: audienceLabel(visit.visibility),
+            visibility: audienceLabel(VisitVisibility.supabaseValue(visit.visibility).rawValue),
             drinkName: visit.drinkDisplayName,
             locationName: detail.summary.locationTitle,
             locationSubtitle: visit.journalContext == .cafe
@@ -628,7 +628,7 @@ enum SipDetailPresentationAdapter {
         let capabilities = isOwner
             ? SipDetailCapabilities.owner(
                 hasCafe: visit.journalContext == .cafe && detail.summary.cafe != nil,
-                canComment: currentUserID != nil,
+                canComment: SipAudience(content.visibility) != .owner,
                 canRepeat: canRepeat
             )
             : SipDetailCapabilities.friend(
@@ -652,7 +652,12 @@ enum SipDetailPresentationAdapter {
         let authorDisplayName = user?.displayNameOrUsername ?? "Mugshot User"
         let caption = consumerCaption(visit.caption)
         let orderedPhotos = orderedLocalPhotos(visit)
-        let rawNoteSections = rawNoteSections(visit.v3Reflection, context: visit.context)
+        let rawNoteSections = rawNoteSections(
+            visit.v3Reflection,
+            context: visit.context,
+            isOwner: isOwner,
+            authenticatedProjection: false
+        )
         let rawNote = combinedRawNote(rawNoteSections)
         let displayedScore = visit.v3Reflection?.mugshotScore ?? visit.overallScore
         let ratings = visit.ratingCriteria
@@ -751,7 +756,7 @@ enum SipDetailPresentationAdapter {
         let capabilities = isOwner
             ? SipDetailCapabilities.owner(
                 hasCafe: visit.context == .cafe && cafe != nil,
-                canComment: user != nil,
+                canComment: visit.visibility != .private,
                 canRepeat: false,
                 canCorrectDrink: false
             )
@@ -775,9 +780,15 @@ enum SipDetailPresentationAdapter {
 
     private static func rawNoteSections(
         _ reflection: V3VisitReflection?,
-        context: JournalEntryContext
+        context: JournalEntryContext,
+        isOwner: Bool,
+        authenticatedProjection: Bool
     ) -> [SipJournalNoteSection] {
         guard let reflection else { return [] }
+        // The detail RPC strips friends-only text for unapproved readers.
+        // A local cache has no equivalent proof for a non-owner.
+        guard isOwner || reflection.rawNoteVisibility == .everyone ||
+              (authenticatedProjection && reflection.rawNoteVisibility == .friends) else { return [] }
         var sections: [SipJournalNoteSection] = []
         if let sip = reflection.sipRawNote?.remoteTrimmedNonEmpty {
             sections.append(SipJournalNoteSection(title: "Sip", text: sip))
@@ -910,32 +921,10 @@ enum SipDetailPresentationAdapter {
 
 // MARK: - Shared Immersive Pour screen
 
-struct SipDetailToolbarTitle: View {
-    let drinkName: String
-    let progress: CGFloat
-
-    var body: some View {
-        // Never crossfade two readable titles on top of one another.
-        if progress < 0.5 {
-            Text("MUGSHOT")
-                .font(.system(size: 12, weight: .black))
-                .tracking(2.2)
-                .foregroundStyle(Color.mugshotSageText)
-        } else {
-            Text(drinkName)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.espressoBrown)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-    }
-}
-
 struct SipDetailScreen: View {
     let presentation: SipDetailPresentation
     @Binding var selectedPhotoIndex: Int
     @Binding var commentText: String
-    @Binding var toolbarProgress: CGFloat
     let commentFocus: FocusState<Bool>.Binding
     let isWorking: Bool
     let statusMessage: String?
@@ -957,48 +946,44 @@ struct SipDetailScreen: View {
     let onTaggedAccount: (UUID) -> Void
     let onCommentMention: (UUID) -> Void
     let onRemoveOwnTag: () -> Void
+    var opensComments = false
+    var reactionPeople: [ReactionPeoplePage.Person] = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var heroHeight: CGFloat = 0
-    @State private var isTasteExpanded = false
-    @State private var isJournalExpanded = false
+    @State private var isJournalExpanded = true
     @State private var isComposerPresented = false
-    @State private var tasteReveal: CGFloat = 0
-
-    private let heroAnchor = "sip-detail-hero"
+    @State private var didOpenComments = false
     private let commentsAnchor = "sip-detail-comments"
+
+    private var isPrivateOwner: Bool {
+        presentation.capabilities.isOwner && SipAudience(presentation.content.visibility) == .owner
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     SipDetailHero(
                         model: presentation.content,
                         selectedPhotoIndex: $selectedPhotoIndex,
-                        onPhotoTap: onPhotoTap,
-                        onAuthorTap: onAuthorTap,
-                        onCafeTap: onCafeTap
+                        onPhotoTap: onPhotoTap
                     )
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        guard height > 0, abs(heroHeight - height) > 0.5 else { return }
-                        heroHeight = height
-                    }
-                    .id(heroAnchor)
-
                     contentSurface(proxy: proxy)
                 }
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top
-            } action: { _, offset in
-                let collapseDistance = max(heroHeight - 84, 1)
-                toolbarProgress = MugshotMotion.normalized(max(offset, 0) / collapseDistance)
+            .task(id: presentation.content.id) {
+                guard opensComments, !didOpenComments, !isPrivateOwner else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                didOpenComments = true
+                handle(.comment, proxy: proxy)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isComposerPresented {
+                if isComposerPresented && !isPrivateOwner {
                     SipDetailComposerBar(
                         text: $commentText,
                         replyingToUsername: presentation.content.replyingToUsername,
@@ -1008,10 +993,24 @@ struct SipDetailScreen: View {
                         focus: commentFocus,
                         onCancelReply: onCancelReply,
                         onSelectMention: onSelectMention,
+                        onMinimize: minimizeComposer,
                         onSubmit: onSubmitComment
                     )
                     .frame(maxWidth: 680)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    SipDetailActionDock(
+                        capabilities: presentation.capabilities,
+                        model: presentation.content,
+                        isWorking: isWorking,
+                        people: reactionPeople,
+                        onAction: { action in handle(action, proxy: proxy) },
+                        onReactionPeople: onReactionPeople,
+                        onReaction: onSetReaction
+                    )
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: 680)
+                    .padding(.bottom, 4)
                 }
             }
         }
@@ -1028,69 +1027,38 @@ struct SipDetailScreen: View {
 
     private func contentSurface(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            SipDetailPostSummary(model: presentation.content)
-                .padding(.horizontal, 22)
-                .padding(.top, 16)
+            let model = presentation.content
+            SipDetailSummary(model: model, photoIndex: $selectedPhotoIndex, onCafeTap: onCafeTap)
 
-            if let rawNote = presentation.content.sharedRawNote {
-                SipSharedRawNoteSection(
-                    text: rawNote,
-                    sections: presentation.content.sharedRawNoteSections,
-                    title: presentation.content.journalNoteTitle,
-                    visibility: presentation.content.journalVisibility
-                        ?? presentation.content.visibility,
-                    isExpanded: $isJournalExpanded
+            let journalSections = model.journalSections(isOwner: presentation.capabilities.isOwner)
+            if !journalSections.isEmpty {
+                SipDetailJournal(
+                    sections: journalSections,
+                    title: model.journalHeading(isOwner: presentation.capabilities.isOwner),
+                    audience: model.privateNote == nil ? SipAudience(model.journalVisibility) : .owner,
+                    expanded: $isJournalExpanded
                 )
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
+                .padding(.horizontal, 18)
+                .padding(.top, 25)
             }
-
-            if presentation.capabilities.isOwner,
-               let privateNote = presentation.content.privateNote {
-                SipPrivateNoteSection(text: privateNote)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 14)
-            }
-
-            SipDetailActionDock(
-                actions: presentation.capabilities.dockActions,
-                model: presentation.content,
-                isWorking: isWorking,
-                onAction: { action in handle(action, proxy: proxy) },
-                onReactionPeople: onReactionPeople,
-                onReaction: onSetReaction
-            )
-            .padding(.horizontal, 22)
-            .padding(.top, 12)
 
             if let statusMessage {
                 SipDetailStatusBanner(message: statusMessage)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 18)
                     .padding(.top, 16)
             }
 
-            if !presentation.content.reactions.isEmpty {
-                SipSocialProofSection(model: presentation.content)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 18)
+            if model.score > 0 || model.sipScore > 0 || !model.ratings.isEmpty ||
+                !model.contextRatings.isEmpty || model.sensorySnapshot != nil {
+                SipTasteEvidenceSection(model: model)
+                    .padding(.horizontal, 17)
+                    .padding(.top, journalSections.isEmpty ? 30 : 13)
             }
 
-            if presentation.content.score > 0
-                || presentation.content.sipScore > 0
-                || !presentation.content.ratings.isEmpty
-                || !presentation.content.contextRatings.isEmpty
-                || presentation.content.sensorySnapshot != nil {
-                SipTasteEvidenceSection(
-                    model: presentation.content,
-                    isExpanded: $isTasteExpanded,
-                    revealProgress: tasteReveal
-                )
-                .padding(.horizontal, 22)
-                .padding(.top, 18)
-                .onChange(of: isTasteExpanded) { _, isExpanded in
-                    guard isExpanded else { return }
-                    revealTaste()
-                }
+            if !isPrivateOwner && !model.reactions.isEmpty {
+                SipSocialProofSection(model: model)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 18)
             }
 
             if let recipe = presentation.content.recipe {
@@ -1114,9 +1082,11 @@ struct SipDetailScreen: View {
                 .padding(.top, 14)
             }
 
-            if presentation.capabilities.canComment || !presentation.content.comments.isEmpty {
+            if !isPrivateOwner && (presentation.capabilities.canComment || !model.comments.isEmpty) {
                 SipConversationSection(
-                    comments: presentation.content.comments,
+                    comments: model.comments,
+                    ownerReactionCount: presentation.capabilities.isOwner ? model.reactionState?.totalCount ?? 0 : 0,
+                    onReactionPeople: onReactionPeople,
                     canComment: presentation.capabilities.canComment,
                     onReply: { commentID in
                         onReply(commentID)
@@ -1132,13 +1102,6 @@ struct SipDetailScreen: View {
                 .id(commentsAnchor)
             }
 
-            Button(action: onAuthorTap) {
-                SipDetailCreatorCard(model: presentation.content)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-            .accessibilityHint("Opens this creator’s profile")
         }
         .padding(.bottom, 42)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1160,6 +1123,13 @@ struct SipDetailScreen: View {
         onAction(action)
     }
 
+    private func minimizeComposer() {
+        commentFocus.wrappedValue = false
+        withAnimation(MugshotMotion.animation(MugshotMotion.response, reduceMotion: reduceMotion)) {
+            isComposerPresented = false
+        }
+    }
+
     private func focusComposer(proxy: ScrollViewProxy) {
         withAnimation(MugshotMotion.animation(MugshotMotion.response, reduceMotion: reduceMotion)) {
             proxy.scrollTo(commentsAnchor, anchor: .bottom)
@@ -1167,21 +1137,12 @@ struct SipDetailScreen: View {
         }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 20 : 140))
+            guard !Task.isCancelled, isComposerPresented, !isPrivateOwner else { return }
             commentFocus.wrappedValue = true
             onAction(.comment)
         }
     }
 
-    private func revealTaste() {
-        guard tasteReveal == 0 else { return }
-        if reduceMotion {
-            tasteReveal = 1
-        } else {
-            withAnimation(.easeOut(duration: 0.64)) {
-                tasteReveal = 1
-            }
-        }
-    }
 }
 
 private struct SipDetailStatusBanner: View {
@@ -1484,88 +1445,56 @@ private struct SipDetailHero: View {
     let model: SipDetailContentModel
     @Binding var selectedPhotoIndex: Int
     let onPhotoTap: (Int) -> Void
-    let onAuthorTap: () -> Void
-    let onCafeTap: (() -> Void)?
+    @State private var coverMeasurement: (key: String, ratio: CGFloat)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            MugshotPostAuthor(
-                name: model.authorName,
-                handle: model.authorUsername,
-                avatar: model.authorAvatarURL,
-                timestamp: model.timestamp,
-                badge: model.visibility,
-                action: onAuthorTap
-            )
-            .accessibilityHint("Opens this creator’s profile")
-
-            MugshotAdaptivePostMedia(
-                cover: firstMediaSource,
-                drinkName: model.drinkName,
-                locationName: model.locationName,
-                locationDetail: model.locationSubtitle,
-                score: model.score,
-                onLocationTap: onCafeTap
-            ) {
-                SipDetailPhotoPager(
-                    photos: model.photos,
-                    selectedIndex: $selectedPhotoIndex,
-                    onTap: onPhotoTap
-                )
+        if model.photos.isEmpty {
+            ZStack {
+                Color.sandBeige
+                Image(MugsyCatalogPose.journalKeeper.assetName)
+                    .resizable().scaledToFit()
+                    .frame(height: 152)
+                    .accessibilityLabel(model.usesMugsyPhotoFallback ? "Oops, missed the photo" : "No sip photo")
             }
+            .frame(height: 180)
+        } else {
+            Color.creamWhite
+                .aspectRatio(coverRatio, contentMode: .fit)
+                .overlay {
+                    TabView(selection: $selectedPhotoIndex) {
+                        ForEach(Array(model.photos.enumerated()), id: \.offset) { index, source in
+                            SipDetailPhoto(source: source, reportsImageSize: true)
+                                .environment(\.mugshotImageSizeReporter, { size in
+                                    guard index == 0, size.width > 0, size.height > 0 else { return }
+                                    let key = source.postMediaSource.cacheKey
+                                    let ratio = MugshotPostAspectRatioPolicy.ratio(for: size)
+                                    guard coverMeasurement?.key != key || abs(coverRatio - ratio) > 0.001 else { return }
+                                    MugshotPostAspectRatioCache.shared.store(ratio, for: key)
+                                    coverMeasurement = (key, ratio)
+                                })
+                                .tag(index)
+                                .contentShape(Rectangle())
+                                .onTapGesture { onPhotoTap(index) }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityIdentifier("sip.detail.photo.\(index)")
+                                .accessibilityHint("Open photo \(index + 1) of \(model.photos.count) full screen")
+                                .accessibilityAction { onPhotoTap(index) }
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 12)
-        .accessibilityElement(children: .contain)
     }
 
-    private var firstMediaSource: MugshotPostMediaSource {
-        model.photos.first?.postMediaSource
-            ?? .placeholder(
-                usesMugsyFallback: model.usesMugsyPhotoFallback,
-                stableID: model.id.uuidString
-            )
-    }
-}
-
-private struct SipDetailPhotoPager: View {
-    let photos: [SipDetailPhotoSource]
-    @Binding var selectedIndex: Int
-    let onTap: (Int) -> Void
-
-    var body: some View {
-        TabView(selection: $selectedIndex) {
-            ForEach(Array(photos.enumerated()), id: \.element.id) { index, source in
-                SipDetailPhoto(source: source, reportsImageSize: index == 0)
-                    .tag(index)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onTap(index) }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier("sip.detail.photo.\(index)")
-                    .accessibilityHint("Open photo \(index + 1) of \(photos.count) full screen")
-                    .accessibilityAction { onTap(index) }
-            }
+    // One stable pager height keeps the caption and actions still as pages change.
+    // Each page fits its original aspect ratio inside the cover’s frame.
+    private var coverRatio: CGFloat {
+        guard let key = model.photos.first?.postMediaSource.cacheKey else {
+            return MugshotPostAspectRatioPolicy.fallback
         }
-        .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .automatic : .never))
-        .overlay(alignment: .topTrailing) {
-            if photos.count > 1 {
-                Text("\(selectedIndex + 1)/\(photos.count)")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.foamWhite)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Color.espressoBrown.opacity(0.82), in: Capsule())
-                    .padding(12)
-                    .allowsHitTesting(false)
-                    .accessibilityLabel("Photo \(selectedIndex + 1) of \(photos.count)")
-            }
-        }
-        .accessibilityAction(named: "Open photo full screen") {
-            guard photos.indices.contains(selectedIndex) else { return }
-            onTap(selectedIndex)
-        }
+        if let coverMeasurement, coverMeasurement.key == key { return coverMeasurement.ratio }
+        return MugshotPostAspectRatioCache.shared.ratio(for: key) ?? MugshotPostAspectRatioPolicy.fallback
     }
 }
 
@@ -1577,19 +1506,19 @@ private struct SipDetailPhoto: View {
     var body: some View {
         switch source {
         case .local(let path):
-            PhotoImageView(photoPath: path)
+            PhotoImageView(photoPath: path, contentMode: reportsImageSize ? .fit : .fill)
                 .environment(\.mugshotImageSizeReporter, reportsImageSize ? reportImageSize : nil)
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
         case .remote(let url):
-            RemotePhotoImageView(urlString: url, placeholderSystemName: "photo.on.rectangle")
+            RemotePhotoImageView(urlString: url, placeholderSystemName: "photo.on.rectangle", contentMode: reportsImageSize ? .fit : .fill)
                 .environment(\.mugshotImageSizeReporter, reportsImageSize ? reportImageSize : nil)
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
         case .asset(let name):
             Image(name)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .aspectRatio(contentMode: reportsImageSize ? .fit : .fill)
                 .accessibilityLabel("Photo")
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
@@ -1835,84 +1764,123 @@ private struct SipDetailViewerPhoto: View {
 
 // MARK: - Content sections
 
-private struct SipDetailPostSummary: View {
-    let model: SipDetailContentModel
-
-    var body: some View {
-        Group {
-            if let caption = model.caption {
-                MugshotExpandableCaption(caption: caption, alwaysExpanded: true, usesDetailTypography: true)
-            }
-        }
-    }
-}
-
 private struct SipDetailActionDock: View {
-    let actions: [SipDetailAction]
+    let capabilities: SipDetailCapabilities
     let model: SipDetailContentModel
     let isWorking: Bool
+    let people: [ReactionPeoplePage.Person]
     let onAction: (SipDetailAction) -> Void
     let onReactionPeople: () -> Void
     let onReaction: (PostReactionKind) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(leadingActions) { action in
-                actionControl(action)
+            if capabilities.isOwner {
+                ownerActions
+            } else {
+                viewerActions
             }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Color.espressoBrown)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 7)
+        .mugshotGlassSurface(radius: 30)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
 
-            Spacer(minLength: 8)
+    @ViewBuilder
+    private var ownerActions: some View {
+        if capabilities.dockActions.contains(.repeatSip) {
+            secondaryButton(.repeatSip, title: "Log again", icon: "arrow.clockwise")
+        } else if capabilities.dockActions.contains(.comment) {
+            secondaryButton(.comment, title: "Comments", icon: "bubble.left")
+        }
+        if capabilities.dockActions.contains(.saveCafe) {
+            actionControl(.saveCafe)
+        }
+        if capabilities.dockActions.contains(.edit) {
+            primaryButton(.edit, title: "Edit sip", icon: "pencil")
+        }
+    }
 
-            if let state = model.reactionState, state.totalCount > 0 {
-                Button(action: onReactionPeople) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { reactionTotals(state) }
-                        VStack(alignment: .trailing, spacing: 6) { reactionTotals(state) }
+    @ViewBuilder
+    private var viewerActions: some View {
+        if capabilities.dockActions.contains(.like) {
+            actionControl(.like)
+        }
+        if let state = model.reactionState, state.totalCount > 0 {
+            Button(action: onReactionPeople) {
+                ViewThatFits(in: .horizontal) {
+                    if !people.isEmpty {
+                        HStack(spacing: -7) {
+                            ForEach(people) { person in
+                                MugshotAvatar(name: person.display_name, size: 25, imageURL: person.avatar_url)
+                                    .overlay(Circle().strokeBorder(Color.foamWhite, lineWidth: 1.5))
+                            }
+                        }
+                        .fixedSize()
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSageText)
-                    .padding(.vertical, 6)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    Image(systemName: "person.2.fill")
+                        .foregroundStyle(Color.mugshotSageText)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(state.totalCount == 1 ? "See 1 reaction" : "See all \(state.totalCount) reactions")
-                .accessibilityIdentifier("sip.detail.reactionPeople")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
-
-            ForEach(trailingActions) { action in
-                actionControl(action)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("See all \(state.totalCount) reactions")
+            .accessibilityIdentifier("sip.detail.reactionPeople")
         }
-        .frame(minHeight: 52)
-        .background(Color.creamWhite)
-        .overlay(alignment: .top) { Divider().foregroundStyle(Color.mugshotLine) }
-        .overlay(alignment: .bottom) { Divider().foregroundStyle(Color.mugshotLine) }
-    }
-
-    @ViewBuilder private func reactionTotals(_ state: VisitReactionState) -> some View {
-        ForEach(PostReactionKind.allCases) { kind in
-            if state.count(for: kind) > 0 {
-                Label("\(state.count(for: kind))", systemImage: kind.systemImage)
-                    .accessibilityLabel("\(kind.title), \(state.count(for: kind))")
-            }
+        Spacer(minLength: 0)
+        if capabilities.dockActions.contains(.comment) {
+            actionControl(.comment)
+        }
+        if capabilities.dockActions.contains(.saveCafe) {
+            Spacer(minLength: 0)
+            primaryButton(.saveCafe, title: model.isCafeSaved ? "Saved" : "Save cafe",
+                          icon: model.isCafeSaved ? "bookmark.fill" : "bookmark")
         }
     }
 
-    private var leadingActions: [SipDetailAction] {
-        actions.filter { $0 != .saveCafe && $0 != .more }
+    private func secondaryButton(_ action: SipDetailAction, title: String, icon: String) -> some View {
+        Button { onAction(action) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.body.weight(.medium))
+                ViewThatFits(in: .horizontal) {
+                    Text(title).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                if action == .comment {
+                    Text("\(model.comments.count)").monospacedDigit().foregroundStyle(Color.roastBrown)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SipDetailPressButtonStyle())
+        .disabled(isWorking)
+        .accessibilityLabel(action == .comment ? accessibilityLabel(.comment) : title)
     }
 
-    private var trailingActions: [SipDetailAction] {
-        actions.filter { $0 == .saveCafe || $0 == .more }
+    private func primaryButton(_ action: SipDetailAction, title: String, icon: String) -> some View {
+        Button { onAction(action) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                Text(title).lineLimit(1).minimumScaleFactor(0.80)
+            }
+            .foregroundStyle(Color.espressoBrown)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 44, maxWidth: capabilities.isOwner ? 132 : 126, minHeight: 44)
+            .background(Color.mugshotMint, in: Capsule())
+        }
+        .buttonStyle(SipDetailPressButtonStyle())
+        .disabled(isWorking)
+        .accessibilityLabel(action == .saveCafe ? accessibilityLabel(.saveCafe) : title)
     }
 
     @ViewBuilder
     private func actionControl(_ action: SipDetailAction) -> some View {
-        if action == .share {
-            SipShareButton(payload: model.sharePayload, layout: .dock)
-                .frame(minWidth: 44, minHeight: 44)
-        } else if action == .like, model.reactionState != nil {
+        if action == .like, model.reactionState != nil {
             Menu {
                 ForEach(PostReactionKind.allCases) { reaction in
                     Button {
@@ -2058,238 +2026,214 @@ private struct SipSocialProofSection: View {
 
 private struct SipTasteEvidenceSection: View {
     let model: SipDetailContentModel
-    @Binding var isExpanded: Bool
-    let revealProgress: CGFloat
-
+    @State private var explainingScore = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SipEvidenceScoreStrip(
-                sipScore: model.sipScore,
-                contextLabel: contextLabel,
-                contextScore: model.contextScore,
-                mugshotScore: model.score
-            )
+    private var responses: [SipSensoryResponseSnapshot] {
+        model.sensorySnapshot?.responses.filter { $0.state != .notAsked && $0.state != .skipped } ?? []
+    }
 
+    var body: some View {
+        VStack(spacing: 0) {
+            heading
+            Rectangle()
+                .fill(Color.clear)
+                .frame(height: 0)
+                .overlay {
+                    ReceiptPerforation()
+                        .stroke(Color.mugshotSage.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+                .overlay(alignment: .leading) { notch.offset(x: -8) }
+                .overlay(alignment: .trailing) { notch.offset(x: 8) }
+            VStack(spacing: 0) {
+                if model.sipScore > 0 || !model.ratings.isEmpty || !responses.isEmpty {
+                    SipRatingDisclosure(
+                        title: "Sip",
+                        icon: "cup.and.saucer.fill",
+                        score: model.sipScore,
+                        ratings: model.ratings,
+                        responses: responses
+                    )
+                }
+                if model.contextScore != nil || !model.contextRatings.isEmpty {
+                    Divider()
+                    SipRatingDisclosure(
+                        title: model.contextRatingLabel ?? "Setting",
+                        icon: model.contextRatingLabel == "Cafe" ? "storefront.fill" : "mappin.and.ellipse",
+                        score: model.contextScore,
+                        ratings: model.contextRatings,
+                        responses: []
+                    )
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .foregroundStyle(Color.espressoBrown)
+        .background(Color.foamWhite)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: Color.espressoBrown.opacity(0.06), radius: 10, y: 4)
+    }
+
+    private var notch: some View {
+        Circle().fill(Color.creamWhite).frame(width: 16, height: 16)
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
-                guard hasExpandableDetails else { return }
-                withAnimation(MugshotMotion.animation(MugshotMotion.reveal, reduceMotion: reduceMotion)) {
-                    isExpanded.toggle()
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    explainingScore.toggle()
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "leaf")
+                HStack(spacing: 9) {
+                    MugshotScoreStamp()
+                    Text("Mugshot score")
+                        .font(.system(.title3, design: .serif))
+                        .tracking(-0.6)
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: "info.circle")
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Color.mugshotSageText)
-                    Text("What shaped this Mugshot?")
-                        .font(.system(.title3, design: .serif, weight: .semibold))
-                        .foregroundStyle(Color.espressoBrown)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if hasExpandableDetails {
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(.footnote, design: .default, weight: .bold))
-                            .foregroundStyle(Color.mugshotSageText)
-                    }
+                    Spacer(minLength: 0)
+                    Text(model.score, format: .number.precision(.fractionLength(1)))
+                        .font(.system(.largeTitle, design: .serif))
+                        .foregroundStyle(Color.mugshotSageText)
+                        .fixedSize()
                 }
-                .frame(minHeight: 44)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 82)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Mugshot score \(model.score.formatted(.number.precision(.fractionLength(1)))). How it’s calculated")
             .accessibilityIdentifier("sip.detail.taste.toggle")
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-
-            if !descriptorPreview.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(descriptorPreview, id: \.self) { descriptor in
-                            Text(descriptor)
-                                .font(.system(.caption, design: .default, weight: .semibold))
-                                .foregroundStyle(Color.espressoBrown)
-                                .padding(.horizontal, 11)
-                                .frame(minHeight: 34)
-                                .background(Color.mugshotMint.opacity(0.2), in: Capsule())
-                        }
-                    }
-                }
-            }
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text("Your ratings describe how this memory worked for you.")
-                        .font(.system(.footnote, design: .default, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if !meaningfulResponses.isEmpty || !model.ratings.isEmpty {
-                        SipEvidenceGroup(
-                            title: "The drink itself",
-                            ratings: model.ratings,
-                            responses: meaningfulResponses,
-                            revealProgress: revealProgress
-                        )
-                    }
-
-                    if !model.contextRatings.isEmpty {
-                        SipEvidenceGroup(
-                            title: "The \(contextLabel.lowercased()) & experience",
-                            ratings: model.contextRatings,
-                            responses: [],
-                            revealProgress: revealProgress
-                        )
-                    }
-
-                    Label(
-                        "These are personal observations, not universal quality scores.",
-                        systemImage: "equal.circle"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(Color.secondaryText)
+            .accessibilityValue(explainingScore ? "Expanded" : "Collapsed")
+            if explainingScore {
+                Text(explanation)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true)
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 16)
             }
         }
-        .padding(.bottom, 18)
-        .overlay(alignment: .bottom) { Divider().foregroundStyle(Color.mugshotLine) }
+        .background(Color.mugshotMint.opacity(0.38))
     }
 
-    private var contextLabel: String {
-        model.contextRatingLabel?.remoteTrimmedNonEmpty ?? "Context"
-    }
-
-    private var meaningfulResponses: [SipSensoryResponseSnapshot] {
-        model.sensorySnapshot?.responses.filter {
-            $0.state != .notAsked && $0.state != .skipped
-        } ?? []
-    }
-
-    private var descriptorPreview: [String] {
-        let sensory = meaningfulResponses.flatMap(\.descriptors).map(\.displayedTitle)
-        let fallback = model.ratings.map(\.name) + model.contextRatings.map(\.name)
-        return Array((sensory.isEmpty ? fallback : sensory).sensoryUnique.prefix(4))
-    }
-
-    private var hasExpandableDetails: Bool {
-        !meaningfulResponses.isEmpty || !model.ratings.isEmpty || !model.contextRatings.isEmpty
+    private var explanation: String {
+        if model.contextScore != nil {
+            let context = model.contextRatingLabel?.lowercased() ?? "setting"
+            return "The sip and \(context) ratings count equally. Their average is rounded to one decimal place."
+        }
+        return model.score == model.sipScore
+            ? "The sip rating is the Mugshot score for this entry."
+            : "This sip has a recorded Mugshot score. The separate setting rating is unavailable."
     }
 }
 
-private struct SipEvidenceScoreStrip: View {
-    let sipScore: Double
-    let contextLabel: String
-    let contextScore: Double?
-    let mugshotScore: Double
-
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        let layout = textSize >= .xxLarge
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-            scoreColumn(label: "Sip", score: sipScore)
-
-            if textSize >= .xxLarge {
-                Divider()
-            } else {
-                Divider().frame(height: 56)
-            }
-
-            scoreColumn(
-                label: contextScore == nil ? "Mugshot" : contextLabel,
-                score: contextScore ?? mugshotScore
-            )
+private struct ReceiptPerforation: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { line in
+            line.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            line.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
         }
-        .padding(.vertical, 12)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
-    }
-
-    private func scoreColumn(label: String, score: Double) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.system(.footnote, design: .serif, weight: .medium))
-                .foregroundStyle(Color.secondaryText)
-            HStack(spacing: 8) {
-                Text(score.formatted(.number.precision(.fractionLength(1))))
-                    .font(.system(.title, design: .serif, weight: .regular))
-                    .foregroundStyle(Color.espressoBrown)
-                    .monospacedDigit()
-
-                HStack(spacing: 1) {
-                    ForEach(1...5, id: \.self) { star in
-                        Image(systemName: score >= Double(star) - 0.25 ? "star.fill" : "star")
-                            .font(.system(size: 9, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(Color.mugshotSageText)
-                .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) score \(score.formatted(.number.precision(.fractionLength(1))))")
     }
 }
 
-private struct SipEvidenceGroup: View {
+private struct SipRatingDisclosure: View {
     let title: String
+    let icon: String
+    let score: Double?
     let ratings: [SipDetailRatingItem]
     let responses: [SipSensoryResponseSnapshot]
-    let revealProgress: CGFloat
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var hasEvidence: Bool { !ratings.isEmpty || !responses.isEmpty }
+
+    private var descriptors: String {
+        let sensory = responses.flatMap(\.descriptors).map(\.displayedTitle)
+        return (sensory.isEmpty ? ratings.map(\.name) : sensory)
+            .sensoryUnique.prefix(2).joined(separator: " · ")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.system(.headline, design: .serif, weight: .semibold))
-                .foregroundStyle(Color.espressoBrown)
-
-            ForEach(responses) { response in
-                SipSensoryResponseDetail(response: response)
-                if response.id != responses.last?.id || !ratings.isEmpty {
-                    Divider().foregroundStyle(Color.mugshotLine)
+        VStack(alignment: .leading, spacing: 0) {
+            if hasEvidence {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        expanded.toggle()
+                    }
+                } label: {
+                    row
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sip.detail.rating.\(title.lowercased())")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            } else {
+                row
             }
-
-            ForEach(ratings) { rating in
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text(rating.name)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 12)
-                        Text(rating.score.formatted(.number.precision(.fractionLength(1))))
-                            .fontWeight(.bold)
-                            .foregroundStyle(Color.mugshotSageText)
-                            .monospacedDigit()
+            if expanded {
+                VStack(alignment: .leading, spacing: 11) {
+                    ForEach(responses) { response in
+                        SipSensoryResponseDetail(response: response)
                     }
-                    .font(.system(.footnote, design: .default, weight: .semibold))
-
-                    GeometryReader { geometry in
-                        Capsule().fill(Color.mugshotLine)
-                            .overlay(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.mugshotSage)
-                                    .frame(
-                                        width: geometry.size.width
-                                            * CGFloat(min(max(rating.score / 5, 0), 1))
-                                            * revealProgress
-                                    )
-                            }
+                    ForEach(Array(ratings.enumerated()), id: \.offset) { _, rating in
+                        HStack(spacing: 12) {
+                            Text(rating.name)
+                                .frame(minWidth: 86, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ProgressView(value: min(max(rating.score, 0), 5), total: 5)
+                                .tint(Color.mugshotSage)
+                                .accessibilityHidden(true)
+                            Text(rating.score, format: .number.precision(.fractionLength(1)))
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                        .accessibilityElement(children: .combine)
                     }
-                    .frame(height: 4)
                 }
+                .padding(.bottom, 17)
+                .transition(.opacity)
             }
         }
-        .padding(16)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(width: 34, height: 34)
+                .background(Color.mugshotMint.opacity(0.22), in: RoundedRectangle(cornerRadius: 11))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold))
+                if !descriptors.isEmpty {
+                    Text(descriptors).font(.footnote).foregroundStyle(Color.roastBrown)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let score, score > 0 {
+                Text(score, format: .number.precision(.fractionLength(1)))
+                    .font(.headline).monospacedDigit()
+                    .foregroundStyle(Color.mugshotSageText)
+                    .fixedSize()
+            }
+            if hasEvidence {
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+                    .foregroundStyle(Color.roastBrown)
+            }
         }
+        .padding(.vertical, 10)
+        .frame(minHeight: 73)
+        .contentShape(Rectangle())
     }
 }
 
@@ -2364,214 +2308,10 @@ private extension Array where Element == String {
     }
 }
 
-private struct SipPrivateNoteSection: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Private journal note", systemImage: "lock.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.mugshotSageText)
-            Text(text)
-                .font(.system(.subheadline, design: .serif, weight: .regular))
-                .foregroundStyle(Color.espressoBrown)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sandBeige.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct SipSharedRawNoteSection: View {
-    let text: String
-    let sections: [SipJournalNoteSection]
-    let title: String
-    let visibility: String
-    @Binding var isExpanded: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    // A real excerpt reflows at any type size. Expanding restores the exact
-    // note, including section breaks, and its audience description.
-    private var excerpt: String {
-        let compact = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let prefix = compact.prefix(textSize.isAccessibilitySize ? 42 : 96)
-        guard prefix.endIndex < compact.endIndex else { return compact }
-        let lastWord = prefix.lastIndex(of: " ") ?? prefix.endIndex
-        return String(prefix[..<lastWord]) + "…"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                toggle()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "text.book.closed")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(Color.mugshotSageText)
-                        .frame(width: 24)
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.mugshotSageText)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(.footnote, design: .default, weight: .bold))
-                        .foregroundStyle(Color.mugshotSageText)
-                }
-                .padding(.vertical, 16)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sip.detail.journal.toggle")
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-
-            if !isExpanded {
-                Text(excerpt)
-                    .font(.system(.subheadline, design: .serif, weight: .regular))
-                    .foregroundStyle(Color.espressoBrown)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(3)
-                    .padding(.bottom, 8)
-
-                Button(action: toggle) {
-                    Text("Read journal note")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.mugshotSageText)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label(readerDescription, systemImage: visibilitySystemImage)
-                        .font(.system(.subheadline, design: .default, weight: .medium))
-                        .foregroundStyle(Color.secondaryText)
-
-                    VStack(alignment: .leading, spacing: 16) {
-                        if sections.isEmpty {
-                            Text(text)
-                                .font(.system(.subheadline, design: .serif, weight: .regular))
-                                .foregroundStyle(Color.espressoBrown)
-                                .lineSpacing(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            ForEach(sections) { section in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(section.title)
-                                        .font(.system(.subheadline, design: .serif, weight: .bold))
-                                        .foregroundStyle(Color.mugshotSageText)
-                                    Text(section.text)
-                                        .font(.system(.subheadline, design: .serif, weight: .regular))
-                                        .foregroundStyle(Color.espressoBrown)
-                                        .lineSpacing(4)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                    }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            Color.mugshotMint.opacity(0.16),
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        )
-
-                    Button(action: toggle) {
-                        Label("Collapse note", systemImage: "chevron.up")
-                            .font(.system(.footnote, design: .default, weight: .semibold))
-                            .foregroundStyle(Color.mugshotSageText)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-
-                    Label(
-                        "This note never travels beyond the Mugshot audience.",
-                        systemImage: "lock"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(Color.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 16)
-                }
-                .transition(.opacity)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sip.detail.journal")
-    }
-
-    private var readerDescription: String {
-        switch visibility.lowercased() {
-        case "private": "Only you can read this note"
-        case "friends": "Friends can read this note"
-        default: "Everyone can read this note"
-        }
-    }
-
-    private var visibilitySystemImage: String {
-        visibility.lowercased() == "private" ? "lock" : "person.2"
-    }
-
-    private func toggle() {
-        withAnimation(MugshotMotion.animation(MugshotMotion.reveal, reduceMotion: reduceMotion)) {
-            isExpanded.toggle()
-        }
-    }
-}
-
-private struct SipDetailCreatorCard: View {
-    let model: SipDetailContentModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            MugshotAvatar(
-                name: model.authorName,
-                size: 46,
-                imageURL: model.authorAvatarURL
-            )
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Creator")
-                    .font(.system(.caption2, design: .default, weight: .bold))
-                    .textCase(.uppercase)
-                    .tracking(1.1)
-                    .foregroundStyle(Color.mugshotSageText)
-                Text(model.authorName)
-                    .font(.system(.headline, design: .serif, weight: .semibold))
-                    .foregroundStyle(Color.espressoBrown)
-                Text(model.authorUsername)
-                    .font(.system(.caption, design: .default, weight: .medium))
-                    .foregroundStyle(Color.secondaryText)
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Color.mugshotSageText)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.mugshotLine, lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("sip.detail.creator")
-    }
-}
-
 private struct SipConversationSection: View {
     let comments: [SipDetailCommentModel]
+    let ownerReactionCount: Int
+    let onReactionPeople: () -> Void
     let canComment: Bool
     let onReply: (UUID) -> Void
     let onCompose: () -> Void
@@ -2585,14 +2325,24 @@ private struct SipConversationSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Conversation")
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text("Comments")
                     .font(.system(.title2, design: .serif))
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
                 Text("\(comments.count)")
-                    .font(.system(.caption, design: .default, weight: .bold))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.roastBrown)
+                Spacer(minLength: 0)
+                if ownerReactionCount > 0 {
+                    Button(action: onReactionPeople) {
+                        Label(MugshotCount.reactions(ownerReactionCount), systemImage: "heart")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mugshotSageText)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sip.detail.reactionPeople")
+                }
             }
 
             if !comments.isEmpty {
@@ -2618,7 +2368,7 @@ private struct SipConversationSection: View {
                 Button(action: onCompose) {
                     HStack(spacing: 10) {
                         Image(systemName: "bubble.right")
-                        Text(comments.isEmpty ? "Be the first to comment" : "Add a thought")
+                        Text("Add a comment…")
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "arrow.up.circle.fill")
                             .foregroundStyle(Color.mugshotSageText)
@@ -2634,6 +2384,7 @@ private struct SipConversationSection: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("Add a thought")
             }
         }
     }
@@ -2751,6 +2502,7 @@ private struct SipDetailComposerBar: View {
     let focus: FocusState<Bool>.Binding
     let onCancelReply: () -> Void
     let onSelectMention: (UUID) -> Void
+    let onMinimize: () -> Void
     let onSubmit: () -> Void
 
     var body: some View {
@@ -2810,7 +2562,18 @@ private struct SipDetailComposerBar: View {
                 }
             }
 
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 6) {
+                Button(action: onMinimize) {
+                    Image(systemName: "chevron.down")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.espressoBrown)
+                        .frame(width: 44, height: 46)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Minimize comment")
+                .accessibilityHint("Keeps your draft while you use the sip actions")
+
                 ZStack(alignment: .topLeading) {
                     SipDetailMentionComposerField(
                         text: $text,
@@ -3425,12 +3188,13 @@ extension SipDetailPresentation {
     static var previewOwner: SipDetailPresentation {
         let id = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
         let arguments = ProcessInfo.processInfo.arguments
+        let friend = arguments.contains("--ui-testing-sip-detail-friend")
         let cover = arguments.contains("--preview-crop=portrait") ? "V3TastePassportBackdrop"
             : arguments.contains("--preview-crop=wide") ? "V3OrangeCreamsicleHeroV2" : "V3CreamyLatte"
         let content = SipDetailContentModel(
             id: id,
-            authorName: "Your sip",
-            authorUsername: "@joe",
+            authorName: friend ? "Maya Rivera" : "Your sip",
+            authorUsername: friend ? "@maya" : "@joe",
             authorAvatarURL: nil,
             timestamp: "Jul 23, 2026",
             visibility: "Friends",
@@ -3442,15 +3206,13 @@ extension SipDetailPresentation {
             sipScore: 3.8,
             contextScore: 4.2,
             caption: "Mid-work day pick me up at Nook! Support your local cafe.",
-            sharedRawNote: """
-            Sip
-            Starts with a punchy pistachio flavor right off the bat. It settles into a coffee-forward aftertaste that lingers. The drink is creamy and uses quality dairy, which gives it the mouth-feel I enjoy.
-
-            Cafe
-            This was a to-go order during a work call. Nook felt quiet and welcoming, the barista was kind, and the drink was ready quickly.
-            """,
+            sharedRawNote: nil,
+            sharedRawNoteSections: [
+                SipJournalNoteSection(title: "Sip", text: "Starts with a punchy pistachio flavor right off the bat. It settles into a coffee-forward aftertaste that lingers. The drink is creamy and uses quality dairy, which gives it the mouth-feel I enjoy."),
+                SipJournalNoteSection(title: "Cafe", text: "This was a to-go order during a work call. Nook felt quiet and welcoming, the barista was kind, and the drink was ready quickly.")
+            ],
             journalVisibility: "Friends",
-            privateNote: "Order it with an extra shot next time.",
+            privateNote: nil,
             recipe: nil,
             taggedAccounts: [
                 SipDetailTaggedAccount(
@@ -3522,10 +3284,13 @@ extension SipDetailPresentation {
             ],
             isLiked: false,
             likeCount: 12,
-            isCafeSaved: true,
+            reactionState: friend ? VisitReactionState(
+                viewerReaction: nil, likeCount: 9, loveCount: 1, laughCount: 0, yummyCount: 2
+            ) : nil,
+            isCafeSaved: !friend,
             replyingToUsername: nil,
             sharePayload: SipShareCardPayload(
-                authorName: "Joe",
+                authorName: friend ? "Maya Rivera" : "Joe",
                 drinkName: "Iced Pistachio Latte",
                 cafeName: "Nook Tiny Cafe & Market",
                 rating: 4,
@@ -3537,7 +3302,9 @@ extension SipDetailPresentation {
         )
         return SipDetailPresentation(
             content: content,
-            capabilities: .owner(hasCafe: true, canComment: true, canRepeat: true)
+            capabilities: friend
+                ? .friend(hasCafe: true, canComment: true, canRecommend: true, canShareExternally: false)
+                : .owner(hasCafe: true, canComment: true, canRepeat: true)
         )
     }
 }
@@ -3546,7 +3313,6 @@ struct SipDetailPreviewHost: View {
     let presentation: SipDetailPresentation
     @State private var photoIndex = 0
     @State private var comment = ""
-    @State private var progress: CGFloat = 0
     @State private var photoViewerPresentation: SipDetailPhotoViewerPresentation?
     @FocusState private var commentFocus: Bool
 
@@ -3556,7 +3322,6 @@ struct SipDetailPreviewHost: View {
                 presentation: presentation,
                 selectedPhotoIndex: $photoIndex,
                 commentText: $comment,
-                toolbarProgress: $progress,
                 commentFocus: $commentFocus,
                 isWorking: false,
                 statusMessage: nil,
@@ -3582,18 +3347,16 @@ struct SipDetailPreviewHost: View {
                 onCommentMention: { _ in },
                 onRemoveOwnTag: {}
             )
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Image(systemName: "chevron.left")
+                MugshotToolbarAction(placement: .topBarLeading) {
+                    Image(systemName: "chevron.left").sipDetailToolbarIcon()
                 }
                 ToolbarItem(placement: .principal) {
-                    SipDetailToolbarTitle(
-                        drinkName: presentation.content.drinkName,
-                        progress: progress
-                    )
+                    SipDetailByline(model: presentation.content, onAuthorTap: nil)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Image(systemName: "ellipsis")
+                MugshotToolbarAction(placement: .topBarTrailing) {
+                    Image(systemName: "ellipsis").sipDetailToolbarIcon()
                 }
             }
             .toolbarBackground(Color.creamWhite, for: .navigationBar)
