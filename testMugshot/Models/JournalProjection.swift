@@ -1,21 +1,45 @@
 import Foundation
 
+/// Only read via the owner policy for Journal. Neither note is attached
+/// to the reusable summary passed to Feed, profiles or sharing.
+struct JournalReflectionFields: Decodable, Equatable {
+    let visitID: UUID
+    let userID: UUID
+    let contextScore: Double?
+    let sipNote: String?
+    let contextNote: String?
+
+    enum CodingKeys: String, CodingKey {
+        case visitID = "visit_id"
+        case userID = "user_id"
+        case contextScore = "context_score"
+        case sipNote = "sip_raw_note"
+        case contextNote = "context_raw_note"
+    }
+}
+
 struct JournalEntryProjection: Identifiable, Equatable {
     let summary: RemoteVisitSummary
     let privateNote: String?
     let isBookmarked: Bool
     let drinkAnalysis: JournalDrinkAnalysis?
+    private let reflection: JournalReflectionFields?
+    var cafeRating: Double? { context == .cafe ? reflection?.contextScore : nil }
 
     init(
         summary: RemoteVisitSummary,
         privateNote: String?,
         isBookmarked: Bool,
-        drinkAnalysis: JournalDrinkAnalysis? = nil
+        drinkAnalysis: JournalDrinkAnalysis? = nil,
+        reflection: JournalReflectionFields? = nil
     ) {
         self.summary = summary
         self.privateNote = privateNote
         self.isBookmarked = isBookmarked
         self.drinkAnalysis = drinkAnalysis
+        self.reflection = reflection.flatMap {
+            $0.visitID == summary.id && $0.userID == summary.visit.userId ? $0 : nil
+        }
     }
 
     var id: UUID { summary.id }
@@ -32,6 +56,8 @@ struct JournalEntryProjection: Identifiable, Equatable {
             summary.locationTitle,
             summary.visit.caption,
             privateNote ?? "",
+            reflection?.sipNote ?? "",
+            reflection?.contextNote ?? "",
             summary.visit.brewMethod ?? "",
             summary.visit.equipment ?? "",
             coffee?.displayName ?? "",

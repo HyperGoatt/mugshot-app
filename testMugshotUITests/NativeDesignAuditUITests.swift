@@ -1106,7 +1106,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         capture("feed-search", in: app)
         cancel.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 3))
-        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open sip")).firstMatch
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Flat white at ")).firstMatch
         for _ in 0..<5 where !open.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(open.isHittable)
         open.tap()
@@ -1138,16 +1138,10 @@ final class NativeDesignAuditUITests: XCTestCase {
         if large { args.append("--ui-testing-accessibility-xxxl") }
         let app = launch(args)
         app.buttons["mugshot.tab.feed"].tap()
-        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open sip")).firstMatch
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Flat white at ")).firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 8))
-        // On iPad a sliver above the dock can register as hittable
-        // while the center of Open sip still belongs to the Journal tab.
-        let dock = app.buttons["mugshot.tab.journal"]
-        for _ in 0..<6 where !open.isHittable || open.frame.maxY > dock.frame.minY {
-            app.swipeUp(velocity: .slow)
-        }
         XCTAssertTrue(open.isHittable)
-        XCTAssertLessThanOrEqual(open.frame.maxY, dock.frame.minY)
+        XCTAssertLessThanOrEqual(open.frame.midY, app.buttons["mugshot.tab.journal"].frame.minY)
         open.tap()
         editLocalSip(in: app)
         return app
@@ -1379,6 +1373,15 @@ final class NativeDesignAuditUITests: XCTestCase {
         capture("conversation-typing", in: app)
         screen.swipeDown()
         XCTAssertEqual(input.value as? String, "Save me a seat")
+        app.buttons["Minimize comment"].tap()
+        XCTAssertTrue(post.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Edit sip"].isHittable)
+        let reopen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comment,")).firstMatch
+        XCTAssertTrue(reopen.isHittable)
+        reopen.tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        XCTAssertEqual(input.value as? String, "Save me a seat")
+        XCTAssertTrue(post.isEnabled)
     }
 
     @MainActor
@@ -1411,7 +1414,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         capture("tab-isolation", in: app)
         XCTAssertFalse(app.staticTexts["mugshot.screen.title.feed"].exists)
         XCTAssertFalse(app.buttons["feed.scope.control"].firstMatch.exists)
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Honey oat cortado").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "journal.sip.00000000-0000-4000-8010-000000000201").count, 1)
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
         capture("tab-return", in: app)
@@ -1419,9 +1422,8 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["mugshot.screen.title.saved"].exists)
         // The first memory is Private. Your Mix omits it and shows the
         // Friends entry from the same Journal exactly once.
-        XCTAssertFalse(app.staticTexts["Honey oat cortado"].exists)
-        let entry = "feed.localVisitCard.00000000-0000-4000-8010-000000000204"
-        let open = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", entry, "Open sip"))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Honey oat cortado at ")).firstMatch.exists)
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Flat white at "))
         XCTAssertEqual(open.count, 1)
     }
 
@@ -1500,19 +1502,20 @@ final class NativeDesignAuditUITests: XCTestCase {
             app.buttons["mugshot.tab.journal"].tap()
             XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 4))
             let drink = name == "long-text" ? "Iced brown sugar and toasted sesame oat cortado" : "Honey oat cortado"
-            XCTAssertTrue(app.staticTexts[drink].firstMatch.waitForExistence(timeout: 4))
+            let card = app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"]
+            XCTAssertTrue(card.waitForExistence(timeout: 4))
+            XCTAssertTrue(card.label.contains(drink))
+            XCTAssertTrue(card.label.contains("Harborlight Coffee Roasters"))
+            XCTAssertGreaterThanOrEqual(card.frame.height, 84)
             if name == "photo" || name == "missing-file" {
-                let pager = app.collectionViews["Open \(drink) at Harborlight Coffee Roasters"]
-                XCTAssertTrue(pager.waitForExistence(timeout: 4))
                 let state = name == "photo" ? "Photo" : "Photo unavailable"
-                let media = pager.descendants(matching: .any).matching(NSPredicate(format: "label == %@", state))
-                XCTAssertTrue(media.firstMatch.waitForExistence(timeout: 4))
-                XCTAssertEqual(media.count, 1)
-                XCTAssertFalse(pager.images["Warning"].exists)
-                let bounds = media.firstMatch.frame
-                XCTAssertEqual(bounds.width, pager.frame.width, accuracy: 1)
-                XCTAssertEqual(bounds.height, pager.frame.height, accuracy: 1)
-                XCTAssertTrue(pager.frame.insetBy(dx: -1, dy: -1).contains(bounds))
+                let ready = NSPredicate(format: "label CONTAINS %@", state)
+                let loaded = XCTNSPredicateExpectation(predicate: ready, object: card)
+                XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 4), .completed)
+                XCTAssertFalse(card.label.contains("Warning"))
+                XCTAssertFalse(card.label.contains("No sip photo"))
+                XCTAssertEqual(card.frame.height, 84, accuracy: 2)
+                XCTAssertLessThanOrEqual(card.frame.maxX, app.frame.maxX)
             }
             capture("memory-" + name, in: app)
             app.terminate()
@@ -1556,7 +1559,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         app.buttons["mugshot.tab.journal"].tap()
         XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 5))
         capture("large-text-journal", in: app)
-        let open = app.buttons["Open sip"].firstMatch
+        let open = app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"]
         for _ in 0..<7 where !open.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(open.isHittable)
         capture("large-text-memory", in: app)
@@ -1601,7 +1604,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         XCTAssertTrue(app.buttons["mugshot.tab.journal"].isSelected)
-        XCTAssertTrue(app.staticTexts["Honey oat cortado"].isHittable)
+        XCTAssertTrue(app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"].isHittable)
         capture("landscape-journal", in: app)
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
@@ -1639,19 +1642,21 @@ final class NativeDesignAuditUITests: XCTestCase {
     }
 
     @MainActor
-    func testLongCaptionExpandsInPlace() {
+    func testLongCaptionOpensInFullFromCompactJournalRow() {
         let app = launch(["--saved-audit-scenario=populated", "--journal-long-text"])
         app.buttons["mugshot.tab.journal"].tap()
-        let more = app.buttons["feed.caption.more"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
-        let caption = more.label
-        XCTAssertTrue(caption.contains("outside again."))
-        XCTAssertGreaterThanOrEqual(more.frame.height, 44)
-        more.tap()
-        let expanded = app.staticTexts.matching(NSPredicate(format: "label == %@", caption)).firstMatch
-        XCTAssertTrue(expanded.waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["Back"].exists)
-        capture("expanded-note", in: app)
+        let card = app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertFalse(card.label.contains("outside again."))
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44)
+        card.tap()
+        let fullCaption = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label ENDSWITH %@", "We took the long way", "outside again."
+        )).firstMatch
+        XCTAssertTrue(fullCaption.waitForExistence(timeout: 4))
+        capture("journal-full-caption", in: app)
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
     }
 
     @MainActor

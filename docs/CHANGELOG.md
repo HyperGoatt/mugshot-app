@@ -1,8 +1,23 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
+
+## 2026-12-30 — Find a sip by photo, drink or day
+
+- Feed fits a portrait post, a two-line caption and its actions above the
+  floating tab bar at standard iPhone text sizes. The three audience filters
+  stay in place while the pictures scroll beneath the glass.
+- Journal separates the profile from compact Recent sips cards. See all
+  opens the photo calendar. Pick a day, switch to the dated list or search
+  for a word from a note.
+- Each card pairs the drink and cafe with their own recorded ratings. In
+  [post detail](CURRENT_PRODUCT_STATUS.md#feed-journal-and-sip-details--2026-12-30),
+  tap the journal to hide or reveal the notes. The Mugshot score has its
+  own receipt and a Mugsy stamp.
+- Made the recipe card row replacement and its test inputs explicit so
+  Xcode 26.2 can compile the existing shared-post reader and tests.
 
 ## 2026-12-27 — Check the full set of possible cafe branches
 

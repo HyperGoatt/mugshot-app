@@ -43,6 +43,25 @@ enum CommentMentionProfileRouteResolver {
     }
 }
 
+enum SipDetailPhotoSelection {
+    static func index(
+        photoURLs: [String],
+        previousURLs: [String]?,
+        previousIndex: Int,
+        initialPhotoCacheKey: String?
+    ) -> Int {
+        if let previousURLs {
+            if previousURLs.indices.contains(previousIndex),
+               let retained = photoURLs.firstIndex(of: previousURLs[previousIndex]) {
+                return retained
+            }
+            return max(0, min(previousIndex, photoURLs.count - 1))
+        }
+        guard let initialPhotoCacheKey else { return 0 }
+        return photoURLs.firstIndex { MugshotPostMediaSource.remote($0).cacheKey == initialPhotoCacheKey } ?? 0
+    }
+}
+
 struct RemoteVisitDetailView: View {
     let visitId: UUID
     let initialSummary: RemoteVisitSummary
@@ -56,6 +75,7 @@ struct RemoteVisitDetailView: View {
     let onSocialStateChanged: ((RemoteVisitSocialState) -> Void)?
     let onCafeRequested: ((Cafe) -> Void)?
     let initialPhotoCacheKey: String?
+    let opensComments: Bool
 
     init(
         visitId: UUID,
@@ -64,6 +84,7 @@ struct RemoteVisitDetailView: View {
         dataManager: DataManager,
         justPosted: Bool = false,
         initialPhotoCacheKey: String? = nil,
+        opensComments: Bool = false,
         onRepeat: ((RemoteVisitDetail) -> Void)? = nil,
         onComposeDraft: ((SipDraft) -> Void)? = nil,
         presentationMode: SipDetailPresentationMode = .pushed,
@@ -77,6 +98,7 @@ struct RemoteVisitDetailView: View {
         self.dataManager = dataManager
         self.justPosted = justPosted
         self.initialPhotoCacheKey = initialPhotoCacheKey
+        self.opensComments = opensComments
         self.onRepeat = onRepeat
         self.onComposeDraft = onComposeDraft
         self.presentationMode = presentationMode
@@ -118,8 +140,8 @@ struct RemoteVisitDetailView: View {
     @State private var showDeleteConfirmation = false
     @State private var reactions: [SipReactionRecord] = []
     @State private var showsReactionPeople = false
+    @State private var reactionPreview: [ReactionPeoplePage.Person] = []
     @State private var isShowingRecommendation = false
-    @State private var toolbarProgress: CGFloat = 0
     @State private var showMoreActions = false
     @State private var recipeAdaptationRequest: SipDetailRecipeModel?
     @State private var selectedTaggedProfile: PeopleProfileRoute?
@@ -171,10 +193,9 @@ struct RemoteVisitDetailView: View {
                     presentation: sharedPresentation(for: detail),
                     selectedPhotoIndex: $selectedPhotoIndex,
                     commentText: $commentText,
-                    toolbarProgress: $toolbarProgress,
                     commentFocus: $isCommentFocused,
                     isWorking: isSavingSocialAction || isDeletingVisit,
-                    statusMessage: socialError ?? socialStatus,
+                    statusMessage: socialError ?? socialStatus ?? VisitVisibility.warning(for: detail.summary.visit.visibility),
                     mentionSuggestions: mentionSuggestions.map {
                         SipDetailMentionSuggestion(
                             id: $0.id,
@@ -202,7 +223,10 @@ struct RemoteVisitDetailView: View {
                             locationName: detail.summary.locationTitle
                         )
                     },
-                    onReactionPeople: { showsReactionPeople = true },
+                    onReactionPeople: {
+                        guard !requestAuthenticationIfNeeded(for: .like) else { return }
+                        showsReactionPeople = true
+                    },
                     onAuthorTap: openAuthorProfile,
                     onCommentAuthor: { authorID in
                         if let comment = detail.comments.first(where: { $0.comment.userId == authorID }) {
@@ -213,7 +237,9 @@ struct RemoteVisitDetailView: View {
                     onRecipeAction: performRecipeAction,
                     onTaggedAccount: openTaggedProfile,
                     onCommentMention: openCommentMentionProfile,
-                    onRemoveOwnTag: { Task { await removeOwnTag() } }
+                    onRemoveOwnTag: { Task { await removeOwnTag() } },
+                    opensComments: opensComments,
+                    reactionPeople: reactionPreview
                 )
             } else if isLoading {
                 SipDetailLoadingView()
@@ -234,6 +260,7 @@ struct RemoteVisitDetailView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
         .mugshotBottomNavHidden()
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { detailToolbar }
         .toolbarBackground(Color.creamWhite, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -247,6 +274,8 @@ struct RemoteVisitDetailView: View {
         }
         .onChange(of: currentUserId) { _, _ in
             detail = nil
+            reactionPreview = []
+            showsReactionPeople = false
             socialError = nil
             isSavingSocialAction = false
             dismiss()
@@ -515,37 +544,24 @@ struct RemoteVisitDetailView: View {
         MugshotToolbarAction(placement: .topBarLeading) {
             Button { dismiss() } label: {
                 Image(systemName: presentationMode.dismissIcon)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 18, weight: .semibold))
+                    .sipDetailToolbarIcon()
             }
             .accessibilityLabel(presentationMode.dismissLabel)
         }
 
         ToolbarItem(placement: .principal) {
-            SipDetailToolbarTitle(
-                drinkName: displayedSummary.visit.drinkDisplayName,
-                progress: toolbarProgress
-            )
+            if let detail {
+                SipDetailByline(model: sharedPresentation(for: detail).content, onAuthorTap: openAuthorProfile)
+            }
         }
 
         MugshotToolbarAction(placement: .topBarTrailing) {
             if let detail {
-                Menu {
+                SipDetailMenu(presentation: sharedPresentation(for: detail), onAction: perform) {
                     profileHideAction
-                    ForEach(sharedPresentation(for: detail).capabilities.menuActions) { action in
-                        Button(role: action == .delete ? .destructive : nil) {
-                            perform(action)
-                        } label: {
-                            Label(action.title, systemImage: action.systemImage)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .bold))
-                        .frame(width: 44, height: 44)
                 }
                 .disabled(isDeletingVisit)
-                .menuStyle(.button)
-                .accessibilityLabel("Sip actions")
             }
         }
     }
@@ -1224,7 +1240,7 @@ struct RemoteVisitDetailView: View {
         if detail.summary.visit.recipeVersionID != nil && isOwnVisit(detail) {
             return true
         }
-        return detail.summary.visit.visibility != VisitVisibility.private.rawValue
+        return VisitVisibility.supabaseValue(detail.summary.visit.visibility) != .private
     }
 
     private var reactionShelf: some View {
@@ -1562,33 +1578,33 @@ struct RemoteVisitDetailView: View {
 
     private func loadDetail() async {
         isLoading = true
+        defer { isLoading = false }
         loadError = nil
 
         do {
             let client = try SupabaseClientProvider.shared.client()
             let service = VisitService(client: client)
-            detail = try await service.fetchVisitDetail(
+            let loaded = try await service.fetchVisitDetail(
                 visitId: visitId,
                 currentUserId: currentUserId
             )
+            guard !Task.isCancelled, loaded.id == visitId else { return }
+            // Publish the correct page with the detail, before waiting for social data.
+            selectedPhotoIndex = SipDetailPhotoSelection.index(
+                photoURLs: loaded.photoURLs,
+                previousURLs: detail?.photoURLs,
+                previousIndex: selectedPhotoIndex,
+                initialPhotoCacheKey: initialPhotoCacheKey
+            )
+            detail = loaded
             if phase4LightweightFriends {
                 reactions = (try? await SocialDiscoveryService(client: client).reactions(for: visitId)) ?? []
             }
             await refreshReactionCounts()
-            if let initialPhotoCacheKey,
-               let loadedDetail = detail,
-               let index = loadedDetail.photoURLs.firstIndex(where: {
-                   MugshotPostMediaSource.remote($0).cacheKey == initialPhotoCacheKey
-               }) {
-                selectedPhotoIndex = index
-            } else {
-                selectedPhotoIndex = 0
-            }
-            isLoading = false
         } catch {
+            guard !Task.isCancelled else { return }
             detail = nil
             loadError = MugshotUserFacingError.message(for: error, context: .loading)
-            isLoading = false
         }
     }
 
@@ -1619,8 +1635,9 @@ struct RemoteVisitDetailView: View {
     @MainActor
     private func refreshReactionCounts() async {
         guard currentUserId != nil,
-              let page = try? await ReactionPeopleService().page(visitID: visitId, limit: 1),
-              let detail else { return }
+              let page = try? await ReactionPeopleService().page(visitID: visitId, limit: 3),
+              let detail, detail.id == visitId, !Task.isCancelled else { return }
+        reactionPreview = Array(page.people.prefix(3))
         applySocialState(RemoteVisitSocialState(likeCount: page.counts.totalCount,
             commentCount: detail.commentCount, currentUserHasLiked: page.counts.viewerReaction != nil,
             reactionState: page.counts))
@@ -1628,11 +1645,8 @@ struct RemoteVisitDetailView: View {
 
     @MainActor
     private func setPostReaction(_ reaction: PostReactionKind?) async {
-        guard let currentUserId,
-              let detail else {
-            return
-        }
-        guard !isSavingSocialAction, !requestAuthenticationIfNeeded(for: .like) else { return }
+        guard !requestAuthenticationIfNeeded(for: .like),
+              let currentUserId, let detail, !isSavingSocialAction else { return }
 
         let previousDetail = detail
         let optimisticReactionState = detail.summary.socialState.reactionState
@@ -3121,12 +3135,11 @@ enum SipShareButtonLayout: Equatable {
 struct SipShareButton: View {
     let payload: SipShareCardPayload
     var layout: SipShareButtonLayout = .pill
-    @State private var presentation: MugshotDetailSharePresentation?
     @State private var isPreparing = false
 
     var body: some View {
         Button {
-            Task { await prepareShare() }
+            isPreparing = true
         } label: {
             if layout == .dock {
                 SipDetailDockLabel(
@@ -3147,27 +3160,43 @@ struct SipShareButton: View {
         .buttonStyle(.plain)
         .disabled(isPreparing)
         .accessibilityLabel("Share sip")
-        .sheet(item: $presentation) { presentation in
-            MugshotShareHubView(
-                summary: presentation.summary,
-                isOpeningMugshot: false,
-                statusMessage: nil,
-                onViewMugshot: {},
-                onViewPassport: {},
-                onFinish: { self.presentation = nil },
-                onStartAnother: nil,
-                isPostPublish: false
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
+        .modifier(SipSharePresenter(payload: payload, isPreparing: $isPreparing))
+    }
+}
+
+// Anchor the share sheet to a persistent view, outside the transient native menu.
+struct SipSharePresenter: ViewModifier {
+    let payload: SipShareCardPayload
+    @Binding var isPreparing: Bool
+    @State private var presentation: MugshotDetailSharePresentation?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: isPreparing) {
+                guard isPreparing else { return }
+                await prepareShare()
+            }
+            .sheet(item: $presentation) { presentation in
+                MugshotShareHubView(
+                    summary: presentation.summary,
+                    isOpeningMugshot: false,
+                    statusMessage: nil,
+                    onViewMugshot: {},
+                    onViewPassport: {},
+                    onFinish: { self.presentation = nil },
+                    onStartAnother: nil,
+                    isPostPublish: false
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
     }
 
     @MainActor
     private func prepareShare() async {
-        isPreparing = true
         defer { isPreparing = false }
         let photo = await sharePhoto()
+        guard !Task.isCancelled else { return }
         let photos = photo.map { [$0] } ?? []
         presentation = MugshotDetailSharePresentation(
             summary: LogASipV3PassportSummary(
@@ -3279,13 +3308,12 @@ enum SipDetailFormat {
 
 extension VisitVisibility {
     static func supabaseValue(_ value: String) -> VisitVisibility {
-        switch value.lowercased() {
-        case "private":
-            return .private
-        case "friends":
-            return .friends
-        default:
-            return .everyone
-        }
+        VisitVisibility(v3DatabaseValue: value) ?? .private
+    }
+
+    static func warning(for value: String) -> String? {
+        VisitVisibility(v3DatabaseValue: value) == nil
+            ? "We couldn’t verify this sip’s audience. Check it before sharing."
+            : nil
     }
 }

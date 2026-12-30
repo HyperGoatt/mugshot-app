@@ -111,7 +111,6 @@ private struct FeedRefreshPreviewDetail: View {
     let route: FeedPostRoute
     @State private var photoIndex = 0
     @State private var comment = ""
-    @State private var toolbarProgress: CGFloat = 0
     @FocusState private var commentFocus: Bool
 
     private var presentation: SipDetailPresentation {
@@ -123,7 +122,6 @@ private struct FeedRefreshPreviewDetail: View {
             presentation: presentation,
             selectedPhotoIndex: $photoIndex,
             commentText: $comment,
-            toolbarProgress: $toolbarProgress,
             commentFocus: $commentFocus,
             isWorking: false,
             statusMessage: nil,

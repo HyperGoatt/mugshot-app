@@ -43,6 +43,22 @@ final class V3VisitReflectionService {
         return try row.reflection
     }
 
+    /// Keep the same caller-bound visibility check as detail. PostgREST
+    /// projects only these two columns, even for the author of the sip.
+    func fetchVisibleCafeRating(visitID: UUID) async throws -> Double? {
+        struct Rating: Decodable {
+            let visit_id: UUID
+            let context_score: Double?
+        }
+        let rows: [Rating] = try await client
+            .rpc("get_visit_v3_reflection_v1", params: V3VisitReflectionFetchParameters(visitID: visitID))
+            .select("visit_id,context_score")
+            .execute()
+            .value
+        guard let row = rows.first, row.visit_id == visitID else { return nil }
+        return row.context_score
+    }
+
     /// Returns `nil` when the visit or its reflection is not visible. The RPC
     /// independently nulls raw notes when their narrower audience excludes the
     /// caller, even when the rest of the Mugshot is visible.

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-14
+last_verified: 2026-12-30
 ---
 
 # Post reaction contract
@@ -69,8 +69,10 @@ contains both fields; limits clamp to 1–50. Counts cover all authorized people
 regardless of the selected filter. Blocked/restricted users are excluded using
 the existing user visibility predicate. Historical Likes remain Likes.
 
-The full-post summary sits inside the action row immediately before Save and
-opens All/nonzero-type filters. Yummy uses `cup.and.saucer.fill` consistently
+Feed shows up to three authorized profile previews. In detail, viewers
+open the people list from the reaction summary in the floating action
+bar. On their own shared post, authors open it by the comments. The
+people list offers All and the reaction types with a nonzero count. Yummy uses `cup.and.saucer.fill` consistently
 in the picker, active control, totals and people sheet. Profile navigation
 retains the sheet and selected filter. Existing writes remain optimistic, restore
 prior state on failure, and refresh authorized counts after success. Migration

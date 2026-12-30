@@ -133,6 +133,34 @@ struct SipDetailPresentationTests {
         )
     }
 
+    @Test func photoSelectionUsesFeedPageOnceThenRetainsTheVisiblePhoto() {
+        let paths = ["cover", "drink", "table"]
+        let key = MugshotPostMediaSource.remote("drink").cacheKey
+        #expect(SipDetailPhotoSelection.index(
+            photoURLs: paths, previousURLs: nil, previousIndex: 0, initialPhotoCacheKey: key
+        ) == 1)
+        #expect(SipDetailPhotoSelection.index(
+            photoURLs: paths, previousURLs: paths, previousIndex: 2, initialPhotoCacheKey: key
+        ) == 2)
+        #expect(SipDetailPhotoSelection.index(
+            photoURLs: ["table", "drink"], previousURLs: paths, previousIndex: 2, initialPhotoCacheKey: key
+        ) == 0)
+        #expect(SipDetailPhotoSelection.index(
+            photoURLs: [], previousURLs: paths, previousIndex: 2, initialPhotoCacheKey: key
+        ) == 0)
+    }
+
+    @Test func unrecognizedPostAudienceDefaultsToPrivateAndWarns() {
+        for audience in ["", "unrecognized"] {
+            #expect(VisitVisibility.supabaseValue(audience) == .private)
+            #expect(VisitVisibility.warning(for: audience) != nil)
+        }
+        for value in VisitVisibility.allCases {
+            #expect(VisitVisibility.supabaseValue(value.rawValue) == value)
+            #expect(VisitVisibility.warning(for: value.rawValue) == nil)
+        }
+    }
+
     @Test func guestSocialActionsRequireAuthenticationBeforeInteraction() {
         let protectedActions: [SipDetailAction] = [
             .like, .comment, .saveCafe, .recommend, .report, .block
@@ -160,7 +188,7 @@ struct SipDetailPresentationTests {
         )
     }
 
-    @Test func friendHierarchyKeepsFourPrimaryActionsReachable() {
+    @Test func friendDockKeepsConversationAndSaveWhileSharingMovesToMenu() {
         let capabilities = SipDetailCapabilities.friend(
             hasCafe: true,
             canComment: true,
@@ -169,9 +197,8 @@ struct SipDetailPresentationTests {
         )
 
         #expect(capabilities.isOwner == false)
-        #expect(capabilities.dockActions == [.like, .comment, .saveCafe, .recommend])
-        #expect(capabilities.dockActions.count == 4)
-        #expect(capabilities.menuActions == [.share, .report, .block])
+        #expect(capabilities.dockActions == [.like, .comment, .saveCafe])
+        #expect(capabilities.menuActions == [.recommend, .share, .report, .block])
     }
 
     @Test func friendsOnlyViewerCannotExportSomeoneElsesPost() {
@@ -184,7 +211,7 @@ struct SipDetailPresentationTests {
 
         #expect(!capabilities.dockActions.contains(.share))
         #expect(!capabilities.menuActions.contains(.share))
-        #expect(capabilities.dockActions == [.like, .comment, .more])
+        #expect(capabilities.dockActions == [.like, .comment])
     }
 
     @Test func ownerHierarchyKeepsDestructiveActionLast() {
@@ -195,10 +222,14 @@ struct SipDetailPresentationTests {
         )
 
         #expect(capabilities.isOwner)
-        #expect(capabilities.dockActions == [.comment, .saveCafe, .share, .more])
-        #expect(capabilities.menuActions == [.edit, .correctDrink, .repeatSip, .delete])
+        #expect(capabilities.dockActions == [.comment, .saveCafe, .edit])
+        #expect(capabilities.menuActions == [.share, .edit, .correctDrink, .repeatSip, .delete])
         #expect(capabilities.menuActions.last == .delete)
-        #expect(capabilities.dockActions.count <= 4)
+
+        let personal = SipDetailCapabilities.owner(hasCafe: false, canComment: false, canRepeat: true)
+        #expect(personal.dockActions == [.repeatSip, .edit])
+        let local = SipDetailCapabilities.owner(hasCafe: true, canComment: false, canRepeat: false)
+        #expect(local.dockActions == [.saveCafe, .edit])
     }
 
     @Test func saveCafeCopyIsExplicitAndAscii() {
@@ -219,6 +250,8 @@ struct SipDetailPresentationTests {
             ratings: [SipDetailRatingItem(name: "Taste", score: 4.2)]
         )
 
+        #expect(model.journalSections(isOwner: true).first?.text == "Dial the grind finer next time.")
+        #expect(model.journalSections(isOwner: false).isEmpty)
         #expect(model.visibleSections(capabilities: owner) == [
             .actions,
             .taste,
@@ -407,6 +440,34 @@ struct SipDetailPresentationTests {
         )
         #expect(privatePresentation.content.journalVisibility == "Private")
         #expect(privatePresentation.content.journalNoteTitle == "Journal note · Only you")
+        #expect(privatePresentation.content.sharedRawNoteSections.count == 2)
+        #expect(privatePresentation.content.journalSections(isOwner: true).count == 2)
+        #expect(privatePresentation.content.journalSections(isOwner: false).isEmpty)
+        #expect(privatePresentation.content.journalHeading(isOwner: true) == "Your journal")
+
+        // A stale owner payload must not expose either part to another account.
+        for viewer in [UUID(), nil] as [UUID?] {
+            let other = SipDetailPresentationAdapter.remote(
+                detail: RemoteVisitDetail(
+                    summary: detail.summary,
+                    photos: [],
+                    comments: [],
+                    likeCount: 0,
+                    currentUserHasLiked: false,
+                    v3Reflection: privateReflection
+                ),
+                currentUserID: viewer,
+                reactions: [],
+                isCafeSaved: false,
+                canRecommend: false,
+                canRepeat: false,
+                replyingToUsername: nil
+            )
+            #expect(other.content.sharedRawNoteSections.isEmpty)
+            #expect(other.content.sharedRawNote == nil)
+            #expect(other.content.contextScore == 3.5)
+            #expect(other.content.caption == "Worth lingering over.")
+        }
     }
 
     @Test func authoredSipWordsRemainBodyTextInsideStructuredJournalSections() {

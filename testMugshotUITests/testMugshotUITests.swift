@@ -6,6 +6,13 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
+    private func journalCards(_ container: XCUIElement, containing text: String) -> XCUIElementQuery {
+        container.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'journal.sip.' AND label CONTAINS %@", text)
+        )
+    }
+
+    @MainActor
     func testPublishedRecoveryBannerIsTruthfulAndDismissible() throws {
         let app = XCUIApplication()
         app.launchArguments = [
@@ -57,23 +64,41 @@ final class testMugshotUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.scrollViews["sip.detail.screen"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Oops, missed the photo"].exists)
+        XCTAssertTrue(app.images["Oops, missed the photo"].exists)
+        let journal = app.buttons["sip.detail.journal.toggle"]
+        XCTAssertTrue(journal.waitForExistence(timeout: 3))
+        XCTAssertEqual(journal.label, "Your journal, Friends")
+        XCTAssertEqual(journal.value as? String, "Expanded")
+        let sip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Starts with a punchy")).firstMatch
+        let cafe = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "This was a to-go")).firstMatch
+        XCTAssertTrue(sip.exists)
+        XCTAssertTrue(cafe.exists)
+        tapAfterRevealing(sip, in: app)
+        XCTAssertTrue(cafe.waitForNonExistence(timeout: 2))
+        XCTAssertEqual(journal.value as? String, "Collapsed")
+        tapAfterRevealing(journal, in: app)
+        XCTAssertTrue(cafe.waitForExistence(timeout: 2))
+        XCTAssertEqual(journal.value as? String, "Expanded")
 
-        let scrollView = app.scrollViews["sip.detail.screen"]
-        scrollView.swipeUp()
-
+        // The receipt scrolls beneath the glass dock. A partly obscured
+        // button can report isHittable even when its center is behind Edit.
+        let dock = app.buttons["Edit sip"]
+        XCTAssertTrue(dock.isHittable)
         let taste = app.buttons["sip.detail.taste.toggle"]
         XCTAssertTrue(taste.waitForExistence(timeout: 3))
         XCTAssertEqual(taste.value as? String, "Collapsed")
-        taste.tap()
+        tapAfterRevealing(taste, in: app, above: dock)
         XCTAssertEqual(taste.value as? String, "Expanded")
         taste.tap()
 
-        scrollView.swipeDown()
-        let journal = app.buttons["sip.detail.journal.toggle"]
-        tapAfterRevealing(journal, in: app)
-        XCTAssertEqual(journal.value as? String, "Expanded")
-        XCTAssertTrue(app.staticTexts["Friends can read this note"].exists)
+        let sipRatings = app.buttons["sip.detail.rating.sip"]
+        let cafeRatings = app.buttons["sip.detail.rating.cafe"]
+        tapAfterRevealing(sipRatings, in: app, above: dock)
+        XCTAssertEqual(sipRatings.value as? String, "Expanded")
+        XCTAssertEqual(cafeRatings.value as? String, "Collapsed")
+        tapAfterRevealing(cafeRatings, in: app, above: dock)
+        XCTAssertEqual(cafeRatings.value as? String, "Expanded")
+        XCTAssertEqual(sipRatings.value as? String, "Expanded")
 
         XCTAssertFalse(app.buttons["sip.detail.visitContext.toggle"].exists)
         XCTAssertFalse(app.staticTexts["11 Cannon St"].exists)
@@ -193,22 +218,21 @@ final class testMugshotUITests: XCTestCase {
         let yourMix = app.buttons["Your Mix"].firstMatch
         XCTAssertTrue(yourMix.waitForExistence(timeout: 5))
         let startingFrame = yourMix.frame
-        XCTAssertGreaterThan(startingFrame.height, 0)
+        XCTAssertGreaterThanOrEqual(startingFrame.height, 44)
+        let firstCafe = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sacramento Midtown Coffee")).firstMatch
+        XCTAssertTrue(firstCafe.waitForExistence(timeout: 4))
+        XCTAssertTrue(firstCafe.isHittable)
 
         app.swipeUp()
         app.swipeUp()
-        XCTAssertTrue(yourMix.waitForNonExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["feed.scope.control"].firstMatch.exists)
+        XCTAssertTrue(yourMix.isHittable)
+        XCTAssertEqual(yourMix.frame.minY, startingFrame.minY, accuracy: 1)
+        XCTAssertFalse(firstCafe.isHittable)
         XCTAssertTrue(app.staticTexts["Feed"].exists)
 
         app.buttons["mugshot.tab.feed"].tap()
-        let returnedYourMix = app.buttons["Your Mix"].firstMatch
-        XCTAssertTrue(returnedYourMix.waitForExistence(timeout: 3))
-        XCTAssertLessThan(
-            abs(returnedYourMix.frame.minY - startingFrame.minY),
-            20,
-            "Scope started at \(startingFrame) and returned at \(returnedYourMix.frame)."
-        )
+        XCTAssertTrue(firstCafe.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertEqual(yourMix.frame.minY, startingFrame.minY, accuracy: 1)
     }
 
     @MainActor
@@ -430,8 +454,9 @@ final class testMugshotUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Feed"].waitForExistence(timeout: 5))
         app.buttons["Feed"].tap()
-        XCTAssertTrue(app.staticTexts[drinkName].waitForExistence(timeout: 3))
-        tapAfterRevealing(app.buttons["Open sip"].firstMatch, in: app)
+        let post = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open \(drinkName) at ")).firstMatch
+        XCTAssertTrue(post.waitForExistence(timeout: 3))
+        tapAfterRevealing(post, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 3))
         let cafeLink = v3Element("sip.detail.cafe", in: app)
         XCTAssertTrue(cafeLink.waitForExistence(timeout: 3))
@@ -445,12 +470,12 @@ final class testMugshotUITests: XCTestCase {
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["Journal"].waitForExistence(timeout: 3))
         app.buttons["Journal"].tap()
-        XCTAssertTrue(app.staticTexts[drinkName].waitForExistence(timeout: 3))
-        let journalCafe = app.descendants(matching: .any).matching(
-            identifier: "journal.cafe.00000000-0000-4000-8000-000000000002"
-        ).firstMatch
-        XCTAssertTrue(journalCafe.waitForExistence(timeout: 3))
-        journalCafe.tap()
+        let journalCard = journalCards(app, containing: drinkName).firstMatch
+        XCTAssertTrue(journalCard.waitForExistence(timeout: 3))
+        journalCard.press(forDuration: 0.8)
+        let openCafe = app.buttons["Open cafe"].firstMatch
+        XCTAssertTrue(openCafe.waitForExistence(timeout: 3))
+        openCafe.tap()
         XCTAssertTrue(app.buttons["Close cafe card"].waitForExistence(timeout: 3))
     }
 
@@ -510,12 +535,13 @@ final class testMugshotUITests: XCTestCase {
         app.buttons["mugshot.tab.journal"].tap()
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
         XCTAssertTrue(journal.waitForExistence(timeout: 5))
-        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
-        XCTAssertTrue(journal.staticTexts["Cafe memory: \(name)"].exists)
+        XCTAssertEqual(journalCards(journal, containing: name).count, 1)
+        XCTAssertFalse(journalCards(journal, containing: name).firstMatch.label.contains("Cafe memory:"))
         attachScreenshot(named: "photos-journal")
-        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        tapAfterRevealing(journalCards(journal, containing: name).firstMatch, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
         attachScreenshot(named: "photos-detail")
+        XCTAssertTrue(app.staticTexts["Cafe memory: \(name)"].firstMatch.waitForExistence(timeout: 4))
         XCTAssertTrue(v3Element("sip.detail.photo.0", in: app).waitForExistence(timeout: 4))
     }
 
@@ -584,13 +610,14 @@ final class testMugshotUITests: XCTestCase {
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
         XCTAssertTrue(journal.waitForExistence(timeout: 5))
         attachScreenshot(named: "elsewhere-journal")
-        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
-        XCTAssertTrue(journal.staticTexts[note].exists)
-        XCTAssertTrue(journal.staticTexts[place].exists)
+        XCTAssertEqual(journalCards(journal, containing: name).count, 1)
+        XCTAssertFalse(journalCards(journal, containing: name).firstMatch.label.contains(note))
+        XCTAssertTrue(journalCards(journal, containing: name).firstMatch.label.contains(place))
         XCTAssertFalse(journal.buttons[place].exists)
-        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        tapAfterRevealing(journalCards(journal, containing: name).firstMatch, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5))
         attachScreenshot(named: "elsewhere-detail")
+        XCTAssertTrue(app.staticTexts[note].firstMatch.waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts[place].exists)
         XCTAssertFalse(app.buttons["sip.detail.cafe"].exists)
     }
@@ -774,12 +801,16 @@ final class testMugshotUITests: XCTestCase {
         tree.name = "journey-journal-tree"
         tree.lifetime = .keepAlways
         add(tree)
-        XCTAssertEqual(journal.staticTexts.matching(identifier: name).count, 1)
-        XCTAssertTrue(journal.staticTexts[note].exists)
-        XCTAssertTrue(journal.otherElements["Mugshot score 3.0 out of 5"].exists)
-        tapAfterRevealing(journal.buttons["Open sip"].firstMatch, in: app)
+        XCTAssertEqual(journalCards(journal, containing: name).count, 1)
+        XCTAssertFalse(journalCards(journal, containing: name).firstMatch.label.contains(note))
+        let card = journalCards(journal, containing: name).firstMatch
+        XCTAssertTrue(card.label.contains("Sip score 3.0 out of 5"))
+        XCTAssertTrue(card.label.contains("Cafe score 3.0 out of 5"))
+        XCTAssertFalse(card.label.contains("Mugshot score"))
+        tapAfterRevealing(journalCards(journal, containing: name).firstMatch, in: app)
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 4))
         attachScreenshot(named: "opened")
+        XCTAssertTrue(app.staticTexts[note].firstMatch.waitForExistence(timeout: 4))
     }
 
     @MainActor
@@ -802,8 +833,8 @@ final class testMugshotUITests: XCTestCase {
         app.buttons["mugshot.tab.journal"].tap()
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
         XCTAssertTrue(journal.waitForExistence(timeout: 5))
-        XCTAssertEqual(journal.staticTexts.matching(identifier: first).count, 1)
-        XCTAssertEqual(journal.staticTexts.matching(identifier: second).count, 1)
+        XCTAssertEqual(journalCards(journal, containing: first).count, 1)
+        XCTAssertEqual(journalCards(journal, containing: second).count, 1)
         attachScreenshot(named: "two-sips")
     }
 
@@ -830,10 +861,9 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         attachScreenshot(named: "one-confirmed-sip")
         // Both the unfinished handoff and the confirmed row carry the
-        // drink name. Only a confirmed row has the cafe destination.
-        let destination = "journal.cafe.00000000-0000-4000-8000-000000000002"
+        // drink name. Only a confirmed row has a journal.sip identifier.
         XCTAssertTrue(history.buttons["Discard \(firstDrink)"].exists)
-        XCTAssertEqual(history.buttons.matching(identifier: destination).count, 1)
+        XCTAssertEqual(journalCards(history, containing: "Mugshot Test Cafe").count, 1)
         let indicator = history.buttons.matching(
             NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", firstDrink, "Also in Journal")
         )
@@ -856,8 +886,8 @@ final class testMugshotUITests: XCTestCase {
         attachScreenshot(named: "resaved-single-sip")
         XCTAssertFalse(history.buttons["Discard \(firstDrink)"].exists)
         XCTAssertEqual(indicator.count, 0)
-        XCTAssertEqual(history.staticTexts.matching(identifier: firstDrink).count, 1)
-        XCTAssertEqual(history.buttons.matching(identifier: destination).count, 1)
+        XCTAssertEqual(journalCards(history, containing: firstDrink).count, 1)
+        XCTAssertEqual(journalCards(history, containing: "Mugshot Test Cafe").count, 1)
         app.buttons["mugshot.tab.add"].tap()
         XCTAssertTrue(v3Element("logASipV3.drinkName", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(resume.exists)
@@ -889,10 +919,9 @@ final class testMugshotUITests: XCTestCase {
         app.buttons["mugshot.tab.journal"].tap()
         let journal = app.scrollViews.containing(.staticText, identifier: "Recent sips").firstMatch
         XCTAssertTrue(journal.waitForExistence(timeout: 5))
-        XCTAssertEqual(journal.staticTexts.matching(identifier: firstDrink).count, 1)
-        XCTAssertEqual(journal.staticTexts.matching(identifier: secondDrink).count, 1)
-        let cafe = "journal.cafe.00000000-0000-4000-8000-000000000002"
-        XCTAssertEqual(journal.buttons.matching(identifier: cafe).count, 2)
+        XCTAssertEqual(journalCards(journal, containing: firstDrink).count, 1)
+        XCTAssertEqual(journalCards(journal, containing: secondDrink).count, 1)
+        XCTAssertEqual(journalCards(journal, containing: "Mugshot Test Cafe").count, 2)
         attachScreenshot(named: "two-sips-after-relaunch")
     }
 
@@ -1362,8 +1391,10 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
-    private func tapAfterRevealing(_ element: XCUIElement, in app: XCUIApplication, maximumSwipes: Int = 8) {
-        let pinnedAction = v3Element("logASipV3.primaryAction", in: app)
+    private func tapAfterRevealing(
+        _ element: XCUIElement, in app: XCUIApplication, maximumSwipes: Int = 8, above dock: XCUIElement? = nil
+    ) {
+        let pinnedAction = dock ?? v3Element("logASipV3.primaryAction", in: app)
         var swipes = 0
         while swipes < maximumSwipes {
             guard element.exists else {

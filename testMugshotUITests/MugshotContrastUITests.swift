@@ -204,32 +204,20 @@ final class MugshotContrastUITests: XCTestCase {
         let journal = app.buttons["mugshot.tab.journal"]
         XCTAssertTrue(journal.waitForExistence(timeout: 8))
         journal.tap()
-        XCTAssertTrue(app.staticTexts["Honey oat cortado"].firstMatch.waitForExistence(timeout: 6))
-        XCTAssertTrue(journal.isSelected)
-        let place = app.buttons["journal.cafe.00000000-0000-4000-8010-000000000101"]
+        let card = app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"]
         let placeName = "Harborlight Coffee Roasters"
-        XCTAssertEqual(place.label, placeName)
-        XCTAssertEqual(place.value as? String, "San Francisco, CA")
-        let image = app.buttons["No sip photo"].firstMatch
-        XCTAssertTrue(image.isHittable)
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cozy Coffee Ritual")).firstMatch.exists)
-        // Check the first memory's accessibility tree. Include the audience,
-        // missing image and caption before the social actions. The cafe's
-        // text child can repeat the title of its parent button.
-        let order = [
-            "Audience, Private", "Mugshot score 4.8 out of 5", "No sip photo",
-            "Honey oat cortado", placeName, "Bright, balanced, and worth the walk.",
-            "Like, 0 likes", "Comment, 0 comments", "Open sip"
-        ]
-        // A flat descendants query lists all card footers before nested
-        // content. Follow each group in the first card's own tree instead.
-        func orderedLabels(_ node: XCUIElementSnapshot) -> [String] {
-            if order.contains(node.label) { return [node.label] }
-            return node.children.flatMap { orderedLabels($0) }
-        }
-        let card = app.otherElements["feed.localVisitCard.00000000-0000-4000-8010-000000000201"]
-        XCTAssertEqual(orderedLabels(try card.snapshot()), order)
-        image.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        XCTAssertTrue(journal.isSelected)
+        XCTAssertTrue(card.isHittable)
+        XCTAssertEqual(app.buttons.matching(identifier: card.identifier).count, 1)
+        XCTAssertTrue(card.label.contains("No sip photo"))
+        XCTAssertTrue(card.label.contains("Honey oat cortado"))
+        XCTAssertTrue(card.label.contains(placeName))
+        XCTAssertTrue(card.label.contains("Sip score 4.8 out of 5"))
+        XCTAssertFalse(card.label.contains("Mugshot score"))
+        XCTAssertFalse(card.label.contains("Cafe score"), "Do not invent a cafe rating from an average.")
+        XCTAssertFalse(card.label.contains("Bright, balanced, and worth the walk."))
+        card.tap()
         XCTAssertTrue(app.descendants(matching: .any)["sip.detail.screen"].firstMatch.waitForExistence(timeout: 6))
         let detailPlace = app.buttons["sip.detail.cafe"].firstMatch
         XCTAssertEqual(detailPlace.label, placeName)
@@ -268,13 +256,16 @@ final class MugshotContrastUITests: XCTestCase {
         XCTAssertLessThanOrEqual(app.scrollViews["saved.cafeLibrary.scroll"].frame.maxY, dock.frame.minY)
         try check("saved", in: app, scroll: app.scrollViews["saved.cafeLibrary.scroll"])
         app.buttons["mugshot.tab.journal"].tap()
-        XCTAssertTrue(app.staticTexts["Honey oat cortado"].firstMatch.waitForExistence(timeout: 6))
+        let first = app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"]
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
         let journal = app.scrollViews.containing(.staticText, identifier: "mugshot.screen.title.journal").firstMatch
-        XCTAssertLessThanOrEqual(journal.frame.maxY, dock.frame.minY)
+        XCTAssertGreaterThan(journal.frame.maxY, dock.frame.minY)
+        XCTAssertLessThanOrEqual(first.frame.maxY, dock.frame.minY)
         try check("journal", in: app, scroll: journal)
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 6))
-        XCTAssertLessThanOrEqual(app.scrollViews["feed.refresh.scroll"].frame.maxY, dock.frame.minY)
+        XCTAssertGreaterThanOrEqual(app.scrollViews["feed.refresh.scroll"].frame.maxY, dock.frame.maxY)
+        XCTAssertTrue(dock.isHittable)
         try check("feed", in: app, scroll: app.scrollViews["feed.refresh.scroll"])
         app.buttons["mugshot.tab.add"].tap()
         XCTAssertTrue(app.buttons["logASipV3.photoFallback.missed"].waitForExistence(timeout: 5))

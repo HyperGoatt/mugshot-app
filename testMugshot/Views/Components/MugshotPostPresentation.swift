@@ -176,214 +176,6 @@ struct MugshotPostMediaImage: View {
     }
 }
 
-struct MugshotPostAuthor: View {
-    let name: String
-    let handle: String
-    let avatar: String?
-    let timestamp: String
-    var badge: String?
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .center, spacing: 10) {
-                if !textSize.isAccessibilitySize {
-                    MugshotAvatar(name: name, size: 38, imageURL: avatar)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.espressoBrown)
-                    Text("\(handle) · \(timestamp)")
-                        .font(.footnote)
-                        .foregroundStyle(Color.roastBrown)
-                    if let badge, textSize.isAccessibilitySize {
-                        badgeLabel(badge)
-                    }
-                }
-                if let badge, !textSize.isAccessibilitySize {
-                    Spacer(minLength: 0)
-                    badgeLabel(badge).fixedSize()
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func badgeLabel(_ badge: String) -> some View {
-        Text(badge)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.mugshotSageText)
-    }
-}
-
-/// The cover controls the crop. Type and controls have their own space, so
-/// they remain readable regardless of a photo’s contrast or aspect ratio.
-struct MugshotAdaptivePostMedia<Content: View>: View {
-    let cover: MugshotPostMediaSource
-    let drinkName: String
-    let locationName: String
-    let locationDetail: String?
-    let score: Double
-    var onLocationTap: (() -> Void)?
-    var locationAccessibilityIdentifier: String?
-    var onMediaTap: (() -> Void)?
-    @ViewBuilder let content: () -> Content
-
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var measurement: (key: String, ratio: CGFloat)?
-
-    var body: some View {
-        Group {
-            if case .placeholder(let missed, _) = cover {
-                let layout = textSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-                layout {
-                    artwork {
-                        MugshotPostMediaImage(source: cover)
-                            .frame(width: 96, height: 112)
-                    }
-                    .accessibilityHidden(onMediaTap == nil)
-                    VStack(alignment: .leading, spacing: 6) {
-                        identity
-                        Text(missed ? "Oops, missed the photo" : "No sip photo")
-                            .font(.footnote)
-                            .foregroundStyle(Color.roastBrown)
-                    }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    identity
-                    artwork {
-                        Rectangle().fill(Color.sandBeige)
-                            .aspectRatio(aspectRatio, contentMode: .fit)
-                            .overlay {
-                                content()
-                                    .environment(\.mugshotImageSizeReporter, reportImageSize)
-                            }
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private func artwork<Media: View>(@ViewBuilder _ media: () -> Media) -> some View {
-        let surface = media()
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous))
-            .contentShape(Rectangle())
-        if let onMediaTap {
-            surface
-                .onTapGesture(perform: onMediaTap)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Open \(drinkName) at \(displayLocationName)")
-                .accessibilityHint("Opens post details")
-                .accessibilityAction { onMediaTap() }
-        } else {
-            surface
-        }
-    }
-
-    private var identity: some View {
-        let layout = textSize >= .xxLarge
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        return layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(drinkName)
-                    .font(.system(.title2, design: .serif))
-                    .tracking(-0.2)
-                    .foregroundStyle(Color.espressoBrown)
-                    .accessibilityAddTraits(.isHeader)
-                if let onLocationTap {
-                    Button(action: onLocationTap) {
-                        HStack(spacing: 5) {
-                            location
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.mugshotSageText)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(locationAccessibilityIdentifier ?? "sip.detail.cafe")
-                    .accessibilityLabel(locationName)
-                    .accessibilityValue(visibleLocality ?? "")
-                    .accessibilityHint("Opens this cafe")
-                } else {
-                    location
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Group {
-                if score > 0 {
-                    let number = score.formatted(.number.precision(.fractionLength(1)))
-                    HStack(spacing: 5) {
-                        Image(systemName: "star.fill")
-                            .accessibilityHidden(true)
-                        Text(number)
-                            .accessibilityValue("out of 5, Mugshot score")
-                    }
-                } else {
-                    Text("Unrated")
-                }
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Color.roastBrown)
-            .layoutPriority(1)
-        }
-    }
-
-    private var location: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(locationName)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.mugshotSageText)
-            if let visibleLocality {
-                Text(visibleLocality)
-                    .font(.footnote)
-                    .foregroundStyle(Color.roastBrown)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var visibleLocality: String? {
-        guard let detail = locationDetail?.remoteTrimmedNonEmpty,
-              detail.caseInsensitiveCompare(locationName) != .orderedSame else { return nil }
-        return detail
-    }
-
-    private var displayLocationName: String {
-        MugshotPostLocationLine.displayName(name: locationName, locality: locationDetail)
-    }
-
-    private var aspectRatio: CGFloat {
-        if let measurement, measurement.key == cover.cacheKey { return measurement.ratio }
-        return MugshotPostAspectRatioCache.shared.ratio(for: cover.cacheKey)
-            ?? MugshotPostAspectRatioPolicy.fallback
-    }
-
-    private func reportImageSize(_ size: CGSize) {
-        let ratio = MugshotPostAspectRatioPolicy.ratio(for: size)
-        guard measurement?.key != cover.cacheKey || abs(aspectRatio - ratio) > 0.001 else { return }
-        MugshotPostAspectRatioCache.shared.store(ratio, for: cover.cacheKey)
-        measurement = (cover.cacheKey, ratio)
-    }
-}
-
 enum MugshotCaptionTruncation {
     static let suffix = "… more"
 
@@ -494,16 +286,24 @@ struct MugshotFeedPostPresentation {
     let drinkName: String
     let locationName: String
     let locationDetail: String?
-    let score: Double
+    let ratings: SipCardRatings
     let caption: String?
-    let mentions: [Mention]
     let authorName: String
     let username: String
     let avatarURL: String?
     let timestamp: String
-    let authorBadge: String?
     let recommendation: String?
     let recommendationSystemImage: String
+    let hasReactions: Bool
+    let isSaved: Bool
+
+    var byline: String {
+        [locationDetail, timestamp].compactMap { $0 }.joined(separator: "  ·  ")
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var feedPostHeight: CGFloat = 590
 }
 
 /// Owned by the Feed, rather than a recycled LazyVStack row. This object does
@@ -532,95 +332,50 @@ extension EnvironmentValues {
 struct MugshotFeedPostCard<Footer: View>: View {
     let presentation: MugshotFeedPostPresentation
     let onOpen: () -> Void
-    var onAuthorTap: (() -> Void)? = nil
-    var onCafeTap: (() -> Void)? = nil
-    var cafeAccessibilityIdentifier: String? = nil
-    var onMediaOpen: ((String) -> Void)? = nil
-    @State private var selectedMediaKey: String?
-    @Environment(\.feedMediaSelections) private var mediaSelections
+    var onAuthorTap: (() -> Void)?
+    var onCafeTap: (() -> Void)?
+    var onMediaOpen: ((String) -> Void)?
+    var onSave: (() -> Void)?
+    var onDoubleTap: (() -> Void)?
     @ViewBuilder let footer: () -> Footer
 
-    init(
-        presentation: MugshotFeedPostPresentation,
-        onOpen: @escaping () -> Void,
-        onAuthorTap: (() -> Void)? = nil,
-        onCafeTap: (() -> Void)? = nil,
-        cafeAccessibilityIdentifier: String? = nil,
-        onMediaOpen: ((String) -> Void)? = nil,
-        @ViewBuilder footer: @escaping () -> Footer
-    ) {
-        self.presentation = presentation
-        self.onOpen = onOpen
-        self.onAuthorTap = onAuthorTap
-        self.onCafeTap = onCafeTap
-        self.cafeAccessibilityIdentifier = cafeAccessibilityIdentifier
-        self.onMediaOpen = onMediaOpen
-        let first = presentation.mediaSources.first?.cacheKey
-        _selectedMediaKey = State(initialValue: first)
-        self.footer = footer
+    @Environment(\.feedMediaSelections) private var mediaSelections
+    @Environment(\.feedPostHeight) private var postHeight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    @State private var selectedMediaKey: String?
+    @State private var heartPulse: UUID?
+    @State private var showsReason = false
+
+    private var page: Int {
+        presentation.mediaSources.firstIndex { $0.cacheKey == selectedMediaKey } ?? 0
+    }
+
+    private var mediaHeight: CGFloat {
+        let captionHeight: CGFloat = presentation.caption == nil ? 0 : 51
+        let peopleHeight: CGFloat = presentation.hasReactions ? 26 : 0
+        return max(220, postHeight - captionHeight - peopleHeight - 44)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MugshotPostAuthor(
-                name: presentation.authorName,
-                handle: "@\(presentation.username)",
-                avatar: presentation.avatarURL,
-                timestamp: presentation.timestamp,
-                badge: presentation.authorBadge,
-                action: onAuthorTap ?? onOpen
-            )
-            .accessibilityHint(onAuthorTap == nil ? "Opens this sip" : "Opens this creator’s profile")
-
-            if let recommendation = presentation.recommendation {
-                Button(action: onOpen) {
-                    Label(recommendation, systemImage: presentation.recommendationSystemImage)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.mugshotSageText)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Recommended because \(recommendation)")
-            }
-
-            MugshotAdaptivePostMedia(
-                cover: presentation.mediaSources.first ?? .placeholder(
-                    usesMugsyFallback: false, stableID: presentation.visitID.uuidString
-                ),
-                drinkName: presentation.drinkName,
-                locationName: presentation.locationName,
-                locationDetail: presentation.locationDetail,
-                score: presentation.score,
-                onLocationTap: onCafeTap,
-                locationAccessibilityIdentifier: cafeAccessibilityIdentifier,
-                onMediaTap: openSelectedMedia
-            ) {
-                MugshotFeedMediaCarousel(
-                    sources: presentation.mediaSources,
-                    selectedMediaKey: $selectedMediaKey
-                )
-            }
-
+        VStack(alignment: .leading, spacing: 0) {
+            photo
             if let caption = presentation.caption {
-                MugshotExpandableCaption(caption: caption, mentions: presentation.mentions)
-                    .lineSpacing(2)
+                FeedCaption(caption: caption, action: openSelectedMedia)
+                    .padding(.horizontal, 15)
+                    .padding(.top, 7)
+                    .frame(minHeight: 51, alignment: .top)
             }
-
             footer()
-            Divider()
         }
         .frame(maxWidth: .infinity)
+        .background(Color.creamWhite)
+        .foregroundStyle(Color.espressoBrown)
         .accessibilityIdentifier("feed.visitCard.\(presentation.visitID.uuidString)")
         .onAppear {
-            if let mediaSelections {
-                selectedMediaKey = mediaSelections.selection(
-                    for: presentation.visitID,
-                    available: presentation.mediaSources.map(\.cacheKey)
-                )
-            }
+            let keys = presentation.mediaSources.map(\.cacheKey)
+            selectedMediaKey = mediaSelections?.selection(for: presentation.visitID, available: keys)
+                ?? selectedMediaKey ?? keys.first
         }
         .onChange(of: selectedMediaKey) { _, key in
             mediaSelections?.select(key, for: presentation.visitID)
@@ -629,18 +384,240 @@ struct MugshotFeedPostCard<Footer: View>: View {
             if let selectedMediaKey, keys.contains(selectedMediaKey) { return }
             selectedMediaKey = keys.first
         }
+        .alert("Why this sip?", isPresented: $showsReason) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text(presentation.recommendation ?? "")
+        }
+    }
+
+    private var photo: some View {
+        MugshotFeedMediaCarousel(sources: presentation.mediaSources, selectedMediaKey: $selectedMediaKey)
+            .frame(height: mediaHeight)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, perform: likePhoto)
+            .onTapGesture(perform: openSelectedMedia)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Open \(presentation.drinkName) at \(presentation.locationName)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openSelectedMedia() }
+            .overlay(alignment: .top) { author }
+            .overlay(alignment: .bottom) { names }
+            .overlay(alignment: .bottom) {
+                if presentation.mediaSources.count > 1 { pageControl }
+            }
+            .overlay {
+                if heartPulse != nil {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 86))
+                        .foregroundStyle(Color.mugshotMint)
+                        .shadow(color: Color.espressoBrown.opacity(0.3), radius: 14)
+                        .transition((motionOverride ?? reduceMotion) ? .opacity : .scale.combined(with: .opacity))
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .task(id: heartPulse) {
+                guard heartPulse != nil else { return }
+                do { try await Task.sleep(for: .milliseconds(620)) } catch { return }
+                withAnimation(.easeOut(duration: 0.15)) { heartPulse = nil }
+            }
+            .onDisappear { heartPulse = nil }
+    }
+
+    private var author: some View {
+        LinearGradient(stops: [
+            .init(color: Color.espressoBrown.opacity(0.77), location: 0),
+            .init(color: Color.espressoBrown.opacity(0.44), location: 0.52),
+            .init(color: .clear, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: 108)
+        .allowsHitTesting(false)
+        .overlay(alignment: .top) {
+            HStack(spacing: 10) {
+                Button(action: onAuthorTap ?? onOpen) {
+                    HStack(spacing: 10) {
+                        MugshotAvatar(name: presentation.authorName, size: 37, imageURL: presentation.avatarURL)
+                            .overlay(Circle().strokeBorder(Color.foamWhite.opacity(0.88), lineWidth: 1.5))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(presentation.authorName).font(.system(size: 16, weight: .semibold))
+                            Text(presentation.byline).font(.system(size: 13, weight: .medium))
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("\(presentation.authorName), @\(presentation.username), \(presentation.byline)")
+                .accessibilityHint(onAuthorTap == nil ? "Opens this sip" : "Opens this creator’s profile")
+                Spacer(minLength: 0)
+                if presentation.mediaSources.count > 1 {
+                    Text("\(page + 1)/\(presentation.mediaSources.count)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Color.espressoBrown.opacity(0.56), in: Capsule())
+                        .fixedSize().accessibilityHidden(true)
+                }
+                Menu {
+                    if let onSave {
+                        Button(presentation.isSaved ? "Unsave cafe" : "Save cafe",
+                               systemImage: presentation.isSaved ? "bookmark.slash" : "bookmark",
+                               action: onSave)
+                    }
+                    Button("View sip", systemImage: "cup.and.saucer", action: openSelectedMedia)
+                    if let onCafeTap {
+                        Button("View cafe", systemImage: "storefront", action: onCafeTap)
+                    }
+                    if presentation.recommendation != nil {
+                        Button("Why this sip?", systemImage: presentation.recommendationSystemImage) {
+                            showsReason = true
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .bold))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("More options for \(presentation.drinkName)")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.foamWhite)
+            .shadow(color: Color.espressoBrown.opacity(0.52), radius: 3, y: 1)
+            .padding(.leading, 15).padding(.trailing, 6).padding(.top, 10)
+        }
+    }
+
+    private var names: some View {
+        LinearGradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: Color.espressoBrown.opacity(0.25), location: 0.26),
+            .init(color: Color.espressoBrown.opacity(0.74), location: 0.70),
+            .init(color: Color.espressoBrown.opacity(0.81), location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: 136)
+        .allowsHitTesting(false)
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 3) {
+                inlineRating(presentation.drinkName, rating: presentation.ratings.sip, drink: true)
+                    .allowsHitTesting(false)
+                if let onCafeTap {
+                    Button(action: onCafeTap) {
+                        inlineRating(presentation.locationName, rating: presentation.ratings.cafe, drink: false)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -12.5)
+                    .accessibilityIdentifier("feed.cafe")
+                    .accessibilityHint("Opens cafe details")
+                } else {
+                    inlineRating(presentation.locationName, rating: presentation.ratings.cafe, drink: false)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 17)
+            .foregroundStyle(Color.foamWhite)
+            .shadow(color: Color.espressoBrown.opacity(0.4), radius: 3, y: 1)
+        }
+    }
+
+    private func inlineRating(_ title: String, rating: Double?, drink: Bool) -> some View {
+        HStack(spacing: drink ? 10 : 8) {
+            Text(title)
+                .font(drink ? .system(size: 27, design: .serif) : .system(size: 15, weight: .medium))
+                .tracking(drink ? -0.35 : 0)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            if let rating, rating > 0 {
+                Capsule().fill(Color.mugshotMint).frame(width: 1.25, height: drink ? 19 : 13)
+                Text(rating.formatted(.number.precision(.fractionLength(1))))
+                    .font(.system(size: drink ? 21 : 16, weight: .semibold))
+                    .monospacedDigit().fixedSize()
+                    .accessibilityLabel(drink ? "Sip rating" : "Cafe rating")
+                    .accessibilityValue("\(rating.formatted()) out of five")
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var pageControl: some View {
+        Button { advance(1) } label: {
+            HStack(spacing: 5) {
+                ForEach(presentation.mediaSources.indices, id: \.self) { index in
+                    Circle().fill(Color.foamWhite.opacity(index == page ? 1 : 0.46))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            }
+            .padding(.top, 24)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Photo \(page + 1) of \(presentation.mediaSources.count)")
+        .accessibilityAdjustableAction { direction in
+            advance(direction == .increment ? 1 : -1)
+        }
+    }
+
+    private func advance(_ offset: Int) {
+        let sources = presentation.mediaSources
+        guard !sources.isEmpty else { return }
+        withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
+            selectedMediaKey = sources[(page + sources.count + offset) % sources.count].cacheKey
+        }
+    }
+
+    private func likePhoto() {
+        guard let onDoubleTap else { return }
+        onDoubleTap()
+        withAnimation((motionOverride ?? reduceMotion) ? nil : .spring(response: 0.28, dampingFraction: 0.65)) {
+            heartPulse = UUID()
+        }
     }
 
     private func openSelectedMedia() {
-        guard let selectedMediaKey else {
-            onOpen()
-            return
-        }
-        if let onMediaOpen {
+        if let selectedMediaKey, let onMediaOpen {
             onMediaOpen(selectedMediaKey)
         } else {
             onOpen()
         }
+    }
+}
+
+private struct FeedCaption: View {
+    let caption: String
+    let action: () -> Void
+    @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14.5
+
+    var body: some View {
+        let preview = MugshotCaptionTruncation.truncatedText(
+            caption, width: width, font: UIFont.systemFont(ofSize: fontSize)
+        )
+        Button(action: action) {
+            label(preview)
+                .font(.system(size: fontSize))
+                .lineSpacing(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 2)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .accessibilityLabel(caption)
+        .accessibilityHint("Opens the full sip")
+        .accessibilityIdentifier(preview == nil ? "feed.caption" : "feed.caption.more")
+    }
+
+    private func label(_ preview: String?) -> Text {
+        guard let preview else { return Text(MentionTextFormatter.attributedString(for: caption)) }
+        let prefix = String(preview.dropLast(MugshotCaptionTruncation.suffix.count))
+        return Text(MentionTextFormatter.attributedString(for: prefix))
+            + Text(MugshotCaptionTruncation.suffix).foregroundColor(.mugshotSageText)
     }
 }
 
@@ -652,60 +629,33 @@ enum MugshotFeedMediaLoadingPolicy {
     }
 }
 
-struct MugshotFeedMediaCarousel: View {
+private struct MugshotFeedMediaCarousel: View {
     let sources: [MugshotPostMediaSource]
     @Binding var selectedMediaKey: String?
-    @Environment(\.mugshotImageSizeReporter) private var reportCoverSize
 
     var body: some View {
-        let resolvedSources = sources.isEmpty
-            ? [MugshotPostMediaSource.placeholder(usesMugsyFallback: false, stableID: "feed")]
-            : sources
-        ZStack(alignment: .topTrailing) {
+        if sources.count < 2 {
+            MugshotPostMediaImage(source: sources.first ?? .placeholder(usesMugsyFallback: false, stableID: "feed"))
+        } else {
+            let selectedIndex = sources.firstIndex { $0.cacheKey == selectedMediaKey } ?? 0
+            let loadedIndices = MugshotFeedMediaLoadingPolicy.loadedIndices(
+                count: sources.count,
+                selectedIndex: selectedIndex
+            )
             TabView(selection: $selectedMediaKey) {
-                ForEach(Array(resolvedSources.enumerated()), id: \.element.cacheKey) { index, source in
+                ForEach(Array(sources.enumerated()), id: \.element.cacheKey) { index, source in
                     Group {
                         if loadedIndices.contains(index) {
                             MugshotPostMediaImage(source: source)
-                                .environment(
-                                    \.mugshotImageSizeReporter,
-                                    index == 0 ? reportCoverSize : nil
-                                )
                         } else {
                             Color.sandBeige.opacity(0.72)
                                 .accessibilityHidden(true)
                         }
                     }
-                        .tag(Optional(source.cacheKey))
+                    .tag(Optional(source.cacheKey))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-
-            if resolvedSources.count > 1 {
-                HStack(spacing: 4) {
-                    ForEach(resolvedSources, id: \.cacheKey) { source in
-                        Circle()
-                            .fill(source.cacheKey == selectedMediaKey ? Color.foamWhite : Color.foamWhite.opacity(0.46))
-                            .frame(width: 6, height: 6)
-                    }
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(Color.black.opacity(0.28), in: Capsule())
-                .padding(12)
-                .accessibilityLabel("Photo \(selectedIndex + 1) of \(resolvedSources.count)")
-            }
         }
-    }
-
-    private var selectedIndex: Int {
-        max(sources.firstIndex { $0.cacheKey == selectedMediaKey } ?? 0, 0)
-    }
-
-    private var loadedIndices: Set<Int> {
-        MugshotFeedMediaLoadingPolicy.loadedIndices(
-            count: sources.count,
-            selectedIndex: selectedIndex
-        )
     }
 }

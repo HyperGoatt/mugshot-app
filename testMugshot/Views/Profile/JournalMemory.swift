@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// The owner’s recents and archive share the same reading order. Callers pass
-/// only a display caption. Private notes and raw reflections stay in detail.
+/// The archive timeline and People Hub pass only a display caption.
+/// Private notes and raw reflections stay in detail.
 struct JournalMemory<Artwork: View>: View {
     let date: Date
     let context: JournalEntryContext
     let audience: VisitVisibility?
     let score: Double
+    var ownerRatings: SipCardRatings?
     let drink: String
     let place: String
     var locality: String?
@@ -112,7 +113,9 @@ struct JournalMemory<Artwork: View>: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Audience, \(audience.rawValue)")
             }
-            if score > 0 {
+            if let ownerRatings {
+                JournalCardScores(values: ownerRatings)
+            } else if score > 0 {
                 Label(String(format: "%.1f", score), systemImage: "star.fill")
                     .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)

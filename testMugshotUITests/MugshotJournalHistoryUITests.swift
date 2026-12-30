@@ -55,6 +55,29 @@ final class MugshotJournalHistoryUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Recent sips"].exists)
     }
 
+    func testJournalSearchMatchesPrivateNoteWithoutShowingItsText() {
+        let app = open()
+        app.buttons["Search sips"].tap()
+        let search = app.textFields["journal.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("bookshelf orange")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'journal.sip.'"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(cards.count, 1)
+        XCTAssertTrue(cards.firstMatch.label.contains("Orange blossom cortado"))
+        XCTAssertFalse(cards.firstMatch.label.contains("bookshelf"))
+        XCTAssertFalse(app.staticTexts["Window seat by the bookshelf"].exists)
+        app.buttons["Home"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No matching sips"].waitForExistence(timeout: 4))
+        XCTAssertEqual(cards.count, 0)
+        app.buttons["All"].firstMatch.tap()
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 4))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["All"].firstMatch.isSelected)
+    }
+
     func testHistoryHasAMemoryAndASeparateBookmarkAction() {
         let app = open()
         capture("journal-owner", app)

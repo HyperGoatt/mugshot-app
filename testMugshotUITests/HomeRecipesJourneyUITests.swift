@@ -26,6 +26,9 @@ final class HomeRecipesJourneyUITests: XCTestCase {
             if !app.buttons["My makes"].firstMatch.exists {
                 reveal(home, in: app)
                 home.tap()
+                let workspace = app.buttons["Open Home"].firstMatch
+                reveal(workspace, in: app)
+                workspace.tap()
             }
             let recipes = app.buttons["Recipes"].firstMatch
             XCTAssertTrue(recipes.waitForExistence(timeout: 5))
@@ -231,6 +234,9 @@ final class HomeRecipesJourneyUITests: XCTestCase {
             let home = app.buttons["Home"].firstMatch
             reveal(home, in: app)
             home.tap()
+            let workspace = app.buttons["Open Home"].firstMatch
+            reveal(workspace, in: app)
+            workspace.tap()
         }
         // SwiftUI exposes this segmented picker as its child buttons on some
         // simulator/runtime combinations, so assert the stable destination

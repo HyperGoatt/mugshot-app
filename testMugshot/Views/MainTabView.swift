@@ -61,6 +61,7 @@ struct MainTabView: View {
     @State private var selectedReflectionReminderRoute: PendingReflectionReminderRoute?
     @State private var isBottomNavHidden = false
     @State private var feedScrollToTopRequest = 0
+    @State private var journalScrollToTopRequest = 0
     @State private var visitedTabs: Set<MugshotTab> = []
     @State private var safetyGeneration = 0
     @State private var noticeHeight: CGFloat = 0
@@ -189,9 +190,9 @@ struct MainTabView: View {
                 ForEach([MugshotTab.map, .feed, .saved, .journal], id: \.self) { tab in
                     if visitedTabs.contains(tab) || activeTab == tab {
                         tabContent(tab)
-                            // Map draws its camera edge to edge but positions
-                            // controls above the dock and system safe area.
-                            .padding(.bottom, tab == .map || isBottomNavHidden ? 0 : MugshotBottomNav.height)
+                            // Feed and Journal inset the end of their scrollable
+                            // content so it can pass underneath the glass.
+                            .padding(.bottom, tab == .saved && !isBottomNavHidden ? MugshotBottomNav.height : 0)
                             .environment(\.isMugshotTabActive, activeTab == tab)
                             .opacity(activeTab == tab ? 1 : 0)
                             .allowsHitTesting(activeTab == tab)
@@ -225,6 +226,8 @@ struct MainTabView: View {
                     onSelect: { gatedTabSelection.wrappedValue = $0 },
                     onReselect: handleTabReselection
                 )
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -945,7 +948,11 @@ struct MainTabView: View {
                 }
             )
         case .journal:
-            JournalTabView(dataManager: dataManager, reminderCard: mugsyJournalCard) { draft in
+            JournalTabView(
+                dataManager: dataManager,
+                reminderCard: mugsyJournalCard,
+                scrollToTopRequest: journalScrollToTopRequest
+            ) { draft in
                 composerDraft = draft
                 composerSessionID = UUID()
                 withAnimation(DesignSystem.Motion.base) {
@@ -970,8 +977,11 @@ struct MainTabView: View {
     }
 
     private func handleTabReselection(_ tab: MugshotTab) {
-        guard tab == .feed else { return }
-        feedScrollToTopRequest &+= 1
+        switch tab {
+        case .feed: feedScrollToTopRequest &+= 1
+        case .journal: journalScrollToTopRequest &+= 1
+        case .map, .add, .saved: break
+        }
     }
 
     private func synchronizeMapLocationUpdates() {
@@ -1973,20 +1983,27 @@ struct GuestSavedMergeView: View {
 private struct MugshotBottomNav: View {
     let selectedTab: MugshotTab
     let onSelect: (MugshotTab) -> Void
-    let onReselect: (MugshotTab) -> Void
-    @State private var dragPosition: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mugshotReduceMotionOverride) private var motionOverride
+    let onReselect: (MugshotTab) -> Void
+    @State private var dragPosition: CGFloat?
+    @State private var isSettlingSelection = false
     @State private var lastReselectedTab: MugshotTab?
     @State private var lastReselectionAt = Date.distantPast
 
     private enum Metrics {
         static let contentHeight: CGFloat = 62
-        static let verticalInset = DesignSystem.Space.xxs
+        static let standardItemWidth: CGFloat = 60
+        static let addControlDiameter: CGFloat = 52
         static let lensWidth: CGFloat = 70
+        static let lensHeight: CGFloat = 66
+        static let lensCornerRadius: CGFloat = 25
+        static let iconSize: CGFloat = 20
+        static let addIconSize: CGFloat = 22
+        static let labelSize: CGFloat = 11
     }
 
-    static let height = Metrics.contentHeight + 2 * Metrics.verticalInset
+    static let height = Metrics.contentHeight + 6 + 7 + 16
 
     private let items: [MugshotTabItem] = [
         MugshotTabItem(tab: .map, title: "Map", icon: "map"),
@@ -1997,77 +2014,259 @@ private struct MugshotBottomNav: View {
     ]
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let itemWidth = width / CGFloat(items.count)
-            ZStack {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                    .fill(Color.sandBeige)
-                    .frame(width: max(0, min(itemWidth - 4, Metrics.lensWidth)), height: 56)
-                    .position(x: activeLensPosition(width: width), y: proxy.size.height / 2)
+        ZStack {
+            glassNavigationLayer
+
+            addForegroundIconLayer
+                .frame(height: Metrics.contentHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+            if showsRestingSelection {
+                restingSelectedLayer
+                    .frame(height: Metrics.contentHeight)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 7)
+        .modifier(MugshotBottomNavGlassStyle())
+        .frame(maxWidth: 680)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 16)
+    }
 
-                HStack(spacing: 0) {
+    @ViewBuilder
+    private var glassNavigationLayer: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 14) {
+                navItems
+            }
+        } else {
+            navItems
+        }
+    }
+
+    private var navItems: some View {
+        GeometryReader { proxy in
+            let lensPosition = activeLensPosition(width: proxy.size.width)
+
+            ZStack {
+                HStack(alignment: .center, spacing: 0) {
                     ForEach(items) { item in
-                        let selected = selectedTab == item.tab
                         Button {
                             settleSelection(on: item.tab)
                         } label: {
-                            VStack(spacing: 3) {
-                                if item.tab == .add {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 18, weight: .bold))
-                                        .foregroundStyle(Color.foamWhite)
-                                        .frame(width: 32, height: 32)
-                                        .background(Color.mugshotSageText, in: Circle())
-                                } else {
-                                    Image(systemName: selected ? selectedIcon(for: item.icon) : item.icon)
-                                        .font(.system(size: 20, weight: selected ? .bold : .medium))
-                                        .frame(height: 32)
-                                }
-                                Text(item.title)
-                                    .font(.system(size: 12, weight: selected ? .bold : .medium))
-                            }
-                            .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
-                            .frame(maxWidth: .infinity, minHeight: Metrics.contentHeight)
-                            .contentShape(Rectangle())
+                            baseItem(item)
                         }
                         .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                         .accessibilityLabel(item.title)
                         .accessibilityIdentifier("mugshot.tab.\(item.title.lowercased())")
-                        .accessibilityValue(selected ? "Selected" : "")
+                        .accessibilityValue(selectedTab == item.tab ? "Selected" : "")
                         .accessibilityHint(item.tab == .add ? "Opens the guided sip composer" : "Switches to the \(item.title) tab")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityAddTraits(selectedTab == item.tab ? .isSelected : [])
                         .accessibilityShowsLargeContentViewer {
                             Label(item.title, systemImage: item.icon)
                         }
                     }
                 }
+
+                if !showsRestingSelection {
+                    mintIconLayer
+                        .mask {
+                            selectionShape
+                                .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
+                                .position(x: lensPosition, y: proxy.size.height / 2)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+
+                selectionGlassLens
+                    .position(x: lensPosition, y: proxy.size.height / 2)
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
-            .highPriorityGesture(dragGesture(width: width))
+            .highPriorityGesture(dragGesture(width: proxy.size.width))
             .simultaneousGesture(
                 SpatialTapGesture()
                     .onEnded { value in
-                        let target = nearestTab(to: value.location.x, width: width)
+                        let target = nearestTab(to: value.location.x, width: proxy.size.width)
                         guard target == selectedTab else { return }
                         performReselection(on: target)
                     }
             )
         }
-        .frame(maxWidth: 680, minHeight: Metrics.contentHeight, maxHeight: Metrics.contentHeight)
-        .padding(.horizontal, 12)
-        .padding(.vertical, Metrics.verticalInset)
-        .frame(maxWidth: .infinity)
-        .background(Color.foamWhite.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Divider() }
+        .frame(height: Metrics.contentHeight)
+    }
+
+    @ViewBuilder
+    private func baseItem(_ item: MugshotTabItem) -> some View {
+        if showsRestingSelection, item.tab == selectedTab, item.tab != .add {
+            // Keep a rendered hit target beneath the separate selected-state
+            // layer. A fully clear label can be dropped from hit testing by
+            // the native glass container, which prevents same-tab reselection.
+            restingSelectedItem(item)
+                .opacity(0.001)
+        } else if item.tab == .add {
+            addButton
+        } else {
+            standardItem(item)
+        }
+    }
+
+    private func standardItem(_ item: MugshotTabItem) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: item.icon)
+                .font(.system(size: Metrics.iconSize, weight: .semibold))
+            Text(item.title)
+                .font(.system(size: Metrics.labelSize, weight: .semibold))
+        }
+        .foregroundColor(.tertiaryText)
+        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+    }
+
+    private var addButton: some View {
+        let control = Color.clear
+            .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
+
+        return VStack(spacing: 2) {
+            control
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.foamWhite.opacity(0.48), lineWidth: 1)
+                )
+                .shadow(
+                    color: Color.black.opacity(0.08),
+                    radius: 7,
+                    x: 0,
+                    y: 4
+                )
+
+            Text("Add")
+                .font(.system(size: Metrics.labelSize, weight: .semibold))
+                .foregroundColor(.tertiaryText)
+        }
+        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+    }
+
+    private var mintIconLayer: some View {
+        HStack(alignment: .center, spacing: 0) {
+            ForEach(items) { item in
+                Group {
+                    if item.tab == .add {
+                        Color.clear
+                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+                    } else {
+                        mintStandardIcon(item)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func mintStandardIcon(_ item: MugshotTabItem) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: selectedIcon(for: item.icon))
+                .font(.system(size: Metrics.iconSize, weight: .bold))
+                .foregroundColor(.mugshotMint)
+            Text(item.title)
+                .font(.system(size: Metrics.labelSize, weight: .semibold))
+                .hidden()
+        }
+        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+    }
+
+    private var selectionGlassLens: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                Color.clear
+                    .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
+                    .glassEffect(
+                        .clear.interactive(),
+                        in: .rect(cornerRadius: Metrics.lensCornerRadius)
+                    )
+                    .overlay(selectionStroke)
+            } else {
+                RoundedRectangle(cornerRadius: Metrics.lensCornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
+                    .overlay(selectionStroke)
+            }
+        }
+        .shadow(color: Color.mugshotSage.opacity(0.12), radius: 8, x: 0, y: 3)
+        .accessibilityHidden(true)
+    }
+
+    private var selectionShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Metrics.lensCornerRadius, style: .continuous)
+    }
+
+    private var selectionStroke: some View {
+        selectionShape.stroke(Color.foamWhite.opacity(0.50), lineWidth: 1)
+    }
+
+    private var showsRestingSelection: Bool {
+        dragPosition == nil && !isSettlingSelection
+    }
+
+    private var addForegroundIconLayer: some View {
+        GeometryReader { proxy in
+            let lensPosition = activeLensPosition(width: proxy.size.width)
+
+            ZStack {
+                addIconStrip(color: .tertiaryText)
+
+                addIconStrip(color: .mugshotMint)
+                    .mask {
+                        selectionShape
+                            .frame(width: Metrics.lensWidth, height: Metrics.lensHeight)
+                            .position(x: lensPosition, y: proxy.size.height / 2)
+                    }
+            }
+        }
+    }
+
+    private func addIconStrip(color: Color) -> some View {
+        HStack(alignment: .center, spacing: 0) {
+            ForEach(items) { item in
+                Group {
+                    if item.tab == .add {
+                        addForegroundIcon(color: color)
+                    } else {
+                        Color.clear
+                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func addForegroundIcon(color: Color) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: "plus")
+                .font(.system(size: Metrics.addIconSize, weight: .bold))
+                .foregroundColor(color)
+                .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
+            Text("Add")
+                .font(.system(size: Metrics.labelSize, weight: .semibold))
+                .hidden()
+        }
+        .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
     }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
             .onChanged { value in
                 let position = clamped(position: value.location.x, width: width)
+                isSettlingSelection = false
                 dragPosition = position
             }
             .onEnded { value in
@@ -2076,15 +2275,61 @@ private struct MugshotBottomNav: View {
             }
     }
 
+    private var restingSelectedLayer: some View {
+        HStack(alignment: .center, spacing: 0) {
+            ForEach(items) { item in
+                Group {
+                    if item.tab == selectedTab {
+                        restingSelectedItem(item)
+                    } else {
+                        Color.clear
+                            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func restingSelectedItem(_ item: MugshotTabItem) -> some View {
+        if item.tab == .add {
+            VStack(spacing: 2) {
+                Image(systemName: "plus")
+                    .font(.system(size: Metrics.addIconSize, weight: .bold))
+                    .frame(width: Metrics.addControlDiameter, height: Metrics.addControlDiameter)
+                    .foregroundColor(.mugshotMint)
+                Text(item.title)
+                    .font(.system(size: Metrics.labelSize, weight: .bold))
+                    .foregroundColor(.mugshotSageText)
+            }
+            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+        } else {
+            VStack(spacing: 3) {
+                Image(systemName: selectedIcon(for: item.icon))
+                    .font(.system(size: Metrics.iconSize, weight: .bold))
+                    .foregroundColor(.mugshotMint)
+                Text(item.title)
+                    .font(.system(size: Metrics.labelSize, weight: .bold))
+                    .foregroundColor(.mugshotSageText)
+            }
+            .frame(width: Metrics.standardItemWidth, height: Metrics.contentHeight)
+        }
+    }
+
     private func settleSelection(on target: MugshotTab) {
         guard target != selectedTab || dragPosition != nil else {
             performReselection(on: target)
             return
         }
 
+        isSettlingSelection = true
         withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.base) {
             onSelect(target)
             dragPosition = nil
+        } completion: {
+            guard dragPosition == nil else { return }
+            isSettlingSelection = false
         }
     }
 
@@ -2136,6 +2381,25 @@ private struct MugshotBottomNav: View {
         }
     }
 
+}
+
+private struct MugshotBottomNavGlassStyle: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 36, style: .continuous)
+
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: .rect(cornerRadius: 36))
+                .overlay(shape.stroke(Color.foamWhite.opacity(0.58), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.11), radius: 20, x: 0, y: -5)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(Color.mugshotLine.opacity(0.72), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.11), radius: 20, x: 0, y: -5)
+        }
+    }
 }
 
 private struct MugshotTabItem: Identifiable {

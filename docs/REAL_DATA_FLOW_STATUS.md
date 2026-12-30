@@ -1,8 +1,24 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
+
+## Independent card ratings and Journal search — 2026-12-30
+
+The canonical visit score remains the sip rating. Visible cafe cards with
+a V3 projection request only the visit ID and context rating from the
+existing caller-bound detail RPC. The request follows the current viewer
+and visit. A missing rating stays absent. The combined score never supplies
+a missing value. Reaction previews use the existing authorized people
+endpoint. The full detail still relies on the audience-filtered reflection.
+
+Journal uses the owner policy on `visit_v3_reflections` and filters on
+both the signed-in user and the loaded visit IDs in groups of at most 100.
+It joins the optional context rating and note search fields only to the
+matching owner and visit. A failed enrichment leaves ordinary visits
+available. Note text stays out of shared summaries, search result cards
+and Feed. No server policy, write contract or stored score changed.
 
 ## Social shares in Debug — 2026-12-27
 
