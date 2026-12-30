@@ -1,8 +1,32 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-30
 ---
+
+## Sharing a saved sip
+
+In the development candidate, Share on the saved receipt prepares a
+1080 × 1920 Receipt image from the finished sip. It uses every photo
+in cover order by default. Edit collage opens the editor from the iOS
+share sheet. It can reorder, omit and crop photos, change the style,
+hide ratings, cafe details or Mugsy, and switch to a 1080 × 1350 Post.
+Photo-free sips use a text receipt. A Story with two to four of the
+owner’s sips uses one cover each. The first keeps its selected crop.
+Edits apply only to this export.
+
+The image can show photos, the drink, cafe, separate ratings and Mugshot
+branding. Home uses a generic label. Elsewhere omits the setting.
+Captions, journal text, tagged people, addresses, recipe instructions and
+public links stay out of this export. The app asks before sharing beyond
+a restricted or unconfirmed audience and before adding restricted sips.
+The original audience stays in effect on Mugshot. Recipients can retain
+the image. Changing accounts or safety access clears the editor.
+
+Direct Story actions require the configured provider and its installed app.
+Without a Meta app ID the standard image destinations and Photos export
+remain available. A handoff opens a destination for the user to finish.
+There is no automatic publication or claim of delivery.
 
 ## Native disclosure — 2026-12-12
 

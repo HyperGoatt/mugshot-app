@@ -1240,6 +1240,47 @@ final class testMugshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testSavedSipSharesReceiptAndEditsAllThreeCollages() {
+        let app = launch(reset: true, extraArguments: ["--ui-testing-photo-set", "--ui-testing-reduce-motion"])
+        openV3SavedCafeDraftToPublish(
+            in: app, drinkName: "Latte", chooseSecondPhoto: true, includeNotes: true
+        )
+        attachScreenshot(named: "review-collage")
+        publishV3(in: app)
+        attachScreenshot(named: "receipt-collage")
+        tapAfterRevealing(app.buttons["logASipV3.receipt.share"], in: app)
+        let warning = app.alerts["Share beyond your Mugshot audience?"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 4))
+        warning.buttons["Continue"].tap()
+        let edit = app.cells["Edit collage"].firstMatch
+        guard edit.waitForExistence(timeout: 8) else {
+            attachScreenshot(named: "sheet-unavailable")
+            XCTFail("The share sheet must offer Edit collage")
+            return
+        }
+        if !edit.isHittable { app.swipeUp() }
+        attachScreenshot(named: "native-sheet")
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)).tap()
+        let receipt = app.buttons["collage.style.receipt"]
+        guard receipt.waitForExistence(timeout: 5) else {
+            attachScreenshot(named: "editor-unavailable")
+            XCTFail("Opening the collage editor should start on Receipt")
+            return
+        }
+        XCTAssertTrue(receipt.isSelected)
+        attachScreenshot(named: "editor-receipt")
+        for style in ["prints", "edge"] {
+            let option = app.buttons["collage.style." + style]
+            option.tap()
+            XCTAssertTrue(option.isSelected)
+            attachScreenshot(named: "editor-" + style)
+        }
+        app.buttons["collage.done"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 6))
+        attachScreenshot(named: "edited-sheet")
+    }
+
+    @MainActor
     private func openV3SavedCafeDraftToPublish(
         in app: XCUIApplication,
         drinkName: String,

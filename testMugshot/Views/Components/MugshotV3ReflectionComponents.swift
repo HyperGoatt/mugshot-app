@@ -18,6 +18,7 @@ struct MugshotV3HalfStarRating: View {
     var starSize: CGFloat = 28
     var spacing: CGFloat = 6
     var isInteractive = true
+    var compact = false
     var minimumScore = 0.0
     var accessibilityIdentifier: String? = nil
 
@@ -79,7 +80,7 @@ struct MugshotV3HalfStarRating: View {
     }
 
     private var hitTargetWidth: CGFloat {
-        max(44, starSize + 10)
+        compact ? 36 : max(44, starSize + 10)
     }
 }
 
@@ -124,6 +125,7 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
     @Binding var importance: Importance
     @Binding var isPinned: Bool
     var accessibilityBaseIdentifier: String? = nil
+    var compact = false
     var onRename: (() -> Void)? = nil
     var onRemove: () -> Void
 
@@ -196,32 +198,37 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                 .font(.system(size: 16, weight: .medium))
             }
 
-            row {
-                MugshotV3HalfStarRating(
-                    rating: $rating,
-                    label: "\(title) rating",
-                    starSize: 26,
-                    spacing: 3,
-                    minimumScore: 0.5,
-                    accessibilityIdentifier: controlIdentifier("rating")
-                )
-                if textSize < .xxLarge { Spacer(minLength: 0) }
-                Text(String(format: "%.1f", rating))
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(Color.espressoBrown)
-                    .fixedSize()
-            }
-
-            row {
-                Text(rating > 0 ? "How well this worked for you" : "Tap a star when it matters")
-                    .font(.footnote)
-                    .foregroundStyle(Color.roastBrown)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                importanceButton
+            if compact {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 7) {
+                        ratingControl
+                        Spacer(minLength: 0)
+                        importanceButton
+                        ratingValue
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        ratingControl
+                        HStack { importanceButton; Spacer(); ratingValue }
+                    }
+                }
+            } else {
+                row {
+                    ratingControl
+                    if textSize < .xxLarge { Spacer(minLength: 0) }
+                    ratingValue
+                }
+                row {
+                    Text(rating > 0 ? "How well this worked for you" : "Tap a star when it matters")
+                        .font(.footnote)
+                        .foregroundStyle(Color.roastBrown)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    importanceButton
+                }
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, compact ? 2 : 12)
         .background(Color.foamWhite)
         .alert("Remove \(title)?", isPresented: $showsRemoveConfirmation) {
             Button("Remove", role: .destructive, action: onRemove)
@@ -231,22 +238,42 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
         }
     }
 
+    private var ratingControl: some View {
+        MugshotV3HalfStarRating(
+            rating: $rating,
+            label: "\(title) rating",
+            starSize: compact ? 21 : 26,
+            spacing: compact ? 0 : 3,
+            compact: compact,
+            minimumScore: 0.5,
+            accessibilityIdentifier: controlIdentifier("rating")
+        )
+    }
+
+    private var ratingValue: some View {
+        Text(String(format: "%.1f", rating))
+            .font(.headline.monospacedDigit())
+            .foregroundStyle(compact ? Color.mugshotSageText : Color.espressoBrown)
+            .fixedSize()
+    }
+
     private var importanceButton: some View {
         Button {
             showsImportancePicker = true
         } label: {
             HStack(spacing: 5) {
                 Text(importance.title)
-                Image(systemName: "chevron.up.chevron.down")
+                Image(systemName: compact ? "chevron.down" : "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
             .font(.footnote.weight(.semibold))
-            .foregroundColor(.espressoBrown)
+            .foregroundColor(compact ? .mugshotSageText : .espressoBrown)
             .padding(.horizontal, 10)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: 44, minHeight: compact ? 32 : 44)
             .background(Color.mugshotMint.opacity(0.24))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.mugshotMint.opacity(0.72), lineWidth: 1))
+            .frame(minHeight: 44)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

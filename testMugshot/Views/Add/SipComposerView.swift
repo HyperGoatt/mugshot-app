@@ -588,8 +588,9 @@ struct LogVisitView: View {
                 : ((draft.context == .home || draft.context == .recipe) && draft.drinkType == .coffee
                     ? brewAgainFromCompletion
                     : nil),
-            startAnotherTitle: completedCafeSession == nil ? "Brew Again" : "Pour another one"
+            startAnotherTitle: completedCafeSession == nil ? "Brew again" : "Pour another one"
         )
+        .environmentObject(dataManager)
     }
 
     private var longFormComposer: some View {
