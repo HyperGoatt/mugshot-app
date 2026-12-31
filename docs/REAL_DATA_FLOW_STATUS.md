@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Independent card ratings and Journal search — 2026-12-30
@@ -20,7 +20,7 @@ matching owner and visit. A failed enrichment leaves ordinary visits
 available. Note text stays out of shared summaries, search result cards
 and Feed. No server policy, write contract or stored score changed.
 
-## Private imports in Debug — 2026-12-30
+## Private imports in Debug — 2026-12-31
 
 The [build 71 reader](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71)
 writes a protected owner request before network work. The share sheet
@@ -50,7 +50,11 @@ receives no owner or job key. The app validates evidence references, commits
 the revised ticket, then acknowledges the temporary result. Switching to
 device only invalidates local consent first and retries server revocation on
 activation if offline. A request already dispatched cannot be recalled.
-The hosted migration and functions remain development candidates.
+The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+is active for a single account with an expiring grant. The iPhone and
+server both confirmed opt-in. The worker processed synthetic evidence
+submitted directly to the queue. A real post still needs to exercise
+the background transfer, reconciliation and library write together.
 
 ## Social shares in Debug — 2026-12-27
 

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Saved and Map — 2026-12-30
@@ -66,7 +66,7 @@ Development 0.5.3 (68) retains the pending social-import pilot. The
 verified in-place update from build 67 preserved all 51 compared files
 before launch. Owner acceptance and TestFlight distribution remain separate.
 
-## Private post imports — development candidate, 2026-12-30
+## Private post imports — restricted pilot, 2026-12-31
 
 [Build 71](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) accepts
 a supported, single TikTok or Instagram Reel in the on-device pilot after
@@ -74,10 +74,12 @@ a local owner is active. Share once, dismiss or undo, and return to
 Saved → Import for the grouped history. The iPhone resumes unfinished
 reads and files verified results on activation. A receipt links to the
 actual cafe or recipe. An unavailable post remains a private link.
-The one-time enhanced mode requires a separate signed-in pilot grant,
-server rollout and consent. Guests stay on this device. No hosted
-activation, accuracy benchmark, hardware acceptance or TestFlight
-approval is implied. The earlier checks below describe their named builds.
+The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+is active for one signed-in account. The iPhone confirmed the setting
+under Saved → Import. Guests and accounts outside the pilot continue
+on device. The hosted synthetic run and the in-app setting check are
+separate from testing a new TikTok or Reel through to a saved result.
+The accuracy benchmark, owner acceptance and TestFlight remain open.
 
 ## Private post imports — development only, 2026-12-27
 

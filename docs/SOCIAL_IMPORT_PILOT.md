@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Saving a cafe or recipe from a social post
@@ -15,7 +15,7 @@ later extended this private test to public Instagram Reels and TikTok
 posts they choose to share. The [on-device test](#on-device-public-video-test)
 and [paired Mac test](#paired-mac-test) are separate from the controlled
 matrix. This scope does not establish
-rights for other users or production deployment.
+rights for other users or a public rollout.
 
 A shared link, an offered preview and
 readable media are three different things. Simulator results describe only
@@ -51,10 +51,10 @@ This section governs the direct iPhone pilot. The older instructions for
 - In a build with `MUGSHOT_SOCIAL_READ_PILOT`, signed-in owners can
   choose **Enhanced imports** once or continue **On this iPhone**.
   A successful server grant is required before a new public read can
-  stage anything. Guests stay on device. The [server candidate](SUPABASE_RELEASE_WORKFLOW.md)
-  is off. No transcript, frame or original link is sent to the provider
-  by default. Selected text and up to four redrawn images can include
-  personal details after opt-in. Never send the original movie or audio.
+  stage anything. Guests stay on device. The [server pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+  is active for one account. After opt-in, OpenAI can receive selected
+  text and up to four redrawn images. These can include personal details.
+  The source URL, original movie and audio stay out of the model request.
 - Direct media checks use the existing ephemeral reader so the app can
   validate each redirect, byte limit and source identity. Ending the
   sheet can interrupt those checks. The app resumes work on activation
@@ -70,6 +70,22 @@ This section governs the direct iPhone pilot. The older instructions for
   the next writable scan. Server evidence clears on dispatch, cancellation
   or expiry. Turning off enhanced reads blocks new local sends immediately.
   An offline device must reconnect to notify the server.
+
+### Testing enhanced imports
+
+On December 31 the signed development app opened on the iPhone after an
+in-place update from build 69. All 51 files compared before first launch
+matched. The separate production app stayed at build 8. Saved → Import
+showed **Enhanced imports** after the one-time choice. The server recorded
+that choice under the approved account.
+
+Share a new public post. Previously saved posts can reuse earlier receipts.
+If the sheet closes early, open Mugshot to finish. Review the result in
+Saved → Import and check **How Mugshot found this** against the original.
+To return to device-only processing, expand **Enhanced imports** and tap
+**Switch to this iPhone only**. The $5 monthly ceiling and the account's
+25-request allowance are independent. An exhausted allowance leaves
+the native reader available.
 
 ### Release measurements
 

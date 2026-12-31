@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Saved and Map — development preview, 2026-12-30
@@ -18,13 +18,13 @@ last_verified: 2026-12-30
 | Add | Photo setup, ratings, personal notes, review and saved receipt | Owner acceptance of camera, edits and recovery on iPhone |
 | [Share a sip](REPAIR_SHARING_STATUS.md#sharing-a-saved-sip) | Native image sharing, Receipt, Prints, Edge, crop and selection, Story and Post sizes | Device and destination acceptance, including direct Stories with provider configuration |
 
-## Private imports — development candidate, 2026-12-30
+## Private imports — restricted pilot, 2026-12-31
 
 | Surface | Implementation and remaining gate |
 | --- | --- |
 | [Share and Imports](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) | Durable queue, Done, Undo, progress, receipts and grouped review. Unplugged shares from both apps and timing remain open. |
 | Public evidence | Timed OCR, speech, published text, place clues and selected images across supported media. Source access and blinded accuracy remain unmeasured. |
-| Enhanced imports | Versioned consent, background file upload from the app, a durable queue, model reconciliation and project spending limits. Local contracts only. Hosted setup and privacy approval remain open. |
+| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot) | One user opted in on iPhone. The hosted worker read a synthetic image and text. The server recorded one charge, reused the result on replay and cleared it on acknowledgement. Real share uploads, device reconciliation and wider release approval remain open. |
 
 ## Shared posts — development preview, 2026-12-27
 

@@ -1,15 +1,34 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
-## Private social import jobs — candidate, 2026-12-30
+## Private social import pilot
 
-This supersedes the attached-movie-only pilot below. No hosted changes
-are part of local validation. Keep the reader off pending access, spend,
-privacy and release approval. The mobile development flags can exercise
-the UI and native fallback with the hosted reader disabled.
+On 2026-12-31 the owner authorized enhanced imports for private testing on
+development build 71. Applied only migrations `20261222163635` and
+`20261231000000` to the linked project. Both functions match the sources
+at `b9186e4`. The Supabase queue, worker and expiry schedules are active.
+The server uses pilot mode and the existing OpenAI project. One signed-in
+account qualified and enabled the setting on the iPhone. The grant permits
+25 paid attempts through January 31, 2027 UTC. A new UTC month resets the
+$5 social-import spending ceiling. It does not replenish the account grant.
+Keep general release and the $25 ceiling off.
+
+Verified row security on all six private tables and service-only access
+to all six public RPCs. Both functions rejected unauthenticated calls.
+The scheduler picked up a synthetic job submitted through the database
+command with the active consent version. GPT-6 Luna returned the cafe,
+drink and all three quantities shown only in the test image. The ledger
+settled 206 microdollars for one call. Replaying the job returned the same
+result without a second reservation. Dispatch removed the evidence and
+acknowledgement cleared the result. This test did not use a real post or
+write a library item. Signed-in background delivery from the phone,
+physical share acceptance, the blinded benchmark and wider release review
+remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
+
+### Deployment and rollback
 
 1. Validate the original budget migration and the
    [job migration](../supabase/migrations/20261231000000_intelligent_social_read.sql)
@@ -53,6 +72,9 @@ Deno tests under `supabase/functions/read-social-post`. The local queue,
 scheduler and provider stand-ins do not establish hosted delivery.
 
 ## Private social analysis pilot — candidate, 2026-12-22
+
+> Historical plan. The [December 31 deployment](#private-social-import-pilot)
+> supersedes the activation and budget status below.
 
 [Migration 20261222163635](../supabase/migrations/20261222163635_private_social_read_budget.sql)
 and [read-social-post](../supabase/functions/read-social-post/index.ts)

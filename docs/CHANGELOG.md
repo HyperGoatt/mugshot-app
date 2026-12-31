@@ -1,8 +1,17 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
+
+## 2026-12-31 — Enhanced imports on one iPhone
+
+- Enabled the [private pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+  for one signed-in account on development build 71. The existing
+  25-request grant and the $5 monthly limit both apply.
+- Confirmed the setting on the iPhone. A separate synthetic job ran
+  through the hosted queue and OpenAI. Direct shares with enhanced
+  processing still need testing on both platforms.
 
 ## 2026-12-30 — Private social imports in development build 71
 
