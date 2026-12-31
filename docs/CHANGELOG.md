@@ -14,6 +14,9 @@ last_verified: 2026-12-31
   pilot budget. See [pilot status](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
 - Added review-only matching for shortened business names with compatible
   geography. New recipe imports recognize separated uppercase C for cups.
+- Deployed the share function to the one-account pilot. Build 72 launched
+  on the paired iPhone and the server issued its first import pass.
+  A live post in each app still needs an end-to-end check.
 
 ## 2026-12-31 — Enhanced imports on one iPhone
 

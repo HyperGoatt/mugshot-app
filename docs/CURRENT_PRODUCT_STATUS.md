@@ -70,9 +70,11 @@ before launch. Owner acceptance and TestFlight distribution remain separate.
 
 [Build 72](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) adds inline
 cafe and recipe confirmation, followed by an automatic local library write
-and a named receipt when Mugshot opens. The new
-[server path](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) has a
-separate deployment and device verification gate.
+and a named receipt when Mugshot opens. The
+[server path](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) is live
+for the private pilot. Build 72 launched on the paired iPhone and the
+server issued the app an import pass. A new in-sheet model result and
+library delivery still need verification on each platform.
 
 [Build 71](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) accepts
 a supported, single TikTok or Instagram Reel in the on-device pilot after

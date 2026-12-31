@@ -58,8 +58,9 @@ existing job IDs for duplicate detection. The worker processed synthetic evidenc
 submitted directly to the queue. Two real build 71 checks subsequently
 produced a private cafe and component after owner review.
 
-Build 72 adds [share sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
-The app requests a separate, expiring import pass for an existing opt-in.
+Build 72 uses [share sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+The private endpoint is active. It issued the signed-in app a 24-hour
+import pass for its existing opt-in. Issuance creates no job or charge.
 Only this pass and its project and consent binding go in the shared,
 device-only, unlocked Keychain. The account session and model key stay out
 of the extension. The sheet can submit selected evidence and poll while

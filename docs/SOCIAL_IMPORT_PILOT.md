@@ -105,7 +105,18 @@ This section governs the direct iPhone pilot. The older instructions for
 
 ### Testing enhanced imports
 
-On December 31 the signed development app opened on the iPhone after an
+On December 31 the signed development build 72 replaced build 71 in place
+on the paired iPhone. All 53 compared files matched before launch. After
+the share function went live, the app requested a pass on relaunch and
+the server issued it. The grant check involves no OpenAI call.
+
+For a live check, use a new public TikTok and a new public Instagram Reel.
+Keep the sheet open. Match the request to a new job and a settled charge,
+then confirm the displayed address or recipe in the sheet. Reopen Mugshot
+and verify one private receipt and the correct library destination. A
+previous receipt or on-device finding alone cannot verify model delivery.
+
+Earlier on December 31 the signed development build 71 opened after an
 in-place update from build 69. All 51 files compared before first launch
 matched. The separate production app stayed at build 8. Saved → Import
 showed **Enhanced imports** after the one-time choice. The server recorded

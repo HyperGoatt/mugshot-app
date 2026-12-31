@@ -6,9 +6,18 @@ last_verified: 2026-12-31
 
 ## Share sheet access
 
-Development build 72 adds the separate [share-social-post function](../supabase/functions/share-social-post/index.ts).
-Implementation and local contract checks are separate from deployment.
-The existing hosted app reader and worker remain the fallback.
+On 2026-12-31 the owner approved deployment of the separate
+[share-social-post function](../supabase/functions/share-social-post/index.ts)
+for development build 72. Version 1 is active in the private pilot. All eight
+hosted files matched commit `3ae7ae9`. The app reader and worker stayed at
+version 3. The deployment changed no tables, secrets, schedules or billing.
+
+The endpoint rejected missing and malformed passes with HTTP 401 and GET
+with HTTP 405. After a fresh launch on the paired iPhone, the signed-in
+app's grant request returned HTTP 200 in 405 ms. This measured authorization
+only. It created no paid job. The existing account, opt-in and $10 monthly
+ceiling were unchanged. Verify a new share separately on each platform.
+See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
 
 Only deploy the new function for the approved private pilot. Keep the
 existing reader's JWT verification enabled. The new endpoint performs its
