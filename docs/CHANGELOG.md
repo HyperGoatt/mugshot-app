@@ -1,8 +1,19 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-31
 ---
+
+## 2026-12-31 — TestFlight expiration and build 9 checks
+
+- Confirmed that App Store Connect marked 0.5.3 (8), the latest upload,
+  expired. Mugshot Team and Alpha Friends still exist.
+- Recorded the [requested 0.5.3 (9) rebuild](TESTFLIGHT_UPLOAD_HANDOFF.md)
+  from `e07cb5f` with only the build number changed. All 92 focused iOS 27
+  Simulator tests and eight disposable database suites passed.
+- Verified the signed Release app and both extensions locally. An isolated
+  copy of the compiled app launched on the connected iPhone. The
+  [handoff](TESTFLIGHT_UPLOAD_HANDOFF.md) tracks distribution separately.
 
 ## 2026-12-21 — Home recipe library preview
 

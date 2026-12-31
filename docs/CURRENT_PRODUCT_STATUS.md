@@ -1,8 +1,16 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-31
 ---
+
+## TestFlight availability — 2026-12-31
+
+App Store Connect marked 0.5.3 (8), the latest upload, **Expired**.
+The [build 9 restoration](TESTFLIGHT_UPLOAD_HANDOFF.md) uses build 8
+source at `e07cb5f`, including the Add → Home placeholder. The later
+Home and design changes below belong to separate development work.
+Earlier TestFlight entries record availability on their respective dates.
 
 ## Recipe library and daily Home logging — 2026-12-21
 
@@ -10,7 +18,7 @@ The [native development preview](HOME_RECIPES_IMPLEMENTATION.md) adds
 Saved → Recipes, ingredient exploration and a visual drink builder. The
 same library opens from Journal and Home. Add → Home now supports a name,
 the last drink and a favorite. Review comes before the private save or
-optional post. The older setup-first route remains the distribution default.
+optional post. Release builds from `main` default to the setup-first route.
 
 Simulator input fixtures establish the handoff for the tested payloads.
 Real social app behavior, owner acceptance, a hosted migration and TestFlight
@@ -379,7 +387,7 @@ Map legend, and caption presentation policy. The signed build-8 Debug candidate
 also built, installed, and launched on Joe's connected iPhone. The Release
 archive and local App Store Connect export passed. Xcode Organizer uploaded the
 build at 4:32 PM EDT, App Store Connect completed processing, and build record
-`db5a2bb5-697c-40e6-9617-d8ba48825167` is `Testing` for Mugshot Team and Alpha
+`db5a2bb5-697c-40e6-9617-d8ba48825167` entered `Testing` for Mugshot Team and Alpha
 Friends. The battery-focused testing notes were published with automatic tester
 notifications enabled. Hands-on TestFlight acceptance remains pending. No
 Supabase environment, schema, production data, or App Store release changed.
@@ -445,7 +453,7 @@ was not reported.
 A matched force-quit control, movement, reminder-on/off, media retention,
 interrupted upload, explicit thermal observation, and repeated extended-discharge
 acceptance remain open. TestFlight 0.5.3 (7) still contains the original location
-defect; build 8 is the distributed replacement. TestFlight distribution changed,
+defect. Build 8 replaced it in September. TestFlight distribution changed,
 but no Supabase environment, production data, or App Store release changed. See the
 [original audit](audits/BATTERY_THERMAL_RUNTIME_AUDIT_2026-09-16.md) and
 [instrumented validation](audits/BATTERY_DIAGNOSTICS_VALIDATION_2026-09-16.md).
