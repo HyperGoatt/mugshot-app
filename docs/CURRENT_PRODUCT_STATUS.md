@@ -4,6 +4,23 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## Five-tab development build — 2026-12-31
+
+Development 0.5.3 (75) includes Map, Feed, Add, Saved and Journal at
+`b130ffb`. The build number is a local override. The development app
+and its share, notification and widget extensions passed signing checks.
+
+With local fixtures in the Simulator, Saved opened five cafes on Map.
+Friends and Journal agreed on both ratings for the same sip. A rating
+opened the post, and closing Log a Sip returned to Journal. A friend's
+public journal folded and reopened, with replies available in both states.
+
+The paired iPhone went offline with development build 74 installed.
+Installation of build 75 and owner review are pending. Live [linked
+orders](LINKED_ORDERS.md) and separate cafe rating privacy require the
+pending database rollout and checks across signed-in accounts. This build
+has no TestFlight acceptance.
+
 ## Saved and Map — 2026-12-30
 
 In the development build, choose a category under My cafes, search or
