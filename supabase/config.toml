@@ -51,3 +51,8 @@ verify_jwt = true
 # Only a scheduled invocation with the dedicated worker secret can process jobs.
 [functions.process-social-post]
 verify_jwt = false
+
+# The handler verifies a signed-in owner for minting and an expiring,
+# import-only pass for the extension. A pass cannot create or edit consent.
+[functions.share-social-post]
+verify_jwt = false

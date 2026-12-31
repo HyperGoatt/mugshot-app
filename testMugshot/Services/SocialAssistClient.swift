@@ -2,7 +2,7 @@
 import Foundation
 import Supabase
 
-/// The extension has no credentials. Only the containing app can authorize a
+/// Only the containing app has a Supabase session and can authorize a
 /// background transfer, after rechecking the ticket and the signed-in owner.
 struct SocialAssistClient {
     struct Request: Encodable, Sendable {
@@ -15,17 +15,30 @@ struct SocialAssistClient {
         var enabled: Bool?
     }
 
-    struct Reply: Decodable, Sendable {
-        enum State: String, Decodable {
-            case enabled, disabled, queued, processing, finished, failed, cancelled, limited, expired
-        }
-        let state: State
-        var result: SocialReading?
-    }
+    typealias Reply = SocialJobReply
 
     typealias Authorize = @MainActor () throws -> URL
     var perform: @MainActor (Request, Authorize?) async throws -> Reply
     var cancelTransfer: @MainActor (UUID?) -> Void = { _ in }
+
+    /// The extension receives a separate, expiring import pass. Only a live
+    /// signed-in session with an existing opt-in can renew it.
+    @MainActor static func renewSheetAccess(owner: UUID, version: UUID) async throws -> SocialSheetPass {
+        struct RequestBody: Encodable {
+            let version = 2
+            let action = "grant"
+            let owner, consentVersion: UUID
+        }
+        struct Grant: Decodable { let pass: String; let expires: TimeInterval }
+        let client = try SupabaseClientProvider.shared.client()
+        guard client.auth.currentUser?.id == owner else { throw RecipeImportError.changedAccount }
+        let grant: Grant = try await client.functions.invoke("share-social-post", options: FunctionInvokeOptions(
+            body: RequestBody(owner: owner, consentVersion: version)))
+        try Task.checkCancellation()
+        guard client.auth.currentUser?.id == owner else { throw RecipeImportError.changedAccount }
+        return SocialSheetPass(owner: owner, version: version, origin: try SupabaseConfiguration.load().url,
+                               pass: grant.pass, expires: grant.expires)
+    }
 
     static let configured = Self(perform: { request, authorize in
         guard SocialTicket.analysisPilot else { throw RecipeImportError.unavailable }

@@ -217,5 +217,87 @@ struct SocialAssistTests {
         #expect(try inbox.socialReport(owner: scope.defaultsComponent).tickets.isEmpty)
         center.activate(nil)
     }
+
+    @Test func approvedSheetChecksInPlaceThenFilesOnceWithoutAnotherRequestOrReview() async throws {
+        guard SocialTicket.analysisPilot else { return }
+        defer { clean() }
+        let (inbox, center) = try fixture(.init(perform: { _, _ in
+            Issue.record("The completed check must not be posted again")
+            throw RecipeImportError.unavailable
+        }))
+        try inbox.setAssist(.init(version: UUID()), owner: scope.defaultsComponent)
+        let initial = try staged(inbox)
+        let origin = SocialShareHandoff(initial, originated: initial.id)
+        var events: [String] = []
+        let assist = SocialSheetAssist { action, packet in
+            #expect(packet.owner == actorID && packet.job == initial.assistJob)
+            events.append(action.rawValue)
+            switch action {
+            case .enqueue: return .init(state: .queued)
+            case .status: return .init(state: .finished, result: .init(cafes: [
+                .init(name: "Spruce Coffee", city: "", area: "", tip: "", refs: [1])
+            ], recipes: [], partial: false))
+            case .ack:
+                #expect(try inbox.socialReport(owner: scope.defaultsComponent).tickets.first?.assistState == .checked)
+                return .init(state: .expired)
+            case .cancel: throw RecipeImportError.unavailable
+            }
+        }
+        let processing = try await assist.advance(origin, in: inbox)
+        #expect(processing.ticket.assistState == .processing)
+        let found = try await assist.advance(processing, in: inbox)
+        await Task.yield()
+        var form = found.ticket
+        #expect(form.assistState == .checked && form.findings.cafes.count == 1)
+        let selected = SocialMapPlace(id: "spruce-place", name: "Spruce", address: "12 Pine Ave, Portland, ME",
+                                      latitude: 43.65, longitude: -70.25, coffeeCategory: true)
+        form.findings.cafes[0].choose(selected)
+        let choice = try #require(form.sheetSelection(offering: false))
+        let receipt = try found.commit(choice, in: inbox)
+        #expect(receipt.ticket.completed.isEmpty)
+        #expect(throws: RecipeImportError.self) { try found.commit(choice, in: inbox) }
+        #expect(throws: RecipeImportError.self) { try origin.undo(in: inbox) }
+        center.activate(scope)
+        await center.finishCurrentWork()
+        #expect(center.tickets.first?.isFinished == true)
+        #expect(center.newlyFiled.map(\.name) == ["Spruce"])
+        center.dismissNewSaves()
+        center.refresh()
+        await center.finishCurrentWork()
+        #expect(center.newlyFiled.isEmpty)
+        #expect(events == ["enqueue", "status", "ack"])
+        center.activate(nil)
+    }
+
+    @Test func sheetResponseCannotResurrectUndoOrOverruleRevocation() async throws {
+        guard SocialTicket.analysisPilot else { return }
+        defer { clean() }
+        let (inbox, _) = try fixture(.init(perform: { _, _ in throw RecipeImportError.unavailable }))
+        for undo in [true, false] {
+            try inbox.setAssist(.init(version: UUID()), owner: scope.defaultsComponent)
+            let initial = try staged(inbox)
+            let origin = SocialShareHandoff(initial, originated: initial.id)
+            let assist = SocialSheetAssist { _, _ in
+                if undo { try origin.undo(in: inbox) }
+                else { try inbox.setAssist(.init(choseDevice: true), owner: scope.defaultsComponent) }
+                return .init(state: .finished, result: .init(cafes: [], recipes: [], partial: false))
+            }
+            await #expect(throws: RecipeImportError.self) { try await assist.advance(origin, in: inbox) }
+            let report = try inbox.socialReport(owner: scope.defaultsComponent)
+            #expect(undo ? report.tickets.isEmpty : report.tickets == [initial])
+        }
+    }
+
+    @Test func timedOutSheetPreservesTheSamePacketForTheApp() async throws {
+        guard SocialTicket.analysisPilot else { return }
+        defer { clean() }
+        let (inbox, _) = try fixture(.init(perform: { _, _ in throw RecipeImportError.unavailable }))
+        try inbox.setAssist(.init(version: UUID()), owner: scope.defaultsComponent)
+        let initial = try staged(inbox)
+        let origin = SocialShareHandoff(initial, originated: initial.id)
+        let assist = SocialSheetAssist { _, _ in throw URLError(.timedOut) }
+        await #expect(throws: URLError.self) { try await assist.advance(origin, in: inbox) }
+        #expect(try inbox.assistPacket(initial).0.job == initial.assistJob)
+    }
 }
 #endif

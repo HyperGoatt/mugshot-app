@@ -139,7 +139,7 @@ struct SocialShareHandoff: Sendable {
     let ticket: SocialTicket
     let ownsRequest: Bool
 
-    private init(_ accepted: SocialTicket, originated id: UUID) {
+    init(_ accepted: SocialTicket, originated id: UUID) {
         ticket = accepted
         ownsRequest = accepted.id == id && accepted.completed.isEmpty
     }
@@ -658,6 +658,56 @@ extension SocialShareInput {
             }
             return nil
         }
+    }
+}
+
+extension SocialTicket {
+    /// Only the displayed single-item card can combine inspection and approval
+    /// into one tap. Mixed posts keep their individual choices and warnings.
+    func sheetSelection(offering address: Bool) -> Self? {
+        guard media == nil, findings.awaitingMedia != true, completed.isEmpty,
+              action == .whenReady || action == .review else { return nil }
+        var next = self
+        if findings.recipes.isEmpty, findings.cafes.count == 1, address,
+           let place = findings.cafes[0].addressForConfirmation {
+            next.findings.cafes[0].choose(place)
+        }
+        if findings.cafes.isEmpty, findings.recipes.count == 1, let recipe = findings.recipes.first,
+           recipe.canSave { next.reviewed.insert(recipe.id) }
+        guard !next.selectedIDs.isEmpty else { return nil }
+        // No recipe can file without an included, usable required batch.
+        for recipe in next.findings.recipes where next.selectedIDs.contains(recipe.id) {
+            let required = Set(recipe.drink.items.compactMap(\.componentID))
+            guard required.isSubset(of: recipe.selected.filter { $0.hasDetails && !$0.name.recipeTrim.isEmpty }.map(\.id))
+            else { return nil }
+        }
+        next.confirm(.selection)
+        next.needsLookup = next.findings.cafes.contains(where: { $0.awaitsLookup && !next.confirmed.contains($0.id) })
+        return next
+    }
+
+    private var savingRecipes: [RecipeImport] { findings.recipes.filter { confirmed.contains($0.id) } }
+    var sheetSaveLabel: String {
+        if savingRecipes.isEmpty { return "Save to Want to Try" }
+        if savingRecipes.count == confirmed.count { return "Save to Recipes" }
+        return "Save \(confirmed.count) items"
+    }
+    var sheetDestination: String {
+        if savingRecipes.isEmpty { return "Private · Want to Try" }
+        if savingRecipes.count < confirmed.count { return "Private · Want to Try and Recipes" }
+        return savingRecipes.allSatisfy(\.asComponent) ? "Private · Recipes · Components" : "Private · Recipes"
+    }
+}
+
+extension SocialShareHandoff {
+    func commit(_ choice: SocialTicket, in inbox: RecipeInbox) throws -> Self {
+        guard ownsRequest, choice.id == ticket.id, choice.owner == ticket.owner,
+              choice.revision == ticket.revision, choice.media == nil,
+              choice.assistState == ticket.assistState,
+              choice.action == .review || (choice.action == .selection && !choice.confirmed.isEmpty &&
+                choice.confirmed == choice.selectedIDs && choice.confirmed.isSubset(of: ticket.pendingIDs))
+        else { throw RecipeImportError.changedAccount }
+        return try Self(inbox.replaceSocial(choice), originated: ticket.id)
     }
 }
 #endif

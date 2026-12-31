@@ -90,12 +90,14 @@ struct SocialAssistState: Codable, Equatable, Sendable {
         let evidence: [SocialReadingInput]
 
         static func load(_ ticket: SocialTicket, in directory: URL) throws -> Packet {
+            guard let version = ticket.assistVersion,
+                  SocialAssistState.read(in: directory, owner: ticket.owner).version == version
+            else { throw RecipeImportError.changedAccount }
             let url = SocialAssistState.packet(ticket.id, in: directory)
             try SocialFiles.validateFile(url, limit: 1_100_000)
             let packet = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
             guard packet.version == 2, packet.action == "enqueue", packet.job == ticket.assistJob,
-                  packet.owner == ticket.assistOwner, packet.consentVersion == ticket.assistVersion,
-                  packet.consentVersion == SocialAssistState.read(in: directory, owner: ticket.owner).version,
+                  packet.owner == ticket.assistOwner, packet.consentVersion == version,
                   Date().timeIntervalSince(ticket.created) < 86_400,
                   (1...24).contains(packet.evidence.count) else { throw RecipeImportError.unavailable }
             return packet

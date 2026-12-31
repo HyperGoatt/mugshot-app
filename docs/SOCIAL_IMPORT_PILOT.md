@@ -22,6 +22,38 @@ readable media are three different things. Simulator results describe only
 Mugshot's behavior for the specified inputs. Do not use them for platform
 coverage, accuracy, latency or vendor selection.
 
+## Confirm in the share sheet
+
+Development build 72 adds this path to the private queue described below.
+It applies to a new, supported public post shared directly from TikTok or
+Instagram. A repeat can show its previous request or saved receipt.
+
+1. Share the post to Mugshot. Mugsy shows findings as they arrive. **Done**
+   leaves a private request. **Undo import** removes the current request
+   only while it still belongs to this sheet. An already dispatched check
+   can still cost money.
+2. For one cafe, check the business name and full Apple Maps address.
+   **Save to Want to Try** accepts that specific place. **Change location**
+   keeps branch selection in the sheet. If several locations match, select
+   one. A shorter Maps name can be offered when the business category and
+   town agree. That name difference never authorizes an automatic save.
+3. A single recipe opens with amounts and steps expanded. Review any
+   warning, edit as needed, then tap **Save to Recipes**. A standalone
+   syrup goes to Components. A drink and its required homemade parts
+   travel together. Additional uncertain results stay in review.
+4. **Ready for Mugshot** confirms a durable decision. The owning app
+   files those exact picks on activation without asking again. A dismissible
+   **Saved privately** notice lists the names and destinations of new
+   local receipts. Cloud synchronization can still be pending.
+5. On a slow read, dismiss and reopen Mugshot later. Verified items may
+   file automatically. If a post cannot be checked or a branch still needs
+   a choice, check Saved → Import. Device-only mode needs no server pass.
+   The enhanced path depends on [sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+
+On build 71 the owner reported success with one cafe and one recipe. The
+cafe still required a manual search in Saved. Those two results do not
+verify the build 72 extension or establish general platform coverage.
+
 ## Private imports in build 71
 
 This section governs the direct iPhone pilot. The older instructions for

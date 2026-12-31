@@ -235,7 +235,7 @@ export type ImportCommand =
     | { action: "enqueue"; job: string; evidence: Evidence[] }
     | { action: "status" | "cancel" | "ack"; job: string }
   );
-function validCommand(body: RecordValue): body is ImportCommand {
+export function validCommand(body: RecordValue): body is ImportCommand {
   const fields = ["version", "owner", "consentVersion", "action"];
   if (
     body.version !== 2 || typeof body.consentVersion !== "string" ||

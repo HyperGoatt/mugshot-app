@@ -5,6 +5,39 @@ import XCTest
 /// be evaluated independently on a signed phone with approved material.
 @MainActor
 final class SocialPostImportUITests: XCTestCase {
+    func testSaveCafeInSheet() { checkSheet(recipe: false) }
+    func testSaveRecipeInSheet() { checkSheet(recipe: true) }
+
+    private func checkSheet(recipe: Bool) {
+        continueAfterFailure = false
+        let id = UUID().uuidString
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-home-guest", "--ui-testing-reduce-motion",
+                               "--ui-testing-recipe-library=" + id, "--ui-testing-recipe-inbox=" + id,
+                               "--ui-testing-sheet-import"]
+        if recipe { app.launchArguments.append("--ui-testing-sheet-recipe") }
+        app.launch()
+        let save = app.buttons["social.saveFinds"]
+        XCTAssertTrue(save.waitForExistence(timeout: 12))
+        XCTAssertEqual(save.label, recipe ? "Save to Recipes" : "Save to Want to Try")
+        let detail = recipe ? "15 ml" : "102 Oak Lane, Albany, NY 12203"
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", detail)).firstMatch.exists)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = recipe ? "Recipe sheet" : "Cafe sheet"
+        capture.lifetime = .keepAlways
+        add(capture)
+        save.tap()
+        // A brief acknowledgement precedes the durable library receipt.
+        XCTAssertEqual(app.staticTexts["social.title"].label, "Ready for Mugshot")
+        let name = recipe ? "Maple oat latte" : "Copper Finch"
+        let notice = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Saved privately' AND label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        let receipt = XCTAttachment(screenshot: app.screenshot())
+        receipt.name = "Saved receipt"
+        receipt.lifetime = .keepAlways
+        add(receipt)
+    }
+
     func testCompletedCheckNeverLeavesAReadingRowInSavedLinks() {
         continueAfterFailure = false
         let id = UUID().uuidString

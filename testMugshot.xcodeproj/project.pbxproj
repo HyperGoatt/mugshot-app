@@ -168,6 +168,8 @@
 				Recipes/SocialQueue.swift,
 				Recipes/SocialReadingInput.swift,
 				Recipes/SocialAssistState.swift,
+				Recipes/SocialSheetAssist.swift,
+				Recipes/SocialReading.swift,
 				Recipes/SocialTicket.swift,
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,

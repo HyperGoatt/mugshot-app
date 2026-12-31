@@ -28,6 +28,16 @@ final class SocialImportCenter: ObservableObject {
     }()
     @Published private(set) var tickets: [SocialTicket] = []
     @Published private(set) var issue: String?
+    @Published private(set) var newlyFiled: [SocialTicket.SavedItem] = []
+
+    func dismissNewSaves() { newlyFiled.removeAll() }
+
+    private func announce(_ saved: SocialTicket, since prior: [SocialTicket.SavedItem]) {
+        guard saved.owner == owner?.defaultsComponent else { return }
+        let known = Set((prior + newlyFiled).map(\.id))
+        let added = saved.savedItems.filter { !known.contains($0.id) }
+        if !added.isEmpty { newlyFiled.append(contentsOf: added) }
+    }
     @Published private(set) var owner: LocalAccountScope?
     @Published private(set) var processing: Set<UUID> = []
     @Published private(set) var activity: [UUID: SocialDeviceReader.Activity] = [:]
@@ -49,6 +59,26 @@ final class SocialImportCenter: ObservableObject {
     private let jobs: SocialAssistClient
     private var polling: Task<Void, Never>?
     private var pollDelay = 2
+    private var passRenewal: Task<Void, Never>?
+
+    private func prepareSheetAccess() {
+        guard SocialTicket.analysisPilot, self === SocialImportCenter.shared else { return }
+        passRenewal?.cancel()
+        passRenewal = nil
+        guard let owner, let actor = owner.userID, let inbox, store.scope == owner,
+              let version = try? inbox.assistPreference(owner.defaultsComponent).version else {
+            SocialSheetPass.clear()
+            return
+        }
+        if let pass = SocialSheetPass.current(), pass.permits(actor, version),
+           pass.expires > Date().timeIntervalSince1970 + 43_200 { return }
+        passRenewal = Task { [weak self] in
+            guard let grant = try? await SocialAssistClient.renewSheetAccess(owner: actor, version: version),
+                  let self, !Task.isCancelled, self.owner == owner, store.scope == owner,
+                  (try? inbox.assistPreference(owner.defaultsComponent).version) == version else { return }
+            try? grant.store()
+        }
+    }
     private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
@@ -91,6 +121,7 @@ final class SocialImportCenter: ObservableObject {
             assistIssue = nil
             owner = next
             tickets = []
+            dismissNewSaves()
             issue = nil
             let prefix = "--connect-social-reader="
             if let next, let inbox,
@@ -100,6 +131,7 @@ final class SocialImportCenter: ObservableObject {
                 _ = try? inbox.acceptReader(id, owner: next.defaultsComponent)
             }
         }
+        prepareSheetAccess()
         refresh()
     }
 
@@ -371,7 +403,9 @@ final class SocialImportCenter: ObservableObject {
                     }
                     if !ticket.readyIDs(automatic: true).isEmpty {
                         let hadRecipes = !ticket.findings.recipes.isEmpty
+                        let prior = ticket.savedItems
                         ticket = try writer.apply(ticket, owner: owner, automatic: true)
+                        announce(ticket, since: prior)
                         saveRecipes = saveRecipes || hadRecipes
                     }
                     if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
@@ -425,7 +459,7 @@ extension SocialImportCenter {
               store.scope == scope, (try? inbox.activeOwner()) == scope.defaultsComponent else { return }
         changingPreference = true
         assistIssue = nil
-        defer { changingPreference = false }
+        defer { changingPreference = false; prepareSheetAccess() }
         let name = scope.defaultsComponent
         do {
             let current = try inbox.assistPreference(name)
@@ -522,11 +556,7 @@ extension SocialImportCenter {
                 next.assistState = .processing
             case .finished:
                 guard let reading = reply.result else { throw RecipeImportError.unreadable }
-                let model = try reading.findings(source: ticket.source, evidence: packet.evidence)
-                next.findings = ticket.findings.reconciling(model)
-                if next.action == .linkOnly, !next.findings.isEmpty { next.confirm(.review) }
-                next.needsLookup = next.needsLookup || next.findings.cafes.contains(where: \.awaitsLookup)
-                next.assistState = .checked
+                try next.applyReading(reading, evidence: packet.evidence)
             case .limited: next.assistState = .limited
             default: next.assistState = .unavailable
             }

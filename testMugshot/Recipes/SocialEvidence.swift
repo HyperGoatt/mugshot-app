@@ -184,6 +184,45 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         return exact + nearby + possible
     }
 
+    /// Keep state codes attached to the city for display and search. Compare
+    /// the town and printed region independently when Maps supplies both.
+    var sheetTown: (name: String, region: String?) {
+        let fields = city.components(separatedBy: ",").map(\.recipeTrim)
+        if fields.count == 2, !fields[0].isEmpty, fields[1].utf8.count == 2,
+           fields[1].utf8.allSatisfy({ (65...90).contains($0) }) { return (fields[0], fields[1]) }
+        return (city, nil)
+    }
+
+    var shorterCafeName: String? {
+        let words = name.placeWords
+        for suffix in [" coffee roasters", " coffee shop", " coffee house", " coffee", " cafe"] where words.hasSuffix(suffix) {
+            let stem = String(words.dropLast(suffix.count))
+            if stem.count >= 3, !stem.contains(where: \.isNumber), !["the", "coffee", "cafe", "best", "local", "new"].contains(stem) { return stem }
+        }
+        return nil
+    }
+
+    private func sameTownForReview(_ place: SocialMapPlace) -> Bool {
+        let town = sheetTown
+        guard !town.name.isEmpty, place.hasLocality(town.name),
+              place.locality == nil || place.locality?.townKey == town.name.townKey else { return false }
+        let region = SocialCafeTag(street: "", district: "", alternateName: nil, regionCode: town.region)
+        return region.permitsRegion(of: place.address, city: town.name)
+    }
+
+    /// A single compatible directory listing can appear above the Save button.
+    /// It never becomes a selection until the person taps that button.
+    var addressForConfirmation: SocialMapPlace? {
+        if let chosen { return chosen }
+        if let taggedMatch { return taggedMatch }
+        guard tag == nil, choices.count == 1, let place = choices.first, place.valid,
+              place.coffeeCategory, sameTownForReview(place),
+              place.name.placeWords == name.placeWords || place.name.placeWords == shorterCafeName,
+              area.isEmpty || place.district == nil || place.district?.townKey == area.townKey
+        else { return nil }
+        return place
+    }
+
     /// Text from a post is only a search clue. A nearby point of interest,
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
@@ -201,7 +240,9 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             if let tag { return tag.matches(place, for: self) }
             // Consider exact names together. A fuzzy name must have local evidence.
             let candidate = place.name.placeWords
+            if sheetTown.region != nil, !sameTownForReview(place) { return false }
             if candidate == expected { return true }
+            if candidate == shorterCafeName, place.coffeeCategory, sameTownForReview(place) { return true }
             let named = " " + candidate + " "
             guard !expected.isEmpty, named.contains(" " + expected + " ") else { return false }
             if town.isEmpty { return true }

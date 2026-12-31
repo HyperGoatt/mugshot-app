@@ -200,7 +200,7 @@ struct SocialImportsView: View {
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(first).accessibilityIdentifier("social.importSettings")
             if first || choosingMode {
-                Text("This iPhone can read posts on its own. Enhanced imports also send selected text and up to four images to Supabase and OpenAI to check each new post. Images may show people or personal details. The original video and audio stay on this device.")
+                Text("This iPhone can read posts on its own. With enhanced imports, Mugshot can send selected text and up to four images to Supabase and OpenAI as soon as you share a new post. Images may show people or personal details. The original video and audio stay on this device.")
                     .font(.callout).foregroundStyle(Color.roastBrown)
                 Text("Mugshot removes temporary evidence after processing or within 24 hours on the server. OpenAI’s data policies apply.")
                     .font(.footnote).foregroundStyle(Color.roastBrown)
@@ -481,6 +481,49 @@ private struct SocialAppReview: View {
                 ticket.findings.cafes.append(prompt)
                 findingCafe = true
             }).id(findingCafe)
+        }
+    }
+}
+
+/// Show only destinations committed during the current activation. Refresh,
+/// background sync and a repeated share cannot replay a previous celebration.
+struct SocialSaveNotice: View {
+    @ObservedObject var center = SocialImportCenter.shared
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var scene
+
+    var body: some View {
+        let entries = center.newlyFiled
+        if !entries.isEmpty, scene == .active {
+            HStack(alignment: .top, spacing: 10) {
+                SocialMugsy(moment: .saved).frame(width: 54, height: 54)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Saved privately").font(.headline)
+                    ForEach(entries.prefix(3)) { item in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name).font(.subheadline.weight(.medium))
+                            Text(item.kind == .cafe ? "Want to Try" : item.kind == .component ? "Recipes · Components" : "Recipes")
+                                .font(.caption).foregroundStyle(Color.mugshotSageText)
+                        }
+                    }
+                    if entries.count > 3 { Text("And \(entries.count - 3) more in Saved").font(.callout) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button { center.dismissNewSaves() } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.accessibilityLabel("Dismiss saved items")
+            }
+            .foregroundStyle(Color.espressoBrown)
+            .padding(12).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.mugshotLine))
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .accessibilityIdentifier("social.filedNotice")
+            .task(id: entries.map(\.id)) {
+                guard !voiceOver else { return }
+                do { try await Task.sleep(for: .seconds(7)) } catch { return }
+                if center.newlyFiled == entries { center.dismissNewSaves() }
+            }
         }
     }
 }

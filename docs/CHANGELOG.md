@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Confirm a find in the share sheet
+
+- Added an inline Apple Maps address, alternate branch selection and an
+  expanded recipe with editable amounts. The share sheet records the
+  decision once. A private notice names new library items after delivery.
+- Added an optional, short-lived import pass for the development share
+  extension. It uses the existing opt-in, queue, job identity and monthly
+  pilot budget. See [pilot status](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+- Added review-only matching for shortened business names with compatible
+  geography. New recipe imports recognize separated uppercase C for cups.
+
 ## 2026-12-31 — Enhanced imports on one iPhone
 
 - Enabled the [private pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)

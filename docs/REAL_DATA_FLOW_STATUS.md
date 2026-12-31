@@ -42,7 +42,7 @@ cleans it up. Completion, Undo and revocation remove it sooner.
 The paid job uses a stable, owner-specific UUID derived from the verified
 destination and creator. Two devices resolving the same post reuse the
 same charge key. An evidence mismatch prevents reuse of an unrelated result.
-The extension has no bearer credentials. The containing app checks the
+On build 71 the extension has no server credential. The containing app checks the
 active user, version and revision again before a file-backed transfer to
 read-social-post. The [worker](SUPABASE_RELEASE_WORKFLOW.md) receives an
 opaque queue handle, claims evidence and reserves one model call. OpenAI
@@ -55,8 +55,20 @@ is active for a single account with no count or expiration. The iPhone
 and server both confirmed opt-in. Both import paths share the same
 $10 monthly ledger. A new UTC month renews the budget and keeps the
 existing job IDs for duplicate detection. The worker processed synthetic evidence
-submitted directly to the queue. A real post still needs to exercise
-the background transfer, reconciliation and library write together.
+submitted directly to the queue. Two real build 71 checks subsequently
+produced a private cafe and component after owner review.
+
+Build 72 adds [share sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+The app requests a separate, expiring import pass for an existing opt-in.
+Only this pass and its project and consent binding go in the shared,
+device-only, unlocked Keychain. The account session and model key stay out
+of the extension. The sheet can submit selected evidence and poll while
+open. The owner, revision and consent are checked before delivery and again
+on response. Acknowledgement follows the protected ticket write. Dismissal,
+timeout or absent access leaves the same job available to the app. A
+confirmed selection freezes the displayed destinations and amounts against
+late suggestions. Only the app commits library records and announces the
+result locally. No new analytics, raw-media uploads or tables are involved.
 
 ## Social shares in Debug — 2026-12-27
 

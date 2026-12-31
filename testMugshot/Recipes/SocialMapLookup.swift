@@ -90,6 +90,14 @@ enum SocialMapLookup {
             let listings = try await fetch(alternateTerms)
             return listings.filter { $0.valid && (tag.matches($0, for: clue) || clue.canReviewDistrict(of: $0)) }
         }
+        if let shorter = clue.shorterCafeName, !clue.city.isEmpty, !clue.area.isEmpty || clue.sheetTown.region != nil {
+            var probe = clue
+            probe.resolve(results)
+            guard probe.choices.isEmpty else { return results }
+            probe.name = shorter
+            guard let query = probe.directoryQuery else { return results }
+            return try await fetch(query)
+        }
         guard clue.area.isEmpty, !clue.city.isEmpty,
               !clue.name.recipeContains(#"\b(?:coffee|cafe|roasters)\b"#) else { return results }
         var probe = clue

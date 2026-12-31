@@ -68,6 +68,12 @@ before launch. Owner acceptance and TestFlight distribution remain separate.
 
 ## Private post imports — restricted pilot, 2026-12-31
 
+[Build 72](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) adds inline
+cafe and recipe confirmation, followed by an automatic local library write
+and a named receipt when Mugshot opens. The new
+[server path](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) has a
+separate deployment and device verification gate.
+
 [Build 71](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) accepts
 a supported, single TikTok or Instagram Reel in the on-device pilot after
 a local owner is active. Share once, dismiss or undo, and return to
@@ -78,9 +84,9 @@ The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
 is active for one signed-in account under a $10 monthly ceiling.
 The grant has no post count or end date. The iPhone confirmed the setting
 under Saved → Import. Guests and accounts outside the pilot continue
-on device. The hosted synthetic run and the in-app setting check are
-separate from testing a new TikTok or Reel through to a saved result.
-The accuracy benchmark, owner acceptance and TestFlight remain open.
+on device. Two real checks on build 71 reached the owner's library after
+review. The accuracy benchmark, build 72 device acceptance and TestFlight
+remain open.
 
 ## Private post imports — development only, 2026-12-27
 

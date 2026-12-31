@@ -4,6 +4,31 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## Share sheet access
+
+Development build 72 adds the separate [share-social-post function](../supabase/functions/share-social-post/index.ts).
+Implementation and local contract checks are separate from deployment.
+The existing hosted app reader and worker remain the fallback.
+
+Only deploy the new function for the approved private pilot. Keep the
+existing reader's JWT verification enabled. The new endpoint performs its
+own authentication for two credential types. Only a valid signed-in user
+with an enabled consent version can request a pass. The handler checks
+the user with Auth and asks the existing RPC for the status of a fresh
+random job ID. Only an authorized missing ID qualifies. No job is created.
+The server derives a project- and purpose-specific signing key using HKDF
+from the existing dedicated worker secret. The 24-hour pass permits only
+queue, status, acknowledgement and cancellation for that actor and consent.
+The command still checks the live account, revoked consent, evidence
+identity, pilot eligibility and shared monthly reservation where applicable.
+It cannot change consent or call the synchronous model path.
+
+Check anonymous requests, stale and cross-owner passes, revocation, missing
+configuration, malformed evidence and replay before rollout. The client
+falls back to the original app route when sheet access is unavailable.
+To roll back, disable only the share endpoint. Keep the authenticated
+reader, worker and cleanup schedule available for outstanding jobs.
+
 ## Private social import pilot
 
 On 2026-12-31 the owner authorized enhanced imports for private testing on
@@ -28,9 +53,9 @@ drink and all three quantities shown only in the test image. The ledger
 settled 206 microdollars for one call. Replaying the job returned the same
 result without a second reservation. Dispatch removed the evidence and
 acknowledgement cleared the result. This test did not use a real post or
-write a library item. Signed-in background delivery from the phone,
-physical share acceptance, the blinded benchmark and wider release review
-remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
+write a library item. The owner then confirmed a real cafe and recipe on build 71.
+Physical acceptance for the new extension, the blinded benchmark and
+wider release review remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
 
 ### Deployment and rollback
 

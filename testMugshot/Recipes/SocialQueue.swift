@@ -70,8 +70,13 @@ extension RecipeInbox {
     }
 
     func replaceSocial(_ ticket: SocialTicket, rejected: SocialReader.Rejections = .init(),
-                       requiringStage: Bool = false) throws -> SocialTicket {
+                       requiringStage: Bool = false, requiringConsent: UUID? = nil) throws -> SocialTicket {
         try socialDirectory(owner: ticket.owner, fromShare: true) { directory in
+            if let requiringConsent {
+                guard ticket.assistVersion == requiringConsent,
+                      SocialAssistState.read(in: directory, owner: ticket.owner).version == requiringConsent
+                else { throw RecipeImportError.changedAccount }
+            }
             let current = try SocialFiles.read(ticket.id, in: directory, owner: ticket.owner)
             guard current.revision == ticket.revision, current.source == ticket.source, current.created == ticket.created,
                   current.completed.allSatisfy({ ticket.completed[$0.key] == $0.value }),
