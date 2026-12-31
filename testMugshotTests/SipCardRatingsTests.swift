@@ -30,6 +30,21 @@ struct SipCardRatingsTests {
         #expect(SipCardRatings(summary: entry(context: "home").summary, cafeScore: 3.5).cafe == nil)
     }
 
+    @Test func sharedProjectionBeatsStaleLookupsAndNeverLeaksHiddenCafeScore() {
+        func ratings(_ visible: Bool, _ score: Double?) -> SipCardRatings {
+            let projection = RemoteVisitV3FeedProjection(
+                visitID: visitID, mugshotScore: 4.8, photoFallbackValue: nil,
+                shareContextRating: visible, sipScore: 4.9, contextScore: score
+            )
+            let summary = RemoteVisitSummary(visit: entry().summary.visit, cafe: nil, v3FeedProjection: projection)
+            return SipCardRatings(summary: summary, cafeScore: 3.5)
+        }
+        #expect(ratings(true, 4.7).sip == 4.9)
+        #expect(ratings(true, 4.7).cafe == 4.7)
+        #expect(ratings(true, nil).cafe == nil)
+        #expect(ratings(false, 4.7).cafe == nil)
+    }
+
     @Test func ownerSearchDoesNotPutNotesIntoTheSocialSummary() throws {
         let json = """
         {"user_id":"\(ownerID)", "visit_id":"\(visitID)", "context_score":3.5,

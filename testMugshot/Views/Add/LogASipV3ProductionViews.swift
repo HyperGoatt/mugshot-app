@@ -221,7 +221,14 @@ struct LogASipV3ProductionView: View {
             .foregroundStyle(Color.espressoBrown)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .top, spacing: 0) { flowToolbar }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    flowToolbar
+                    if completion == nil, draft.linkedOrderIntent != nil {
+                        LinkedOrderContext(draft: $draft, locked: isRecoveryLocked || checkingAudience)
+                    }
+                }
+            }
             .disabled(isSavingHomeAttempt)
             .mugshotKeyboardControls()
             .sheet(item: $presentedSheet) { sheet in
@@ -3262,8 +3269,8 @@ private struct LogASipV3PublishSurface: View {
                 LogASipV3VisibilitySelector(
                     title: "Audience",
                     detail: cafeVisit == nil
-                        ? "Who can see this sip and caption"
-                        : "Your choice limits raw note sharing and is remembered for future cafe sips.",
+                        ? "Who can see your post, ratings and custom criteria"
+                        : "Who can see your post, ratings and custom criteria. Notes can stay private.",
                     systemImage: "person.2.fill",
                     selection: $draft.visibility,
                     enabledOptions: isHome && !draft.isLibraryHome ? [.friends, .everyone] : VisitVisibility.allCases
@@ -3297,6 +3304,9 @@ private struct LogASipV3PublishSurface: View {
                 } else if let instructions, !draft.isLibraryHome {
                     HomeRecipeAttachmentNotice(disclosure: instructions)
                 }
+
+                LinkedOrderReview(draft: $draft)
+                    .disabled(checkingAudience || isRecoveryLocked)
 
                 // Keep a way to inspect or remove existing tags on a private cafe or setting.
                 if draft.visibility != .private || (!privateHome && draft.taggedCompanions?.isEmpty == false) {
@@ -3865,6 +3875,7 @@ private struct LogASipV3HomeRecipeAttachmentControls: View {
 // MARK: - Passport completion
 
 struct LogASipV3PassportSummary {
+    var shareContextRating: Bool? = nil
     let visitID: UUID
     let visibility: VisitVisibility
     let isOwner: Bool
@@ -3908,8 +3919,10 @@ struct LogASipV3PassportSummary {
         evidence: [LogASipV3PassportEvidence],
         publicCaption: String?,
         photoImages: [UIImage],
-        coverImage: UIImage?
+        coverImage: UIImage?,
+        shareContextRating: Bool? = nil
     ) {
+        self.shareContextRating = shareContextRating
         self.visitID = visitID
         self.visibility = visibility
         self.isOwner = isOwner

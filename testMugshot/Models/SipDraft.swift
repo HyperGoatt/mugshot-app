@@ -381,6 +381,12 @@ struct SipDraft: Identifiable, Codable, Equatable {
     var v3Step: SipV3ComposerStep?
     private var v3ContextNotes: String?
     private var v3RawNoteVisibility: VisitVisibility?
+    var linkedOrderIntent: LinkedOrderIntent? = nil
+    var shareContextRating: Bool? = nil
+    var shareCafeRating: Bool {
+        get { shareContextRating ?? true }
+        set { shareContextRating = newValue }
+    }
     var contextScore: Double?
     private var v3ContextRatingCriteria: [SipRatingCriterionSnapshot]?
     private var v3ManualOverallScore: Double?

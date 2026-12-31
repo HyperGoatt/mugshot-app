@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Friends Feed and linked orders
+
+- Feed opens on Friends. Portrait photos, captions, separate ratings and
+  inline replies lead into a post with a collapsible journal. The owner's
+  Journal keeps its own calendar, editing and private entry views.
+- [Linked orders](LINKED_ORDERS.md) let friends join the same cafe outing
+  with the usual Log a Sip flow or a post they already shared. Each person
+  keeps their own post. A separate setting controls the cafe rating.
+- This is a development change. The new database contracts have isolated
+  fixture coverage. Hosted rollout, signed-in acceptance across accounts,
+  iPhone review and distribution remain open.
+
 ## 2026-12-31 — Confirm a find in the share sheet
 
 - Added an inline Apple Maps address, alternate branch selection and an

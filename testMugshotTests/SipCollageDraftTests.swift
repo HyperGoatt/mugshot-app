@@ -36,6 +36,37 @@ struct SipCollageDraftTests {
         #expect(draft.items.first?.image === images[1])
     }
 
+    @Test func aHiddenCafeRatingCannotBeRecoveredFromEitherExternalShareFormat() {
+        var summary = LogASipV3PassportSummary(
+            visitID: UUID(), visibility: .friends, isOwner: true, isRemote: true,
+            displayName: "Luis", drinkName: "Flat white", contextName: "Sunday Cafe",
+            createdAt: .now, sipScore: 4.9, contextScore: 4.7, mugshotScore: 4.8,
+            identityTitle: "", identityDetail: "", memoryCount: 1, criteria: [],
+            evidence: [], publicCaption: nil, photoImages: [], coverImage: nil,
+            shareContextRating: false
+        )
+        #expect(summary.externalRating == 4.9)
+        #expect(summary.externalCafeRating == nil)
+        #expect(summary.contextScore == 4.7)
+        #expect(summary.mugshotScore == 4.8)
+        summary.shareContextRating = true
+        #expect(summary.externalRating == 4.8)
+        #expect(summary.externalCafeRating == 4.7)
+    }
+
+    @Test func addingALocalSipToACollageUsesItsSocialRatings() {
+        var visit = Visit(cafeId: UUID(), userId: UUID(), drinkType: .coffee)
+        visit.v3Reflection = V3VisitReflection(
+            visitID: visit.id, sipScore: 4.9, contextScore: 4.7, contextCriteria: [],
+            sipRawNote: nil, contextRawNote: nil, rawNoteVisibility: .private,
+            photoFallback: nil, homeMakeAgain: nil
+        )
+        visit.v3Reflection?.shareContextRating = false
+        #expect(SipCardRatings(visit: visit).cafe == 4.7)
+        #expect(SipCardRatings(visit: visit, social: true).cafe == nil)
+        #expect(SipCardRatings(visit: visit, social: true).sip == 4.9)
+    }
+
     @Test func optionalPlaceAndRatingsAreExcludedBeforeRendering() {
         let photo = UIImage()
         var draft = SipCollageDraft(source: source(.cafe, [photo]))

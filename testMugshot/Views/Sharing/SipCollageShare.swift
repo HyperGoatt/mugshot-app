@@ -69,7 +69,7 @@ private struct SipCollageShareModifier: ViewModifier {
                     draft = SipCollageDraft(source: SipCollageSource(
                         id: summary.visitID, visibility: receiptVisibility ?? summary.visibility,
                         context: context, drink: summary.drinkName, place: summary.contextName,
-                        sip: summary.sipScore, cafe: summary.contextScore,
+                        sip: summary.sipScore, cafe: summary.externalCafeRating,
                         photos: summary.photoImages, cover: summary.coverImage
                     ))
                 }

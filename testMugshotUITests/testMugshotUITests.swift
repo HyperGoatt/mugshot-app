@@ -196,7 +196,7 @@ final class testMugshotUITests: XCTestCase {
             map.tap()
             XCTAssertTrue(app.textFields["Search places"].waitForExistence(timeout: 3), "Map failed on pass \(pass)")
             feed.tap()
-            XCTAssertTrue(app.staticTexts["Feed"].waitForExistence(timeout: 3), "Feed failed on pass \(pass)")
+            XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 3), "Feed failed on pass \(pass)")
             saved.tap()
             XCTAssertTrue(saved.isSelected, "Saved failed on pass \(pass)")
             journal.tap()
@@ -215,9 +215,9 @@ final class testMugshotUITests: XCTestCase {
     @MainActor
     func testReselectingFeedReturnsToScopeControls() throws {
         let app = launch(reset: true, extraArguments: ["--ui-testing-seed-adaptive-map"])
-        let yourMix = app.buttons["Your Mix"].firstMatch
-        XCTAssertTrue(yourMix.waitForExistence(timeout: 5))
-        let startingFrame = yourMix.frame
+        let scopeMenu = app.buttons["mugshot.screen.title.feed"].firstMatch
+        XCTAssertTrue(scopeMenu.waitForExistence(timeout: 5))
+        let startingFrame = scopeMenu.frame
         XCTAssertGreaterThanOrEqual(startingFrame.height, 44)
         let firstCafe = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sacramento Midtown Coffee")).firstMatch
         XCTAssertTrue(firstCafe.waitForExistence(timeout: 4))
@@ -225,14 +225,14 @@ final class testMugshotUITests: XCTestCase {
 
         app.swipeUp()
         app.swipeUp()
-        XCTAssertTrue(yourMix.isHittable)
-        XCTAssertEqual(yourMix.frame.minY, startingFrame.minY, accuracy: 1)
+        XCTAssertTrue(scopeMenu.isHittable)
+        XCTAssertEqual(scopeMenu.frame.minY, startingFrame.minY, accuracy: 1)
         XCTAssertFalse(firstCafe.isHittable)
-        XCTAssertTrue(app.staticTexts["Feed"].exists)
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].exists)
 
         app.buttons["mugshot.tab.feed"].tap()
         XCTAssertTrue(firstCafe.wait(for: \.isHittable, toEqual: true, timeout: 4))
-        XCTAssertEqual(yourMix.frame.minY, startingFrame.minY, accuracy: 1)
+        XCTAssertEqual(scopeMenu.frame.minY, startingFrame.minY, accuracy: 1)
     }
 
     @MainActor
@@ -1103,7 +1103,7 @@ final class testMugshotUITests: XCTestCase {
         }
 
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["Feed"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 3))
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .textClipped, .trait]) { issue in
             let node = issue.element.map { "\($0.debugDescription) \($0.frame) \($0.identifier) \($0.label)" }
             let diagnostic = XCTAttachment(string: "\(issue.detailedDescription)\n\(node ?? "Unattributed")")
@@ -1369,7 +1369,7 @@ final class testMugshotUITests: XCTestCase {
             NSPredicate(
                 format: "label == %@ AND identifier != %@",
                 audience,
-                "feed.scope.control"
+                "mugshot.screen.title.feed"
             )
         ).firstMatch
         XCTAssertTrue(audienceButton.waitForExistence(timeout: 2))

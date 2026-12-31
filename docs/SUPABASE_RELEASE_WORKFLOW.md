@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## Friends Feed contracts pending rollout — 2026-12-31
+
+The [linked orders and cafe rating migrations](LINKED_ORDERS.md) are local
+candidates. Apply the link migration before the rating migration in a
+disposable complete schema and run both linked rollback contracts. Verify
+visibility as a member, another friend, an unrelated account and a blocked
+account. Check old and new reads against a hidden rating and interrupted
+acceptance against the original post ID. Review the authenticated results
+before a separate production rollout. The existing private import deployment
+does not include these migrations.
+
 ## Share sheet access
 
 On 2026-12-31 the owner approved deployment of the separate

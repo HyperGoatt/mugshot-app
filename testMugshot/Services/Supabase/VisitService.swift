@@ -167,6 +167,35 @@ final class VisitService {
         return try await hydrate(rows: rows, includeAuthors: false)
     }
 
+    /// Keep older orders available even at a regular cafe. Only fetch this
+    /// viewer's complete Friends posts. Eligibility is rechecked at acceptance.
+    func linkedOrderCandidates(cafeID: UUID, viewerID: UUID) async throws -> [RemoteVisitSummary] {
+        var results: [RemoteVisitSummary] = []
+        var seen = Set<UUID>()
+        var offset = 0
+        while true {
+            try Task.checkCancellation()
+            guard client.auth.currentUser?.id == viewerID else { throw LinkedOrderError.unavailable }
+            let rows: [SupabaseVisitRow] = try await withCompatibleVisitColumns { columns in
+                try await client.from("visits").select(columns)
+                    .eq("cafe_id", value: cafeID.uuidString)
+                    .eq("user_id", value: viewerID.uuidString)
+                    .eq("visibility", value: "friends")
+                    .eq("upload_state", value: VisitUploadState.complete.rawValue)
+                    .order("created_at", ascending: false).order("id", ascending: false)
+                    .range(from: offset, to: offset + 79)
+                    .execute().value
+            }
+            guard client.auth.currentUser?.id == viewerID else { throw LinkedOrderError.unavailable }
+            let fresh = rows.filter { $0.userId == viewerID && seen.insert($0.id).inserted }
+            guard !fresh.isEmpty else { break }
+            results += try await hydrate(rows: fresh, includeAuthors: false)
+            guard rows.count == 80 else { break }
+            offset += rows.count
+        }
+        return results
+    }
+
     func fetchVisibleCafeVisits(
         cafeId: UUID,
         currentUserId: UUID?,
@@ -1227,15 +1256,20 @@ final class VisitService {
         guard !batches.isEmpty else { return [:] }
         do {
             var projections: [UUID: RemoteVisitV3FeedProjection] = [:]
+            var legacy = false
             for identifiers in batches {
-                let rows: [RemoteVisitV3FeedProjection] = try await client
-                    .rpc(
-                        "get_visit_v3_feed_projections_v1",
-                        params: V3FeedProjectionParameters(visitIDs: identifiers)
-                    )
-                    .execute()
-                    .value
-                for row in rows {
+                let params = V3FeedProjectionParameters(visitIDs: identifiers)
+                let rows: [RemoteVisitV3FeedProjection]
+                do {
+                    rows = try await client.rpc(
+                        legacy ? "get_visit_v3_feed_projections_v1" : "get_visit_v3_feed_projections_v2",
+                        params: params
+                    ).execute().value
+                } catch where !legacy && SupabaseBackendCompatibility.isMissingFunction(error) {
+                    legacy = true
+                    rows = try await client.rpc("get_visit_v3_feed_projections_v1", params: params).execute().value
+                }
+                for row in rows where identifiers.contains(row.visitID) {
                     projections[row.visitID] = row
                 }
             }

@@ -58,6 +58,7 @@ struct SipDetailByline: View {
 struct SipDetailMenu<Extra: View>: View {
     let presentation: SipDetailPresentation
     let onAction: (SipDetailAction) -> Void
+    var inline = false
     @ViewBuilder var extra: () -> Extra
     @State private var isPreparingShare = false
 
@@ -77,9 +78,15 @@ struct SipDetailMenu<Extra: View>: View {
                 }
             }
         } label: {
-            Image(systemName: isPreparingShare ? "hourglass" : "ellipsis")
+            let symbol = Image(systemName: isPreparingShare ? "hourglass" : "ellipsis")
                 .font(.system(size: 17, weight: .bold))
-                .sipDetailToolbarIcon()
+            if inline {
+                symbol.foregroundStyle(Color.roastBrown)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            } else {
+                symbol.sipDetailToolbarIcon()
+            }
         }
         .menuStyle(.button)
         .disabled(isPreparingShare)

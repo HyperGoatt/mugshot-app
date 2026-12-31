@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+extension LogASipV3PassportSummary {
+    // The receipt remains the owner's. An exported aggregate would reveal
+    // the omitted rating when compared with the sip score.
+    var externalRating: Double { shareContextRating == false ? sipScore : mugshotScore }
+    var externalCafeRating: Double? { shareContextRating == false ? nil : contextScore }
+}
+
 /// The two share sheets preview the actual rendered file. Its pixel dimensions
 /// and the selected image stay independent of the sheet's text category.
 struct MugshotArtworkPreview: View {
@@ -137,7 +144,7 @@ struct MugshotShareHubView: View {
             drinkName: summary.drinkName,
             contextName: summary.contextName,
             locationDetail: summary.locationDetail,
-            rating: summary.mugshotScore,
+            rating: summary.externalRating,
             createdAt: summary.createdAt,
             caption: summary.publicCaption
         )

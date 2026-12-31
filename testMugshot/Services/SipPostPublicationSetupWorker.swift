@@ -33,6 +33,10 @@ struct SipPostPublicationSetupPlan: Equatable {
 struct SipPostPublicationSetupResult {
     let submission: PendingVisitSubmissionRecord
     let warning: String?
+
+    var completionMessage: String? {
+        warning ?? submission.linkedOrderReceipt?.message
+    }
 }
 
 /// Completes projections that deliberately sit beyond the canonical visit
@@ -140,6 +144,22 @@ struct SipPostPublicationSetupWorker {
             }
         }
 
+        if updatedSubmission.needsLinkedOrderCompletion {
+            do {
+                let receipt = try await Self.finishLinkedOrder(updatedSubmission, using: .shared)
+                updatedSubmission = try saveReceipt(updatedSubmission) { $0.linkedOrderReceipt = receipt }
+            } catch let error as PostgrestError where error.code == "MS001" && failedActions.isEmpty {
+                return SipPostPublicationSetupResult(
+                    submission: updatedSubmission,
+                    warning: "Your sip is saved. Mugshot will retry linking your order after the post is reviewed."
+                )
+            } catch {
+                // A lost acknowledgement is retried with the original token or invite batch ID.
+                // Never turn account switches, cancellations or network failures into a decline.
+                failedActions.append("linking orders")
+            }
+        }
+
         let warning = failedActions.isEmpty
             ? nil
             : "This sip is already saved. Mugshot will retry \(failedActions.joined(separator: ", ")) without saving a second copy."
@@ -147,6 +167,28 @@ struct SipPostPublicationSetupWorker {
             submission: updatedSubmission,
             warning: warning
         )
+    }
+
+    @MainActor
+    static func finishLinkedOrder(
+        _ submission: PendingVisitSubmissionRecord,
+        using store: LinkedOrderStore
+    ) async throws -> LinkedOrderReceipt {
+        guard let intent = submission.linkedOrderIntent, intent.canCommit(submission) else { return .unavailable }
+        try Task.checkCancellation()
+        do {
+            switch intent.action {
+            case let .join(id, _, _):
+                try await store.accept(invitationID: id, visitID: submission.id, viewerID: submission.userId)
+                return .linked
+            case let .invite(ids):
+                try await store.invite(visitID: submission.id, recipientIDs: ids,
+                                       viewerID: submission.userId, operationID: submission.id)
+                return .invited
+            }
+        } catch let error as PostgrestError where error.code == "42501" || error.code == "22023" {
+            return .unavailable
+        }
     }
 
     private func saveReceipt(

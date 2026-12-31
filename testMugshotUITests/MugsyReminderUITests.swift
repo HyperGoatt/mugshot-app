@@ -104,7 +104,7 @@ final class MugsyReminderUITests: XCTestCase {
         let feed = app.buttons["mugshot.tab.feed"]
         XCTAssertTrue(feed.waitForExistence(timeout: 15))
         feed.tap()
-        let feedHeader = app.staticTexts["mugshot.screen.title.feed"]
+        let feedHeader = app.buttons["mugshot.screen.title.feed"]
         XCTAssertTrue(feedHeader.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(feedHeader.frame.height, 0)
         XCTAssertTrue(app.frame.contains(feedHeader.frame), "The Feed title must remain inside the visible screen.")

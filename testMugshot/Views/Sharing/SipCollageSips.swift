@@ -215,16 +215,22 @@ struct SipCollageSips: View {
                           let key = visit.posterImagePath ?? visit.photos.first,
                           let loaded = await PhotoCache.shared.image(forKey: key) else { throw URLError(.fileDoesNotExist) }
                     image = loaded
-                    ratings = SipCardRatings(visit: visit)
+                    ratings = SipCardRatings(visit: visit, social: true)
                 case .account(let entry):
                     guard auth.authenticatedUser?.id == owner, entry.summary.visit.userId == owner,
                           let path = entry.summary.photoURLs.first else { throw URLError(.noPermissionsToReadFile) }
                     image = try await ProtectedImageStore.shared.load(path, account: owner.uuidString, renew: true).image
-                    var cafeScore: Double?
-                    if sip.context == .cafe, let client = try? SupabaseClientProvider.shared.client() {
-                        cafeScore = try? await V3VisitReflectionService(client: client).fetchVisibleCafeRating(visitID: picked)
+                    // Only an actual legacy projection needs a second read. A
+                    // failed projection must not expose the owner's private score.
+                    var legacyScore: Double?
+                    if sip.context == .cafe, let projection = entry.summary.v3FeedProjection,
+                       projection.visitID == picked, projection.sipScore == nil,
+                       let client = try? SupabaseClientProvider.shared.client(),
+                       let detail = try? await V3VisitReflectionService(client: client).fetchVisible(visitID: picked),
+                       detail.shareContextRating != false {
+                        legacyScore = detail.contextScore
                     }
-                    ratings = SipCardRatings(summary: entry.summary, cafeScore: cafeScore)
+                    ratings = SipCardRatings(summary: entry.summary, cafeScore: legacyScore)
                 }
                 try Task.checkCancellation()
                 result.append(SipCollageSource(

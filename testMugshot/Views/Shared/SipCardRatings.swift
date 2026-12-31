@@ -6,23 +6,26 @@ struct SipCardRatings: Equatable {
     let sip: Double
     let cafe: Double?
 
-    init(visit: Visit) {
+    init(visit: Visit, social: Bool = false) {
         let reflection = visit.v3Reflection.flatMap { $0.visitID == visit.id ? $0 : nil }
         sip = reflection?.sipScore ?? visit.overallScore
-        cafe = visit.context == .cafe ? reflection?.contextScore : nil
+        cafe = visit.context == .cafe && !(social && reflection?.shareContextRating == false) ? reflection?.contextScore : nil
     }
 
     init(entry: JournalEntryProjection) {
-        self.init(summary: entry.summary, cafeScore: entry.cafeRating)
+        self.init(summary: entry.summary, cafeScore: entry.cafeRating, social: false)
     }
 
-    init(summary: RemoteVisitSummary, cafeScore: Double? = nil) {
-        sip = summary.visit.overallScore
-        cafe = summary.visit.journalContext == .cafe ? cafeScore : nil
+    init(summary: RemoteVisitSummary, cafeScore: Double? = nil, social: Bool = true) {
+        let projection = summary.v3FeedProjection.flatMap { $0.visitID == summary.id ? $0 : nil }
+        sip = projection?.sipScore ?? summary.visit.overallScore
+        // A V2 nil is authoritative, including when access was withdrawn.
+        let recorded = projection?.sipScore == nil ? cafeScore : projection?.contextScore
+        cafe = summary.visit.journalContext == .cafe && !(social && projection?.shareContextRating == false) ? recorded : nil
     }
 }
 
-/// Feed's bulk projection includes only the combined score. Resolve the
+/// Older bulk projections include only the combined score. Resolve the
 /// optional independent rating for on-screen cafe posts, without loading
 /// journal text or sharing data between accounts.
 struct SipCardRatingsView<Content: View>: View {
@@ -43,7 +46,7 @@ struct SipCardRatingsView<Content: View>: View {
         guard active, summary.visit.journalContext == .cafe,
               let viewer = auth.authenticatedUser?.id,
               let projection = summary.v3FeedProjection,
-              projection.visitID == summary.id else { return nil }
+              projection.visitID == summary.id, projection.sipScore == nil else { return nil }
         return Request(viewer: viewer, visit: summary.id, sip: summary.visit.overallScore,
                        combined: projection.mugshotScore)
     }

@@ -31,13 +31,14 @@ final class V3VisitReflectionService {
     func upsert(_ reflection: V3VisitReflection) async throws -> V3VisitReflection {
         let rows: [V3VisitReflectionRPCRow] = try await client
             .rpc(
-                "upsert_visit_v3_reflection_v1",
+                reflection.shareContextRating == nil ? "upsert_visit_v3_reflection_v1" : "upsert_visit_v3_reflection_v2",
                 params: V3VisitReflectionUpsertParameters(reflection: reflection)
             )
             .execute()
             .value
 
-        guard let row = rows.first else {
+        guard let row = rows.first, row.visitID == reflection.visitID,
+              reflection.shareContextRating == nil || reflection.shareContextRating == row.shareContextRating else {
             throw V3VisitReflectionServiceError.missingUpsertedReflection
         }
         return try row.reflection
@@ -63,14 +64,14 @@ final class V3VisitReflectionService {
     /// independently nulls raw notes when their narrower audience excludes the
     /// caller, even when the rest of the Mugshot is visible.
     func fetchVisible(visitID: UUID) async throws -> V3VisitReflection? {
-        let rows: [V3VisitReflectionRPCRow] = try await client
-            .rpc(
-                "get_visit_v3_reflection_v1",
-                params: V3VisitReflectionFetchParameters(visitID: visitID)
-            )
-            .execute()
-            .value
-        guard let row = rows.first else { return nil }
+        let params = V3VisitReflectionFetchParameters(visitID: visitID)
+        let rows: [V3VisitReflectionRPCRow]
+        do {
+            rows = try await client.rpc("get_visit_v3_reflection_v2", params: params).execute().value
+        } catch where SupabaseBackendCompatibility.isMissingFunction(error) {
+            rows = try await client.rpc("get_visit_v3_reflection_v1", params: params).execute().value
+        }
+        guard let row = rows.first, row.visitID == visitID else { return nil }
         return try row.reflection
     }
 }
@@ -79,6 +80,7 @@ private struct V3VisitReflectionUpsertParameters: Encodable {
     let visitID: UUID
     let schemaVersion: Int
     let contextScore: Double?
+    let shareContextRating: Bool?
     let contextCriteria: [SipRatingCriterionSnapshot]
     let sipRawNote: String?
     let contextRawNote: String?
@@ -90,6 +92,7 @@ private struct V3VisitReflectionUpsertParameters: Encodable {
         visitID = reflection.visitID
         schemaVersion = reflection.schemaVersion
         contextScore = reflection.contextScore
+        shareContextRating = reflection.shareContextRating
         contextCriteria = reflection.contextCriteria
         sipRawNote = reflection.sipRawNote
         contextRawNote = reflection.contextRawNote
@@ -101,6 +104,7 @@ private struct V3VisitReflectionUpsertParameters: Encodable {
     enum CodingKeys: String, CodingKey {
         case visitID = "p_visit_id"
         case schemaVersion = "p_schema_version"
+        case shareContextRating = "p_share_context_rating"
         case contextScore = "p_context_score"
         case contextCriteria = "p_context_criteria"
         case sipRawNote = "p_sip_raw_note"
@@ -112,6 +116,7 @@ private struct V3VisitReflectionUpsertParameters: Encodable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(shareContextRating, forKey: .shareContextRating)
         try container.encode(visitID, forKey: .visitID)
         try container.encode(schemaVersion, forKey: .schemaVersion)
         try container.encode(contextCriteria, forKey: .contextCriteria)
@@ -137,6 +142,7 @@ private struct V3VisitReflectionRPCRow: Decodable {
     let visitID: UUID
     let sipScore: Double
     let contextScore: Double?
+    let shareContextRating: Bool?
     let contextCriteria: [SipRatingCriterionSnapshot]
     let sipRawNote: String?
     let contextRawNote: String?
@@ -151,6 +157,7 @@ private struct V3VisitReflectionRPCRow: Decodable {
         case schemaVersion = "schema_version"
         case visitID = "visit_id"
         case sipScore = "sip_score"
+        case shareContextRating = "share_context_rating"
         case contextScore = "context_score"
         case contextCriteria = "context_criteria"
         case sipRawNote = "sip_raw_note"
@@ -172,7 +179,7 @@ private struct V3VisitReflectionRPCRow: Decodable {
                     rawNoteVisibilityValue
                 )
             }
-            return V3VisitReflection(
+            var result = V3VisitReflection(
                 schemaVersion: schemaVersion,
                 visitID: visitID,
                 sipScore: sipScore,
@@ -187,6 +194,8 @@ private struct V3VisitReflectionRPCRow: Decodable {
                 createdAt: createdAt,
                 updatedAt: updatedAt
             )
+            result.shareContextRating = shareContextRating
+            return result
         }
     }
 }

@@ -3009,7 +3009,7 @@ struct testMugshotTests {
 
         #expect(fieldNames == [
             "visitID", "visibility", "isOwner", "isRemote",
-            "authorName", "authorUsername", "drinkName", "cafeName", "locationDetail", "rating", "date",
+            "authorName", "authorUsername", "drinkName", "cafeName", "locationDetail", "rating", "contextRating", "date",
             "publicCaption", "remotePhotoURL", "localPhotoPath"
         ])
         #expect(!fieldNames.contains("privateNote"))

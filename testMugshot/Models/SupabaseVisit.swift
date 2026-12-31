@@ -873,8 +873,14 @@ struct RemoteVisitV3FeedProjection: Decodable, Equatable {
     let visitID: UUID
     let mugshotScore: Double
     let photoFallbackValue: String?
+    var shareContextRating: Bool? = nil
+    var sipScore: Double? = nil
+    var contextScore: Double? = nil
 
     enum CodingKeys: String, CodingKey {
+        case shareContextRating = "share_context_rating"
+        case sipScore = "sip_score"
+        case contextScore = "context_score"
         case visitID = "visit_id"
         case mugshotScore = "mugshot_score"
         case photoFallbackValue = "photo_fallback"

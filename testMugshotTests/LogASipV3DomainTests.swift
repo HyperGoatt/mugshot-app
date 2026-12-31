@@ -106,10 +106,10 @@ struct LogASipV3DomainTests {
     }
 
     @Test func feedPostUsesOneViewportAboveTheFloatingDock() {
-        // iPhone 16 Pro. The 102pt heading and filters stay above the free scroll.
-        let available: CGFloat = 874 - 62 - 34 - 102
+        // iPhone 16 Pro. Only the Friends title menu stays above the free scroll.
+        let available: CGFloat = 874 - 62 - 34 - 46
         let postHeight = FeedViewport.postHeight(in: available)
-        #expect(postHeight == 585)
+        #expect(postHeight == 641)
         #expect(postHeight + FeedViewport.dockHeight == available)
         #expect(FeedViewport.postHeight(in: 250) == 320)
     }

@@ -36,6 +36,7 @@ struct ActivityBellButton: View {
 
 struct ActivityCenterView: View {
     @ObservedObject var store: ActivityCenterStore
+    @ObservedObject private var links = LinkedOrderStore.shared
     @ObservedObject var router: ActivityDeepLinkRouter
     @ObservedObject var dataManager: DataManager
     @ObservedObject private var notificationCoordinator = NotificationDeviceCoordinator.shared
@@ -61,6 +62,7 @@ struct ActivityCenterView: View {
     @State private var path: [ActivityDeepLinkDestination] = []
     @State private var routeSource: ActivityOpenSource = .activityBell
     @State private var dismissedPushEducation = false
+    @State private var selectedOrder: RemoteVisitSummary?
     @State private var showsNotificationSettings = false
     @State private var openingReminderKey: String?
     @State private var reminderUnavailable = false
@@ -87,6 +89,7 @@ struct ActivityCenterView: View {
                 }
         }
         .tint(.mugshotSageText)
+        .task(id: accountID) { await refreshInvitations() }
         .task(id: accountID) {
             path = []
             await store.activate(accountID: accountID)
@@ -98,12 +101,20 @@ struct ActivityCenterView: View {
         }
         .onChange(of: accountID) { _, _ in
             path = []
+            selectedOrder = nil
             showsNotificationSettings = false
             openingReminderKey = nil
             reminderUnavailable = false
         }
         .onChange(of: router.pendingRoute?.id) { _, _ in
             handlePendingRoute()
+        }
+        // The invitation row goes away as soon as the link is accepted.
+        // Keep the standard Add confirmation and receipt presented through that change.
+        .sheet(item: $selectedOrder) { order in
+            if currentOwner == accountID {
+                LinkedOrderSheet(visit: order, viewerID: accountID, dataManager: dataManager)
+            }
         }
         .sheet(isPresented: $showsNotificationSettings) {
             if currentOwner == accountID {
@@ -122,6 +133,16 @@ struct ActivityCenterView: View {
         } message: {
             Text(store.actionError ?? "Please try again.")
         }
+    }
+
+    private var pendingOrders: [LinkedOrderInvitation] {
+        guard accountID == currentOwner else { return [] }
+        return links.invitations(for: accountID).filter { $0.recipientID == accountID }
+    }
+
+    private func refreshInvitations() async {
+        guard currentOwner == accountID else { return }
+        try? await links.refresh(visitIDs: [], viewerID: accountID)
     }
 
     @ViewBuilder
@@ -148,7 +169,7 @@ struct ActivityCenterView: View {
                 .frame(maxWidth: .infinity)
             }
         case .loaded:
-            if store.events.isEmpty {
+            if store.events.isEmpty && pendingOrders.isEmpty {
                 ScrollView {
                     VStack(spacing: 14) {
                         if shouldShowPushEducation {
@@ -176,12 +197,15 @@ struct ActivityCenterView: View {
                     }
                     .padding(16)
                 }
-                .refreshable { await store.refresh() }
+                .refreshable { await store.refresh(); await refreshInvitations() }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         if shouldShowPushEducation {
                             pushEducationCard
+                        }
+                        ForEach(pendingOrders) { invitation in
+                            LinkedOrderActivity(invitation: invitation, viewerID: accountID) { selectedOrder = $0 }
                         }
                         ForEach(store.events, id: \.inboxKey) { event in
                             ActivityEventRow(event: event, isOpening: openingReminderKey == event.inboxKey) {
@@ -206,7 +230,7 @@ struct ActivityCenterView: View {
                     .frame(maxWidth: 620)
                     .frame(maxWidth: .infinity)
                 }
-                .refreshable { await store.refresh() }
+                .refreshable { await store.refresh(); await refreshInvitations() }
             }
         }
     }

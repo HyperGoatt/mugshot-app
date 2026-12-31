@@ -13,6 +13,7 @@ struct V3VisitReflection: Codable, Equatable {
     let visitID: UUID
     var sipScore: Double
     var contextScore: Double?
+    var shareContextRating: Bool? = nil
     var contextCriteria: [SipRatingCriterionSnapshot]
     var sipRawNote: String?
     var contextRawNote: String?
@@ -94,6 +95,7 @@ struct V3VisitReflection: Codable, Equatable {
             photoFallback: draft.localPhotoNames.isEmpty ? draft.photoFallback : nil,
             homeMakeAgain: isHomeContext ? draft.homeMakeAgain : nil
         )
+        shareContextRating = draft.context == .cafe ? draft.shareContextRating : nil
     }
 
     static func make(visitID: UUID, from draft: SipDraft) -> Self {

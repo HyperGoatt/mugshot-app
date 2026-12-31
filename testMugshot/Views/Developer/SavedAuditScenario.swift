@@ -124,6 +124,14 @@ enum SavedAuditFixtures {
 
     private static func portraitKey(_ index: Int) -> String { "portrait-sip-\(index)" }
 
+    static func portraitPhoto(named name: String) -> UIImage? {
+        guard let source = UIImage(named: name)?.cgImage else { return nil }
+        let width = min(source.width, source.height * 3 / 4)
+        let rect = CGRect(x: (source.width - width) / 2, y: 0, width: width, height: source.height)
+        guard let image = source.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: image)
+    }
+
     static func seedLocalPhotos() {
         guard MugshotLaunchEnvironment.isUITesting else { return }
         // Seed in the same scope MainTabView activates after the fixture is loaded.
@@ -131,11 +139,8 @@ enum SavedAuditFixtures {
         do { try PhotoCache.shared.activate(scope: scope) } catch { return }
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-portrait-sips") {
             for (index, name) in ["V3OrangeCreamsicleSquare", "V3CreamyLatte", "V3QuietCafeCorner"].enumerated() {
-                guard let source = UIImage(named: name)?.cgImage else { continue }
-                let width = min(source.width, source.height * 3 / 4)
-                let rect = CGRect(x: (source.width - width) / 2, y: 0, width: width, height: source.height)
-                guard let image = source.cropping(to: rect) else { continue }
-                try? PhotoCache.shared.storeDurably(UIImage(cgImage: image), forKey: portraitKey(index))
+                guard let image = portraitPhoto(named: name) else { continue }
+                try? PhotoCache.shared.storeDurably(image, forKey: portraitKey(index))
             }
         }
         if let image = UIImage(named: "V3QuietCafeCorner") {

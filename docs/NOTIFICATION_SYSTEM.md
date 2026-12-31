@@ -1,8 +1,16 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-31
 ---
+
+## Linked order invitations — development, 2026-12-31
+
+The Feed bell includes pending [linked order invitations](LINKED_ORDERS.md).
+Activity displays invitations from the signed-in viewer's link inbox.
+Opening one resolves the currently visible post before offering a link.
+The existing notification read state, push preferences and APNs payloads
+are unchanged. Marking Activity as read leaves a pending invitation open.
 
 ## Native inbox presentation — 2026-12-12
 
