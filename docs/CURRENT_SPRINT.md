@@ -7,7 +7,9 @@ last_verified: 2026-12-31
 ## TestFlight access — 2026-12-31
 
 Build 8 expired. The [0.5.3 (9) handoff](TESTFLIGHT_UPLOAD_HANDOFF.md)
-tracks the verified archive from `e07cb5f` for both original groups.
+tracks the verified archive from `e07cb5f` and the published testing notes.
+Both Mugshot Team and Alpha Friends can now install build 9.
+
 The September checkpoints below describe earlier release and development work.
 
 The 2026-09-18 source keeps Add → Log a Sip → Home in the production
@@ -92,7 +94,7 @@ ownership, or the core sip journey.
 | Physical sandbox acceptance | Delivery/read path partially accepted; matrix in progress | Two normal second-account likes each produced a first-attempt sandbox send. The signed iPhone showed the unread items and routed them correctly; after the direct-store fix, mark-one-read cleared the authoritative count, Activity marker, and Feed bell immediately without relaunch. Foreground presentation, a visually observed background alert/app-icon badge, terminated notification tap, category suppression, and sign-out remain. |
 | Battery replacement build | 0.5.3 (8) expired | Both battery fixes, caption/Map copy adjustments, and central Add > Home placeholder are in build 8. Focused Simulator, signed connected-iPhone build/install/launch, Release archive, export, upload, and processing gates passed. The owner authorized the urgent replacement after the fixed development build charged from 37% to 53% in ten minutes and held at 53% through a 30-minute unplugged Map-to-lock arm. |
 | Enabled Home repair candidate | Signed development build launched; owner QA active | Central Add > Home opens the unified quick log and Journal > Home retains My makes / Recipes. The candidate compiled, installed, and launched as `co.mugshot.app.dev` on Joe's iPhone. No backend or production data changed | Complete hands-on device QA before any separately authorized TestFlight replacement |
-| TestFlight production acceptance | Build 8 expired | [Replacement status](TESTFLIGHT_UPLOAD_HANDOFF.md) and hands-on tester acceptance are tracked separately. |
+| TestFlight production acceptance | Apple processed build 9 | [Distribution status](TESTFLIGHT_UPLOAD_HANDOFF.md) is verified. Hands-on acceptance remains open. |
 | Revised 44-report remediation | Implemented, merged, and distributed; feature acceptance pending | The five workstreams are on `main`; 425 unit tests, eight focused UI journeys, the 43-screenshot plus one-text review, later focused regressions, and consolidated Simulator acceptance passed. Build 0.5.3 (6) is now available to Alpha Friends. No report will be resolved until its behavior is manually accepted in this replacement build |
 | Simulator-QA follow-up | Included in TestFlight 0.5.3 (6) | Feed reselect/top behavior plus scope pills with equal eight-point upper/lower resting gaps that ignore refresh pull, hold for 60 upward points, and slide continuously beneath the header over their measured height; Journal toolbar flag and Taste Passport holding screen; all-step composer close; explicit multi-draft recovery; 12–18 preparation-specific stationary criteria; persistent importance; compact Publish controls; private-Storage cafe photos; and non-destructive multi-ID cafe stitching are in the processed build. Local focused coverage and Simulator acceptance passed; replacement-build tester acceptance remains pending |
 | Editorial Atlas profile | Included in TestFlight 0.5.3 (6); profile contract production-configured | The approved foam-white statistics dock and four tabs remain, the banner is back at 112 points, Favorite Spots is a compact text rail, and Add Favorite Spot chooses the reason before the cafe. The default-on Friends-on-profile setting publishes Friends plus Everyone profile content while keeping Private absent; turning it off restores Everyone-only profile content. Share Profile renders fixed Story/Post snapshots, sorts the current profile-published Mugshots newest-first, resolves durable private-Storage media before rendering, and hands iOS the artwork, `Add me on Mugshot` copy, and canonical active link. Focused Swift tests, live Simulator share render, and profile/share comparison pass. Migration `20260826143102` is live; replacement-build tester acceptance remains pending |
@@ -130,7 +132,7 @@ separate from those TestFlight packages.
 | --- | --- | --- |
 | Simulator | In-app Activity and nearby local authorization remain available; remote push reports signed-device unavailability | Build/install/launch and Activity surface passed; 34 focused lifecycle/Activity/analytics tests passed; authenticated live-session network acceptance remains part of later product regression testing |
 | Signed physical Debug | `co.mugshot.app.dev`, development entitlement, sandbox environment; build/install/launch, permission, v3 badge registration, opt-out/re-register, terminated cold launch, two first-attempt sandbox sends, unread Activity presentation, in-app routing, mark-one-read authority, and immediate Activity/Feed badge clearing passed | Verify foreground alert, visually observed background alert/app-icon badge, terminated notification tap, category suppression, and sign-out |
-| TestFlight | 0.5.3 (9) retains the production app ID. The archive and local export passed. | Verify battery use, product behavior and production notifications on the replacement build. |
+| TestFlight | 0.5.3 (9) retains the production app ID. Mugshot Team and Alpha Friends both show `Testing`. | Verify battery use, product behavior and production notifications on the replacement build. |
 
 Severity definitions:
 

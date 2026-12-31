@@ -57,10 +57,20 @@ match build 8 after normalizing timestamps. The export permits external
 testing and keeps the build number fixed at 9.
 
 The owner authorized Mugshot Team and Alpha Friends after local checks.
-Xcode needs an Apple Account before it can upload the verified archive.
-Apple processing and group assignments have not started.
+Xcode uploaded 0.5.3 (9) on December 31 at 5:12 PM EST. The receipt
+recorded no errors. Apple issued warning 90725 about the iOS 27 SDK
+requirement for uploads beginning in April 2027. This upload used the
+same iOS 26.2 SDK as build 8.
 
-## What to Test — 0.5.3 (9), proposed
+Apple finished processing the upload. The testing notes are published.
+Both group pages showed `Testing` and `Expires in 90 days` for
+[0.5.3 (9)](https://appstoreconnect.apple.com/apps/6800003014/testflight/ios/3333f5e1-2bce-46d2-893c-b03f19ed2777).
+Mugshot Team has one internal tester and receives Xcode builds automatically.
+Alpha Friends has 14 external testers. Automatic tester notifications were
+enabled on submission. These counts describe enrollment. Actual installs
+and notification delivery remain unverified.
+
+## What to Test — 0.5.3 (9), published
 
 > Mugshot 0.5.3 (9) brings back the same screens and features as build 8.
 > Update in TestFlight without deleting Mugshot. Open an older Journal entry,
