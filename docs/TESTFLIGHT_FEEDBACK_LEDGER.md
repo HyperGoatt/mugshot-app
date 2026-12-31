@@ -1,12 +1,13 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-16
+last_verified: 2026-12-31
 ---
 
 TestFlight 0.5.3 (8) was uploaded, processed, and placed in `Testing` for
-Mugshot Team and Alpha Friends on 2026-09-16. Distribution does not resolve any
-report: hands-on acceptance from build 8 remains pending for every affected row.
+Mugshot Team and Alpha Friends on 2026-09-16. By 2026-12-31, build 8 had
+expired. Keep reports open until testers confirm the affected behavior on a
+[replacement build](TESTFLIGHT_UPLOAD_HANDOFF.md).
 
 ## 2026-09-14 — Physical-device performance regression follow-up
 

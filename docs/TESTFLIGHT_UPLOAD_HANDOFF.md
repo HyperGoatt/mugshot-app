@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-09-16
+last_verified: 2026-12-31
 ---
 
 # TestFlight Upload Handoff
@@ -9,15 +9,72 @@ last_verified: 2026-09-16
 Use this format for every Mugshot TestFlight archive, upload, or testing-group
 handoff.
 
-TestFlight 0.5.3 (8) is the current beta. The exact `main` source at `e07cb5f`
-passed its focused iOS 27 Simulator journeys, signed connected-iPhone build,
-install, and launch gate, Release archive, and local App Store Connect export.
+## TestFlight restoration — 2026-12-31
+
+App Store Connect showed 0.5.3 (8) as the highest build and marked it
+**Expired**. Mugshot Team and Alpha Friends still exist.
+
+The owner requested 0.5.3 (9) from the original build 8 commit
+`e07cb5f90e5cdf3313893f2947dc31a0135fd6b9`. The only version override is
+`CURRENT_PROJECT_VERSION=9` on the Xcode command line for all targets.
+This keeps the original app, widget and share extension source separate
+from later changes on `main` and in development builds.
+
+The iOS 27.0 iPhone 16 Pro Simulator passed 92 tests with no skips or
+failures, including the Home placeholder, Map legend, captions, location
+lifecycle, upload recovery, account isolation and sharing. All eight package
+revisions matched build 8. Eight disposable database suites passed. A
+read-only catalog check found all 167 directly named database functions.
+The list screens use the authorized v2 removal function. The legacy helper
+has no callers or signed-in grant. These checks do not establish signed-in
+production behavior.
+
+An [interrupted multi-photo upload](audits/UPLOAD_PUBLICATION_INCIDENT_2026-10-23.md)
+can stall on this version. The October recovery fix and newer development
+features are outside this release.
+
+The signed Release build passed local verification. The app, widget and
+share extension each report 0.5.3 (9). Their provisioning profiles and
+entitlements match the archived build 8. Only the build number differs in
+their property lists. All eight app configuration fields match. Xcode
+generated new executable identifiers and timestamps. The asset catalog
+entries and App Intents actions matched after accounting for timestamps.
+
+A temporary development signature and separate app identifier let the
+same compiled Release executable launch on the connected iPhone. Its
+process was still running six seconds later. The test copy omitted shared
+storage, live credentials, link handling and extensions. Removing it left
+the existing public and development installations in place. This checks
+launch only. The in-place update, signed-in service behavior, extensions
+and hands-on TestFlight acceptance remain unverified.
+
+Build 9 awaits post-validation release approval. There has been no archive,
+export, upload or group assignment for this candidate.
+
+## What to Test — 0.5.3 (9), proposed
+
+> Mugshot 0.5.3 (9) brings back the same screens and features as build 8.
+> Update in TestFlight without deleting Mugshot. Open an older Journal entry,
+> check its photos and confirm your cafes are still in Saved.
+>
+> Log a cafe sip with several photos. If an upload is interrupted, reopen
+> Mugshot and check for a missing photo or duplicate sip. Confirm the post
+> reaches only the audience you chose. Private sips, their photos and
+> private notes should stay visible only to you.
+>
+> Add → Log a Sip → Home still shows “Home is under construction.” Check that
+> you can return to cafe logging and open existing Home entries in Journal.
+
+## Build 8 distribution history — 2026-09-16
+
+The original source at `e07cb5f` passed focused iOS 27 Simulator journeys,
+a signed build, installation and launch on the connected iPhone, a Release
+archive and a local App Store Connect export.
 Xcode Organizer uploaded the archive on 2026-09-16 at 4:32 PM EDT. App Store
-Connect completed processing and records build
-`db5a2bb5-697c-40e6-9617-d8ba48825167` as `Testing` with a 90-day testing
-window. Mugshot Team and Alpha Friends are assigned, the battery-focused testing
-notes are published, and automatic tester notifications are enabled. Hands-on
-TestFlight acceptance remains pending. No App Store release was submitted.
+Connect completed processing and recorded a 90-day testing window for
+Mugshot Team and Alpha Friends. The battery-focused testing notes were
+published with automatic tester notifications enabled. No App Store release
+was submitted.
 
 Build 8 packages both battery fixes, regular-weight captions, the **Your
 ratings** Map legend, and the temporary central Add > Log a Sip > Home
@@ -37,8 +94,8 @@ Short physical Power Profiler and Logging captures verified the location-lifecyc
 instrumentation and caught a source-only Home synchronization loop introduced
 after build 7. That loop is fixed: settled sampled CPU fell from about 8.9% of one
 core to about 0.02%, continuing post-launch network traffic stopped, and only one
-Home synchronization ran. The privacy-safe instrumented Debug candidate remains
-installed on the connected iPhone; it does not change Release analytics or
+Home synchronization ran. The privacy-safe instrumented Debug candidate was
+installed on the connected iPhone at that time. It did not change Release analytics or
 backend contracts. Matched force-quit, movement/reminder, media/upload, thermal,
 and extended-discharge acceptance remain open. After the owner-observed charging
 and Map-to-lock arm passed, the owner explicitly requested build 8 as the urgent
@@ -50,7 +107,7 @@ regression-repair, reaction, and explicit-profile-identity work. Test results
 and unresolved acceptance items remain tracked in the
 [feedback ledger](TESTFLIGHT_FEEDBACK_LEDGER.md).
 
-## Build status
+## Build status at the September upload
 
 - Version/build: 0.5.3 (8)
 - App Store Connect status: Testing; upload and processing complete
