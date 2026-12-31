@@ -10,6 +10,11 @@ TestFlight 0.5.3 (8) expired. The signed 0.5.3 (9) archive and local export
 passed verification. Apple finished processing the upload.
 Both Mugshot Team and Alpha Friends can now install build 9.
 
+APNs accepted a separate [one-time update reminder](NOTIFICATION_SYSTEM.md)
+for six devices with push enabled. The app does not register its build number
+with the push service, so the audience could include people already on build 9.
+Device display and updates remain unverified.
+
 The [build 9 restoration](TESTFLIGHT_UPLOAD_HANDOFF.md) uses build 8
 source at `e07cb5f`, including the Add → Home placeholder. The later
 Home and design changes below belong to separate development work.

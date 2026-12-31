@@ -1,8 +1,33 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-31
 ---
+
+## TestFlight update reminder — 2026-12-31
+
+After [0.5.3 (9) became available](TESTFLIGHT_UPLOAD_HANDOFF.md), the owner
+approved a separate, one-time service alert for the six active production iOS
+registrations with push enabled. Registration does not include the installed
+build. The alert accounted for testers who had already updated.
+
+> **Mugshot update available ☕**
+>
+> Seeing “Beta Has Expired”? Open TestFlight and tap Update next to Mugshot. Already updated? You're all set!
+
+The temporary sender checked the six device and account pairs, token ownership
+and current push preferences before sending. The alert included no badge,
+Activity entry or deep link. Users need to open TestFlight to update.
+
+APNs accepted the first three alerts and rejected the fourth with HTTP 429
+(`TooManyProviderTokenUpdates`). The sender excluded the accepted devices
+and reused one provider token for the rejected request and the two unsent
+alerts. Six distinct notification IDs received HTTP 200, with no unresolved
+attempts. The delivery deadline was January 1, 2027 at 22:26 UTC. APNs
+acceptance does not confirm display, taps or installation.
+
+The temporary function was removed. All 24 pre-existing functions retained
+their previous versions. No standing broadcast endpoint or schedule was added.
 
 ## Native inbox presentation — 2026-12-12
 

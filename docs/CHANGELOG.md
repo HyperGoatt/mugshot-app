@@ -4,6 +4,12 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — One-time TestFlight update reminder
+
+- APNs accepted the [approved update reminder](NOTIFICATION_SYSTEM.md) for
+  all six push-enabled production devices. The temporary sender was removed.
+  Display, taps and installs remain unverified.
+
 ## 2026-12-31 — TestFlight build 9 distribution
 
 - Archived and exported [0.5.3 (9)](TESTFLIGHT_UPLOAD_HANDOFF.md) after owner
