@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SavedTabView: View {
     @ObservedObject var dataManager: DataManager
+    var dockHeight: CGFloat = 0
     var onLogVisitRequested: ((Cafe) -> Void)? = nil
     var onAuthenticationRequired: ((_ title: String, _ message: String) -> Void)? = nil
 
@@ -13,6 +14,7 @@ struct SavedTabView: View {
     @StateObject private var mutationCoordinator = CafeStateMutationCoordinator()
 
     @State private var selectedSection: SavedLibrarySection = .cafes
+    @Namespace private var categoryAnimation
     @State private var selectedCategory: SavedCafeCategory = .favorites
     @State private var searchText = ""
     @State private var filtersByCategory: [SavedCafeCategory: SavedCafeFilters] = [:]
@@ -100,7 +102,7 @@ struct SavedTabView: View {
                 if selectedSection == .cafes {
                     cafeLibrary
                 } else if let currentUserID = authModel.authenticatedUser?.id {
-                    MugshotScreenHeader("Saved", subtitle: "Plan places together")
+                    savedHeader(count: nil)
                     recipesRow
 
                     if showsSectionPicker {
@@ -204,6 +206,9 @@ struct SavedTabView: View {
                 .zIndex(3)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: dockHeight).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder
@@ -302,31 +307,79 @@ struct SavedTabView: View {
         }
     }
 
+    private func savedHeader(count: Int?) -> some View {
+        MugshotScreenHeader("Saved") {
+            #if DEBUG
+            if RoadmapFeatureFlags.shareEnabled {
+                Button {
+                    searchFocused = false
+                    showingPostImports = true
+                } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.mugshotSageText)
+                .accessibilityLabel("Import a post")
+                .accessibilityIdentifier("saved.import")
+            } else if let count {
+                cafeCount(count)
+            }
+            #else
+            if let count { cafeCount(count) }
+            #endif
+        }
+    }
+
+    private func cafeHeading(_ projected: [Cafe]) -> some View {
+        // A removed row stays visible while Undo is offered. It should not
+        // become a pin, even during that short window.
+        let cafes = projected.filter { pendingRows[$0.id] == nil }
+        let mappedCount = cafes.count(where: SavedMapSelection.canPlot)
+        let ownerID = authModel.authenticatedUser?.id ?? dataManager.appData.currentUser?.id
+        let stack = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return stack {
+            Text("My cafes")
+                .mugshotDisplay(size: 24)
+                .foregroundStyle(Color.espressoBrown)
+                .accessibilityAddTraits(.isHeader)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
+            Button {
+                searchFocused = false
+                tabCoordinator.showSavedCafesOnMap(cafes: cafes, category: selectedCategory, ownerID: ownerID)
+            } label: {
+                Label(mappedCount < cafes.count ? "Map · \(mappedCount)" : "Map", systemImage: "map")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 34)
+                    .background(mappedCount == 0 ? Color.sandBeige : Color.mugshotMint.opacity(0.32), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(mappedCount == 0 ? Color.secondaryText : Color.mugshotSageText)
+            .disabled(mappedCount == 0)
+            .accessibilityLabel("Show cafes on Map")
+            .accessibilityValue(MugshotCount.cafes(mappedCount))
+            .accessibilityHint(mappedCount == 0 ? "No matching cafes have a map location." : "Shows matching cafes with a map location.")
+            .accessibilityIdentifier("saved.showMap")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 5)
+    }
+
     private var cafeLibrary: some View {
         let projectedCafes = self.projectedCafes
         return ScrollView {
             LazyVStack(spacing: 0, pinnedViews: dynamicTypeSize.isAccessibilitySize ? [] : [.sectionHeaders]) {
-                MugshotScreenHeader("Saved") {
-                    #if DEBUG
-                    if RoadmapFeatureFlags.shareEnabled {
-                        Button {
-                            searchFocused = false
-                            showingPostImports = true
-                        } label: {
-                            Label("Import", systemImage: "square.and.arrow.down")
-                                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                        }.foregroundStyle(Color.mugshotSageText).accessibilityLabel("Import a post")
-                            .accessibilityIdentifier("saved.import")
-                    } else {
-                        cafeCount(projectedCafes.count)
-                    }
-                    #else
-                    cafeCount(projectedCafes.count)
-                    #endif
-                }
-
+                savedHeader(count: projectedCafes.count)
                 recipesRow
                 Section {
+                    cafeHeading(projectedCafes)
                     cafeLibraryControls(count: projectedCafes.count)
 
                     if let displayedLoadError {
@@ -399,17 +452,21 @@ struct SavedTabView: View {
                         label: { $0.rawValue }
                     )
                     .accessibilityIdentifier("saved.category.menu")
+                } else if dynamicTypeSize >= .xLarge {
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            categoryPills
+                        }
+                        .onChange(of: selectedCategory, initial: true) { _, category in
+                            reader.scrollTo(category, anchor: .center)
+                        }
+                    }
                 } else {
-                    MugshotSegmentedControl(
-                        options: SavedCafeCategory.allCases,
-                        selection: $selectedCategory,
-                        title: { $0.rawValue },
-                        accessibilityIdentifier: { "saved.category.\($0.id)" }
-                    )
+                    categoryPills
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
 
             VStack(spacing: 0) {
                 // Keep a single search field alive while the query changes.
@@ -443,6 +500,38 @@ struct SavedTabView: View {
         }
     }
 
+    private var categoryPills: some View {
+        HStack(spacing: 0) {
+            ForEach(SavedCafeCategory.allCases) { category in
+                let selected = category == selectedCategory
+                Button {
+                    selectedCategory = category
+                } label: {
+                    Text(category.rawValue)
+                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.espressoBrown : Color.roastBrown)
+                        .padding(.horizontal, dynamicTypeSize >= .xLarge ? 14 : 2)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color.mugshotMint)
+                                    .matchedGeometryEffect(id: "savedCategory", in: categoryAnimation)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("saved.category.\(category.id)")
+                .id(category)
+            }
+        }
+        .animation(reduceMotion ? nil : DesignSystem.Motion.base, value: selectedCategory)
+        .padding(.horizontal, 3)
+        .background { Capsule().fill(Color.sandBeige.opacity(0.86)).padding(.vertical, 1) }
+    }
+
     private func filterButton(count: Int) -> some View {
         SavedCafeFilterButton(count: filters.selected.count) {
             searchFocused = false
@@ -466,7 +555,8 @@ struct SavedTabView: View {
                 onWantToTry: { toggleWantToTry(cafe) },
                 onLogSip: { onLogVisitRequested?(cafe) },
                 onLists: { presentLists(for: cafe) },
-                onShowMap: { showOnMap(cafe) }
+                onShowMap: { showOnMap(cafe) },
+                fullWidthActions: narrowControls
             )
         } else {
             SavedCafeCompactRow(
@@ -840,7 +930,8 @@ struct SavedTabView: View {
     }
 
     private func showOnMap(_ cafe: Cafe) {
-        guard cafe.location != nil else {
+        let current = currentCafe(cafe)
+        guard SavedMapSelection.canPlot(current) else {
             showFeedback(SavedLibraryFeedback(
                 message: "This cafe does not have a map location yet.",
                 cafe: nil,
@@ -849,7 +940,7 @@ struct SavedTabView: View {
             ))
             return
         }
-        tabCoordinator.showCafeOnMap(currentCafe(cafe))
+        tabCoordinator.showCafeOnMap(current)
     }
 
     private func cachedStatusMessage(error: String) -> String {

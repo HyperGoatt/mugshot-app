@@ -12,6 +12,7 @@ struct SavedCafeComfortableCard: View {
     let onLogSip: () -> Void
     let onLists: () -> Void
     let onShowMap: () -> Void
+    var fullWidthActions = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -23,93 +24,118 @@ struct SavedCafeComfortableCard: View {
     }
 
     var body: some View {
-        let stacked = dynamicTypeSize >= .xxLarge
-        VStack(alignment: .leading, spacing: 10) {
-            Button(action: onOpen) {
-                let identityLayout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                identityLayout {
-                    SavedCafeImage(
-                        cafe: cafe,
-                        dataManager: dataManager,
-                        communityImageURL: communityImageURL,
-                        size: 104
-                    )
-                    identity.frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            if fullWidthActions || dynamicTypeSize >= .xLarge {
+                VStack(alignment: .leading, spacing: 8) {
+                    openDetails(includingPhoto: true)
+                    actions
                 }
-                .multilineTextAlignment(.leading)
-                .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 12) {
+                    Button(action: onOpen) { photo }
+                        .buttonStyle(.plain)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        openDetails(includingPhoto: false)
+                        actions
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .sipReviewCard(radius: 20)
+    }
+
+    private var photo: some View {
+        SavedCafeImage(
+            cafe: cafe,
+            dataManager: dataManager,
+            communityImageURL: communityImageURL,
+            size: 92, height: 112
+        )
+    }
+
+    private func openDetails(includingPhoto: Bool) -> some View {
+        Button(action: onOpen) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                if includingPhoto { photo }
+                identity.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("saved.cafe.card.\(cafe.id.uuidString)")
+        .accessibilityLabel(cafeAccessibilityLabel)
+        .accessibilityHint("Opens cafe details")
+    }
+
+    private var actions: some View {
+        let stacked = dynamicTypeSize >= .xxLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            Button(action: onLogSip) {
+                Label("Log a Sip", systemImage: "plus.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("saved.cafe.card.\(cafe.id.uuidString)")
-            .accessibilityLabel(cafeAccessibilityLabel)
-            .accessibilityHint("Opens cafe details")
+            .accessibilityIdentifier("saved.cafe.logSip.\(cafe.id.uuidString)")
+            .accessibilityHint("Starts a sip with this cafe selected")
 
-            let actions = stacked
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 8))
-            actions {
-                Button(action: onLogSip) {
-                    Label("Log a Sip", systemImage: "plus.circle")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.mugshotSageText)
-                        .frame(minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("saved.cafe.logSip.\(cafe.id.uuidString)")
-                .accessibilityHint("Starts a sip with this cafe selected")
-
-                if stacked {
-                    fullWidthStateButton(
-                        label: cafe.isFavorite ? "Favorited" : "Favorite",
-                        systemImage: cafe.isFavorite ? "heart.fill" : "heart",
-                        isSelected: cafe.isFavorite,
-                        action: onFavorite
-                    )
-                    .accessibilityIdentifier("saved.cafe.favorite.\(cafe.id.uuidString)")
-                    fullWidthStateButton(
-                        label: cafe.wantToTry ? "Want to Try selected" : "Want to Try",
-                        systemImage: cafe.wantToTry ? "bookmark.fill" : "bookmark",
-                        isSelected: cafe.wantToTry,
-                        action: onWantToTry
-                    )
-                    .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
-                } else {
-                    Spacer(minLength: 0)
-                    savedStateButton(
-                        label: cafe.isFavorite ? "Favorited" : "Favorite",
-                        systemImage: cafe.isFavorite ? "heart.fill" : "heart",
-                        isSelected: cafe.isFavorite,
-                        action: onFavorite
-                    )
-                    .accessibilityIdentifier("saved.cafe.favorite.\(cafe.id.uuidString)")
-                    savedStateButton(
-                        label: cafe.wantToTry ? "Saved to try" : "Want to Try",
-                        systemImage: cafe.wantToTry ? "bookmark.fill" : "bookmark",
-                        isSelected: cafe.wantToTry,
-                        action: onWantToTry
-                    )
-                    .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
-                }
-                cafeOverflowMenu(
-                    cafe: cafe,
-                    onLogSip: onLogSip,
-                    onLists: onLists,
-                    onShowMap: onShowMap,
-                    showsLabel: stacked
+            if stacked {
+                fullWidthStateButton(
+                    label: cafe.isFavorite ? "Favorited" : "Favorite",
+                    systemImage: cafe.isFavorite ? "heart.fill" : "heart",
+                    isSelected: cafe.isFavorite,
+                    action: onFavorite
                 )
+                .accessibilityIdentifier("saved.cafe.favorite.\(cafe.id.uuidString)")
+                fullWidthStateButton(
+                    label: cafe.wantToTry ? "Want to Try selected" : "Want to Try",
+                    systemImage: cafe.wantToTry ? "bookmark.fill" : "bookmark",
+                    isSelected: cafe.wantToTry,
+                    action: onWantToTry
+                )
+                .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
+            } else {
+                Spacer(minLength: 0)
+                savedStateButton(
+                    label: cafe.isFavorite ? "Favorited" : "Favorite",
+                    systemImage: cafe.isFavorite ? "heart.fill" : "heart",
+                    isSelected: cafe.isFavorite,
+                    action: onFavorite
+                )
+                .accessibilityIdentifier("saved.cafe.favorite.\(cafe.id.uuidString)")
+                savedStateButton(
+                    label: cafe.wantToTry ? "Saved to try" : "Want to Try",
+                    systemImage: cafe.wantToTry ? "bookmark.fill" : "bookmark",
+                    isSelected: cafe.wantToTry,
+                    action: onWantToTry
+                )
+                .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
             }
-            Divider()
+            cafeOverflowMenu(
+                cafe: cafe,
+                onLogSip: onLogSip,
+                onLists: onLists,
+                onShowMap: onShowMap,
+                showsLabel: stacked
+            )
         }
-        .padding(.top, 6)
     }
 
     private var identity: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(cafe.consumerDisplayName)
-                .font(.system(.title3, design: .serif))
+                .mugshotDisplay(size: 21)
                 .foregroundColor(.espressoBrown)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -117,20 +143,14 @@ struct SavedCafeComfortableCard: View {
                 Text(locationLabel)
                     .font(.subheadline)
                     .foregroundColor(.secondaryText)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(personalSignal)
-                .font(.subheadline.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundColor(.mugshotSageText)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if !membershipReasons.isEmpty {
-                Text(membershipReasons.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundColor(.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
@@ -140,7 +160,7 @@ struct SavedCafeComfortableCard: View {
 
     private var personalSignal: String {
         if let personalScore {
-            return "Your score \(String(format: "%.1f", personalScore)) · \(visitCount) \(visitCount == 1 ? "sip" : "sips")"
+            return "Sip average \(String(format: "%.1f", personalScore)) · \(visitCount) \(visitCount == 1 ? "sip" : "sips")"
         }
         return visitCount > 0
             ? "\(visitCount) \(visitCount == 1 ? "sip" : "sips")"
@@ -171,7 +191,7 @@ struct SavedCafeComfortableCard: View {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(isSelected ? .mugshotSageText : .espressoBrown)
-                .frame(width: 48, height: 48)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -214,24 +234,26 @@ struct SavedCafeCompactRow: View {
     let onShowMap: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     SavedCafeImage(
                         cafe: cafe,
                         dataManager: dataManager,
                         communityImageURL: communityImageURL,
-                        size: 64
+                        size: 52
                     )
                     VStack(alignment: .leading, spacing: 4) {
                         Text(cafe.consumerDisplayName)
-                            .font(.headline)
+                            .mugshotDisplay(size: 18)
                             .foregroundColor(.espressoBrown)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(compactMetadata)
-                            .font(.caption)
-                            .foregroundColor(.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let place = cafe.address.remoteTrimmedNonEmpty ?? cafe.consumerPlaceCategory {
+                            Text(place)
+                                .font(.caption)
+                                .foregroundColor(.secondaryText)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -257,8 +279,8 @@ struct SavedCafeCompactRow: View {
             .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
             cafeOverflowMenu(cafe: cafe, onLogSip: onLogSip, onLists: onLists, onShowMap: onShowMap)
         }
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(8)
+        .sipReviewCard(radius: 17)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("saved.cafe.row.\(cafe.id.uuidString)")
     }
@@ -302,6 +324,7 @@ struct SavedCafeImage: View {
     @ObservedObject var dataManager: DataManager
     let communityImageURL: String?
     let size: CGFloat
+    var height: CGFloat? = nil
 
     private var imagePath: String? {
         CafePhotoSelection.mostRecentLocalPosterPath(
@@ -326,7 +349,8 @@ struct SavedCafeImage: View {
     var body: some View {
         Group {
             if let imagePath {
-                PhotoThumbnailView(photoPath: imagePath, size: size)
+                PhotoImageView(photoPath: imagePath)
+                    .environment(\.mugshotImageSizeReporter, nil)
             } else if let communityImageURL = resolvedCommunityImageURL {
                 RemotePhotoImageView(
                     urlString: communityImageURL,
@@ -341,7 +365,8 @@ struct SavedCafeImage: View {
                 )
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: height ?? size)
+        .background(Color.sandBeige.opacity(0.72))
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: size >= 90 ? 16 : 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: size >= 90 ? 16 : 12).stroke(Color.mugshotLine))
@@ -354,29 +379,26 @@ struct SavedCafeCardPlaceholder: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let size: CGFloat = density == .cards ? 104 : 64
+        let card = density == .cards || textSize.isAccessibilitySize
+        let size: CGFloat = card ? 92 : 52
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-
-        VStack(alignment: .leading, spacing: 12) {
-            layout {
-                RoundedRectangle(cornerRadius: density == .cards ? 16 : 12)
-                    .frame(width: size, height: size)
-                VStack(alignment: .leading, spacing: 9) {
-                    Capsule().frame(maxWidth: 176).frame(height: 18)
-                    Capsule().frame(maxWidth: 132).frame(height: 13)
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
+            RoundedRectangle(cornerRadius: card ? 16 : 12)
+                .frame(width: size, height: card ? 112 : size)
+            VStack(alignment: .leading, spacing: 9) {
+                Capsule().frame(maxWidth: 176).frame(height: 18)
+                Capsule().frame(maxWidth: 132).frame(height: 13)
+                if card {
                     Capsule().frame(maxWidth: 96).frame(height: 13)
+                    Capsule().frame(width: 84, height: 14).frame(height: 40)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if density == .cards {
-                Capsule().frame(width: 104, height: 14)
-                    .frame(height: 40)
-            }
-            Divider()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, 6)
+        .padding(card ? 10 : 8)
+        .sipReviewCard(radius: card ? 20 : 17)
         .foregroundStyle(Color.sandBeige)
         .redacted(reason: .placeholder)
     }
@@ -419,7 +441,7 @@ private func cafeOverflowMenu(
             } else {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .bold))
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
         }

@@ -127,6 +127,7 @@ struct MapTabView: View {
     @State private var region: MKCoordinateRegion?
     @State private var selectedCafe: Cafe?
     @State private var showCafeDetail = false
+    @State private var savedOverviewRegion: MKCoordinateRegion?
     @State private var isSearchActive = false
     @State private var searchText = ""
     @FocusState private var isSearchFieldFocused: Bool
@@ -203,14 +204,14 @@ struct MapTabView: View {
                     }
                 ),
                 cafes: displayedMapCafes,
-                highlightedCafe: showCafeDetail || friendPreviewCafe != nil || discoveryScope == .forYou
+                highlightedCafe: !showsSavedMap && (showCafeDetail || friendPreviewCafe != nil || discoveryScope == .forYou)
                     ? selectedCafe
                     : nil,
                 friendCounts: friendCountsByCafeID,
                 pinScores: displayedPinScoresByCafeID,
                 placeNames: mapPlaceNamesByCafeID,
-                showsFriendContext: discoveryScope == .friends,
-                scope: discoveryScope,
+                showsFriendContext: !showsSavedMap && discoveryScope == .friends,
+                scope: showsSavedMap ? .all : discoveryScope,
                 showsUserLocation: locationAccessAuthorized && !hidesUserLocation,
                 trackingMode: $userTrackingMode,
                 onCafeTap: { cafe in
@@ -220,7 +221,7 @@ struct MapTabView: View {
                     clusterSelection = MapClusterSelection(cafes: cafes)
                 },
                 onUserRegionChange: { updatedRegion in
-                    guard discoveryScope == .forYou || discoveryScope == .all else { return }
+                    guard !showsSavedMap, discoveryScope == .forYou || discoveryScope == .all else { return }
                     hasPendingAreaSearch = appleCafeDiscovery.shouldSearch(updatedRegion)
                 }
             )
@@ -228,11 +229,15 @@ struct MapTabView: View {
             .onAppear {
                 // Opening Map never prompts. Existing permission is honored;
                 // new permission is requested only from the location control.
-                initializeLocationIfNeeded()
-                presentPendingSavedCafeIfNeeded()
+                if showsSavedMap { presentSavedMap() }
+                else {
+                    initializeLocationIfNeeded()
+                    presentPendingSavedCafeIfNeeded()
+                }
             }
             .onChange(of: locationManager.location) { oldValue, newLocation in
-                guard tabIsActive, !MugshotLaunchEnvironment.isUITesting else { return }
+                guard tabIsActive, !MugshotLaunchEnvironment.isUITesting,
+                      !showsSavedMap || shouldCenterOnNextLocationUpdate else { return }
                 // When we get a location update and we have permission, center the map
                 if let location = newLocation {
                     let isAuthorized = locationManager.authorizationStatus == .authorizedWhenInUse || locationManager.authorizationStatus == .authorizedAlways
@@ -258,15 +263,17 @@ struct MapTabView: View {
                 guard tabIsActive else { return }
                 switch status {
                 case .authorizedWhenInUse, .authorizedAlways:
+                    showLocationMessage = false
+                    guard !showsSavedMap || shouldCenterOnNextLocationUpdate else { return }
                     // Permission granted - start updating location
                     shouldCenterOnNextLocationUpdate = true
                     locationManager.startUpdatingLocation()
-                    showLocationMessage = false
                     // Reset initialization flag to allow centering on new location
                     if !hasInitializedLocation {
                         initializeLocationIfNeeded()
                     }
                 case .denied, .restricted:
+                    shouldCenterOnNextLocationUpdate = false
                     // Permission denied - show message and use fallback
                     showLocationMessage = true
                     locationManager.stopUpdatingLocation()
@@ -295,6 +302,7 @@ struct MapTabView: View {
                                 set: { region = $0 }
                             ),
                             trackingMode: $userTrackingMode,
+                            onRequestLocation: { shouldCenterOnNextLocationUpdate = true },
                             onUseManualSearch: {
                                 isSearchActive = true
                                 isSearchFieldFocused = true
@@ -307,7 +315,19 @@ struct MapTabView: View {
                         // can cover a live control without changing its hit test.
                         if !isSearchActive {
                             Spacer(minLength: viewport.size.height < 500 ? 16 : 36)
-                            if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
+                            if showsSavedMap {
+                                if viewport.size.height >= 550, textSize < .xxLarge, !savedMapCafes.isEmpty {
+                                    SavedMapCards(cafes: savedMapCafes, dataManager: dataManager) { cafe in
+                                        if let point = cafe.location {
+                                            savedOverviewRegion = effectiveRegion
+                                            userTrackingMode = .none
+                                            region = MKCoordinateRegion(center: point, span: MKCoordinateSpan(
+                                                latitudeDelta: 0.014, longitudeDelta: 0.014))
+                                        }
+                                        handleMapCafeTap(cafe)
+                                    }
+                                }
+                            } else if DiscoveryFeatureFlags.isEnabled(.mapDiscovery), discoveryScope == .forYou {
                                 forYouBottomOverlay
                                     .frame(maxWidth: 520, maxHeight: viewport.size.height * 0.46, alignment: .bottom)
                             } else {
@@ -346,16 +366,22 @@ struct MapTabView: View {
         .task(id: localAccountScope.defaultsComponent) {
             searchService.activate(scope: localAccountScope)
         }
-        .task(id: "\(authModel.authenticatedUser?.id.uuidString ?? "signed-out")-\(dataManager.journalRevision)-\(discoveryScope.rawValue)-\(discoveryRadiusMiles)-\(tabIsActive)") {
+        .task(id: "\(authModel.authenticatedUser?.id.uuidString ?? "signed-out")-\(dataManager.journalRevision)-\(discoveryScope.rawValue)-\(discoveryRadiusMiles)-\(tabIsActive)-\(showsSavedMap)") {
             await loadRemoteMapPins()
         }
-        .task(id: "apple-cafes-\(discoveryScope.rawValue)-\(authModel.authenticatedUser?.id.uuidString ?? "guest")") {
-            guard DiscoveryFeatureFlags.isEnabled(.mapDiscovery) else { return }
+        .task(id: "apple-cafes-\(tabIsActive)-\(showsSavedMap)-\(discoveryScope.rawValue)-\(authModel.authenticatedUser?.id.uuidString ?? "guest")") {
+            guard !showsSavedMap, DiscoveryFeatureFlags.isEnabled(.mapDiscovery) else { return }
             guard discoveryScope == .forYou || discoveryScope == .all else { return }
             await refreshAppleCafeDiscovery()
         }
         .task(id: selectedRecommendationID) {
             await refreshWalkingETA()
+        }
+        .onChange(of: tabCoordinator.savedMapSelection?.id) { _, id in
+            if id != nil { presentSavedMap() }
+        }
+        .onChange(of: isSearchActive) { _, active in
+            if active && showsSavedMap { clearSavedMap() }
         }
         .onChange(of: tabCoordinator.pendingMapCafe?.id) { _, _ in
             presentPendingSavedCafeIfNeeded()
@@ -376,7 +402,12 @@ struct MapTabView: View {
             rebuildForYouRecommendations()
         }
         .onChange(of: showCafeDetail) { _, isPresented in
-            guard !isPresented, authModel.authenticatedUser != nil else { return }
+            guard !isPresented else { return }
+            if let overview = savedOverviewRegion {
+                savedOverviewRegion = nil
+                if showsSavedMap { region = overview }
+            }
+            guard !showsSavedMap, authModel.authenticatedUser != nil else { return }
             Task {
                 await loadRemoteMapPins()
             }
@@ -407,7 +438,7 @@ struct MapTabView: View {
         }
         .sheet(isPresented: $showCafeDetail) {
             if let cafe = selectedCafe {
-                let recommendation = selectedForYouRecommendation.flatMap {
+                let recommendation = (showsSavedMap ? nil : selectedForYouRecommendation).flatMap {
                     $0.cafe.id == cafe.id ? $0 : nil
                 }
                 CafeDetailView(
@@ -417,7 +448,8 @@ struct MapTabView: View {
                         ? .height(258) : .medium,
                     discoveryReason: recommendation?.reason,
                     discoveryEvidence: recommendation?.evidence ?? [],
-                    discoverySource: recommendation == nil ? .appleSearch : .forYou,
+                    // Saved notes must keep the cafe's original import source.
+                    discoverySource: showsSavedMap ? nil : (recommendation == nil ? .appleSearch : .forYou),
                     applePhoneNumber: recommendation?.candidate.phoneNumber,
                     mapPinScore: pinScoresByCafeID[cafe.id],
                     onLogVisitRequested: onLogVisitRequested,
@@ -437,7 +469,7 @@ struct MapTabView: View {
     // only the results so the keyboard cannot push Clear into the status bar.
     private func discoveryPanel(availableHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
-            mapDiscoveryControls
+            mapDiscoveryControls(availableHeight: availableHeight)
 
             if isSearchActive {
                 SearchResultsList(
@@ -456,6 +488,10 @@ struct MapTabView: View {
                 .frame(maxHeight: availableHeight * (isSearchFieldFocused ? 0.36 : 0.55))
                 .accessibilityIdentifier("map.search.results")
                 .transition(.opacity)
+            } else if let selection = savedSelection {
+                SavedMapBanner(selection: selection, count: savedMapCafes.count, back: {
+                    tabCoordinator.selectedTab = .saved
+                }, clear: clearSavedMap)
             } else if showLocationMessage || remoteStateError != nil || showsAreaAction {
                 // Leave search and location fixed if a third action or a long
                 // error needs to scroll. A lone notice uses its own height.
@@ -559,14 +595,15 @@ struct MapTabView: View {
         }
     }
 
-    private var mapDiscoveryControls: some View {
-        VStack(spacing: 0) {
+    private func mapDiscoveryControls(availableHeight: CGFloat) -> some View {
+        let showsPills = !isSearchActive && !showsSavedMap && textSize < .xxLarge && availableHeight >= 540
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 PlaceSearchBar(focus: $isSearchFieldFocused, hasQuery: !searchText.isEmpty, clearLabel: "Clear search", onClear: {
                     searchText = ""
                     searchService.cancelSearch()
                     isSearchActive = true
-                }) { prompt in
+                }, floatsOverMap: true) { prompt in
                     TextField("Search places", text: $searchText, prompt: prompt)
                         .accessibilityIdentifier("map.search.query")
                         .onChange(of: searchText) { _, newValue in
@@ -617,7 +654,10 @@ struct MapTabView: View {
                 } else {
                     MapDiscoveryScopeMenu(
                         selection: $discoveryScope,
-                        isAuthenticated: authModel.authenticatedUser != nil
+                        isAuthenticated: authModel.authenticatedUser != nil,
+                        showsPills: showsPills,
+                        savedCategory: savedSelection?.category,
+                        didChoose: clearSavedMap
                     )
                 }
             }
@@ -627,6 +667,13 @@ struct MapTabView: View {
             .background(isSearchActive ? Color.creamWhite : .clear)
             .animation(reduceMotion ? nil : DesignSystem.Motion.fast, value: isSearchActive)
 
+            if showsPills {
+                MapDiscoveryScopePills(
+                    selection: $discoveryScope,
+                    isAuthenticated: authModel.authenticatedUser != nil,
+                    reduceMotion: reduceMotion
+                )
+            }
         }
         .onChange(of: isSearchFieldFocused) { _, isFocused in
             if isFocused { isSearchActive = true }
@@ -686,15 +733,17 @@ struct MapTabView: View {
             ))
         } label: {
             HStack(spacing: 8) {
+                Image(systemName: "list.bullet")
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHidden(true)
                 Text("See all picks")
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundColor(.mugshotSageText)
+            .foregroundStyle(Color.espressoBrown)
             .padding(.horizontal, 18)
             .frame(minHeight: 48)
-            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            .background(Color.foamWhite, in: Capsule())
+            .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -719,7 +768,7 @@ struct MapTabView: View {
 
     @MainActor
     private func refreshAppleCafeDiscovery() async {
-        guard tabIsActive else { return }
+        guard tabIsActive, !showsSavedMap else { return }
         if MugshotLaunchEnvironment.isUITesting {
             appleCafeDiscovery.refreshLocalState(knownCafes: dataManager.appData.cafes)
             appleCafeDiscovery.markRegionAsSearched(effectiveRegion)
@@ -732,6 +781,7 @@ struct MapTabView: View {
             knownCafes: dataManager.appData.cafes,
             limit: 100
         )
+        guard !Task.isCancelled, tabIsActive, !showsSavedMap else { return }
         hasPendingAreaSearch = false
         rebuildForYouRecommendations()
         await refreshDiscoveryEnrichment()
@@ -739,6 +789,7 @@ struct MapTabView: View {
 
     @MainActor
     private func rebuildForYouRecommendations() {
+        guard !showsSavedMap else { return }
         let sourceCandidates = currentForYouCandidates()
 
         var evidenceByCandidateID = forYouEvidence(for: sourceCandidates)
@@ -1110,6 +1161,46 @@ struct MapTabView: View {
         )
     }
 
+    private var savedSelection: SavedMapSelection? {
+        guard let selection = tabCoordinator.savedMapSelection,
+              selection.ownerID == localAccountScope.userID else { return nil }
+        return selection
+    }
+
+    private var showsSavedMap: Bool { savedSelection != nil }
+
+    private var savedMapCafes: [Cafe] {
+        savedSelection?.resolve(in: dataManager.personalLibraryCafes, ownerID: localAccountScope.userID) ?? []
+    }
+
+    private func clearSavedMap() {
+        guard showsSavedMap else { return }
+        tabCoordinator.clearSavedMapSelection()
+        selectedCafe = nil
+        hasPendingAreaSearch = false
+    }
+
+    private func presentSavedMap() {
+        guard showsSavedMap else { return }
+        isSearchFieldFocused = false
+        isSearchActive = false
+        searchText = ""
+        savedOverviewRegion = nil
+        activeMapLoadID = nil
+        showCafeDetail = false
+        selectedCafe = nil
+        friendPreviewCafe = nil
+        clusterSelection = nil
+        forYouListPresentation = nil
+        userTrackingMode = .none
+        hasPendingAreaSearch = false
+        shouldCenterOnNextLocationUpdate = false
+        hasInitializedLocation = true
+        let permission = locationManager.authorizationStatus
+        showLocationMessage = permission == .denied || permission == .restricted
+        if let fitted = SavedMapSelection.region(for: savedMapCafes) { region = fitted }
+    }
+
     private var personalMapPins: [RemoteMapPin] {
         guard let userID = authModel.authenticatedUser?.id else {
             return remoteMapPins
@@ -1298,7 +1389,13 @@ struct MapTabView: View {
     /// Friend and discovery eligibility can add neutral pins to All, but never
     /// lends those pins somebody else's score.
     private var pinScoresByCafeID: [UUID: MapPinScore] {
-        switch discoveryScope {
+        if showsSavedMap {
+            let scores = personalPinScoresByCafeID
+            return savedMapCafes.reduce(into: [:]) { pins, cafe in
+                pins[cafe.id] = scores[cafe.remoteCafeId ?? cafe.id] ?? scores[cafe.id]
+            }
+        }
+        return switch discoveryScope {
         case .forYou: [:]
         case .friends: friendPinScoresByCafeID
         default: personalPinScoresByCafeID
@@ -1311,6 +1408,7 @@ struct MapTabView: View {
     }
 
     private var friendCountsByCafeID: [UUID: Int] {
+        if showsSavedMap { return [:] }
         guard discoveryScope == .friends || discoveryScope == .all else { return [:] }
         return discoveryCafesByID.mapValues(\.friendCount)
     }
@@ -1339,6 +1437,7 @@ struct MapTabView: View {
     }
 
     private var displayedMapCafes: [Cafe] {
+        if showsSavedMap { return savedMapCafes }
         let query = searchText
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
@@ -1377,7 +1476,16 @@ struct MapTabView: View {
 
     @MainActor
     private func loadRemoteMapPins() async {
-        guard tabIsActive else { return }
+        guard !showsSavedMap, tabIsActive else { return }
+        #if DEBUG
+        // The local library journey owns its fixture. Never mix remote pins
+        // with its saved places. Offline and retry scenarios use the real loader.
+        if MugshotLaunchEnvironment.isUITesting,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-local-map-library") {
+            rebuildForYouRecommendations()
+            return
+        }
+        #endif
         let signature = "\(authModel.authenticatedUser?.id.uuidString ?? "guest")|\(dataManager.journalRevision)|\(discoveryScope.rawValue)|\(discoveryRadiusMiles)"
         if signature == lastMapSignature, let lastMapLoad, Date().timeIntervalSince(lastMapLoad) < 60 { return }
         let loadID = UUID()
@@ -1509,7 +1617,10 @@ struct MapTabView: View {
 
     private func handleMapCafeTap(_ cafe: Cafe) {
         selectedCafe = cafe
-        if discoveryScope == .forYou {
+        if showsSavedMap {
+            friendPreviewCafe = nil
+            showCafeDetail = true
+        } else if discoveryScope == .forYou {
             selectedRecommendationID = forYouRecommendations.first(where: { $0.cafe.id == cafe.id })?.id
             friendPreviewCafe = nil
             showCafeDetail = false
@@ -2929,7 +3040,8 @@ struct RatingsLegend: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                     .frame(minHeight: 48)
-                    .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+                    .background(Color.foamWhite, in: Capsule())
+                    .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2971,6 +3083,7 @@ struct RatingsLegend: View {
         VStack(spacing: 6) {
             Text(title)
                 .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.espressoBrown)
                 .accessibilityAddTraits(.isHeader)
 
             HStack(spacing: 12) { entries }
@@ -2984,8 +3097,7 @@ struct RatingsLegend: View {
         .foregroundStyle(Color.roastBrown)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
-        .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
+        .cardStyle(radius: DesignSystem.Radius.heroCard)
     }
 
     @ViewBuilder
@@ -3078,6 +3190,7 @@ struct MyLocationButton: View {
     @ObservedObject var locationManager: LocationManager
     @Binding var region: MKCoordinateRegion
     @Binding var trackingMode: MKUserTrackingMode
+    var onRequestLocation: () -> Void = {}
     var onUseManualSearch: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.mugshotReduceMotionOverride) private var motionOverride
@@ -3087,7 +3200,7 @@ struct MyLocationButton: View {
     private let unavailableMessage = "Your location is unavailable. Try searching instead."
 
     var body: some View {
-        HStack(spacing: 8) {
+        ZStack(alignment: .trailing) {
             if showMessage {
                 ViewThatFits(in: .horizontal) {
                     Text(unavailableMessage).fixedSize()
@@ -3101,6 +3214,8 @@ struct MyLocationButton: View {
                 .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
                 .shadow(color: DesignSystem.cardShadow.color, radius: 8, y: 3)
                 .padding(.leading, 16)
+                .padding(.trailing, 56)
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityRepresentation { Text(unavailableMessage) }
                 .allowsHitTesting(false)
             }
@@ -3123,7 +3238,9 @@ struct MyLocationButton: View {
                         }
                         showMessage = false
                     } else {
-                        // Location not available yet, show message
+                        // Honor this tap when the one-shot fix arrives. Passive
+                        // location updates must leave a fitted Saved map alone.
+                        onRequestLocation()
                         showMessage = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                             withAnimation((motionOverride ?? systemReduceMotion) ? nil : DesignSystem.Motion.base) {
@@ -3156,11 +3273,12 @@ struct MyLocationButton: View {
             .accessibilityLabel(trackingMode == .none ? "Center on my location" : "Following my location")
         }
         // Keep the control stationary while a larger caption appears or expires.
-        .frame(minHeight: max(48, feedbackLineHeight))
+        .frame(maxWidth: .infinity, minHeight: max(48, feedbackLineHeight), alignment: .trailing)
         .sheet(isPresented: $showLocationEducation) {
             LocationPermissionEducationSheet(
                 onContinue: {
                     showLocationEducation = false
+                    onRequestLocation()
                     locationManager.requestLocationPermission()
                 },
                 onUseSearch: {
@@ -3270,8 +3388,9 @@ private struct FriendCafePeekSheet: View {
                     }
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.mugshotSageText)
+                .foregroundStyle(Color.espressoBrown)
                 .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Color.mugshotMint, in: Capsule())
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -3279,10 +3398,10 @@ private struct FriendCafePeekSheet: View {
             .simultaneousGesture(revealGesture)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
         .frame(maxWidth: 500)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.card))
-        .shadow(color: DesignSystem.cardShadow.color, radius: 14, y: 6)
+        .cardStyle(radius: DesignSystem.Radius.heroCard)
         .padding(.horizontal, 12)
         .padding(.bottom, 94)
     }
@@ -4123,15 +4242,20 @@ struct PlaceSearchBar<Field: View>: View {
     let hasQuery: Bool
     let clearLabel: String
     let onClear: () -> Void
+    var floatsOverMap = false
     @ViewBuilder let field: (Text) -> Field
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let shape = RoundedRectangle(
+            cornerRadius: floatsOverMap ? DesignSystem.Radius.pill : DesignSystem.Radius.control,
+            style: .continuous
+        )
         HStack(spacing: DesignSystem.Space.sm) {
             HStack(spacing: DesignSystem.Space.sm) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.roastBrown)
+                    .foregroundStyle(floatsOverMap ? Color.mugshotSageText : .roastBrown)
                     .accessibilityHidden(true)
                 field(Text(textSize.isAccessibilitySize ? "Search" : "Search places").foregroundColor(.roastBrown))
                     .font(.body)
@@ -4161,10 +4285,9 @@ struct PlaceSearchBar<Field: View>: View {
             }
         }
         .padding(.trailing, hasQuery ? 4 : 14)
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .background(Color.foamWhite, in: shape)
         .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
-                .stroke(Color.mugshotLine)
+            shape.stroke(floatsOverMap && focus.wrappedValue ? Color.mugshotSageText : .mugshotLine)
                 .allowsHitTesting(false)
         }
     }
