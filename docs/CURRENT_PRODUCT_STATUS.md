@@ -4,6 +4,27 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## Saved and Map — 2026-12-30
+
+In the development build, choose a category under My cafes, search or
+filter it, then tap Map. The map fits the matching places with locations.
+The count excludes cafes without a location and pending removals.
+Tap a pin or a cafe card to see details. Back to Saved keeps the category,
+search and filters. On small screens or with larger type, use the pins
+and the map filter menu.
+
+The selection holds ordered cafe IDs for the current account in memory.
+Map looks up those IDs again in the personal library. It drops the selection
+on tab exit, account or safety changes, Map search, or choosing a map
+filter. The handoff leaves the normal discovery preference intact and
+does not require location permission. A private note edited from these
+results keeps the cafe's original discovery source.
+
+On the iPhone 16 Pro Simulator, a five-pin selection reported a sixth
+cafe without a location. Removing a favorite removed the pin. A separate
+one-result search retained its query after returning to Saved, and
+clearing the selection restored For You. Owner acceptance is pending.
+
 ## Add and share a sip — 2026-12-30
 
 The development candidate puts photos and the drink name together in Add.

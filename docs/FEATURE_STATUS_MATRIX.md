@@ -4,6 +4,13 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## Saved and Map — development preview, 2026-12-30
+
+| Area | Implemented | Still to establish |
+| --- | --- | --- |
+| Saved | Recipe entry, individual cafe cards and a Map shortcut for the current results | Owner review of density, filters and return to Saved |
+| Map | Ordered Saved cards and pins, missing location count, discovery filters and shared cafe details | Owner review with real saved places and location settings |
+
 ## Log a sip and share — development preview, 2026-12-30
 
 | Area | Implemented | Still to establish |

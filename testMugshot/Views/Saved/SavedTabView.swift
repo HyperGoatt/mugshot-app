@@ -660,7 +660,12 @@ struct CafeDetailView: View {
             .tint(.mugshotSageText)
             .navigationTitle("Cafe details")
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isSavingPrivateNote, !editingNote, submittedNote == privateNoteDraft, let privateNoteStatus {
+                if editingNote {
+                    saveNoteButton
+                        .padding(.horizontal, 16)
+                        .background(Color.foamWhite)
+                        .overlay(alignment: .top) { Divider() }
+                } else if !isSavingPrivateNote, submittedNote == privateNoteDraft, let privateNoteStatus {
                     HStack(spacing: 10) {
                         Text(privateNoteStatus)
                             .font(.subheadline)
@@ -805,6 +810,8 @@ struct CafeDetailView: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(selected ? Color.mugshotSageText : Color.roastBrown)
                 .frame(width: 48, height: 48)
+                .background(selected ? Color.mugshotMint.opacity(0.5) : Color.foamWhite, in: Circle())
+                .overlay { Circle().stroke(Color.mugshotLine, lineWidth: 1) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1144,9 +1151,8 @@ struct CafeDetailView: View {
 
             detailStatsSection
         }
-        .padding(.vertical, 16)
-        .overlay(alignment: .top) { Divider() }
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(16)
+        .modifier(CardStyle())
     }
 
     private var ownRemoteVisits: [RemoteVisitSummary] {
@@ -1287,6 +1293,24 @@ struct CafeDetailView: View {
         }
     }
 
+    private var saveNoteButton: some View {
+        Button {
+            editingNote = false
+            privateNoteStatus = nil
+            submittedNote = privateNoteDraft
+            Task { await savePrivateDiscoveryNote() }
+        } label: {
+            Text(isSavingPrivateNote ? "Saving…" : "Save note")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.mugshotSageText)
+                .frame(minWidth: 48, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSavingPrivateNote)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
     private var privateDiscoveryNoteSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Private note", systemImage: "lock.fill")
@@ -1305,24 +1329,12 @@ struct CafeDetailView: View {
                 .onChange(of: privateNoteDraft) { _, _ in
                     submittedNote = nil
                 }
-            Button {
-                editingNote = false
-                privateNoteStatus = nil
-                submittedNote = privateNoteDraft
-                Task { await savePrivateDiscoveryNote() }
-            } label: {
-                Text(isSavingPrivateNote ? "Saving…" : "Save note")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.mugshotSageText)
-                    .frame(minWidth: 48, minHeight: 48)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(isSavingPrivateNote)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            if !editingNote { saveNoteButton }
         }
-        .padding(.top, 14)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
+        .modifier(CardStyle())
     }
 
     private var whyThisFitsSection: some View {
@@ -1425,8 +1437,12 @@ struct CafeDetailView: View {
             .padding(.horizontal, stacked ? 0 : 8)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: stacked ? 64 : 52)
-            .background(highlight ? Color.mugshotMint.opacity(0.4) : Color.clear,
+            .background(highlight ? Color.mugshotMint.opacity(0.48) : Color.foamWhite,
                         in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
+                    .stroke(highlight ? Color.mugshotMint : Color.mugshotLine, lineWidth: 1)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

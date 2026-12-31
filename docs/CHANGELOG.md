@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## 2026-12-30 — Saved and Map
+
+- Saved gives Recipes and My cafes separate space. Each cafe has its own
+  card. Search, filters and sorting determine which places open on Map.
+- The map shows the matching places in Saved order and counts missing
+  locations. Back to Saved keeps the search. Clearing the selection
+  restores the usual map filters.
+- Updated map search, discovery filters and the cafe sheet shared by
+  both tabs. The location button stays in place during a warning and
+  Save note stays above the keyboard while editing a private note.
+
 ## 2026-12-30 — Log a sip and share its photos
 
 - Add keeps the draft through setup, separate ratings, notes and review.

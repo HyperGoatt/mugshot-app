@@ -5,30 +5,43 @@ struct RecipeLibraryRow: View {
     @ObservedObject private var inbox = RecipeInboxCoordinator.shared
     let owner: LocalAccountScope
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let recent = store.scope == owner ? store.workspace.libraryItems.first(where: { !$0.isComponent }) : nil
         let pending = inbox.pending.filter { $0.owner == owner.defaultsComponent }.count
         Button(action: open) {
             HStack(spacing: 12) {
-                if let recent {
-                    RecipeArtwork(store: store, id: recent.id, name: recent.displayName, ratio: 1, radius: 10)
-                        .frame(width: 46, height: 46)
-                } else {
-                    Image(systemName: "book.closed").font(.title3)
-                        .frame(width: 46, height: 46).background(Color.sandBeige, in: RoundedRectangle(cornerRadius: 10))
+                if !textSize.isAccessibilitySize {
+                    if let recent {
+                        RecipeArtwork(store: store, id: recent.id, name: recent.displayName, ratio: 1, radius: 12)
+                            .frame(width: 50, height: 50)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(MugsyCatalogPose.journalKeeper.assetName)
+                            .resizable().scaledToFit()
+                            .frame(width: 50, height: 50)
+                            .accessibilityHidden(true)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Recipes").font(.headline)
+                    Text("Recipes").mugshotDisplay(size: 21)
                     Text(pending > 0 ? "\(pending) to review" : (recent?.displayName ?? "Save a drink or make your own"))
                         .font(.subheadline).foregroundStyle(Color.roastBrown)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Color.mugshotSageText)
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.mugshotSageText)
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(Color.espressoBrown).padding(12)
-            .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.mugshotLine))
+            .foregroundStyle(Color.espressoBrown)
+            .padding(12)
+            .contentShape(Rectangle())
+            .sipReviewCard(radius: 20)
         }
         .buttonStyle(.plain).accessibilityIdentifier("saved.recipes")
         .padding(.horizontal, 16).padding(.bottom, 10)

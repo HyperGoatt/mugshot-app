@@ -190,9 +190,6 @@ struct MainTabView: View {
                 ForEach([MugshotTab.map, .feed, .saved, .journal], id: \.self) { tab in
                     if visitedTabs.contains(tab) || activeTab == tab {
                         tabContent(tab)
-                            // Feed and Journal inset the end of their scrollable
-                            // content so it can pass underneath the glass.
-                            .padding(.bottom, tab == .saved && !isBottomNavHidden ? MugshotBottomNav.height : 0)
                             .environment(\.isMugshotTabActive, activeTab == tab)
                             .opacity(activeTab == tab ? 1 : 0)
                             .allowsHitTesting(activeTab == tab)
@@ -209,10 +206,12 @@ struct MainTabView: View {
             .id("\(authModel.authenticatedUser?.id.uuidString ?? "guest")|\(safetyGeneration)")
             .onAppear { visitedTabs.insert(tabCoordinator.selectedTab) }
             .onReceive(NotificationCenter.default.publisher(for: .mugshotSafetyAccessChanged)) { _ in
+                tabCoordinator.clearMapRoutes()
                 RemoteFeedMemoryCache.shared.clear()
                 safetyGeneration += 1
             }
             .onChange(of: authModel.authenticatedUser?.id) { _, _ in
+                tabCoordinator.clearMapRoutes()
                 RemoteFeedMemoryCache.shared.clear()
                 visitedTabs = [tabCoordinator.selectedTab]
                 Task { await ProtectedImageStore.shared.switchAccount(authModel.authenticatedUser?.id.uuidString ?? "anonymous") }
@@ -938,6 +937,7 @@ struct MainTabView: View {
         case .saved:
             SavedTabView(
                 dataManager: dataManager,
+                dockHeight: isBottomNavHidden ? 0 : MugshotBottomNav.height,
                 onLogVisitRequested: beginCafeSip,
                 onAuthenticationRequired: requestAuthentication,
                 onComposeRecipe: { draft in
