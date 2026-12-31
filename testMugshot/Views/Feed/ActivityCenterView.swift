@@ -69,7 +69,34 @@ struct ActivityCenterView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            activityContent
+            VStack(spacing: 0) {
+                if currentOwner == accountID {
+                    NavigationLink {
+                        SharedPostsView(accountID: accountID, dataManager: dataManager)
+                            .id(accountID)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Label("Shared", systemImage: "paperplane")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.mugshotSageText)
+                            Spacer(minLength: 0)
+                            if !textSize.isAccessibilitySize {
+                                Text("Received and sent").font(.subheadline)
+                            }
+                            Image(systemName: "chevron.right").font(.footnote)
+                        }
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(minHeight: 52)
+                        .padding(.horizontal, 18)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Shared posts, received and sent")
+                    .accessibilityIdentifier("activity.shared")
+                    Divider().padding(.horizontal, 18)
+                }
+                activityContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
                 .background(Color.creamWhite)
                 .navigationTitle("Activity")
                 .navigationBarTitleDisplayMode(.inline)
@@ -471,7 +498,7 @@ private struct ActivityEventRow: View {
     }
 }
 
-private struct ActivityVisitDestination: View {
+struct ActivityVisitDestination: View {
     let visitID: UUID
     let currentUserID: UUID
     let routeSource: ActivityOpenSource
@@ -521,13 +548,16 @@ private struct ActivityVisitDestination: View {
         errorMessage = nil
         summary = nil
         do {
-            let service = VisitService(client: try SupabaseClientProvider.shared.client())
+            let client = try SupabaseClientProvider.shared.client()
+            guard client.auth.currentUser?.id == expectedAccountID else { throw ActivityServiceError.accountScopeChanged }
+            let service = VisitService(client: client)
             let detail = try await service.fetchVisitDetail(
                 visitId: visitID,
                 currentUserId: expectedAccountID
             )
-            guard currentUserID == expectedAccountID,
-                  !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard currentUserID == expectedAccountID, client.auth.currentUser?.id == expectedAccountID,
+                  detail.summary.id == visitID else { throw ActivityServiceError.accountScopeChanged }
             summary = detail.summary
         } catch is CancellationError {
             return

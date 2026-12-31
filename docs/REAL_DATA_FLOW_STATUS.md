@@ -17,8 +17,17 @@ The [new contracts](LINKED_ORDERS.md) return sip and optional cafe scores
 in the V2 Feed projection. A missing cafe score stays absent. Older servers
 use the existing V1 projection and on-screen rating request when the new
 function is unavailable. Detail still uses the audience-filtered reflection.
-A requested visibility change requires the new write contract. Signed-in
-acceptance and deployment remain outstanding.
+A requested visibility change requires the new write contract. Both
+migrations are deployed. Signed-in tests on disposable QA passed.
+Multi-account testing on real devices remains open.
+
+Activity → Shared reads visit recommendations for the current sender
+or recipient. It uses the authenticated viewer's session to resolve
+post titles, handles and detail. A note belongs to the share. Sending a
+post never copies the author's photo or journal into a message, grants
+access to the post or changes its audience. A missing or inaccessible
+post can become unavailable. No shared post content is persisted by the
+inbox. On an uncertain send, check Sent before trying again.
 
 Journal uses the owner policy on `visit_v3_reflections` and filters on
 both the signed-in user and the loaded visit IDs in groups of at most 100.

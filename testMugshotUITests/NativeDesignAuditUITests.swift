@@ -1373,8 +1373,9 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertEqual(input.value as? String, "Save me a seat")
         app.buttons["Minimize comment"].tap()
         XCTAssertTrue(post.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Edit sip"].isHittable)
         let reopen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comment,")).firstMatch
+        for _ in 0..<7 where !reopen.isHittable { screen.swipeDown(velocity: .slow) }
+        XCTAssertTrue(app.buttons["Edit sip"].isHittable)
         XCTAssertTrue(reopen.isHittable)
         reopen.tap()
         XCTAssertTrue(input.waitForExistence(timeout: 4))

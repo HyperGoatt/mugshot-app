@@ -80,26 +80,14 @@ final class testMugshotUITests: XCTestCase {
         XCTAssertTrue(cafe.waitForExistence(timeout: 2))
         XCTAssertEqual(journal.value as? String, "Expanded")
 
-        // The receipt scrolls beneath the glass dock. A partly obscured
-        // button can report isHittable even when its center is behind Edit.
-        let dock = app.buttons["Edit sip"]
-        XCTAssertTrue(dock.isHittable)
-        let taste = app.buttons["sip.detail.taste.toggle"]
-        XCTAssertTrue(taste.waitForExistence(timeout: 3))
-        XCTAssertEqual(taste.value as? String, "Collapsed")
-        tapAfterRevealing(taste, in: app, above: dock)
-        XCTAssertEqual(taste.value as? String, "Expanded")
-        taste.tap()
-
-        let sipRatings = app.buttons["sip.detail.rating.sip"]
-        let cafeRatings = app.buttons["sip.detail.rating.cafe"]
-        tapAfterRevealing(sipRatings, in: app, above: dock)
-        XCTAssertEqual(sipRatings.value as? String, "Expanded")
-        XCTAssertEqual(cafeRatings.value as? String, "Collapsed")
-        tapAfterRevealing(cafeRatings, in: app, above: dock)
-        XCTAssertEqual(cafeRatings.value as? String, "Expanded")
-        XCTAssertEqual(sipRatings.value as? String, "Expanded")
-
+        XCTAssertTrue(app.buttons["Edit sip"].exists)
+        XCTAssertTrue(app.buttons["Share sip"].exists)
+        XCTAssertTrue(app.buttons["sip.detail.jump.sip"].label.contains("3.8"))
+        XCTAssertTrue(app.buttons["sip.detail.jump.cafe"].label.contains("4.2"))
+        XCTAssertFalse(app.buttons["sip.detail.taste.toggle"].exists)
+        let criteria = app.descendants(matching: .any)
+        XCTAssertTrue(criteria.matching(NSPredicate(format: "label == 'Flavor balance'")).firstMatch.exists)
+        XCTAssertTrue(criteria.matching(NSPredicate(format: "label == 'Atmosphere'")).firstMatch.exists)
         XCTAssertFalse(app.buttons["sip.detail.visitContext.toggle"].exists)
         XCTAssertFalse(app.staticTexts["11 Cannon St"].exists)
         attachScreenshot(named: "07 After - Connected detail actions")

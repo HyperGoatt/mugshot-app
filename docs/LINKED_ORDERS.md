@@ -108,8 +108,15 @@ in PostgreSQL 17 with fixture authentication and screening. Separate
 two-connection checks covered simultaneous sends and accepts, competing
 groups, withdrawal, privatization, blocking and unfriending.
 
-This evidence covers the focused database contracts. A complete hosted
-migration replay, authenticated multi-account app acceptance and production
-deployment remain separate steps. Apply both migrations in order before
-enabling the new functionality. Verify the RPCs and privacy behavior with
-separate test accounts before release.
+Both migrations were [deployed on December 31](SUPABASE_RELEASE_WORKFLOW.md#friends-feed-contracts-deployed--2026-12-31).
+Four isolated signed-in test accounts verified grouping, outsider denial,
+retry and legacy and current rating privacy through the hosted API.
+Live testing with friends in the iOS app remains open.
+
+On development build 75 or later, refresh Friends or open Activity to
+discover support. Use **Link orders** under your own Friends cafe post,
+or **Link orders with friends** in Log a Sip. Each invitee opens the Feed
+bell and chooses **View invitation**. They can log a sip or link an existing
+eligible post within 48 hours. Check the in-app bell for invitations.
+There is no push alert for this flow. Sending someone a post through
+**Shared** is separate and never joins orders or changes the audience.

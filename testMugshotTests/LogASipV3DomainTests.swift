@@ -114,6 +114,16 @@ struct LogASipV3DomainTests {
         #expect(FeedViewport.postHeight(in: 250) == 320)
     }
 
+    @Test func feedPreviewFitsActionsWithoutTurningPortraitPhotosSquare() {
+        let width: CGFloat = 366
+        let available = FeedViewport.postHeight(in: 874 - 62 - 46)
+        let ratio = FeedViewport.photoRatio(original: 0.75, width: width, postHeight: available, hasCaption: true)
+        #expect(ratio < 1)
+        #expect(width / ratio + 54 + 88 + 44 + 2 + 32 + 44 <= available + 1)
+        #expect(FeedViewport.photoRatio(original: 0.75, width: width, postHeight: 780, hasCaption: true) == 0.75)
+        #expect(FeedViewport.photoRatio(original: 1.5, width: width, postHeight: 640, hasCaption: true) == 1.5)
+    }
+
     @Test func feedTimeLabelsUseConsistentShortUnitsAndClampFutureDates() {
         let now = Date(timeIntervalSinceReferenceDate: 100_000)
         for (seconds, expected) in [(-8, "Now"), (59, "Now"), (60, "1m"), (1_440, "24m"),

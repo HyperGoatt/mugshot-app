@@ -4,16 +4,43 @@ status: current
 last_verified: 2026-12-31
 ---
 
-## Friends Feed contracts pending rollout — 2026-12-31
+## Friends Feed contracts deployed — 2026-12-31
 
-The [linked orders and cafe rating migrations](LINKED_ORDERS.md) are local
-candidates. Apply the link migration before the rating migration in a
-disposable complete schema and run both linked rollback contracts. Verify
-visibility as a member, another friend, an unrelated account and a blocked
-account. Check old and new reads against a hidden rating and interrupted
-acceptance against the original post ID. Review the authenticated results
-before a separate production rollout. The existing private import deployment
-does not include these migrations.
+The owner authorized [linked orders and rating privacy](LINKED_ORDERS.md)
+for build 75. The production dry run listed only `20261231185500` and
+`20261231185600`. Those migrations applied in order and the next dry run
+was clean. Production and temporary QA reached 196 versions. The two
+November production-only versions documented below matched their held
+sources after normalizing whitespace and separators. Both were preserved.
+The unrelated Home library change `20261221215809` stayed out of the
+release and the matching hosted tests.
+
+A disposable branch without production data replayed the deployed history
+using inert scheduler credentials and inactive jobs. Both new contracts
+passed. Of 69 hosted contracts, 66 passed. The three failures also reproduced
+before these migrations locally, covering default friend-post notifications,
+badge revalidation and collaborative list push preferences. None of those
+paths changed in this release. Four synthetic Auth sessions exercised
+the live API on the isolated branch, including invitation retries, joining
+three posts, outsider denial, leave and decline, and rating redaction.
+The temporary branch was deleted and only the main project remained.
+
+A completed 10:53 UTC physical backup preceded deployment. All 30 protected
+relation counts and fingerprints matched across deployment, including
+Storage, visits, reflections, comments and relationships. The capability
+response, scheduler definitions, 24 Edge versions and existing function
+grants were unchanged. Anonymous reads of the new link and Feed RPCs
+returned 401. All eight new authenticated functions matched QA. All four
+private tables have RLS and no direct client access. The advisors report
+these four tables without policies and the eight authenticated functions
+with definer privileges as intended. The two composite foreign keys use
+existing indexes starting with visit ID. Monitor them and the two new
+indexes after uptake. No test records were created in production.
+
+To suspend linking, restrict the five link RPCs in a reviewed forward
+migration. Keep memberships and rating privacy protections intact. Never
+restore unrestricted legacy score reads for posts with withheld ratings.
+Real-device multi-account acceptance and distribution remain open.
 
 ## Share sheet access
 

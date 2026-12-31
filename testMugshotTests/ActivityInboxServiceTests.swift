@@ -8,6 +8,40 @@ import Testing
 struct ActivityInboxServiceTests {
     private let owner = UUID(uuidString: "00000000-0000-4000-8000-00000000a501")!
 
+    @Test func postSharePinsTheSenderAndResolvesTheAuthorsVisibleDrinkWithoutExportingIt() async throws {
+        let (client, session) = try await makeClient()
+        defer { session.invalidateAndCancel() }
+        let service = ActivityService(client: client, legacySession: session,
+            legacyConfiguration: .init(url: URL(string: "https://activity-inbox.invalid")!, publishableKey: "synthetic-key"))
+        let friend = UUID(uuidString: "00000000-0000-4000-8000-00000000a502")!
+        let post = UUID(uuidString: "00000000-0000-4000-8000-00000000a503")!
+        try await service.sendPost(post, from: owner, to: friend, note: "Next Saturday?")
+        let call = try #require(ActivityInboxWire.requests.last)
+        #expect(call.url?.path.hasSuffix("send_trusted_recommendation") == true)
+        let body = try #require(try JSONSerialization.jsonObject(with: requestBody(call)) as? [String: String])
+        #expect(body["p_target_kind"] == "visit")
+        #expect(body["p_target_id"]?.lowercased() == post.uuidString.lowercased())
+        #expect(body["p_recipient_id"]?.lowercased() == friend.uuidString.lowercased())
+        #expect(body["p_note"] == "Next Saturday?")
+        #expect(body.count == 4)
+        let sent = try await service.sharedPosts(.init(account: owner, folder: .sent, offset: 0))
+        let row = try #require(sent.first)
+        #expect(row.visitID == post && row.peerUsername == "luis")
+        #expect(row.drink == "Orange iced latte" && row.authorUsername == "maya")
+        #expect(row.date != nil && row.note == "Next Saturday?")
+        let received = try await service.sharedPosts(.init(account: owner, folder: .received, offset: 0))
+        #expect(received.isEmpty) // A response scoped to Sent is never rendered as Received.
+        let reads = ActivityInboxWire.requests.filter { $0.url?.path.hasSuffix("trusted_recommendations") == true }
+        #expect(reads.count == 2)
+        #expect(reads.first?.url?.query?.contains("sender_id=eq.") == true)
+        #expect(reads.last?.url?.query?.contains("recipient_id=eq.") == true)
+        #expect(reads.last?.url?.query?.contains("status=neq.dismissed") == true)
+        for request in ActivityInboxWire.requests where request.url?.path.contains("/rest/") == true {
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-token")
+            #expect(request.value(forHTTPHeaderField: "x-mugshot-account-id") == owner.uuidString.lowercased())
+        }
+    }
+
     @Test func legacyUpdatedRowCountIsNeverUsedAsTheRemainingBadge() async throws {
         let (client, session) = try await makeClient()
         defer { session.invalidateAndCancel() }
@@ -70,6 +104,12 @@ struct ActivityInboxServiceTests {
         let (client, session) = try await makeClient()
         defer { session.invalidateAndCancel() }
         let service = ActivityService(client: client, legacySession: session, legacyConfiguration: .init(url: URL(string: "https://activity-inbox.invalid")!, publishableKey: "synthetic-key")), other = UUID()
+        await #expect(throws: ActivityServiceError.accountScopeChanged) {
+            try await service.sendPost(UUID(), from: other, to: self.owner, note: "")
+        }
+        await #expect(throws: ActivityServiceError.accountScopeChanged) {
+            _ = try await service.sharedPosts(.init(account: other, folder: .sent, offset: 0))
+        }
         await #expect(throws: ActivityServiceError.accountScopeChanged) { _ = try await service.events(accountID: other) }
         await #expect(throws: ActivityServiceError.accountScopeChanged) { _ = try await service.markInboxRead(key: nil, accountID: other) }
         await #expect(throws: ActivityServiceError.accountScopeChanged) { _ = try await service.resolveInboxReminder(key: "weekly:fixture", accountID: other) }
@@ -118,6 +158,11 @@ private final class ActivityInboxWire: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     private static var recorded: [URLRequest] = []
     nonisolated(unsafe) static var missingInbox = false
+    static let postShare = """
+    {"id":"00000000-0000-4000-8000-00000000a505","sender_id":"00000000-0000-4000-8000-00000000a501",
+    "recipient_id":"00000000-0000-4000-8000-00000000a502","target_kind":"visit","target_visit_id":"00000000-0000-4000-8000-00000000a503",
+    "note":"Next Saturday?","status":"sent","created_at":"2026-12-31T20:00:00.223813+00:00","updated_at":"2026-12-31T20:00:00Z"}
+    """
     static var requests: [URLRequest] { lock.lock(); defer { lock.unlock() }; return recorded }
     static func reset() { lock.lock(); defer { lock.unlock() }; recorded = []; missingInbox = false }
     static let metadata = """
@@ -135,6 +180,18 @@ private final class ActivityInboxWire: URLProtocol, @unchecked Sendable {
         if path.contains("/auth/") {
             text = """
             {"access_token":"synthetic-token","refresh_token":"synthetic-refresh","token_type":"bearer","expires_in":3600,"expires_at":\(Date.now.timeIntervalSince1970 + 3600),"user":{"id":"00000000-0000-4000-8000-00000000a501","aud":"authenticated","role":"authenticated","email":"inbox@example.invalid","app_metadata":{"provider":"email"},"user_metadata":{},"created_at":"2026-11-01T00:00:00Z","updated_at":"2026-11-01T00:00:00Z","identities":[]}}
+            """
+        } else if path.hasSuffix("send_trusted_recommendation") {
+            text = Self.postShare
+        } else if path.hasSuffix("trusted_recommendations") {
+            text = "[\(Self.postShare)]"
+        } else if path.hasSuffix("visits") {
+            text = """
+            [{"id":"00000000-0000-4000-8000-00000000a503","user_id":"00000000-0000-4000-8000-00000000a504","drink_subtype":"Orange iced latte"}]
+            """
+        } else if path.hasSuffix("users") {
+            text = """
+            [{"id":"00000000-0000-4000-8000-00000000a502","username":"luis"},{"id":"00000000-0000-4000-8000-00000000a504","username":"maya"}]
             """
         } else if path.hasSuffix("list_activity_inbox_v1") {
             if missing { status = 404; text = "{\"code\":\"PGRST202\",\"message\":\"Could not find function public.list_activity_inbox_v1 in the schema cache\"}" }

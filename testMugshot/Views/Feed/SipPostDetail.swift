@@ -14,12 +14,14 @@ struct SipPostJournalEntry: Identifiable, Equatable {
     let score: Double?
     let note: String?
     let ratings: [SipDetailRatingItem]
+    let responses: [SipSensoryResponseSnapshot]
 
     var id: SipDetailJournalSide { side }
 
     init?(
         side: SipDetailJournalSide, label: String, subject: String,
-        score: Double?, note: String?, ratings: [SipDetailRatingItem]
+        score: Double?, note: String?, ratings: [SipDetailRatingItem],
+        responses: [SipSensoryResponseSnapshot] = []
     ) {
         self.side = side
         self.label = label
@@ -27,38 +29,54 @@ struct SipPostJournalEntry: Identifiable, Equatable {
         self.score = score.flatMap { (0.5...5).contains($0) ? $0 : nil }
         self.note = note?.remoteTrimmedNonEmpty
         self.ratings = self.score == nil ? [] : ratings
-        guard self.note != nil || !self.ratings.isEmpty else { return nil }
+        self.responses = responses.filter { $0.state != .notAsked && $0.state != .skipped }
+        guard self.note != nil || !self.ratings.isEmpty || !self.responses.isEmpty else { return nil }
     }
 }
 
-extension SipDetailPresentation {
-    func showsPost(fromFeed: Bool) -> Bool {
-        !capabilities.isOwner || (fromFeed && SipAudience(content.visibility) != .owner)
-    }
+/// Both personal and social routes use the same post. Only an owner's
+/// personal reading may include unshared notes, scores and tasting responses.
+struct SipPostReading {
+    let contextScore: Double?
+    let contextScoreIsPrivate: Bool
+    let noteAudience: SipAudience
+    let entries: [SipPostJournalEntry]
+}
 
+extension SipDetailPresentation {
     var postAuthor: String {
         capabilities.isOwner ? "Your" : content.authorName.split(whereSeparator: \.isWhitespace)
             .first.map { "\($0)’s" } ?? "Shared"
     }
 
-    var postJournal: [SipPostJournalEntry] {
-        // Even when reading one's own social post, keep private writing in the owner Journal.
-        let notes = content.journalSections(isOwner: false)
+    func postReading(fromFeed: Bool) -> SipPostReading {
+        let personal = capabilities.isOwner && !fromFeed
+        let notes = content.journalSections(isOwner: personal)
+        let contextScore = personal ? content.contextScore : content.sharePayload.contextRating
+        let privatePost = SipAudience(content.visibility) == .owner
+        let noteAudience: SipAudience = privatePost || content.privateNote != nil
+            ? .owner : SipAudience(content.journalVisibility)
         var entries = [SipPostJournalEntry]()
         if let sip = SipPostJournalEntry(
             side: .sip, label: "Sip", subject: content.drinkName, score: content.sipScore,
-            note: notes.first { $0.title == "Sip" }?.text, ratings: content.ratings
+            note: notes.first { $0.title == "Sip" }?.text, ratings: content.ratings,
+            responses: personal ? content.sensorySnapshot?.responses ?? [] : []
         ) {
             entries.append(sip)
         }
         if let label = content.contextRatingLabel ?? notes.first(where: { $0.title == "Setting" })?.title,
            let place = SipPostJournalEntry(
-               side: .cafe, label: label, subject: content.locationName, score: content.sharePayload.contextRating,
+               side: .cafe, label: label, subject: content.locationName, score: contextScore,
                note: notes.first { $0.title == label }?.text, ratings: content.contextRatings
            ) {
             entries.append(place)
         }
-        return entries
+        return SipPostReading(
+            contextScore: contextScore,
+            contextScoreIsPrivate: personal && contextScore != nil && content.sharePayload.contextRating == nil,
+            noteAudience: noteAudience,
+            entries: entries
+        )
     }
 }
 
@@ -180,7 +198,7 @@ struct SipPostByline: View {
                 }
                 Spacer(minLength: 0)
                 if textSize < .xxLarge { links?.header }
-                SipDetailMenu(presentation: presentation, onAction: onAction, inline: true) {
+                SipDetailMenu(presentation: presentation, onAction: onAction) {
                     profileVisibility
                 }
                 .disabled(isWorking)
@@ -195,7 +213,7 @@ struct SipPostByline: View {
 
 struct SipPostSummary: View {
     let model: SipDetailContentModel
-    let entries: [SipPostJournalEntry]
+    let reading: SipPostReading
     let openCafe: (() -> Void)?
     let openEntry: (SipDetailJournalSide) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
@@ -223,7 +241,7 @@ struct SipPostSummary: View {
                     } else { location }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let label = model.contextRatingLabel, let value = model.sharePayload.contextRating {
+                if let label = model.contextRatingLabel, let value = reading.contextScore {
                     grade(label, value: value, side: .cafe)
                 }
             }
@@ -253,9 +271,11 @@ struct SipPostSummary: View {
 
     @ViewBuilder private func grade(_ label: String, value: Double, side: SipDetailJournalSide) -> some View {
         if (0.5...5).contains(value) {
-            let hasEntry = entries.contains { $0.side == side }
+            let hasEntry = reading.entries.contains { $0.side == side }
+            let isPrivate = side == .cafe && reading.contextScoreIsPrivate
             let number = value.formatted(.number.precision(.fractionLength(1)))
             let badge = HStack(spacing: 5) {
+                if isPrivate { Image(systemName: "lock.fill").font(.caption2) }
                 Text(label).font(.footnote.weight(.medium))
                 Image(systemName: "star.fill")
                     .font(.caption)
@@ -268,7 +288,7 @@ struct SipPostSummary: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(label) \(number) out of five")
+            .accessibilityLabel("\(label) \(number) out of five" + (isPrivate ? ", Only you" : ""))
             if hasEntry {
                 Button { openEntry(side) } label: { badge }
                     .buttonStyle(.plain)
@@ -283,9 +303,10 @@ struct SipPostSummary: View {
 
 
 struct SipPostJournal: View {
-    let entries: [SipPostJournalEntry]
+    let reading: SipPostReading
     let author: String
-    let audience: SipAudience
+    private var entries: [SipPostJournalEntry] { reading.entries }
+    private var audience: SipAudience { reading.noteAudience }
     @Binding var expanded: Bool
     let focusedEntry: AccessibilityFocusState<SipDetailJournalSide?>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -365,6 +386,9 @@ struct SipPostJournal: View {
                 Spacer(minLength: 0)
                 if let score = entry.score {
                     HStack(spacing: 5) {
+                        if entry.side == .cafe && reading.contextScoreIsPrivate {
+                            Image(systemName: "lock.fill").font(.caption2).accessibilityLabel("Rating only visible to you")
+                        }
                         Image(systemName: "star.fill")
                             .font(.footnote)
                             .foregroundStyle(entry.side == .sip ? Color.roastBrown : .mugshotSageText)
@@ -388,6 +412,16 @@ struct SipPostJournal: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .leading) { Capsule().fill(Color.mugshotMint).frame(width: 2) }
                     .padding(.bottom, 12)
+            }
+            if !entry.responses.isEmpty {
+                Label("Tasting notes · Only you", systemImage: "lock.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.roastBrown)
+                    .padding(.bottom, 8)
+                ForEach(entry.responses) { response in
+                    SipSensoryResponseDetail(response: response)
+                        .padding(.bottom, 10)
+                }
             }
             ForEach(Array(entry.ratings.enumerated()), id: \.offset) { _, row in
                 SipPostCriterion(item: row)

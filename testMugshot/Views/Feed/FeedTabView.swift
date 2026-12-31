@@ -95,6 +95,18 @@ enum FeedViewport {
         // editing a search, scrolling takes precedence over clipping text.
         max(320, availableHeight - dockHeight)
     }
+
+    // Keep the controls above the floating tabs when space permits. Reserve
+    // the preview row even before a like so reacting never resizes the photo.
+    static func photoRatio(original: CGFloat, width: CGFloat, postHeight: CGFloat, hasCaption: Bool) -> CGFloat {
+        guard original < 8.0 / 9.0, width > 0 else { return original }
+        let authorAndOrder: CGFloat = 54 + 44 + 44
+        let captionAndGap: CGFloat = hasCaption ? 44 + 2 : 6
+        let reactionsAndActions: CGFloat = 32 + 44 + 6
+        let available = postHeight - authorAndOrder - captionAndGap - reactionsAndActions
+        // Stay portrait. On very short screens the reader can scroll.
+        return max(original, width / max(width * 9 / 8, available))
+    }
 }
 
 struct FeedTabView: View {
@@ -219,11 +231,9 @@ struct FeedTabView: View {
             }
         }
         .sheet(item: $sending) { post in
-            RecommendToFriendView(
-                kind: post.visit.recipeVersionID == nil ? .visit : .recipe,
-                targetID: post.visit.recipeVersionID ?? post.id,
-                title: post.visit.drinkDisplayName
-            )
+            if let accountID = authModel.authenticatedUser?.id {
+                RecommendToFriendView(accountID: accountID, visitID: post.id, title: post.visit.drinkDisplayName)
+            }
         }
         .sheet(item: $reactionsFor) { summary in
             ReactionPeopleView(visitID: summary.id, dataManager: dataManager)
@@ -1073,7 +1083,7 @@ struct RemoteFeedVisitCard: View {
                 },
                 links: links, onJournal: onJournal,
                 onLikers: visit.socialState.likeCount > 0 ? onLikers : nil,
-                onSend: onSend
+                onSend: viewerID != nil && VisitVisibility.supabaseValue(visit.visit.visibility) != .private ? onSend : nil
             ) {
                 if visit.socialState.likeCount > 0, let onLikers {
                     FeedLikers(
@@ -1260,11 +1270,10 @@ private struct FeedLikers: View {
             .font(.system(size: 14))
             .lineLimit(1)
             .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -9)
         .accessibilityHint("Opens the people who reacted")
     }
 }
@@ -1663,36 +1672,8 @@ struct VisitDetailView: View {
         }
     }
 
-    @ToolbarContentBuilder
     private var localDetailToolbar: some ToolbarContent {
-        if sharedPresentation.showsPost(fromFeed: fromFeed) {
-            SipPostToolbar(presentation: sharedPresentation, mode: presentationMode, perform: perform)
-        } else {
-            ownerToolbar
-        }
-    }
-
-    @ToolbarContentBuilder private var ownerToolbar: some ToolbarContent {
-        MugshotToolbarAction(placement: .topBarLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: presentationMode.dismissIcon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .sipDetailToolbarIcon()
-            }
-            .accessibilityLabel(presentationMode.dismissLabel)
-        }
-
-        ToolbarItem(placement: .principal) {
-            SipDetailByline(model: sharedPresentation.content, onAuthorTap: nil)
-        }
-
-        MugshotToolbarAction(placement: .topBarTrailing) {
-            if isOwnVisit {
-                SipDetailMenu(presentation: sharedPresentation, onAction: perform) {
-                    EmptyView()
-                }
-            }
-        }
+        SipPostToolbar(presentation: sharedPresentation, mode: presentationMode, perform: perform)
     }
 
     private var sharedPresentation: SipDetailPresentation {

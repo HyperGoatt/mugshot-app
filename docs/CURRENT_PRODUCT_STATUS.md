@@ -20,9 +20,12 @@ All 53 files compared before launch matched their backup hashes. The
 development app launched and its running process was verified. The
 separate production app stayed on build 8.
 
-Owner review remains open. Live [linked orders](LINKED_ORDERS.md) and
-separate cafe rating privacy require the pending database rollout and
-checks across signed-in accounts. There was no TestFlight upload.
+The [linked orders](LINKED_ORDERS.md) and cafe rating contracts are live.
+Owner review with friends remains open. There was no TestFlight upload.
+
+Development 0.5.3 (76) is signed locally. The shared detail view, tighter
+Feed captions and Activity → Shared passed fixture checks in the Simulator.
+All 77 focused native tests passed. Build 75 remains on the iPhone.
 
 ## Saved and Map — 2026-12-30
 
@@ -72,8 +75,8 @@ its selection and tap-to-return behavior.
 in Friends. Open the group to choose another order. An invited friend can
 use Log a Sip or select an existing Friends post from the same cafe. A link
 keeps everyone's stars, journals, comments, photos and reactions separate.
-These features require the pending database rollout. No production or
-physical acceptance is recorded for this change.
+Refresh Friends on build 75 to pick up the deployed contracts. Check the
+Feed bell for pending invitations. These do not trigger a push alert.
 
 Journal shows a separate profile and a card for each recent sip. See all
 and the calendar button open the most recent month with entries. A date
@@ -87,8 +90,22 @@ A shared post shows the full caption, social actions and a single journal
 that starts expanded. Its header folds and reopens the authorized notes and
 criteria together. Less, normal, more and most importance use a down arrow,
 no icon, an up-right arrow and an up arrow. Journal visibility and cafe
-rating visibility are independent. The owner's private detail keeps the
-rating receipt, editing and Log again where available.
+rating visibility are independent.
+
+Development candidate 0.5.3 (76) uses the same detail layout from
+Journal, Feed, Profile, Map, Saved, Add and Activity. Personal views preserve
+private writing, hidden cafe scores and tasting responses. Owner editing,
+sharing and Log again remain available where supported. Feed brings the
+reaction preview and actions closer to a short caption. When space is
+tight, Feed fits the portrait preview above the floating tabs where
+possible. Full detail preserves the original photo framing.
+
+The paper plane on a friend's post sends a reference to the original
+post. In the new candidate, the Feed bell opens **Activity → Shared**.
+Received and Sent include eligible earlier shares. Opening a post checks
+the current audience. The sender's confirmation records a successful send,
+without indicating that anyone opened it. The owner can still use the
+native share sheet for their own sip.
 
 Development 0.5.3 (68) retains the pending social-import pilot. The
 verified in-place update from build 67 preserved all 51 compared files

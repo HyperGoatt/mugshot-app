@@ -4,6 +4,17 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Linked orders live and shared posts in development
+
+- [Linked orders and cafe rating privacy](LINKED_ORDERS.md) are live for
+  compatible apps including build 75. The Feed bell shows invitations.
+- Development candidate 76 brings the Feed post design to Journal and
+  other detail routes, preserves private owner actions and entries,
+  tightens short caption spacing, and keeps portrait previews clear
+  of the tab bar where space permits.
+- Activity → Shared adds Received and Sent for post shares. Sending keeps
+  the original post audience. Confirmation points the sender back to Sent.
+
 ## 2026-12-31 — Five tabs in development build 75
 
 - Development 0.5.3 (75) combines Map, Feed, Add, Saved and Journal with
@@ -20,9 +31,8 @@ last_verified: 2026-12-31
 - [Linked orders](LINKED_ORDERS.md) let friends join the same cafe outing
   with the usual Log a Sip flow or a post they already shared. Each person
   keeps their own post. A separate setting controls the cafe rating.
-- This is a development change. The new database contracts have isolated
-  fixture coverage. Hosted rollout, signed-in acceptance across accounts,
-  iPhone review and distribution remain open.
+- The later deployment is recorded above. Review with friends on iPhone
+  and distribution remain open.
 
 ## 2026-12-31 — Automatic cafe lookup in development build 74
 

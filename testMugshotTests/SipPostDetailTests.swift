@@ -41,6 +41,31 @@ struct SipPostDetailTests {
         ) == nil)
     }
 
+    @Test func localLegacyJournalKeepsPrivateWritingAndActionsOffTheSharedPost() {
+        let user = User(username: "author", location: "")
+        let visit = Visit(
+            cafeId: UUID(), userId: user.id, drinkType: .coffee, caption: "After the walk.",
+            notes: "Save the corner seat for Mom.", context: .home, visibility: .private
+        )
+        let local = SipDetailPresentationAdapter.local(
+            visit: visit, cafe: nil, user: user, comments: [], isCafeSaved: false
+        )
+        let journal = local.postReading(fromFeed: false)
+        #expect(journal.entries.map(\.side) == [.sip])
+        #expect(journal.entries.first?.note == visit.notes)
+        #expect(journal.noteAudience == .owner)
+        #expect(local.postReading(fromFeed: true).entries.isEmpty)
+        #expect(local.content.sharePayload.publicCaption == visit.caption)
+        #expect(local.capabilities.dockActions == [.edit])
+        #expect(local.capabilities.menuActions.contains(.share))
+        #expect(!local.capabilities.canComment)
+        let stranger = SipDetailPresentationAdapter.local(
+            visit: visit, cafe: nil, user: nil, comments: [], isCafeSaved: false
+        )
+        #expect(stranger.postReading(fromFeed: false).entries.isEmpty)
+        #expect(!stranger.capabilities.menuActions.contains(.edit))
+    }
+
     @Test func aDirectScoreAloneDoesNotCreateAnEmptyDisclosure() {
         #expect(SipPostJournalEntry(
             side: .sip, label: "Sip", subject: "Flat white", score: 4.9, note: nil, ratings: []
@@ -103,37 +128,37 @@ extension SipPostDetailTests {
         #expect(post.content.sharePayload.contextRating == nil)
         #expect(post.content.contextRatings.isEmpty)
         #expect(post.content.score == 4.9)
-        #expect(post.postJournal.last?.note == "We got our old window seat.")
+        #expect(post.postReading(fromFeed: true).entries.last?.note == "We got our old window seat.")
     }
 
     @Test func aLinkedMembersReflectionCannotAppearOnTheWrongOrder() {
         let post = presentation(mismatchedReflection: true)
         #expect(post.content.sharedRawNote == nil)
         #expect(post.content.sharePayload.contextRating == nil)
-        #expect(post.postJournal.map(\.side) == [.sip])
-        #expect(post.postJournal.first?.note == nil)
+        #expect(post.postReading(fromFeed: true).entries.map(\.side) == [.sip])
+        #expect(post.postReading(fromFeed: true).entries.first?.note == nil)
     }
 
     @Test func publicEntriesPairTheExactSavedValues() {
         let post = presentation()
-        #expect(post.postJournal.map(\.score) == [4.9, 4.7])
-        #expect(post.postJournal.map(\.note) == ["Silky.", "We got our old window seat."])
-        #expect(post.postJournal.first?.ratings.map(\.importance) == [.more, .normal, .normal])
-        #expect(post.postJournal.last?.ratings.map(\.name) == ["Atmosphere", "Service", "Comfort"])
-        #expect(post.showsPost(fromFeed: false))
+        #expect(post.postReading(fromFeed: true).entries.map(\.score) == [4.9, 4.7])
+        #expect(post.postReading(fromFeed: true).entries.map(\.note) == ["Silky.", "We got our old window seat."])
+        #expect(post.postReading(fromFeed: true).entries.first?.ratings.map(\.importance) == [.more, .normal, .normal])
+        #expect(post.postReading(fromFeed: true).entries.last?.ratings.map(\.name) == ["Atmosphere", "Service", "Comfort"])
         #expect(post.content.sharePayload.rating == 4.9)
         #expect(post.content.sharePayload.contextRating == 4.7)
     }
 
     @Test func narrowerAudienceLeavesNoWritingAndStillShowsRatings() {
         let post = presentation(noteAudience: .private)
-        #expect(post.postJournal.count == 2)
-        #expect(post.postJournal.allSatisfy { $0.note == nil && $0.ratings.count == 3 })
+        #expect(post.postReading(fromFeed: true).entries.count == 2)
+        #expect(post.postReading(fromFeed: true).entries.allSatisfy { $0.note == nil && $0.ratings.count == 3 })
         let owner = presentation(noteAudience: .private, asOwner: true)
         #expect(owner.content.journalSections(isOwner: true).count == 2)
-        #expect(owner.postJournal.allSatisfy { $0.note == nil })
-        #expect(owner.showsPost(fromFeed: true))
-        #expect(!owner.showsPost(fromFeed: false))
+        #expect(owner.postReading(fromFeed: true).entries.allSatisfy { $0.note == nil })
+        #expect(owner.postReading(fromFeed: false).entries.map(\.note) == ["Silky.", "We got our old window seat."])
+        #expect(owner.postReading(fromFeed: false).noteAudience == .owner)
+        #expect(post.postReading(fromFeed: false).entries.allSatisfy { $0.note == nil })
     }
 
     @Test func aWithheldCafeRatingDropsItsEvidenceAndBlendedScoreFromTheSharedPayload() {
@@ -142,15 +167,22 @@ extension SipPostDetailTests {
         #expect(post.content.contextRatings.isEmpty)
         #expect(post.content.sharePayload.rating == 4.9)
         #expect(post.content.score == 4.9)
-        #expect(post.postJournal.last?.note == "We got our old window seat.")
+        #expect(post.postReading(fromFeed: true).entries.last?.note == "We got our old window seat.")
         let withoutNotes = presentation(sharingRating: false, noteAudience: .private)
-        #expect(withoutNotes.postJournal.map(\.side) == [.sip])
+        #expect(withoutNotes.postReading(fromFeed: true).entries.map(\.side) == [.sip])
         let owner = presentation(sharingRating: false, asOwner: true)
         #expect(owner.content.contextScore == 4.7)
         #expect(owner.content.contextRatings.count == 3)
         #expect(owner.content.sharePayload.rating == 4.9)
         #expect(owner.content.sharePayload.contextRating == nil)
-        #expect(owner.postJournal.last?.score == nil)
-        #expect(owner.postJournal.last?.ratings.isEmpty == true)
+        #expect(owner.postReading(fromFeed: true).entries.last?.score == nil)
+        #expect(owner.postReading(fromFeed: true).entries.last?.ratings.isEmpty == true)
+        let personal = owner.postReading(fromFeed: false)
+        #expect(personal.contextScore == 4.7)
+        #expect(personal.contextScoreIsPrivate)
+        #expect(personal.entries.last?.ratings.map(\.name) == ["Atmosphere", "Service", "Comfort"])
+        #expect(personal.noteAudience == .everyone)
+        #expect(owner.postReading(fromFeed: true).contextScore == nil)
+        #expect(post.postReading(fromFeed: false).contextScore == nil)
     }
 }

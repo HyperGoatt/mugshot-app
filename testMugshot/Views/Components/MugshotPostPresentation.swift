@@ -386,7 +386,9 @@ struct MugshotFeedPostCard<Footer: View>: View {
                 FeedCaption(caption: caption, action: openSelectedMedia)
             }
             if hasPhoto && wordsFirst { photo.padding(.top, 10) }
-            footer().padding(.top, 6)
+            // Apply the gap once, even when the footer contains a reaction preview.
+            VStack(alignment: .leading, spacing: 0) { footer() }
+                .padding(.top, presentation.caption != nil && !(hasPhoto && wordsFirst) ? 2 : 6)
             links?.actions
             Divider().padding(.top, 11)
         }
@@ -418,8 +420,11 @@ struct MugshotFeedPostCard<Footer: View>: View {
     }
 
     private var photo: some View {
-        Color.sandBeige
-            .aspectRatio(ratio, contentMode: .fit)
+        let previewRatio = FeedViewport.photoRatio(
+            original: ratio, width: width, postHeight: postHeight, hasCaption: presentation.caption != nil
+        )
+        return Color.sandBeige
+            .aspectRatio(previewRatio, contentMode: .fit)
             .overlay {
                 MugshotFeedMediaCarousel(sources: presentation.mediaSources, selectedMediaKey: $selectedMediaKey)
                     .environment(\.mugshotImageSizeReporter, { size in
@@ -630,8 +635,8 @@ private struct FeedCaption: View {
                 .lineSpacing(1)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-                .padding(.top, 2)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -34,6 +34,35 @@ final class PortraitFeedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Activity"].isHittable)
     }
 
+    func testOneLineCaptionStaysCloseToActionsAndReactionPreview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion",
+            "--saved-audit-scenario=populated", "--ui-testing-portrait-sips", "--ui-testing-short-caption"
+        ]
+        app.launch()
+        let feed = app.buttons["mugshot.tab.feed"]
+        XCTAssertTrue(feed.waitForExistence(timeout: 12))
+        feed.tap()
+        let caption = app.buttons["feed.caption"].firstMatch
+        let like = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Like,'")).firstMatch
+        XCTAssertTrue(caption.waitForExistence(timeout: 6))
+        XCTAssertTrue(like.waitForExistence(timeout: 4))
+        if !like.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertGreaterThanOrEqual(like.frame.minY, caption.frame.maxY - 1)
+        XCTAssertLessThanOrEqual(like.frame.minY - caption.frame.minY, 34)
+        like.tap()
+        let people = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Liked by you'")).firstMatch
+        XCTAssertTrue(people.waitForExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(people.frame.minY - caption.frame.minY, 40)
+        let unlike = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unlike,'")).firstMatch
+        XCTAssertLessThanOrEqual(unlike.frame.maxY, feed.frame.minY)
+        capture("Short caption and reaction", in: app)
+        caption.tap()
+        XCTAssertTrue(app.buttons["Back"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testPortraitPostShowsBothRatingsAndCaptionOpensDetail() {
         continueAfterFailure = false
         let app = XCUIApplication()

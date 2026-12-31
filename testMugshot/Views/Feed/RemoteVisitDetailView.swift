@@ -339,11 +339,9 @@ struct RemoteVisitDetailView: View {
             }
         }
         .sheet(isPresented: $isShowingRecommendation) {
-            RecommendToFriendView(
-                kind: recommendationKind,
-                targetID: recommendationTargetID,
-                title: displayedSummary.visit.drinkDisplayName
-            )
+            if let currentUserId {
+                RecommendToFriendView(accountID: currentUserId, visitID: visitId, title: displayedSummary.visit.drinkDisplayName)
+            }
         }
         .sheet(item: $recipeAdaptationRequest) { recipe in
             SipRecipeAdaptationSheet(recipe: recipe) { name in
@@ -560,35 +558,16 @@ struct RemoteVisitDetailView: View {
 
     @ToolbarContentBuilder
     private var detailToolbar: some ToolbarContent {
-        if let detail, sharedPresentation(for: detail).showsPost(fromFeed: fromFeed) {
+        if let detail {
             SipPostToolbar(presentation: sharedPresentation(for: detail), mode: presentationMode, perform: perform)
         } else {
-            ownerToolbar
-        }
-    }
-
-    @ToolbarContentBuilder private var ownerToolbar: some ToolbarContent {
-        MugshotToolbarAction(placement: .topBarLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: presentationMode.dismissIcon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .sipDetailToolbarIcon()
-            }
-            .accessibilityLabel(presentationMode.dismissLabel)
-        }
-
-        ToolbarItem(placement: .principal) {
-            if let detail {
-                SipDetailByline(model: sharedPresentation(for: detail).content, onAuthorTap: openAuthorProfile)
-            }
-        }
-
-        MugshotToolbarAction(placement: .topBarTrailing) {
-            if let detail {
-                SipDetailMenu(presentation: sharedPresentation(for: detail), onAction: perform) {
-                    profileHideAction
+            MugshotToolbarAction(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: presentationMode.dismissIcon)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .disabled(isDeletingVisit)
+                .accessibilityLabel(presentationMode.dismissLabel)
             }
         }
     }
@@ -1255,19 +1234,8 @@ struct RemoteVisitDetailView: View {
         }
     }
 
-    private var recommendationKind: TrustedRecommendationKind {
-        displayedSummary.visit.recipeVersionID == nil ? .visit : .recipe
-    }
-
-    private var recommendationTargetID: UUID {
-        displayedSummary.visit.recipeVersionID ?? visitId
-    }
-
     private func canRecommend(_ detail: RemoteVisitDetail) -> Bool {
-        if detail.summary.visit.recipeVersionID != nil && isOwnVisit(detail) {
-            return true
-        }
-        return VisitVisibility.supabaseValue(detail.summary.visit.visibility) != .private
+        VisitVisibility.supabaseValue(detail.summary.visit.visibility) != .private
     }
 
     private var reactionShelf: some View {

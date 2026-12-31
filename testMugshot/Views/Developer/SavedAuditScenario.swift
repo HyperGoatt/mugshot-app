@@ -88,7 +88,9 @@ enum SavedAuditFixtures {
                     if index == 0 {
                         sip.photos.append(portraitKey(1))
                         sip.visibility = .everyone
-                        sip.caption = "Missed the water taxi. Had time for a second latte by the canal and honestly I’d miss it again. Ask for the orange peel twist."
+                        sip.caption = arguments.contains("--ui-testing-short-caption")
+                            ? "Holiday hot peanut drink for the win"
+                            : "Missed the water taxi. Had time for a second latte by the canal and honestly I’d miss it again. Ask for the orange peel twist."
                     }
                     sip.v3Reflection = V3VisitReflection(
                         visitID: sip.id, sipScore: sip.overallScore, contextScore: index == 0 ? 3.5 : 4.2,
