@@ -7,7 +7,7 @@ last_verified: 2026-12-31
 ## TestFlight access — 2026-12-31
 
 Build 8 expired. The [0.5.3 (9) handoff](TESTFLIGHT_UPLOAD_HANDOFF.md)
-tracks the requested rebuild of `e07cb5f` for the original groups.
+tracks the verified archive from `e07cb5f` for both original groups.
 The September checkpoints below describe earlier release and development work.
 
 The 2026-09-18 source keeps Add → Log a Sip → Home in the production
@@ -130,7 +130,7 @@ separate from those TestFlight packages.
 | --- | --- | --- |
 | Simulator | In-app Activity and nearby local authorization remain available; remote push reports signed-device unavailability | Build/install/launch and Activity surface passed; 34 focused lifecycle/Activity/analytics tests passed; authenticated live-session network acceptance remains part of later product regression testing |
 | Signed physical Debug | `co.mugshot.app.dev`, development entitlement, sandbox environment; build/install/launch, permission, v3 badge registration, opt-out/re-register, terminated cold launch, two first-attempt sandbox sends, unread Activity presentation, in-app routing, mark-one-read authority, and immediate Activity/Feed badge clearing passed | Verify foreground alert, visually observed background alert/app-icon badge, terminated notification tap, category suppression, and sign-out |
-| TestFlight | 0.5.3 (8) expired. The requested 0.5.3 (9) uses the same production app ID. | Verify battery use, product behavior and production notifications on the replacement build. |
+| TestFlight | 0.5.3 (9) retains the production app ID. The archive and local export passed. | Verify battery use, product behavior and production notifications on the replacement build. |
 
 Severity definitions:
 

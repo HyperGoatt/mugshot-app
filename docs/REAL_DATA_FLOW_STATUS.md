@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-31
 ---
 
 ## Home recipe preview — 2026-12-21
@@ -184,8 +184,8 @@ pre/post content fingerprints, counts, Storage inventory, and bucket visibility
 were unchanged. The native flag defaults on and preserves an explicit stored-off
 rollback. See [data ownership and rollout state](HOME_RECIPES_IMPLEMENTATION.md).
 
-Build 0.5.3 (8) historically adds a UI-only under-construction gate at central
-Add > Log a Sip > Home. Current source removes that client gate and opens the
+[TestFlight 0.5.3 builds 8 and 9](TESTFLIGHT_UPLOAD_HANDOFF.md) show a
+placeholder at Add > Log a Sip > Home. The app on `main` opens the
 unified quick log without changing workspace ownership, issuing a Supabase
 write merely for navigation, or changing stored recipes, attempts, drafts,
 media, or conflict state.
