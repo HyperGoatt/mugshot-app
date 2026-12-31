@@ -4,9 +4,16 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — TestFlight build 9 distribution
+
+- Archived and exported [0.5.3 (9)](TESTFLIGHT_UPLOAD_HANDOFF.md) after owner
+  approval. Checked the app, widget and share extension against the original
+  build 8 archive. The separate development app remains unchanged.
+- Upload is waiting for Xcode account access. No tester groups have changed.
+
 ## 2026-12-31 — TestFlight expiration and build 9 checks
 
-- Confirmed that App Store Connect marked 0.5.3 (8), the latest upload,
+- Confirmed that App Store Connect marked 0.5.3 (8), then the latest upload,
   expired. Mugshot Team and Alpha Friends still exist.
 - Recorded the [requested 0.5.3 (9) rebuild](TESTFLIGHT_UPLOAD_HANDOFF.md)
   from `e07cb5f` with only the build number changed. All 92 focused iOS 27

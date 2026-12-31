@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-31
 ---
 
 # Product roadmap
@@ -19,7 +19,8 @@ schedule or production backend changes.
 
 The development app now connects recipe intake, a single private photo
 library, ingredient discovery, reuse and the shared Home sip composer.
-Distribution keeps the existing setup-first route. The next review covers
+Release builds from `main` keep the setup-first route. [TestFlight builds 8
+and 9](TESTFLIGHT_UPLOAD_HANDOFF.md) retain the Home placeholder. The next review covers
 actual iPhone shares, accessibility and private sync on a disposable hosted
 project. See [Home and Recipes](HOME_RECIPES_IMPLEMENTATION.md) for the
 screen sequence, compatibility requirements and launch gates.

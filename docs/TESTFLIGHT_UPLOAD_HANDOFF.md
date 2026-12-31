@@ -11,10 +11,10 @@ handoff.
 
 ## TestFlight restoration — 2026-12-31
 
-App Store Connect showed 0.5.3 (8) as the highest build and marked it
-**Expired**. Mugshot Team and Alpha Friends still exist.
+Before the restoration, App Store Connect showed 0.5.3 (8) as the highest
+build and marked it **Expired**. Both original tester groups remained in place.
 
-The owner requested 0.5.3 (9) from the original build 8 commit
+The owner approved 0.5.3 (9) after local checks. It uses the original build 8 commit
 `e07cb5f90e5cdf3313893f2947dc31a0135fd6b9`. The only version override is
 `CURRENT_PROJECT_VERSION=9` on the Xcode command line for all targets.
 This keeps the original app, widget and share extension source separate
@@ -48,8 +48,17 @@ the existing public and development installations in place. This checks
 launch only. The in-place update, signed-in service behavior, extensions
 and hands-on TestFlight acceptance remain unverified.
 
-Build 9 awaits post-validation release approval. There has been no archive,
-export, upload or group assignment for this candidate.
+## Build 9 distribution
+
+Xcode 26.2 archived 0.5.3 (9) and exported the App Store Connect package.
+The archive and exported app passed signature, entitlement, provisioning
+profile and debug symbol checks for all three targets. The resource files
+match build 8 after normalizing timestamps. The export permits external
+testing and keeps the build number fixed at 9.
+
+The owner authorized Mugshot Team and Alpha Friends after local checks.
+Xcode needs an Apple Account before it can upload the verified archive.
+Apple processing and group assignments have not started.
 
 ## What to Test — 0.5.3 (9), proposed
 

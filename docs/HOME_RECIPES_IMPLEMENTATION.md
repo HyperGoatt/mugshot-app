@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-21
+last_verified: 2026-12-31
 ---
 
 # Native Home and Recipes implementation
@@ -9,8 +9,9 @@ last_verified: 2026-12-21
 ## Release state
 
 The photo library is a development preview. Debug enables it by default.
-Distribution keeps the existing [Home Sip V3](HOME_SIP_V3_AMENDMENT_2026-09-18.md)
-setup and quick log. The baseline Home server contract was deployed through
+Release builds from `main` use the [Home Sip V3](HOME_SIP_V3_AMENDMENT_2026-09-18.md)
+setup and quick log. [TestFlight builds 8 and 9](TESTFLIGHT_UPLOAD_HANDOFF.md)
+retain the Home placeholder. The baseline Home server contract was deployed through
 `20260916020417_home_recipe_http_conflicts.sql`. The additional library
 migration in this branch has only been exercised on disposable databases.
 An older device installation, an app launch or a Simulator pass does not
