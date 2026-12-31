@@ -4,6 +4,18 @@ status: current
 last_verified: 2026-12-30
 ---
 
+## 2026-12-30 — Private social imports in development build 71
+
+- Queue an eligible public share privately before opening the post. Done
+  leaves the request in Saved. Undo applies only to the new request.
+- Group Imports by progress and open the matching library item from a
+  receipt. Keep unverified branches and disputed recipe parts together.
+- Select timed text and images across the supported public movie. Add
+  an explicit, revocable choice to check future shares with OpenAI.
+- Add a [hosted job and spending limit](SUPABASE_RELEASE_WORKFLOW.md)
+  for both import paths. Hosted processing remains off. See the
+  [pilot and outstanding acceptance checks](SOCIAL_IMPORT_PILOT.md).
+
 ## 2026-12-30 — Saved and Map
 
 - Saved gives Recipes and My cafes separate space. Each cafe has its own

@@ -94,6 +94,8 @@ struct RecipeInbox: Sendable {
             for index in report.tickets.indices {
                 report.tickets[index].sharedReadSession = nil
                 report.tickets[index].readOnDevice = nil
+                report.tickets[index].assistVersion = nil
+                report.tickets[index].assistState = nil
                 report.tickets[index].clearSenderChecks()
             }
             return report

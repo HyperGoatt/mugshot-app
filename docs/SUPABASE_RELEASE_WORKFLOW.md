@@ -1,8 +1,56 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-30
 ---
+
+## Private social import jobs — candidate, 2026-12-30
+
+This supersedes the attached-movie-only pilot below. No hosted changes
+are part of local validation. Keep the reader off pending access, spend,
+privacy and release approval. The mobile development flags can exercise
+the UI and native fallback with the hosted reader disabled.
+
+1. Validate the original budget migration and the
+   [job migration](../supabase/migrations/20261231000000_intelligent_social_read.sql)
+   in order on a disposable instance. Require pgmq, pg_cron, pg_net and
+   Vault. Check private schema grants, RLS, expiry, account erasure,
+   concurrent admission, service-role-only RPCs and both cron schedules.
+2. Deploy the authenticated [reader](../supabase/functions/read-social-post/index.ts)
+   and the [worker](../supabase/functions/process-social-post/index.ts)
+   together only for an approved environment. Set the Vault entry
+   `mugshot_social_read_worker_url` to that project's HTTPS function URL
+   ending in `/functions/v1/process-social-post`. Set
+   `mugshot_social_read_worker_secret` and server-only
+   `SOCIAL_READ_WORKER_SECRET` to the same dedicated 32–512 byte ASCII
+   secret. The worker validates this bearer itself. Never reuse the service
+   key. Keep `OPENAI_API_KEY` on the server. Verify unauthenticated,
+   wrong-owner and anonymous requests fail before processing.
+3. Keep `SOCIAL_READ_ENABLED` off by default. The policy in
+   `private.social_read_policy` starts in pilot mode with the original
+   expiring account grants. Release mode requires a separate decision.
+   Both movie and shared-link calls reserve 10,000 microdollars against
+   one UTC month under a row lock. The pilot cap is $5 and the release
+   cap is $25. Valid usage releases the difference once. Uncertain
+   outcomes retain the full reservation. Verify the configured Luna
+   model, prices and token bounds before enabling or changing inference.
+   Keep the ledger intact on rollback.
+4. The reader queues only random handles in `mugshot_social`. A fast
+   worker can start on enqueue. A minute schedule recovers unclaimed
+   work. A pre-dispatch lease can expire. A dispatched call cannot
+   be replayed. Verify actual delivery, lease recovery, cancellation
+   during inference and the independent minute purge of expired data.
+   Dispatch erases queued evidence. Acknowledgement, cancellation or
+   expiry clears results. The job lifetime is at most 24 hours.
+5. To stop admission set policy mode to `off` and disable the function
+   switch. Keep authenticated cleanup paths and the sweep running.
+   Confirm that no unattended inference remains and that native reading
+   still works. No function retrieves arbitrary media URLs.
+
+For local verification use `node qa/pglite/check-social-jobs.mjs`,
+the isolated PostgreSQL concurrency check in `qa/pglite` and the
+Deno tests under `supabase/functions/read-social-post`. The local queue,
+scheduler and provider stand-ins do not establish hosted delivery.
 
 ## Private social analysis pilot — candidate, 2026-12-22
 

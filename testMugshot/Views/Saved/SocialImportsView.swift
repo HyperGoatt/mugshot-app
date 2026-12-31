@@ -40,19 +40,21 @@ struct SocialImportsRow: View {
     @ObservedObject private var center = SocialImportCenter.shared
 
     var body: some View {
-        let review = center.tickets.filter { !$0.isFinished && $0.action != .linkOnly }.count
-        let links = center.tickets.filter { $0.action == .linkOnly }.count
-        if center.owner == owner, review > 0 || (includeLinks && links > 0) || center.issue != nil {
+        let review = center.tickets.filter { $0.importSection == .review }.count
+        let running = center.tickets.filter { $0.importSection == .processing }.count
+        let links = center.tickets.filter { $0.importSection == .links }.count
+        if center.owner == owner, review > 0 || running > 0 || (includeLinks && !center.tickets.isEmpty) || center.issue != nil {
             Button(action: open) {
                 HStack(spacing: 10) {
                     if center.processing.isEmpty {
                         Image(systemName: review > 0 ? "tray" : "link").frame(width: 26)
                     } else { ProgressView().frame(width: 26) }
                     VStack(alignment: .leading, spacing: 3) {
-                        if !center.processing.isEmpty { Text("Checking shared posts…") }
+                        if running > 0 { Text("Imports · \(running) processing") }
                         else if review > 0 { Text("To review · \(review)") }
                         else if center.issue != nil { Text("Check shared posts") }
-                        else { Text("Saved links · \(links)") }
+                        else if links > 0 { Text("Saved links · \(links)") }
+                        else { Text("Imports") }
                         if let issue = center.issue { Text(issue).font(.footnote.weight(.regular)) }
                     }
                     Spacer()
@@ -69,8 +71,42 @@ struct SocialImportsRow: View {
     }
 }
 
+extension SocialTicket {
+    enum Section: String, CaseIterable {
+        case processing = "Processing", review = "To review", recent = "Recently saved", links = "Saved links"
+    }
+
+    var deliveryTitle: String? {
+        let saved = Set(completed.values).count
+        guard saved > 0 else { return nil }
+        if !pendingIDs.isEmpty {
+            let questions = pendingIDs.count
+            return "\(saved) saved · \(questions) " + (questions == 1 ? "needs review" : "need review")
+        }
+        guard isFinished, savedItems.count == saved else { return nil }
+        if savedItems.allSatisfy({ $0.kind == .cafe }) { return "Added to Want to Try" }
+        let drinks = savedItems.filter { $0.kind == .drink }.count
+        let parts = savedItems.reduce(0) { $0 + $1.parts.count + ($1.kind == .component ? 1 : 0) }
+        if saved == 1 && drinks == 1 && parts > 0 {
+            return "Saved 1 drink and \(parts) " + (parts == 1 ? "component" : "components")
+        }
+        if saved == 1 { return drinks == 1 ? "Saved to Recipes" : "Saved to Components" }
+        return "\(saved) saved"
+    }
+
+    var importSection: Section {
+        if processingImport { return .processing }
+        if isFinished { return .recent }
+        if action == .linkOnly { return .links }
+        return .review
+    }
+}
+
 struct SocialImportsView: View {
     let owner: LocalAccountScope
+    var openRecipe: ((UUID) -> Void)?
+    @State private var openCafe: Cafe?
+    @State private var choosingMode = false
     @ObservedObject var center = SocialImportCenter.shared
     @ObservedObject private var data = DataManager.shared
     @ObservedObject private var store = HomeRecipeWorkspaceStore.shared
@@ -93,17 +129,21 @@ struct SocialImportsView: View {
                                 Button("Try again") { center.refresh() }.frame(minHeight: 44)
                             }
                         }
-                        section("To review", items: center.tickets.filter { !$0.isFinished && $0.action != .linkOnly })
+                        if owner.userID != nil && SocialTicket.analysisPilot {
+                            importSettings
+                        }
+                        section(.processing)
+                        section(.review)
                         source
-                        section("Saved links", items: center.tickets.filter { $0.action == .linkOnly })
-                        section("Saved from posts", items: center.tickets.filter(\.isFinished))
+                        section(.recent)
+                        section(.links)
                     }
                     .frame(maxWidth: 640).padding(18)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.creamWhite.ignoresSafeArea())
-            .navigationTitle("Shared posts").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Imports").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("social.inboxClose")
@@ -111,7 +151,10 @@ struct SocialImportsView: View {
             }
         }
         .foregroundStyle(Color.espressoBrown).tint(Color.mugshotSageText).preferredColorScheme(.light)
-        .onChange(of: center.owner) { _, active in if active != owner { review = nil; dismiss() } }
+        .onChange(of: center.owner) { _, active in if active != owner { review = nil; openCafe = nil; dismiss() } }
+        .sheet(item: $openCafe) { cafe in
+            if center.owner == owner { CafeDetailView(cafe: cafe, dataManager: data) }
+        }
         .sheet(item: $review) { item in
             if center.owner == owner {
                 SocialAppReview(ticket: item, center: center) { review = nil }
@@ -138,17 +181,68 @@ struct SocialImportsView: View {
         return layout { content() }
     }
 
+    private var importSettings: some View {
+        let enabled = center.preference.version != nil
+        let first = !enabled && !center.preference.choseDevice
+        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.default) { choosingMode.toggle() }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: enabled ? "sparkles" : "iphone")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(first ? "How should Mugshot read posts?" : (enabled ? "Enhanced imports" : "On this iPhone"))
+                            .font(.headline)
+                        Text(first ? "Choose once for future shares" : "Private · Change anytime").font(.caption)
+                    }
+                    Spacer()
+                    if !first { Image(systemName: choosingMode ? "chevron.up" : "chevron.down") }
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(first).accessibilityIdentifier("social.importSettings")
+            if first || choosingMode {
+                Text("This iPhone can read posts on its own. Enhanced imports also send selected text and up to four images to Supabase and OpenAI to check each new post. Images may show people or personal details. The original video and audio stay on this device.")
+                    .font(.callout).foregroundStyle(Color.roastBrown)
+                Text("Mugshot removes temporary evidence after processing or within 24 hours on the server. OpenAI’s data policies apply.")
+                    .font(.footnote).foregroundStyle(Color.roastBrown)
+                if let controls = URL(string: "https://platform.openai.com/docs/guides/your-data") {
+                    Link("OpenAI data controls", destination: controls).font(.footnote.weight(.semibold))
+                }
+                if center.changingPreference {
+                    ProgressView("Updating your choice…")
+                } else {
+                    if !enabled && center.preference.revoking == nil {
+                        Button("Allow enhanced imports") { changeMode(true) }
+                            .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.allowEnhanced")
+                    }
+                    Button(enabled ? "Switch to this iPhone only" : "On this iPhone") { changeMode(false) }
+                        .buttonStyle(RecipeActionStyle(primary: false)).accessibilityIdentifier("social.deviceOnly")
+                }
+            }
+            if let issue = center.assistIssue { Text(issue).font(.footnote).foregroundStyle(Color.roastBrown) }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(16).background(Color.mugshotMint.opacity(0.25), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func changeMode(_ enabled: Bool) {
+        Task {
+            guard center.owner == owner else { return }
+            await center.chooseEnhanced(enabled)
+            if center.assistIssue == nil { choosingMode = false }
+        }
+    }
+
     private var source: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                if center.tickets.isEmpty {
+            if center.tickets.isEmpty {
+                HStack(spacing: 14) {
                     Image("MugsyPoseGuide").resizable().scaledToFit().frame(width: 74, height: 74)
                         .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Import a post").mugshotDisplay(size: 24)
-                    Text("In TikTok or Instagram, tap Share and choose Mugshot. You can also paste a post here.")
-                        .font(.callout).foregroundStyle(Color.roastBrown)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Import a post").mugshotDisplay(size: 24)
+                        Text("In TikTok or Instagram, tap Share and choose Mugshot. You can also paste a post here.")
+                            .font(.callout).foregroundStyle(Color.roastBrown)
+                    }
                 }
             }
             adaptiveRow {
@@ -188,7 +282,7 @@ struct SocialImportsView: View {
         issue = nil
         let findings = SocialReader.read(source: source, caption: input.caption)
         let previous = center.tickets.first(where: { $0.matchesPost(source) })
-        if let previous, previous.action != .linkOnly || findings.isEmpty {
+        if let previous, previous.awaitingAssist || previous.action != .linkOnly || findings.isEmpty {
             review = previous
         } else {
             var ticket = SocialTicket(owner: owner.defaultsComponent, source: source, findings: findings)
@@ -208,12 +302,41 @@ struct SocialImportsView: View {
         var id: String { "\(ticket.id)-\(ticket.revision)-\(checking)" }
     }
 
-    @ViewBuilder private func section(_ name: String, items: [SocialTicket]) -> some View {
+    @ViewBuilder private func section(_ group: SocialTicket.Section) -> some View {
+        let items = center.tickets.filter { $0.importSection == group }
         if !items.isEmpty {
-            Text(name).font(.headline).accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(group.rawValue).mugshotDisplay(size: 24).accessibilityAddTraits(.isHeader)
+                Text(String(items.count)).font(.caption.bold()).foregroundStyle(Color.mugshotSageText)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(Color.mugshotMint.opacity(0.32), in: Capsule())
+            }.padding(.top, 6)
             let posts = items.map { PostRow(ticket: $0, checking: center.processing.contains($0.id)) }
             ForEach(posts) { post in row(post.ticket, busy: post.checking) }
         }
+    }
+
+    @ViewBuilder private func savedDestinations(_ ids: Set<UUID>) -> some View {
+        ForEach(data.appData.cafes.filter { ids.contains($0.id) }) { cafe in
+            Button { openCafe = cafe } label: {
+                destinationLabel(cafe.name, symbol: "cup.and.saucer")
+            }
+        }
+        if let openRecipe {
+            ForEach(store.workspace.libraryItems.filter { ids.contains($0.id) }) { item in
+                Button { openRecipe(item.id) } label: {
+                    destinationLabel(item.displayName, symbol: item.isComponent ? "drop" : "book.closed")
+                }.accessibilityIdentifier("social.openRecipe")
+            }
+        }
+    }
+
+    private func destinationLabel(_ title: String, symbol: String) -> some View {
+        HStack {
+            Label(title, systemImage: symbol).multilineTextAlignment(.leading)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption)
+        }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
     }
 
     private func row(_ ticket: SocialTicket, busy: Bool) -> some View {
@@ -221,21 +344,27 @@ struct SocialImportsView: View {
         let retry = !busy && center.canRetry(ticket)
         let paused = retry && !ticket.waitingForConnection
         let saved = Set(ticket.completed.values)
-        let names = store.workspace.libraryItems.filter { saved.contains($0.id) }.map(\.displayName) +
+        let recipes = store.workspace.libraryItems.filter { saved.contains($0.id) }
+        let names = recipes.map(\.displayName) +
             data.appData.cafes.filter { saved.contains($0.id) }.map(\.name)
         let title = paused && ticket.findings.isEmpty ? "Check paused" : ticket.title
-        let label = ticket.isFinished && !names.isEmpty ? names.joined(separator: " · ") : title
+        let label = !names.isEmpty ? ticket.deliveryTitle ?? title : title
+        let checking = ticket.awaitingAssist ? "Checking the details…" :
+            activity?.title(for: ticket.platform) ?? "Checking this post…"
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if busy { SocialMugsy(moment: .reading(activity ?? .opening)).frame(width: 48, height: 48) }
-                else if !textSize.isAccessibilitySize {
+                else if let first = recipes.first, !textSize.isAccessibilitySize {
+                    RecipeArtwork(store: store, id: first.id, name: first.displayName, ratio: 1, radius: 12)
+                        .frame(width: 48, height: 48).accessibilityHidden(true)
+                } else if !textSize.isAccessibilitySize {
                     Image(systemName: ticket.isFinished ? "checkmark.circle" : (ticket.action == .linkOnly ? "link" : "tray"))
                         .font(.title3).foregroundStyle(Color.mugshotSageText).frame(width: 34)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     let byline = ticket.action == .linkOnly ? ticket.creator : nil
-                    Text(busy ? activity?.title(for: ticket.platform) ?? "Checking this post…" : byline ?? label)
+                    Text(busy ? checking : byline ?? label)
                         .font(.headline).lineLimit(textSize.isAccessibilitySize ? nil : 3)
                     if let activity, let fraction = activity.fraction {
                         ProgressView(value: fraction).tint(Color.mugshotSageText)
@@ -258,7 +387,10 @@ struct SocialImportsView: View {
                     }.accessibilityLabel("Options for \(label)")
                 }
             }
-            if paused {
+            if ticket.awaitingAssist {
+                Label(ticket.assistState == .ready ? "Waiting to send selected details" : "Checking with OpenAI",
+                      systemImage: "sparkles").font(.callout).foregroundStyle(Color.mugshotSageText)
+            } else if paused {
                 Text("Your link is saved. Try again to finish checking this post.")
                     .font(.callout).foregroundStyle(Color.roastBrown)
             } else if !busy, ticket.waitingForConnection {
@@ -277,9 +409,21 @@ struct SocialImportsView: View {
                     Text(cafe.name + " · " + source.tip).font(.callout).foregroundStyle(Color.roastBrown)
                 }
             }
+            if !saved.isEmpty { savedDestinations(saved) }
+            if let evidence = ticket.importEvidence {
+                DisclosureGroup("How Mugshot found this") {
+                    Text(evidence.summary)
+                        .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Color.roastBrown)
+                    if ticket.assistState == .checked { Text("OpenAI checked the selected details.") }
+                }.font(.footnote.weight(.medium)).padding(.vertical, 4)
+            }
+            if ticket.assistState == .limited || ticket.assistState == .unavailable {
+                Text(ticket.assistState == .limited ? "Enhanced limit reached. Checked on this iPhone." :
+                        "Enhanced check unavailable. Used this iPhone’s results.").font(.footnote)
+            }
             if !ticket.needsSync.isEmpty { Text("Saved here · Waiting to sync").font(.caption) }
-            if !ticket.isFinished, ticket.action != .linkOnly, !busy {
-                if !ticket.completed.isEmpty { Text("\(ticket.completed.count) already saved").font(.footnote) }
+            if !ticket.isFinished, ticket.action != .linkOnly, !ticket.processingImport, !busy {
+                if !ticket.completed.isEmpty && ticket.deliveryTitle == nil { Text("\(ticket.completed.count) already saved").font(.footnote) }
                 Text("Review by \(ticket.expires.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption).foregroundStyle(Color.roastBrown)
             }
@@ -294,7 +438,7 @@ struct SocialImportsView: View {
                     if retry {
                         Button("Try again") { center.retry(ticket) }
                             .frame(minHeight: 44).accessibilityIdentifier("social.retryPost")
-                    } else if !ticket.isFinished, !busy {
+                    } else if !ticket.isFinished, !ticket.processingImport, !busy {
                         Button(ticket.action == .linkOnly ? "Check post" : "Review") { review = ticket }
                             .frame(minHeight: 44).accessibilityIdentifier("social.reviewPost")
                     }

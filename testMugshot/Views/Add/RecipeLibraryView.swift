@@ -150,7 +150,13 @@ struct RecipeLibraryView: View {
             }
         }
         #if DEBUG
-        .sheet(isPresented: $showingPostImports) { SocialImportsView(owner: owner) }
+        .sheet(isPresented: $showingPostImports) {
+            SocialImportsView(owner: owner, openRecipe: { id in
+                guard let ref = collection.record(id)?.reference else { return }
+                showingPostImports = false
+                path.append(.detail(ref))
+            })
+        }
         #endif
         .sheet(isPresented: $showingSetup) { RecipeSetupPreferences(store: store) }
         .sheet(isPresented: $showArchived) {

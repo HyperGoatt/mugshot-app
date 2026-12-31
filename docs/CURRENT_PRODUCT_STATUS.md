@@ -66,6 +66,19 @@ Development 0.5.3 (68) retains the pending social-import pilot. The
 verified in-place update from build 67 preserved all 51 compared files
 before launch. Owner acceptance and TestFlight distribution remain separate.
 
+## Private post imports — development candidate, 2026-12-30
+
+[Build 71](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) accepts
+a supported, single TikTok or Instagram Reel in the on-device pilot after
+a local owner is active. Share once, dismiss or undo, and return to
+Saved → Import for the grouped history. The iPhone resumes unfinished
+reads and files verified results on activation. A receipt links to the
+actual cafe or recipe. An unavailable post remains a private link.
+The one-time enhanced mode requires a separate signed-in pilot grant,
+server rollout and consent. Guests stay on this device. No hosted
+activation, accuracy benchmark, hardware acceptance or TestFlight
+approval is implied. The earlier checks below describe their named builds.
+
 ## Private post imports — development only, 2026-12-27
 
 [Shared posts](SOCIAL_IMPORT_PILOT.md) opens from the iOS share sheet or

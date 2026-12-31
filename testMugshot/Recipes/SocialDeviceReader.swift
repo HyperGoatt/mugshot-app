@@ -1,5 +1,23 @@
 #if DEBUG
 import Foundation
+import OSLog
+
+/// Both the app and extension report elapsed time locally. A closed list
+/// keeps URLs, owner identifiers, errors and post details out of diagnostics.
+struct SocialReadInterval: Sendable {
+    enum Stage: String, Sendable {
+        case page, cover, subtitles, download, scanning, frames, speech, album
+    }
+    private static let logger = Logger(subsystem: "co.mugshot.app", category: "Performance")
+    private let stage: Stage
+    private let start = ContinuousClock.now
+    init(_ stage: Stage) { self.stage = stage }
+    func finish() {
+        let elapsed = start.duration(to: .now).components
+        let milliseconds = elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
+        Self.logger.info("metric=social.\(stage.rawValue, privacy: .public) duration_ms=\(milliseconds, privacy: .public)")
+    }
+}
 
 /// One instance per explicitly shared URL. Reuse the page in the sheet, never
 /// across owners, launches or shares. A disabled pilot does not start requests.
@@ -25,7 +43,18 @@ actor SocialDeviceReader {
     }
     typealias Progress = @MainActor @Sendable (Activity) -> Void
     private let load: @Sendable (SocialPostLink, SocialPreviewCredit?, @Sendable () throws -> Void) async throws -> SocialPublicPost
-    private let inspect: @Sendable (SocialPublicPost, Progress?) async throws -> SocialMovieReader.Result
+    typealias EvidenceDelivery = @Sendable ([SocialReadingInput], SocialPreviewCredit) async -> Void
+
+    /// A request-local scratchpad. Access stays on this reader's actor,
+    /// including when another read starts while the first one awaits Maps.
+    /// The cached caption preview never retains images or a callback.
+    private final class Capture {
+        let includeImages: Bool
+        init(includeImages: Bool) { self.includeImages = includeImages }
+        var media = [SocialEvidence]()
+        var images = [Int: Data]()
+    }
+    private let inspect: @Sendable (SocialPublicPost, Bool, Progress?) async throws -> SocialMovieReader.Result
     private let photo: Photo
     private let subtitles: Subtitles
     private let cover: Cover
@@ -47,23 +76,38 @@ actor SocialDeviceReader {
          senderRejections: SocialReader.Rejections = .init()) {
         self.host = host
         self.senderRejections = senderRejections
-        load = { try await http.post($0, matching: $1, check: $2) }
+        load = { link, credit, check in
+            let timer = SocialReadInterval(.page)
+            defer { timer.finish() }
+            return try await http.post(link, matching: credit, check: check)
+        }
         photo = { try await http.photo($0, from: $1) }
-        subtitles = { await http.cues($0) }
+        subtitles = { post in
+            let timer = SocialReadInterval(.subtitles)
+            defer { timer.finish() }
+            return await http.cues(post)
+        }
         cover = { post in
+            let timer = SocialReadInterval(.cover)
+            defer { timer.finish() }
             guard let data = try? await http.cover(post), !Task.isCancelled else { return nil }
             return try? autoreleasepool { try SocialPostHTTP.slideText(data) }
         }
         searchVenue = { try await SocialMapLookup.search($0) }
         searchMixedUse = { try await SocialMapLookup.searchMixedUse($0) }
-        inspect = { post, progress in
+        inspect = { post, collect, progress in
             let file = FileManager.default.temporaryDirectory
                 .appendingPathComponent("MugshotRead-" + UUID().uuidString + ".mp4")
             try Data().write(to: file, options: [.withoutOverwriting, .completeFileProtection])
             defer { try? FileManager.default.removeItem(at: file) }
-            try await http.download(post, to: file)
+            do {
+                let timer = SocialReadInterval(.download)
+                defer { timer.finish() }
+                try await http.download(post, to: file)
+            }
             try Task.checkCancellation()
-            return try await SocialMovieReader.readPost(file, languageHint: post.languageHint, progress: progress)
+            return try await SocialMovieReader.readPost(file, languageHint: post.languageHint,
+                                                        includeImages: collect, progress: progress)
         }
     }
 
@@ -81,7 +125,7 @@ actor SocialDeviceReader {
         self.cover = cover
         self.searchVenue = searchVenue
         self.searchMixedUse = searchMixedUse ?? searchVenue
-        self.inspect = { post, _ in try await inspect(post) }
+        self.inspect = { post, _, _ in try await inspect(post) }
     }
 
     /// One lookup per search mode and exact query during this invocation.
@@ -129,6 +173,13 @@ actor SocialDeviceReader {
     func read(_ link: SocialPostLink, owner: String, inbox: RecipeInbox, finalOnly: Bool,
               matching prior: SocialPreviewCredit? = nil, attempt: SocialTicket? = nil,
               progress: Progress? = nil) async throws -> Reading {
+        try await read(link, owner: owner, inbox: inbox, finalOnly: finalOnly, matching: prior,
+                       attempt: attempt, evidence: nil, progress: progress)
+    }
+
+    func read(_ link: SocialPostLink, owner: String, inbox: RecipeInbox, finalOnly: Bool,
+              matching prior: SocialPreviewCredit? = nil, attempt: SocialTicket? = nil,
+              evidence: EvidenceDelivery?, progress: Progress? = nil) async throws -> Reading {
         @Sendable func check() throws {
             try Task.checkCancellation()
             guard try inbox.activeOwner() == owner else { throw RecipeImportError.changedAccount }
@@ -172,8 +223,39 @@ actor SocialDeviceReader {
         // creator matches, no place search or media work may start.
         if let prior, prior != loaded.credit { throw RecipeImportError.unreadable }
         do {
-            return try await readVerified(loaded, preview: preview, link: link, owner: owner, inbox: inbox,
-                                          finalOnly: finalOnly, attempt: attempt, progress: progress, check: check)
+            // The caller also checks account, consent and revision immediately
+            // before upload. Skip JPEG encoding for device-only, guest and
+            // withdrawn shares, including a veto only the sender provided.
+            let eligible = evidence != nil && owner.hasPrefix("user.") && UUID(uuidString: String(owner.dropFirst(5))) != nil &&
+                senderRejections.isEmpty && rejections(loaded, evidence: []).isEmpty
+            let capture = Capture(includeImages: eligible)
+            var reading = try await readVerified(loaded, preview: preview, link: link, owner: owner, inbox: inbox,
+                                                 finalOnly: finalOnly, attempt: attempt, capture: capture,
+                                                 progress: progress, check: check)
+            // Explain the actual sources even for device-only reads. Never
+            // infer a spoken detail merely from the presence of a movie.
+            var channels = Set(capture.media.filter { $0.channel != .noticeOnly && !$0.text.isEmpty }.map {
+                $0.isSupportingDetail ? "description" : ($0.channel == .timed ? "subtitle" : $0.kind.rawValue)
+            })
+            if !loaded.caption.isEmpty { channels.insert("caption") }
+            if loaded.taggedCafe != nil || loaded.taggedCity != nil { channels.insert("location") }
+            reading.observedChannels = channels.sorted()
+            // Do not revive withdrawn recommendations, private places or a
+            // disputed address using the same media through another reader.
+            guard eligible, let evidence, reading.stage != .caption,
+                  reading.rejected.isEmpty, loaded.secondaryRejections.isEmpty else { return reading }
+            try check()
+            let location = (loaded.taggedCafe ?? loaded.venueToCheck)?.directoryQuery ?? loaded.taggedCity
+            let input = SocialReadingInput.publicPost(caption: loaded.caption, location: location,
+                                                      media: capture.media, images: capture.images,
+                                                      slides: loaded.album != nil)
+            try check()
+            if !input.isEmpty {
+                reading.packetProof = try SocialAssistState.proof(input)
+                await evidence(input, loaded.credit)
+            }
+            try check()
+            return reading
         } catch {
             // A directory provider or the movie can stop after the page
             // established the destination. A cancelled task owns no result.
@@ -184,8 +266,8 @@ actor SocialDeviceReader {
     }
 
     private func readVerified(_ verified: SocialPublicPost, preview: Preview?, link: SocialPostLink, owner: String,
-                              inbox: RecipeInbox, finalOnly: Bool, attempt: SocialTicket?, progress: Progress?,
-                              check: @Sendable () throws -> Void) async throws -> Reading {
+                              inbox: RecipeInbox, finalOnly: Bool, attempt: SocialTicket?, capture: Capture?,
+                              progress: Progress?, check: @Sendable () throws -> Void) async throws -> Reading {
         var loaded = verified
         var timedCaption = preview?.cues
         var namedPreview = preview?.named
@@ -239,7 +321,7 @@ actor SocialDeviceReader {
         if let album = loaded.album {
             do {
                 let result = try await readPhotos(directory, album, post: loaded, source: source, owner: owner, inbox: inbox,
-                                                  progress: progress, check: check)
+                                                  capture: capture, progress: progress, check: check)
                 try check()
                 return result
             } catch {
@@ -371,7 +453,7 @@ actor SocialDeviceReader {
         var notices = SocialReader.Rejections()
         do {
             guard post.movie != nil else { throw RecipeImportError.unavailable }
-            result = try await inspect(post, progress)
+            result = try await inspect(post, capture?.includeImages == true, progress)
             notices = result.notices
             guard result.framesDecoded > 0 else {
                 speechOnly = result.evidence.filter { $0.kind == .speech }
@@ -394,6 +476,7 @@ actor SocialDeviceReader {
             // trustworthy, even if no readable supplemental block remains.
             written.incomplete = written.incomplete || other.truncated || (post.cover != nil && coverText == nil) ||
                 (post.subtitles != nil && published.isEmpty)
+            capture?.media = other.blocks
             let rejected = rejections(post, evidence: other.blocks).including(other.notices).including(notices)
             // Another short link for the same post may have different
             // rows. Return the verdict even when this read lost no names.
@@ -481,6 +564,8 @@ actor SocialDeviceReader {
                                               taggedBusiness: (post.taggedCafe ?? post.venueToCheck)?.name)
         try check()
         let extra = observations.blocks
+        capture?.media = extra
+        capture?.images = result.images
         var rejected = rejections(post, evidence: extra).including(observations.notices).including(notices)
         // A published timed track may contain a correction missing from
         // both the caption and local speech recognition. Only use a finished
@@ -1067,8 +1152,12 @@ actor SocialDeviceReader {
     /// Read consecutive pairs to overlap transfers, then run Vision on one
     /// image at a time. Neither photo bytes nor slide text enter the inbox.
     private func readPhotos(_ directory: Directory, _ album: SocialPublicPost.Album, post: SocialPublicPost, source: String,
-                            owner: String, inbox: RecipeInbox, progress: Progress?, check: () throws -> Void) async throws -> Reading {
+                            owner: String, inbox: RecipeInbox, capture: Capture?, progress: Progress?,
+                            check: () throws -> Void) async throws -> Reading {
+        let timer = SocialReadInterval(.album)
+        defer { timer.finish() }
         let pages = album.pages
+        var samples = SocialMovieReader.ImageSamples()
         guard (1...10).contains(pages.count), post.movie == nil else { throw RecipeImportError.unsupported }
         let fetch = photo
         @Sendable func loadPage(_ index: Int) async -> Result<Data, Error>? {
@@ -1099,7 +1188,14 @@ actor SocialDeviceReader {
                 try check()
                 do {
                     guard let data = try result?.get() else { throw RecipeImportError.unavailable }
-                    let text = try autoreleasepool { try SocialPostHTTP.slideText(data) }
+                    let text = try autoreleasepool {
+                        try SocialPostHTTP.slideText(data) { image, text in
+                            if capture?.includeImages == true {
+                                samples.consider(image, text: text, position: index + 1,
+                                                 progress: Double(index) / Double(pages.count))
+                            }
+                        }
+                    }
                     guard text.utf8.count <= 3200 else {
                         notices = notices.including(SocialReader.rejections("", [
                             .init(kind: .slide, position: index + 1, text: text)
@@ -1121,7 +1217,7 @@ actor SocialDeviceReader {
         // Fill a gap at the slide's original position. Descriptions that
         // accompany readable pictures are separate clues, never extra pages.
         var descriptions = [SocialEvidence]()
-        var filledGap = false
+        var fromDescription = Set<Int>()
         for index in pages.indices {
             guard let text = album.altText(at: index) else { continue }
             let page = index + 1
@@ -1131,12 +1227,15 @@ actor SocialDeviceReader {
                     descriptions.append(.init(kind: .frame, position: page, text: text, isSupportingDetail: true))
                 }
             } else {
-                filledGap = true
+                fromDescription.insert(page)
                 evidence.append(.init(kind: .slide, position: page, text: text))
             }
         }
+        let filledGap = !fromDescription.isEmpty
         if filledGap { evidence.sort { $0.position < $1.position } }
         let details = evidence + descriptions
+        capture?.media = details.map { fromDescription.contains($0.position) ? $0.supportingDetail : $0 }
+        capture?.images = samples.images
         let rejected = rejections(post, evidence: details).including(notices)
         // An address can distinguish two branches only if every page
         // had a chance to supply a conflicting location. A verified

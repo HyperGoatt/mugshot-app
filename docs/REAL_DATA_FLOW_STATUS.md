@@ -20,6 +20,38 @@ matching owner and visit. A failed enrichment leaves ordinary visits
 available. Note text stays out of shared summaries, search result cards
 and Feed. No server policy, write contract or stored score changed.
 
+## Private imports in Debug — 2026-12-30
+
+The [build 71 reader](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71)
+writes a protected owner request before network work. The share sheet
+can refine that request by revision. A repeat can read the prior receipt.
+Only the owning app writes library items. A user correction, deletion,
+owner change or expired request prevents a stale result from filing.
+The local receipt keeps categorical sources and saved item identities.
+
+The device is the default. With enhanced imports enabled for a signed-in
+account, the app stores a versioned choice in the owner inbox. Only new
+requests with that version can stage a separate, protected, backup-excluded
+file. The model input contains selected public evidence and can include
+personal information visible in text and images. It excludes source URLs,
+login credentials, the movie, raw audio and the Apple Maps identity.
+Account export excludes the temporary file and job authorization. The
+first access after 24 hours rejects expired evidence and a writable scan
+cleans it up. Completion, Undo and revocation remove it sooner.
+
+The paid job uses a stable, owner-specific UUID derived from the verified
+destination and creator. Two devices resolving the same post reuse the
+same charge key. An evidence mismatch prevents reuse of an unrelated result.
+The extension has no bearer credentials. The containing app checks the
+active user, version and revision again before a file-backed transfer to
+read-social-post. The [worker](SUPABASE_RELEASE_WORKFLOW.md) receives an
+opaque queue handle, claims evidence and reserves one model call. OpenAI
+receives no owner or job key. The app validates evidence references, commits
+the revised ticket, then acknowledges the temporary result. Switching to
+device only invalidates local consent first and retries server revocation on
+activation if offline. A request already dispatched cannot be recalled.
+The hosted migration and functions remain development candidates.
+
 ## Social shares in Debug — 2026-12-27
 
 The extension and Saved use a development-only owner folder under the

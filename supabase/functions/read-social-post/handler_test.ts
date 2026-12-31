@@ -108,6 +108,7 @@ Deno.test("reject links, large requests, bad images, model overrides and extra f
       { ...input, evidence: [{ ...evidence[0], text: "a".repeat(1025) }] },
       { ...input, evidence: [{ ...evidence[0], text: "a".repeat(1_200_000) }] },
       { ...input, evidence: [{ ...evidence[0], position: 91 }] },
+      { ...input, evidence: [{ ...evidence[0], kind: "description" }] },
       {
         ...input,
         evidence: [{
@@ -244,4 +245,55 @@ Deno.test("Apple JPEG application metadata is removed before forwarding a bounde
     !(await test.read({ ...input, evidence: Array(5).fill(frame(0)) })).ok,
   );
   assert((await test.read({ ...input, evidence: [frame(0)] })).ok);
+  const slide = { ...frame(0), kind: "slide" };
+  const album = make({
+    command: async (_, request) => {
+      assert(
+        request.action === "enqueue" && request.evidence.length === 4 &&
+          request.evidence.every((entry) =>
+            !!entry.jpeg && atob(entry.jpeg).charCodeAt(3) === 192
+          ),
+      );
+      return { state: "queued" };
+    },
+  });
+  assert(!(await album.read({ ...input, evidence: [slide] })).ok);
+  assert(!(await album.read({ ...queued, evidence: Array(5).fill(slide) })).ok);
+  assert((await album.read({ ...queued, evidence: Array(4).fill(slide) })).ok);
+});
+
+const consentVersion = "12345678-0000-4000-8000-000000000003";
+const queued = {
+  version: 2,
+  owner,
+  action: "enqueue",
+  job,
+  consentVersion,
+  evidence: [{ kind: "description", position: 0, text: "Cafe terrace" }, {
+    kind: "location",
+    position: 0,
+    text: "Elm Street Tea",
+  }, {
+    kind: "subtitle",
+    position: 600,
+    text: "Stir, then serve.",
+  }],
+};
+Deno.test("URL imports accept timed public evidence after second 90 without synchronous charges", async () => {
+  let submitted = 0;
+  const service = {
+    command: async (actor: string, intent: unknown) => {
+      assert(
+        actor === owner && JSON.stringify(intent) === JSON.stringify(queued),
+      );
+      submitted++;
+      return { state: "queued" };
+    },
+  };
+  const test = make({ enabled: true, ...service });
+  const r = await test.read(queued);
+  assert(
+    r.status === 200 && (await r.json()).state === "queued" &&
+      submitted === 1 && test.counts() === "0,0",
+  );
 });

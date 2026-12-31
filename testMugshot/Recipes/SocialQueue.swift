@@ -24,9 +24,13 @@ extension RecipeInbox {
         }
     }
 
-    func submitSocial(_ proposal: SocialTicket, movie: URL? = nil) throws -> SocialTicket {
+    func submitSocial(_ proposal: SocialTicket, movie: URL? = nil, onlyIfNew: Bool = false) throws -> SocialTicket {
         try socialDirectory(owner: proposal.owner, fromShare: true) { directory in
             var ticket = proposal
+            // Consent belongs to this owner and this share. No retroactive upgrades.
+            ticket.assistVersion = SocialTicket.analysisPilot && ticket.readOnDevice == true && ticket.media == .preview
+                ? SocialAssistState.read(in: directory, owner: ticket.owner).version : nil
+            ticket.assistState = nil
             ticket.minimize()
             guard ticket.valid, ticket.revision == 0, ticket.completed.isEmpty, ticket.reviewStarted == nil,
                   ticket.action == .linkOnly || ticket.media != nil || !ticket.pendingIDs.isEmpty,
@@ -38,6 +42,7 @@ extension RecipeInbox {
             }) {
                 if let original = previous.findings.credit, let resolved = ticket.findings.credit,
                    resolved != original { throw RecipeImportError.unreadable }
+                if onlyIfNew || previous.awaitingAssist { return previous }
                 if previous.media == .preview, ticket.media == .preview {
                     return try SocialFiles.coalescePreview(previous, with: ticket, in: directory)
                 }
@@ -64,7 +69,8 @@ extension RecipeInbox {
         }
     }
 
-    func replaceSocial(_ ticket: SocialTicket, rejected: SocialReader.Rejections = .init()) throws -> SocialTicket {
+    func replaceSocial(_ ticket: SocialTicket, rejected: SocialReader.Rejections = .init(),
+                       requiringStage: Bool = false) throws -> SocialTicket {
         try socialDirectory(owner: ticket.owner, fromShare: true) { directory in
             let current = try SocialFiles.read(ticket.id, in: directory, owner: ticket.owner)
             guard current.revision == ticket.revision, current.source == ticket.source, current.created == ticket.created,
@@ -73,7 +79,7 @@ extension RecipeInbox {
             if let original = current.findings.credit, ticket.findings.credit != original {
                 throw RecipeImportError.unreadable
             }
-            guard current.permitsReadResult(ticket) else { throw RecipeImportError.unreadable }
+            guard current.assistVersion == ticket.assistVersion, current.permitsReadResult(ticket) else { throw RecipeImportError.unreadable }
             // Two short shares can be queued before either resolves. The
             // verified identity can arrive even if the movie times out.
             // Compare it under the lock before writing a pending retry too.
@@ -94,8 +100,12 @@ extension RecipeInbox {
                     return try SocialFiles.write(held, in: directory)
                 }
                 if let prior = matches.first(where: {
-                    $0.action != .linkOnly && ($0.media != .preview || $0.findings.credit == credit)
+                    $0.awaitingAssist || ($0.action != .linkOnly && ($0.media != .preview || $0.findings.credit == credit))
                 }) {
+                    if prior.awaitingAssist {
+                        try SocialFiles.remove(current.id, in: directory)
+                        return prior
+                    }
                     let retained = try SocialFiles.coalescePreview(prior, with: current, completedRead: ticket,
                                                                    rejected: rejected, in: directory)
                     try SocialFiles.remove(current.id, in: directory)
@@ -105,6 +115,18 @@ extension RecipeInbox {
             // Bookmarks are retained by choice. The seven-day review clock
             // starts only when the person adds details to a kept link.
             var next = ticket
+            if let version = current.assistVersion, current.media == .preview, current.readOnDevice == true,
+               next.media == nil, next.findings.credit != nil, rejected.isEmpty, current.senderRejections.isEmpty,
+               next.action == .whenReady || next.action == .linkOnly,
+               let proof = next.importEvidence?.packetProof,
+               let packet = try? SocialAssistState.Packet.load(next, in: directory), packet.consentVersion == version,
+               try SocialAssistState.proof(packet.evidence) == proof {
+                next.assistState = .ready
+                let observed = Set(next.importEvidence?.channels ?? [])
+                next.importEvidence?.channels = observed.union(packet.evidence.map(\.kind)).sorted()
+            } else if requiringStage {
+                throw RecipeImportError.unavailable
+            }
             next.reviewStarted = current.action == .linkOnly && next.action != .linkOnly ? Date() : current.reviewStarted
             return try SocialFiles.write(next, in: directory)
         }
@@ -248,12 +270,16 @@ enum SocialFiles {
 
     static func write(_ ticket: SocialTicket, in directory: URL) throws -> SocialTicket {
         var next = ticket
+        next.importEvidence?.packetProof = nil
         next.minimize()
         guard next.valid, next.revision < Int.max else { throw RecipeImportError.unavailable }
         next.revision += 1
         let bytes = try JSONEncoder().encode(next)
         guard bytes.count <= ticketLimit else { throw RecipeImportError.tooLarge }
         try bytes.write(to: directory.appendingPathComponent(ticket.id.uuidString + ".json"), options: protection)
+        if !next.awaitingAssist {
+            try? files.removeItem(at: SocialAssistState.packet(next.id, in: directory))
+        }
         if next.media != .movie { try? files.removeItem(at: movie(next.id, in: directory)) }
         return next
     }
@@ -270,6 +296,7 @@ enum SocialFiles {
     }
 
     static func remove(_ id: UUID, in directory: URL) throws {
+        try? files.removeItem(at: SocialAssistState.packet(id, in: directory))
         let file = movie(id, in: directory)
         if files.fileExists(atPath: file.path) { try files.removeItem(at: file) }
         try files.removeItem(at: directory.appendingPathComponent(id.uuidString + ".json"))
@@ -319,6 +346,17 @@ enum SocialFiles {
         if readOnly {
             result.tickets.sort { $0.created > $1.created }
             return result
+        }
+        let active = Set(result.tickets.filter {
+            $0.awaitingAssist && now.timeIntervalSince($0.created) < 86_400
+        }.map(\.id))
+        for url in urls where url.pathExtension == "evidence" {
+            // A sheet may still be completing an atomic handoff. Leave a fresh
+            // packet until its pending preview either commits or is discarded.
+            if let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+               !active.contains(id), !result.tickets.contains(where: {
+                   $0.id == id && $0.media == .preview && now.timeIntervalSince($0.created) < 86_400
+               }) { try? files.removeItem(at: url) }
         }
         for url in urls where url.pathExtension == "mov" {
             if let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent), !retained.contains(id) {

@@ -166,6 +166,8 @@
 				Recipes/SocialPhotoRecipes.swift,
 				Recipes/SocialReviewView.swift,
 				Recipes/SocialQueue.swift,
+				Recipes/SocialReadingInput.swift,
+				Recipes/SocialAssistState.swift,
 				Recipes/SocialTicket.swift,
 				Recipes/SocialShareCheck.swift,
 				Recipes/SocialShareInput.swift,

@@ -16,6 +16,267 @@ extension Binding {
     }
 }
 
+/// Only new, unambiguous direct shares reach this view. The receipt
+/// already exists on disk. Close, a swipe and Done all leave it intact.
+struct SocialQueuedShareView: View {
+    @State private var handoff: SocialShareHandoff
+    let inbox: RecipeInbox
+    let request: @MainActor () async throws -> SocialPostRequest
+    let close: () -> Void
+    @State private var activity: SocialDeviceReader.Activity = .opening
+    @State private var feedback = SocialShareFeedback()
+    @State private var working = true
+    @State private var left = false
+    @State private var problem: String?
+    @State private var review: SocialTicket?
+    @Environment(\.socialHostActive) private var hostActive
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(handoff: SocialShareHandoff, inbox: RecipeInbox,
+         request: @escaping @MainActor () async throws -> SocialPostRequest, close: @escaping () -> Void) {
+        _handoff = State(initialValue: handoff)
+        self.inbox = inbox
+        self.request = request
+        self.close = close
+    }
+
+    private var active: Bool { !left && SocialShareFeedback.isActive(host: hostActive, scene: scene) }
+    private var ticket: SocialTicket { handoff.ticket }
+    private var empty: Bool { ticket.findings.isEmpty }
+    private var title: String {
+        if ticket.isFinished { return "Already saved" }
+        if !handoff.ownsRequest { return "Already in Saved" }
+        if !empty { return ticket.reviewHeading }
+        if working { return "Got it!" }
+        return ticket.media == .preview || ticket.assistState != nil ? "Open Mugshot to finish" : "Link saved"
+    }
+    private var status: String {
+        if ticket.isFinished { return "You can find this in Saved." }
+        if !handoff.ownsRequest { return "Open Imports in Mugshot to see the latest details." }
+        if working { return "Queued privately. You can keep scrolling and check back in Mugshot." }
+        if ticket.media == .preview || ticket.assistState != nil {
+            return "Your link is safe. Open Mugshot to finish checking this post."
+        }
+        if empty {
+            return ticket.findings.incomplete
+                ? "We could only read part of the post. You can try again from Imports."
+                : "We didn’t find a cafe or recipe. You can revisit the original in Saved."
+        }
+        if ticket.readyIDs(automatic: true).isEmpty {
+            return "Check the details here or later in Saved."
+        }
+        return "When you open Mugshot, verified finds will go to your library. You can review the rest in Saved."
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    intro
+                    if !empty && handoff.ownsRequest { discoveries }
+                    if let evidence = ticket.importEvidence, handoff.ownsRequest {
+                        DisclosureGroup("How Mugshot found this") {
+                            Text(evidence.summary).font(.callout).foregroundStyle(Color.roastBrown)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 8)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .accessibilityIdentifier("social.evidence")
+                    }
+                    if !working && !empty && ticket.media == nil && ticket.assistState == nil && handoff.ownsRequest {
+                        Button("Review details") { review = ticket }
+                            .buttonStyle(RecipeActionStyle(primary: false))
+                            .accessibilityIdentifier("social.reviewQueued")
+                    }
+                }
+                .padding(18).frame(maxWidth: 600).frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(empty ? .center : .top, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Color.creamWhite)
+            .safeAreaInset(edge: .bottom) { actions }
+            .navigationTitle("Mugshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .preferredColorScheme(.light)
+            .sheet(item: $review, onDismiss: { if left { close() } }) { item in
+                SocialReviewView(ticket: item, inExtension: true, save: { edited in
+                    guard edited.id == item.id, edited.owner == item.owner, edited.revision == item.revision else {
+                        throw RecipeImportError.changedAccount
+                    }
+                    let saved = try inbox.replaceSocial(edited)
+                    left = true
+                    return saved
+                }, close: { review = nil })
+            }
+            .task { await read() }
+            .onChange(of: active) { _, isActive in
+                if isActive, (try? inbox.activeOwner()) != ticket.owner { done() }
+            }
+        }
+        .tint(Color.mugshotSageText)
+        .foregroundStyle(Color.espressoBrown)
+    }
+
+    private var intro: some View {
+        let side: CGFloat = empty ? 166 : 90
+        let moment: SocialMugsy.Moment = working ? .reading(activity)
+            : empty ? .waiting : ticket.findings.recipes.isEmpty ? .cafe : .recipe
+        return VStack(spacing: 8) {
+            SocialMugsy(moment: moment).frame(width: side, height: side)
+            Text(([ticket.platform] + [ticket.creator].compactMap { $0 }).joined(separator: " · "))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+            Text(title).font(.system(.title, design: .serif, weight: .bold))
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("social.title")
+            Text(status).foregroundStyle(Color.roastBrown)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 370)
+            if working {
+                HStack(spacing: 9) {
+                    if let fraction = activity.fraction {
+                        ProgressView(value: fraction).progressViewStyle(.linear).frame(width: 62)
+                    } else { ProgressView().controlSize(.small) }
+                    Text(activity.title(for: ticket.platform)).font(.callout.weight(.medium))
+                }
+                .foregroundStyle(Color.mugshotSageText).padding(.vertical, 8)
+                .accessibilityElement(children: .combine).accessibilityIdentifier("social.readingPost")
+            }
+        }
+        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+    }
+
+    private var discoveries: some View {
+        VStack(spacing: 10) {
+            ForEach(ticket.findings.recipes) { recipe in
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ingredients(recipe.drink)
+                        ForEach(recipe.selected) { component in
+                            Divider()
+                            Label(component.name, systemImage: "drop").font(.headline)
+                            ingredients(component)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(recipe.drink.name).font(.headline)
+                            Text("\(recipe.drink.items.count) ingredients · \(recipe.drink.steps.count) steps")
+                                .font(.subheadline).foregroundStyle(Color.roastBrown)
+                            if !recipe.selected.isEmpty {
+                                Text(recipe.selected.map(\.name).joined(separator: " · "))
+                                    .font(.subheadline).foregroundStyle(Color.mugshotSageText)
+                            }
+                        }
+                    } icon: { Image(systemName: recipe.asComponent ? "drop" : "book.closed") }
+                    .frame(minHeight: 44)
+                }
+                .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityIdentifier("social.queuedRecipe")
+            }
+            ForEach(ticket.findings.cafes) { cafe in
+                Label {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(cafe.displayName).font(.headline)
+                        if let address = cafe.chosen?.address {
+                            Text(address).font(.subheadline).foregroundStyle(Color.roastBrown)
+                        } else {
+                            let location = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+                            Text(location.isEmpty ? "Check the location" : location + " · Check location")
+                                .font(.subheadline).foregroundStyle(Color.mugshotSageText)
+                        }
+                        if !cafe.tip.isEmpty { Text(cafe.tip).font(.callout) }
+                        if cafe.tag != nil {
+                            Text("Tagged on " + ticket.platform).font(.caption.weight(.medium))
+                                .foregroundStyle(Color.mugshotSageText)
+                        }
+                    }
+                } icon: { Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.mugshotSageText) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityElement(children: .combine).accessibilityIdentifier("social.queuedCafe")
+            }
+        }
+    }
+
+    private func ingredients(_ part: RecipePart) -> some View {
+        Group {
+            ForEach(part.items) { ingredient in
+                let measure = SocialRecipeDrafts.isMissingNumber(ingredient) ? "Check amount" : ingredient.quantity
+                Text([measure, ingredient.name].filter { !$0.isEmpty }.joined(separator: " "))
+            }
+            if let tools = part.tools, !tools.isEmpty { Text("Use " + tools.joined(separator: ", ")) }
+            ForEach(Array(part.steps.enumerated()), id: \.offset) { step, value in
+                Text("\(step + 1). \(value)").foregroundStyle(Color.roastBrown)
+            }
+        }
+        .font(.callout)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 6) {
+            if let problem { Text(problem).font(.callout).accessibilityIdentifier("social.issue") }
+            Label(ticket.assistVersion == nil ? "Private · On this iPhone" : "Private · Enhanced imports", systemImage: "lock")
+                .font(.caption.weight(.medium))
+            Button("Done", action: done).buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.done")
+            if handoff.ownsRequest {
+                Button("Undo import", action: undo)
+                    .frame(minHeight: 44).accessibilityIdentifier("social.undo")
+            }
+        }
+        .multilineTextAlignment(.center).disabled(left)
+        .padding(.horizontal, 18).padding(.vertical, 8).background(Color.creamWhite)
+    }
+
+    private func done() {
+        guard !left else { return }
+        left = true
+        close()
+    }
+
+    private func undo() {
+        guard !left, handoff.ownsRequest else { return }
+        do {
+            try handoff.undo(in: inbox)
+            MugshotHaptic.selection.play(isEnabled: active)
+            done()
+        } catch {
+            guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
+            problem = "The import changed. Open Saved to check the latest version."
+            MugshotHaptic.warning.play(isEnabled: active)
+        }
+    }
+
+    private func read() async {
+        guard working, !left, handoff.ownsRequest else { return }
+        feedback.begin()?.play(isEnabled: active)
+        do {
+            let source = try await request()
+            for finalOnly in [false, true] {
+                guard !left, !Task.isCancelled else { return }
+                let result = try await source.readForSheet(ticket, finalOnly: finalOnly) { value in
+                    if working && !left && !Task.isCancelled { activity = value }
+                }
+                guard !left, !Task.isCancelled else { return }
+                let accepted = try handoff.record(result, in: inbox)
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                    handoff = accepted
+                }
+                feedback.discovery(hasResult: !empty && handoff.ownsRequest)?.play(isEnabled: active)
+                if result.stage != .caption || !handoff.ownsRequest { break }
+            }
+        } catch {
+            guard !Task.isCancelled, !left else { return }
+            guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
+            // The durable request can resume without a successful first read.
+        }
+        working = false
+    }
+}
+
 /// Used in the extension and when reopening the same private request in Saved.
 struct SocialReviewView: View {
     /// Resolve only against the same visible, uncommitted draft.
@@ -113,6 +374,7 @@ struct SocialReviewView: View {
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
+        if ticket.awaitingAssist { return "Already in Imports" }
         if reading { return activity.title(for: ticket.platform) }
         if pendingCorrection != nil { return "Update this check?" }
         if ticket.waitingForConnection { return "Waiting for connection" }
@@ -163,6 +425,11 @@ struct SocialReviewView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("social.readingPost")
+                    } else if ticket.awaitingAssist {
+                        Text(ticket.assistState == .ready
+                             ? "Open Mugshot to finish checking this post. Your link is saved privately."
+                             : "Mugshot is checking the details. You can come back to Imports later.")
+                            .accessibilityIdentifier("social.alreadyQueued")
                     } else if let pendingCorrection {
                         Text(correctionMessage(pendingCorrection))
                     } else if ticket.waitingForConnection {
@@ -282,7 +549,7 @@ struct SocialReviewView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
-                if receipt == nil, !reading, !ticket.isFinished, ticket.media == nil,
+                if receipt == nil, !reading, !ticket.isFinished, !ticket.awaitingAssist, ticket.media == nil,
                    canDeferCaption ||
                    (addRecipe != nil && ticket.findings.recipes.isEmpty) ||
                    (findCafe != nil && ticket.findings.cafes.isEmpty) {
@@ -661,7 +928,8 @@ struct SocialReviewView: View {
                     write = Task { await persist(pendingCorrection, action: .whenReady) }
                 }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.updatePending")
                 Button("Keep current check", action: close).frame(minHeight: 44)
-            } else if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
+            } else if receipt != nil || ticket.isFinished || ticket.awaitingAssist || ticket.media == .preview ||
+                        (noResult && !ticket.canCheckLink) {
                 Button("Done", action: close).buttonStyle(RecipeActionStyle())
             } else {
                 Label(privateDestination, systemImage: "lock").font(.caption.weight(.medium))

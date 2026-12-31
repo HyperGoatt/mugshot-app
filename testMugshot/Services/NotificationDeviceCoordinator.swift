@@ -546,6 +546,15 @@ enum NotificationForegroundInboxUpdate: Equatable, Sendable {
 }
 
 final class MugshotNotificationAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    #if DEBUG
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == SocialImportTransfer.identifier else { completionHandler(); return }
+        SocialImportTransfer.shared.reconnect(completionHandler)
+    }
+    #endif
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil

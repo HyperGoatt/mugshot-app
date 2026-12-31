@@ -284,7 +284,7 @@ struct SocialPostHTTP {
 
     /// Bound both the transfer and decoded dimensions. Inspect the actual
     /// image type before handing any public bytes to the text recognizer.
-    static func slideText(_ data: Data) throws -> String {
+    static func slideText(_ data: Data, inspect: (CGImage, String) -> Void = { _, _ in }) throws -> String {
         guard !data.isEmpty, data.count <= Part.photo.limit,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?,
@@ -296,8 +296,11 @@ struct SocialPostHTTP {
               (1...8192).contains(width), (1...8192).contains(height), width * height <= 24_000_000
         else { throw RecipeImportError.unsupported }
         let image = try RecipeSourceLoader.thumbnail(data, size: 2048)
-        do { return try RecipeSourceLoader.recognizedText(in: image, detectLanguage: true) }
-        catch RecipeImportError.unreadable { return "" }
+        let text: String
+        do { text = try RecipeSourceLoader.recognizedText(in: image, detectLanguage: true) }
+        catch RecipeImportError.unreadable { text = "" }
+        inspect(image, text)
+        return text
     }
 
     func download(_ post: SocialPublicPost, to file: URL) async throws {

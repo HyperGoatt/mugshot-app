@@ -44,6 +44,10 @@ verify_jwt = false
 [functions.mugsy-owner-preview]
 verify_jwt = false
 
-# Development pilot. Also verifies the active user, per-post consent and a private budget.
+# Development pilot. Requires an active user, scoped consent and a private budget.
 [functions.read-social-post]
 verify_jwt = true
+
+# Only a scheduled invocation with the dedicated worker secret can process jobs.
+[functions.process-social-post]
+verify_jwt = false

@@ -60,6 +60,8 @@ struct SocialPostReader: Codable, Equatable, Sendable {
         let stage: Stage
         var signs: [String: String] = [:]
         var rejected = SocialReader.Rejections()
+        var packetProof: Data?
+        var observedChannels: [String]?
     }
 
     struct Post: Codable, Equatable, Sendable {
@@ -464,6 +466,20 @@ struct SocialPostRequest: Sendable {
         owner = ticket.owner
     }
 
+    /// A freshly accepted request can show a preview while the full read is in progress.
+    /// The app and extension race through the same revision-checked inbox.
+    func readForSheet(_ ticket: SocialTicket, finalOnly: Bool,
+                      progress: SocialDeviceReader.Progress? = nil) async throws -> SocialPostReader.Reading {
+        guard case .device(let device) = route, ticket.owner == owner, ticket.source == link.url.absoluteString,
+              ticket.readOnDevice == true, ticket.media == .preview, ticket.sharedReadSession == nil,
+              try inbox.activeOwner() == owner, try inbox.sharedPost(owner: owner, link: link) == ticket else {
+            throw RecipeImportError.changedAccount
+        }
+        return try await device.read(link, owner: owner, inbox: inbox, finalOnly: finalOnly,
+                                     matching: ticket.findings.credit, attempt: ticket,
+                                     evidence: inbox.evidenceDelivery(for: ticket), progress: progress)
+    }
+
     @MainActor
     func resolve(_ ticket: SocialTicket, wait: TimeInterval, finalOnly: Bool = false,
                  progress: SocialDeviceReader.Progress? = nil) async throws
@@ -477,14 +493,17 @@ struct SocialPostRequest: Sendable {
             guard ticket.sharedReadSession == nil,
                   (!ticket.checkingConfirmedRecipe && ticket.media == nil) || ticket.readOnDevice == true else { return nil }
             reading = try await device.read(link, owner: owner, inbox: inbox, finalOnly: finishing,
-                                            matching: ticket.findings.credit, attempt: ticket, progress: progress)
+                                            matching: ticket.findings.credit, attempt: ticket,
+                                            evidence: inbox.evidenceDelivery(for: ticket), progress: progress)
         case .paired(let reader):
             guard ticket.readOnDevice == nil, inbox.reader(owner: owner) == reader else {
                 throw RecipeImportError.changedAccount
             }
             return try await paired(ticket, reader: reader, wait: wait, finishing: finishing)
         }
-        return try proposal(ticket, reading: reading, finishing: finishing, shared: true)
+        guard var resolved = try proposal(ticket, reading: reading, finishing: finishing, shared: true) else { return nil }
+        if resolved.ticket.id == ticket.id { resolved.ticket.importEvidence = SocialImportEvidence(reading) }
+        return resolved
     }
 
     @MainActor

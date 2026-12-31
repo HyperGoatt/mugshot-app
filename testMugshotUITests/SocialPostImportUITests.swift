@@ -105,6 +105,10 @@ final class SocialPostImportUITests: XCTestCase {
         tap("social.inbox")
         XCTAssertTrue(app.staticTexts["Saved links"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Instagram · Link"].exists)
+        let history = XCTAttachment(screenshot: app.screenshot())
+        history.name = "Imports · Recovered link"
+        history.lifetime = .keepAlways
+        add(history)
         tap("social.paste")
         item("social.paste").typeText("https://www.instagram.com/reel/DEMO0000/\nMaple Latte\n2 shots espresso\n15 ml maple syrup\nStir over ice.")
         tap("social.check")
@@ -119,6 +123,17 @@ final class SocialPostImportUITests: XCTestCase {
         XCTAssertTrue(latte.firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(latte.count, 1)
         XCTAssertFalse(item("social.inbox").exists)
+        app.terminate()
+        app.launch()
+        tap("mugshot.tab.saved")
+        tap("saved.import")
+        XCTAssertTrue(app.staticTexts["Recently saved"].waitForExistence(timeout: 8))
+        let completed = XCTAttachment(screenshot: app.screenshot())
+        completed.name = "Imports · Completed recipe"
+        completed.lifetime = .keepAlways
+        add(completed)
+        tap("social.openRecipe")
+        XCTAssertTrue(app.staticTexts["Maple Latte"].firstMatch.waitForExistence(timeout: 8))
     }
 }
 #endif
