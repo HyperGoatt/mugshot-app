@@ -83,9 +83,12 @@ Share a new public post. Previously saved posts can reuse earlier receipts.
 If the sheet closes early, open Mugshot to finish. Review the result in
 Saved → Import and check **How Mugshot found this** against the original.
 To return to device-only processing, expand **Enhanced imports** and tap
-**Switch to this iPhone only**. The $5 monthly ceiling and the account's
-25-request allowance are independent. An exhausted allowance leaves
-the native reader available.
+**Switch to this iPhone only**. The approved account can keep checking
+new posts until the $10 monthly budget runs out or the owner turns off
+enhanced imports. There is no post count or end date for that account.
+The server reserves one cent per check and returns unused funds when
+usage is known. If less than one cent is available, the iPhone keeps
+reading on its own. Each UTC calendar month starts a fresh budget.
 
 ### Release measurements
 

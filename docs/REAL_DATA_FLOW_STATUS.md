@@ -51,8 +51,10 @@ the revised ticket, then acknowledges the temporary result. Switching to
 device only invalidates local consent first and retries server revocation on
 activation if offline. A request already dispatched cannot be recalled.
 The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
-is active for a single account with an expiring grant. The iPhone and
-server both confirmed opt-in. The worker processed synthetic evidence
+is active for a single account with no count or expiration. The iPhone
+and server both confirmed opt-in. Both import paths share the same
+$10 monthly ledger. A new UTC month renews the budget and keeps the
+existing job IDs for duplicate detection. The worker processed synthetic evidence
 submitted directly to the queue. A real post still needs to exercise
 the background transfer, reconciliation and library write together.
 

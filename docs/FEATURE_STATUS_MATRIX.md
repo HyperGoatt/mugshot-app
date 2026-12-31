@@ -24,7 +24,7 @@ last_verified: 2026-12-31
 | --- | --- |
 | [Share and Imports](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) | Durable queue, Done, Undo, progress, receipts and grouped review. Unplugged shares from both apps and timing remain open. |
 | Public evidence | Timed OCR, speech, published text, place clues and selected images across supported media. Source access and blinded accuracy remain unmeasured. |
-| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot) | One user opted in on iPhone. The hosted worker read a synthetic image and text. The server recorded one charge, reused the result on replay and cleared it on acknowledgement. Real share uploads, device reconciliation and wider release approval remain open. |
+| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot) | One user opted in on iPhone. The $10 monthly pilot budget is live with no count or expiry for that account. The hosted worker read synthetic evidence, recorded one charge and reused the result on replay. Real share uploads, device reconciliation and wider release approval remain open. |
 
 ## Shared posts — development preview, 2026-12-27
 

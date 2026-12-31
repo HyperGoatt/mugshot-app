@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { socialFixture } from './social-read-fixture.mjs';
+import { monthlyPilotSQL, socialFixture } from './social-read-fixture.mjs';
 
 const db = new PGlite();
 const { deepEqual: eq } = assert;
@@ -16,11 +16,12 @@ const status=(job)=>command('status',job);
 const claim=()=>call('public.claim_social_read_v2()');
 const dispatch=(item,valid=true)=>call('public.dispatch_social_read_v2($1,$2,$3)',item.handle,item.lease,valid);
 const finish=(item,result,cost)=>call('public.complete_social_read_v2($1,$2,$3,$4)',item.handle,item.lease,result,cost);
-const spend=()=>call('used_micros::int from private.social_read_months');
+const month="date_trunc('month',clock_timestamp() at time zone 'UTC')::date";
+const spend=()=>call('used_micros::int from private.social_read_months where period='+month);
 const reserve=(owner,job)=>call('public.reserve_social_read_v1($1,$2)',owner,job);
 const queued={state:'queued'}, denied={state:'forbidden'}, limited={state:'limited'};
 try {
-  await db.exec(await socialFixture());
+  await db.exec(await socialFixture({beforeMonthlyPilot:true}));
   eq(await call('count(*)::int from cron.jobs'),2);
   await db.query('insert into auth.users(id) values ($1),($2)',[actor,other]);
   for (const role of ['anon','authenticated']) {
@@ -115,18 +116,82 @@ try {
   await db.exec('select private.sweep_social_reads()');
   eq(await call('count(*)::int from private.social_read_jobs where evidence is not null'),0);
   eq(await grant(true,fresh),denied);
-  await db.exec("update private.social_read_months set used_micros=4990000");
-  eq(await reserve(other,randomUUID()),true);
+  // Start from an exhausted grant with existing consent and 25 charge keys.
+  const oldJobs=Array.from({length:25},()=>randomUUID());
+  for (const key of oldJobs) eq(await reserve(other,key),true);
   eq(await reserve(other,null),false);
+  const beforeUpgrade=await spend();
+  // The new policy and the operator's choice of a single account are separate.
+  await db.exec(await monthlyPilotSQL());
+  eq(await reserve(other,null),false,'migration alone must not expand a grant');
+  const unlisted=randomUUID();
+  await db.query('insert into auth.users(id) values ($1)',[unlisted]);
+  await assert.rejects(db.query('insert into private.social_read_budget(actor) values ($1)',[unlisted]),/check constraint/);
+  const upgrade="update private.social_read_budget set monthly_only=true, allowance=null, expires_at=null where actor=$1";
+  for (const role of ['anon','authenticated','service_role']) {
+    await db.exec('set role '+role);
+    await assert.rejects(db.query(upgrade,[other]),/permission denied/);
+    if(role!=='service_role') await assert.rejects(reserve(other,null),/permission denied/);
+    await db.exec('reset role');
+  }
+  await db.query(upgrade,[other]);
+  eq(await reserve(unlisted,null),false);
+  eq(await grant(true,randomUUID(),unlisted),limited);
+  eq(await reserve(actor,null),false,'deleted account stays blocked');
+  await db.exec('set role service_role');
+  eq(await reserve(other,null),true,'monthly pilot must admit a 26th paid check');
+  await db.exec('reset role');
+  eq(await spend(),beforeUpgrade,'keep the existing month and reservations');
+  eq(await reserve(other,oldJobs[0]),false);
+  const nextJob=randomUUID();
+  eq(await enqueue(nextJob,evidence,version,other),queued);
+  const next=await claim();
+  eq(await dispatch(next),true,'existing consent still works after the change');
+  await finish(next,reply,206);
+  eq(await spend(),beforeUpgrade+206);
+  eq(await reserve(other,nextJob),false);
+  for(let i=0;i<50;i++) eq(await reserve(other,randomUUID()),true);
+  eq(await call('cardinality(jobs) from private.social_read_budget where actor=$1',other),25,'legacy array must not grow');
+  eq(await call('count(*)::int from private.social_read_charges where actor=$1',other),76);
+
+  await db.query("insert into private.social_read_budget(actor,allowance,expires_at) values ($1,1,now()+interval '1 hour')",[unlisted]);
+  eq(await reserve(unlisted,randomUUID()),true);
+  eq(await reserve(unlisted,randomUUID()),false,'other grants still enforce their own limits');
+  await db.query("update private.social_read_budget set allowance=2, expires_at=now()-interval '1 hour' where actor=$1",[unlisted]);
+  eq(await reserve(unlisted,null),false,'expired grants stay closed');
+
+  await db.exec("update private.social_read_months set used_micros=9990000");
+  const finalKey=randomUUID();
+  eq(await reserve(other,finalKey),true);
+  eq(await spend(),10000000);
+  eq(await reserve(other,null),false);
+  eq(await reserve(other,randomUUID()),false);
   eq(await enqueue(randomUUID(),evidence,version,other),limited);
-  await db.exec("update private.social_read_policy set mode='release'; update private.social_read_months set used_micros=24990000");
+
+  // Move only this disposable fixture's full ledger into the prior UTC month.
+  const prior="("+month+"-interval '1 month')::date";
+  await db.exec(`insert into private.social_read_months select ${prior},used_micros from private.social_read_months;
+    update private.social_read_charges set period=${prior};
+    delete from private.social_read_months where period=${month}`);
+  eq(await reserve(other,null),true);
+  eq(await reserve(other,finalKey),false,'new month must not charge for the same job');
+  eq(await reserve(other,randomUUID()),true);
+  eq(await spend(),10000);
+  await db.query('select public.settle_social_read_v2($1,$2,347)',[other,finalKey]);
+  eq(await spend(),10000,'late settlement only changes the original month');
+  eq(await call('used_micros::int from private.social_read_months where period='+prior),9990347);
+  eq(await grant(false,version,other),{state:'disabled'});
+  eq(await enqueue(randomUUID(),evidence,version,other),denied);
+  await db.exec("update private.social_read_policy set mode='off'");
+  eq(await reserve(other,randomUUID()),false);
+  await db.exec(`update private.social_read_policy set mode='release'; update private.social_read_months set used_micros=24990000 where period=${month}`);
   eq(await reserve(other,randomUUID()),true);
   eq(await reserve(other,randomUUID()),false);
   await db.exec("update private.social_read_policy set mode='off'");
   eq(await reserve(other,null),false);
   await db.exec("delete from auth.users");
   eq(await spend(),25000000,'erasure does not reset the global ceiling');
-  for (const t of ['jobs','permissions','charges']) eq(await call('count(*)::int from private.social_read_'+t),0);
+  for (const t of ['jobs','permissions','charges','budget']) eq(await call('count(*)::int from private.social_read_'+t),0);
 } finally {
   await db.close();
 }

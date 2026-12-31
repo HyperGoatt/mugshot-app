@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 // the hosted queue or scheduler. These stand-ins expose their SQL contracts,
 // transaction visibility and locks without credentials or any network access.
 const sql = (name) => readFile(new URL('../../supabase/migrations/' + name, import.meta.url), 'utf8');
-export async function socialFixture() {
+export const monthlyPilotSQL = () => sql('20261231175100_social_read_monthly_pilot.sql');
+export async function socialFixture({beforeMonthlyPilot = false} = {}) {
   const budget = await sql('20261222163635_private_social_read_budget.sql');
   const queue = await sql('20261231000000_intelligent_social_read.sql');
   return `
@@ -41,5 +42,6 @@ create function pgmq.delete(text,bigint) returns boolean language sql as $$
 $$;
 ${budget}
 ${queue.replace('create extension if not exists pgmq cascade;','')}
+${beforeMonthlyPilot ? '' : await monthlyPilotSQL()}
 `;
 }

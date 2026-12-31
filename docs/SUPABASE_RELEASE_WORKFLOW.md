@@ -7,14 +7,18 @@ last_verified: 2026-12-31
 ## Private social import pilot
 
 On 2026-12-31 the owner authorized enhanced imports for private testing on
-development build 71. Applied only migrations `20261222163635` and
-`20261231000000` to the linked project. Both functions match the sources
+development build 71. The initial deployment applied migrations
+`20261222163635` and `20261231000000`. Both functions match the sources
 at `b9186e4`. The Supabase queue, worker and expiry schedules are active.
 The server uses pilot mode and the existing OpenAI project. One signed-in
-account qualified and enabled the setting on the iPhone. The grant permits
-25 paid attempts through January 31, 2027 UTC. A new UTC month resets the
-$5 social-import spending ceiling. It does not replenish the account grant.
-Keep general release and the $25 ceiling off.
+account qualified and enabled the setting on the iPhone.
+
+The [monthly pilot migration](../supabase/migrations/20261231175100_social_read_monthly_pilot.sql)
+raised the shared social-import ceiling to $10 per UTC calendar month.
+The operator switched only the approved account to `monthly_only` with
+no count or expiration. The original opt-in, paid job and 206 microdollars
+of usage survived the change. The account can switch to device-only
+processing at any time. General release and its $25 ceiling remain off.
 
 Verified row security on all six private tables and service-only access
 to all six public RPCs. Both functions rejected unauthenticated calls.
@@ -30,9 +34,10 @@ remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports
 
 ### Deployment and rollback
 
-1. Validate the original budget migration and the
+1. Validate the original budget migration, the
    [job migration](../supabase/migrations/20261231000000_intelligent_social_read.sql)
-   in order on a disposable instance. Require pgmq, pg_cron, pg_net and
+   and the monthly pilot migration in order on a disposable instance.
+   Require pgmq, pg_cron, pg_net and
    Vault. Check private schema grants, RLS, expiry, account erasure,
    concurrent admission, service-role-only RPCs and both cron schedules.
 2. Deploy the authenticated [reader](../supabase/functions/read-social-post/index.ts)
@@ -46,10 +51,14 @@ remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports
    key. Keep `OPENAI_API_KEY` on the server. Verify unauthenticated,
    wrong-owner and anonymous requests fail before processing.
 3. Keep `SOCIAL_READ_ENABLED` off by default. The policy in
-   `private.social_read_policy` starts in pilot mode with the original
-   expiring account grants. Release mode requires a separate decision.
+   `private.social_read_policy` starts in pilot mode with no accounts.
+   Existing grants keep their count and expiry on upgrade. For an approved
+   ongoing pilot, set `monthly_only` to true and both `allowance` and
+   `expires_at` to NULL on that account's `private.social_read_budget`
+   row. Preserve prior job IDs. New monthly checks use the indexed charge
+   records for replay protection. Release mode requires a separate decision.
    Both movie and shared-link calls reserve 10,000 microdollars against
-   one UTC month under a row lock. The pilot cap is $5 and the release
+   one UTC month under a row lock. The pilot cap is $10 and the release
    cap is $25. Valid usage releases the difference once. Uncertain
    outcomes retain the full reservation. Verify the configured Luna
    model, prices and token bounds before enabling or changing inference.
@@ -61,7 +70,8 @@ remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports
    during inference and the independent minute purge of expired data.
    Dispatch erases queued evidence. Acknowledgement, cancellation or
    expiry clears results. The job lifetime is at most 24 hours.
-5. To stop admission set policy mode to `off` and disable the function
+5. To end an individual grant, revoke that account's pilot access.
+   To stop all admission set policy mode to `off` and disable the function
    switch. Keep authenticated cleanup paths and the sweep running.
    Confirm that no unattended inference remains and that native reading
    still works. No function retrieves arbitrary media URLs.

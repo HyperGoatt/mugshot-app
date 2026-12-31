@@ -75,7 +75,8 @@ Saved → Import for the grouped history. The iPhone resumes unfinished
 reads and files verified results on activation. A receipt links to the
 actual cafe or recipe. An unavailable post remains a private link.
 The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
-is active for one signed-in account. The iPhone confirmed the setting
+is active for one signed-in account under a $10 monthly ceiling.
+The grant has no post count or end date. The iPhone confirmed the setting
 under Saved → Import. Guests and accounts outside the pilot continue
 on device. The hosted synthetic run and the in-app setting check are
 separate from testing a new TikTok or Reel through to a saved result.

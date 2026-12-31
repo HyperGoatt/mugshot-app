@@ -34,7 +34,7 @@ try {
   const [a,b]=clients;
   await a.query(await socialFixture());
   await a.query('insert into auth.users(id) values($1)',[owner]);
-  await a.query("insert into private.social_read_budget(actor,allowance,expires_at) values ($1,25,now()+interval '1 hour')",[owner]);
+  await a.query("insert into private.social_read_budget(actor,monthly_only) values ($1,true)",[owner]);
   await a.query("select public.social_read_command_v2($1,$2,'consent',null,true)",[owner,consent]);
   await Promise.all(clients.map(enqueue));
   assert.equal(await value(a,'count(*)::int from pgmq.q_mugshot_social'),1);
@@ -47,6 +47,12 @@ try {
   assert.equal(await value(a,'used_micros::int from private.social_read_months'),1000);
   const ids=clients.map(()=>randomUUID());
   await a.query('insert into auth.users(id) select unnest($1::uuid[])',[ids]);
+  await a.query('insert into private.social_read_budget(actor,monthly_only) select unnest($1::uuid[]),true',[ids]);
+  await a.query("update private.social_read_months set used_micros=9990000");
+  const pilot=await Promise.all(clients.map((c,i)=>value(c,'public.reserve_social_read_v1($1,$2)',ids[i],randomUUID())));
+  assert.equal(pilot.filter(Boolean).length,1,'only one pilot can reserve the final cent');
+  assert.equal(await value(a,'used_micros::int from private.social_read_months'),10000000);
+  assert.equal(await value(a,'public.reserve_social_read_v1($1,null)',owner),false);
   await a.query("update private.social_read_policy set mode='release'; update private.social_read_months set used_micros=24990000");
   const final=await Promise.all(clients.map((c,i)=>value(c,'public.reserve_social_read_v1($1,$2)',ids[i],randomUUID())));
   assert.equal(final.filter(Boolean).length,1);
