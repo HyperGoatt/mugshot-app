@@ -6,8 +6,9 @@ last_verified: 2026-12-31
 
 TestFlight 0.5.3 (8) was uploaded, processed, and placed in `Testing` for
 Mugshot Team and Alpha Friends on 2026-09-16. By 2026-12-31, build 8 had
-expired. Keep reports open until testers confirm the affected behavior on a
-[replacement build](TESTFLIGHT_UPLOAD_HANDOFF.md).
+expired. Apple processed [0.5.3 (9)](TESTFLIGHT_UPLOAD_HANDOFF.md).
+Mugshot Team and Alpha Friends both show `Testing`.
+Keep reports open until testers verify the affected behavior on build 9.
 
 ## 2026-09-14 — Physical-device performance regression follow-up
 

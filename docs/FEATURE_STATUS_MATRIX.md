@@ -334,7 +334,7 @@ production and TestFlight retain their separately recorded deployment states.
 | Account export/deletion | Backend trust gate accepted on data-less QA; production at 182 migrations | Export manifest, step-up deletion, direct-worker cleanup, private media removal and repeat acknowledgement passed hosted; receipt timestamp repair deployed with preservation checks | Apple provider revocation and signed-client acceptance remain separate |
 | Analytics | Implemented for core journeys, notification lifecycle, and People discovery | Pinned PostHog SDK; People events use typed sources/outcomes and count buckets only, with no queries, contact data, social IDs, or invitation secrets; first-friend attribution is stored server-side on authoritative acceptance. The People backend is production-configured | Verify delivery/cohort coverage during hands-on and replacement-build rollout; monitor opt-outs, failures, and tester noise |
 | Documentation | Living baseline merged | PR #46; canonical index, change log, policy and automated checks | Keep current in every PR |
-| TestFlight | 0.5.3 (8) expired | [Build 9 restoration](TESTFLIGHT_UPLOAD_HANDOFF.md) uses the original `e07cb5f` source. Simulator tests, an isolated iPhone launch, the archive and the local export passed. | Verify the replacement on TestFlight and complete the production notification matrix |
+| TestFlight | 0.5.3 (9) processed. Mugshot Team and Alpha Friends both show `Testing`. | [Build 9 restoration](TESTFLIGHT_UPLOAD_HANDOFF.md) uses the original `e07cb5f` source. Simulator tests, an isolated iPhone launch, the archive and the local export passed. | Verify the replacement on TestFlight and complete the production notification matrix |
 
 ## Notification sprint priority
 

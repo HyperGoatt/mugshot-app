@@ -9,7 +9,9 @@ last_verified: 2026-12-31
 - Archived and exported [0.5.3 (9)](TESTFLIGHT_UPLOAD_HANDOFF.md) after owner
   approval. Checked the app, widget and share extension against the original
   build 8 archive. The separate development app remains unchanged.
-- Upload is waiting for Xcode account access. No tester groups have changed.
+- Apple finished processing the upload. The testing notes are published
+  and automatic tester notifications are enabled for Alpha Friends.
+  Mugshot Team and Alpha Friends both show `Testing`.
 
 ## 2026-12-31 — TestFlight expiration and build 9 checks
 
