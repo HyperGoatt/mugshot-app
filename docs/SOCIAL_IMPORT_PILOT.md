@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-27
+last_verified: 2026-12-31
 ---
 
 # Saving a cafe or recipe from a social post
@@ -15,12 +15,162 @@ later extended this private test to public Instagram Reels and TikTok
 posts they choose to share. The [on-device test](#on-device-public-video-test)
 and [paired Mac test](#paired-mac-test) are separate from the controlled
 matrix. This scope does not establish
-rights for other users or production deployment.
+rights for other users or a public rollout.
 
 A shared link, an offered preview and
 readable media are three different things. Simulator results describe only
 Mugshot's behavior for the specified inputs. Do not use them for platform
 coverage, accuracy, latency or vendor selection.
+
+## Confirm in the share sheet
+
+Development build 72 introduced this path. Build 74 refines cafe matching
+and dismissal in the private queue described below.
+It applies to a new, supported public post shared directly from TikTok or
+Instagram. A repeat can show its previous request or saved receipt.
+
+1. Share the post to Mugshot. Mugsy shows findings as they arrive. **Done**
+   leaves a private request. **Undo import** removes the current request
+   only while it still belongs to this sheet. An already dispatched check
+   can still cost money.
+2. Mugsy checks Apple Maps automatically. If the original name misses,
+   it can try the coffee business name without a generic ending. Check
+   the listing and full address. **Save to Want to Try** records that
+   choice and closes the sheet. **Change location** is optional. Choose
+   a branch when there are several. If Mugsy cannot verify the address,
+   keep the post for review. A name variation never authorizes a save.
+3. A single recipe opens with amounts and steps expanded. Review any
+   warning, edit as needed, then tap **Save to Recipes**. A standalone
+   syrup goes to Components. A drink and its required homemade parts
+   travel together. Additional uncertain results stay in review.
+4. Recipes and grouped saves show **Ready for Mugshot**. The owning app
+   files those exact picks on activation without asking again. A dismissible
+   **Saved privately** notice lists the names and destinations of new
+   local receipts. Cloud synchronization can still be pending.
+5. On a slow read, dismiss and reopen Mugshot later. Verified items may
+   file automatically. If a post cannot be checked or a branch still needs
+   a choice, check Saved → Import. Device-only mode needs no server pass.
+   The enhanced path depends on [sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+
+On build 71 the owner reported success with one cafe and one recipe. The
+cafe still required a manual search in Saved.
+
+## Private imports in build 71
+
+This section governs the direct iPhone pilot. The older instructions for
+**Save when ready** still describe other paths and earlier builds.
+
+- With `MUGSHOT_ON_DEVICE_POSTS` enabled, share one supported public TikTok
+  video, photo post or Instagram Reel to Mugshot under an active owner.
+  Once the private request is on disk, leave with **Done** or stay for
+  discoveries. **Undo** can remove only the new, unchanged request.
+  A repeated share reopens the existing result. A saved link and a
+  completed library write have separate receipts.
+- The native reader uses available creator text, tagged locations, cover
+  and slide details, timed subtitles, OCR and on-device speech. It samples
+  across supported public movies up to ten minutes, including opening and
+  closing material. It can miss brief overlays, unavailable speech and
+  media withheld by the platform. A public link guarantees no access to
+  comments, pinned corrections, location tags or the underlying movie.
+- In **Saved → Import**, check **Processing**, **To review**,
+  **Recently saved** and **Saved links**. Empty sections stay hidden.
+  Open a completed cafe or recipe from its receipt. Select **How Mugshot
+  found this** for the observed sources. The private cafe list retains
+  All cafes, Favorites, Want to Try and its filtered Map view.
+- The app can file uniquely supported cafes and complete recipes.
+  Disputed measurements, model-only suggestions and required parts
+  stay together for review. A source-wide warning can hold the whole
+  group. A newer personal edit or delivery receipt takes precedence.
+- In a build with `MUGSHOT_SOCIAL_READ_PILOT`, signed-in owners can
+  choose **Enhanced imports** once or continue **On this iPhone**.
+  A successful server grant is required before a new public read can
+  stage anything. Guests stay on device. The [server pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+  is active for one account. After opt-in, OpenAI can receive selected
+  text and up to four redrawn images. These can include personal details.
+  The source URL, original movie and audio stay out of the model request.
+- Direct media checks use the existing ephemeral reader so the app can
+  validate each redirect, byte limit and source identity. Ending the
+  sheet can interrupt those checks. The app resumes work on activation
+  and authorizes eligible evidence uploads through an Apple background
+  session. Once queued, the worker can finish independently. Reopen
+  Mugshot to reconcile the result. A budget or service failure preserves
+  native findings. An unreadable source remains a private link.
+- A public-post packet allows 24 observations, 8,192 text bytes and four
+  JPEGs of up to 768 pixels and 192 KiB each. Excerpts can come from
+  late in the movie. The attached-movie option below remains separate.
+  A withdrawn recommendation or ownership mismatch blocks disclosure.
+  The app rejects expired packets after 24 hours and removes them on
+  the next writable scan. Server evidence clears on dispatch, cancellation
+  or expiry. Turning off enhanced reads blocks new local sends immediately.
+  An offline device must reconnect to notify the server.
+
+### Testing enhanced imports
+
+On December 31 the signed development build 72 replaced build 71 in place
+on the paired iPhone. All 53 compared files matched before launch. After
+the share function went live, the app requested a pass on relaunch and
+the server issued it. The grant check involves no OpenAI call.
+
+The owner then shared a public TikTok and saw a named cafe in about
+five seconds. The extension submitted evidence, polled and acknowledged
+the result. The job matched the post and settled at 588 microdollars.
+Apple Maps returned no listing for the longer business name. A manual
+shorter query found the shop, but the original error stayed visible.
+This verifies in-sheet model delivery on one TikTok. It leaves branch
+accuracy, the new save interaction and direct Reel delivery open.
+
+For build 74, a separate Simulator check used the reported venue and
+town with an example frame reference and the public caption's location
+hashtag. The real Apple Maps service returned no match on the first
+query. The second query found one cafe at the same street address the
+owner had selected. Together the two lookups took 0.92 seconds in that
+run. The app offered the listing for a tap and left it out of automatic
+saves. This check did not reread the video or call OpenAI.
+
+For a live check, use a new public TikTok and a new public Instagram Reel.
+Keep the sheet open. Match the request to a new job and a settled charge,
+then confirm the displayed address or recipe in the sheet. Reopen Mugshot
+and verify one private receipt and the correct library destination. A
+previous receipt or on-device finding alone cannot verify model delivery.
+
+Earlier on December 31 the signed development build 71 opened after an
+in-place update from build 69. All 51 files compared before first launch
+matched. The separate production app stayed at build 8. Saved → Import
+showed **Enhanced imports** after the one-time choice. The server recorded
+that choice under the approved account.
+
+Share a new public post. Previously saved posts can reuse earlier receipts.
+If the sheet closes early, open Mugshot to finish. Review the result in
+Saved → Import and check **How Mugshot found this** against the original.
+To return to device-only processing, expand **Enhanced imports** and tap
+**Switch to this iPhone only**. The approved account can keep checking
+new posts until the $10 monthly budget runs out or the owner turns off
+enhanced imports. There is no post count or end date for that account.
+The server reserves one cent per check and returns unused funds when
+usage is known. If less than one cent is available, the iPhone keeps
+reading on its own. Each UTC calendar month starts a fresh budget.
+
+### Release measurements
+
+Keep a sealed, authorized set outside source control. Score 50 cafe and
+50 recipe cases per platform plus 20 mixed and 20 negative posts. Record
+unavailable and partial sources separately. Run the same cases through
+native, enhanced and Mac reference readers. Use a separate observation
+file per reader. Use the same case numbers. The
+[scorecard](../qa/social-share/score_matrix.py) accepts counts and timings
+only. Run it with `--help` for the JSONL contract. No URLs, screenshots,
+captions, handles or source media belong in that report.
+
+Test 12 real shares per platform plus six repeats on an unplugged iPhone.
+Exercise immediate dismissal, Undo, offline recovery, termination, account
+changes, old receipts, spending limits and persistence. Measure p95 durable
+receipt within 1 second, p95 repeat within 500 ms and median first finding
+within 5 seconds. Require at least 95% cafe identification, 99% automatic
+branch accuracy, 98% exact amounts and units and 90% complete recipes on
+readable material. Include end-to-end results for all attempts. Require
+zero unsupported saves, duplicate writes, duplicate charges or owner leaks.
+Synthetic samples test the scorer only. The blinded and physical gates
+remain outstanding.
 
 ## What works in the development app
 
@@ -59,7 +209,7 @@ coverage, accuracy, latency or vendor selection.
    exact recipe version, with a separate dose on each drink. Preview images
    are transient. Use the existing Mugshot artwork when no usable cover has
    been supplied.
-4. **Save when ready** records an explicit choice for this one post during
+4. Outside the direct queue, **Save when ready** records an explicit choice for this one post during
    a slow map search, for an attached movie or for a single post link.
    The extension closes after the request is on disk. Work resumes in the
    owning app on activation.
@@ -2381,6 +2531,9 @@ a preview, private durable write, relaunch and sync separately.
   The [Home compatibility gate](SUPABASE_RELEASE_WORKFLOW.md) still applies.
 
 ## Optional visual analysis
+
+For shared URLs see [build 71](#private-imports-in-build-71). The
+following per-post option covers attached movies only.
 
 The development build defaults to local reading. The separate
 [server pilot](SUPABASE_RELEASE_WORKFLOW.md) is undeployed and off. A

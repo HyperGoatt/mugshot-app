@@ -101,8 +101,9 @@ enum SocialMovieReader {
         try await read(url, includeImages: includeImages, publicPost: false)
     }
 
-    static func readPost(_ url: URL, languageHint: String? = nil, progress: SocialDeviceReader.Progress? = nil) async throws -> Result {
-        try await read(url, includeImages: false, publicPost: true, languageHint: languageHint, progress: progress)
+    static func readPost(_ url: URL, languageHint: String? = nil, includeImages: Bool = false,
+                         progress: SocialDeviceReader.Progress? = nil) async throws -> Result {
+        try await read(url, includeImages: includeImages, publicPost: true, languageHint: languageHint, progress: progress)
     }
 
     /// Titles, place lists and closing recipe cards can occur with or without
@@ -209,6 +210,8 @@ enum SocialMovieReader {
             }
         }
         guard probes.count > times.count else { return times }
+        let timer = SocialReadInterval(.scanning)
+        defer { timer.finish() }
         let deadline = ContinuousClock.now + .seconds(3)
         return try await withTaskCancellationHandler {
             var contrast = [Int: [Int]]()
@@ -239,8 +242,8 @@ enum SocialMovieReader {
                                result: inout Result, recognize: () throws -> String) throws -> Int {
         do {
             let text = try autoreleasepool(invoking: recognize)
-            // Only the attachment path ranks frames for a thumbnail.
-            // Public evidence already preserves repeated sign positions.
+            // Attachments rank on text length. Public clips rank visual
+            // evidence separately and preserve repeated sign positions.
             if publicPost || seen.insert(text.lowercased()).inserted {
                 result.evidence.append(.init(kind: .frame, position: second, text: text))
                 return publicPost ? 0 : min(text.count, 800)
@@ -460,6 +463,58 @@ enum SocialMovieReader {
         }
     }
 
+    /// Keep at most four JPEGs in memory throughout a read. Compare the
+    /// low-resolution contrast pattern and the text together. A single
+    /// changed measurement makes an otherwise similar card eligible.
+    struct ImageSamples {
+        private struct Candidate {
+            let position: Int
+            let detail: [Int]
+            let text: String
+            let score: Int
+            let jpeg: Data
+        }
+        private var selected = [Int: Candidate]()
+
+        var images: [Int: Data] {
+            var output = [Int: Data]()
+            for card in selected.values.sorted(by: { $0.score < $1.score }) {
+                output[card.position] = card.jpeg
+            }
+            return output
+        }
+
+        mutating func consider(_ image: CGImage, text: String, position: Int, progress: Double) {
+            let segment = min(3, Int(progress * 4))
+            let label = text.lowercased().recipeTrim
+            let detail = SocialMovieReader.detailGrid(image) ?? []
+            let total = detail.reduce(0, +)
+            var score = min(80, total / 200) + min(120, label.count)
+            if label.recipeContains(#"\d\s*(?:ml|mg|g|oz|tsp|tbsp|shots?|cups?)\b"#) { score += 140 }
+            if label.recipeContains(#"\b(?:roasters|cafe|coffee|directions|ingredients|correction)\b|📍"#) { score += 90 }
+            if !label.isEmpty && (progress <= 0.08 || progress >= 0.92) { score += 40 }
+            guard score > (selected[segment]?.score ?? -1) else { return }
+            for existing in selected.values where existing.text == label && existing.detail.count == detail.count {
+                let delta = detail.indices.reduce(0) { $0 + abs(detail[$1] - existing.detail[$1]) }
+                if delta * 12 <= total { return }
+            }
+            guard let jpeg = SocialMovieReader.jpeg(image) else { return }
+            selected[segment] = Candidate(position: position, detail: detail, text: label, score: score, jpeg: jpeg)
+        }
+    }
+
+    /// The extension, memory-constrained devices and hot devices keep a
+    /// single decoder at a time. The app can overlap the separate audio
+    /// export with Vision without passing AVFoundation state between tasks.
+    private static func overlappingSpeech(_ url: URL, language: String?) async -> Transcript? {
+        guard #available(iOS 26.0, *), !Task.isCancelled else { return nil }
+        let asset = AVURLAsset(url: url, options: [
+            AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
+        ])
+        return try? await spokenWords(asset, languageHint: language, limit: SocialPublicPost.maxSeconds,
+                                      includeTiming: true)
+    }
+
     private static func read(_ url: URL, includeImages: Bool, publicPost: Bool, languageHint: String? = nil,
                              progress: SocialDeviceReader.Progress? = nil) async throws -> Result {
         try SocialFiles.validateFile(url, limit: SocialFiles.movieLimit)
@@ -494,7 +549,16 @@ enum SocialMovieReader {
                 result.incomplete = true
             }
         }
+        let sound = try await hasAudio(result: &result) {
+            !(try await asset.loadTracks(withMediaType: .audio)).isEmpty
+        }
+        let overlap = publicPost && sound && Bundle.main.bundleURL.pathExtension == "app" &&
+            ProcessInfo.processInfo.physicalMemory >= 4_000_000_000 &&
+            ProcessInfo.processInfo.thermalState == .nominal && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        async let transcript = overlap ? overlappingSpeech(url, language: languageHint) : nil
         var seen: Set<String> = []
+        let frameTimer = SocialReadInterval(.frames)
+        var publicSamples = ImageSamples()
         var samples = [Int: (position: Int, score: Int, bytes: Data)]()
         for (index, second) in times.enumerated() {
             if index.isMultiple(of: max(1, times.count / 24)) {
@@ -507,10 +571,16 @@ enum SocialMovieReader {
                 result.framesDecoded += 1
                 let actual = decodedTime.seconds
                 let position = Int(actual.isFinite && actual >= 0 && actual <= seconds ? actual : second)
+                let prior = result.evidence.count
                 let score = try recognizeFrame(at: position, publicPost: publicPost, seen: &seen, result: &result) {
                     try RecipeSourceLoader.recognizedText(in: image, detectLanguage: publicPost)
                 }
-                if includeImages, second <= 90 {
+                if includeImages && publicPost {
+                    let text = result.evidence.count > prior ? result.evidence[prior].text : ""
+                    autoreleasepool {
+                        publicSamples.consider(image, text: text, position: position, progress: second / seconds)
+                    }
+                } else if includeImages, second <= 90 {
                     let segment = min(3, Int(4 * second / seconds))
                     if score > (samples[segment]?.score ?? -1),
                        let bytes = autoreleasepool(invoking: { Self.jpeg(image) }) {
@@ -524,14 +594,21 @@ enum SocialMovieReader {
                 result.incomplete = true
             }
         }
+        frameTimer.finish()
         await progress?(.frames(done: times.count, total: times.count))
         try Task.checkCancellation()
-        if try await hasAudio(result: &result, load: { !(try await asset.loadTracks(withMediaType: .audio)).isEmpty }) {
+        if sound {
             await progress?(.speech)
             try Task.checkCancellation()
-            if #available(iOS 26.0, *), let speech = try? await spokenWords(
-                asset, languageHint: languageHint, limit: publicPost ? SocialPublicPost.maxSeconds : localDurationLimit,
-                includeTiming: publicPost) {
+            let speech: Transcript?
+            if overlap {
+                speech = await transcript
+            } else if #available(iOS 26.0, *) {
+                speech = try? await spokenWords(asset, languageHint: languageHint,
+                                               limit: publicPost ? SocialPublicPost.maxSeconds : localDurationLimit,
+                                               includeTiming: publicPost)
+            } else { speech = nil }
+            if let speech {
                 result.incorporate(speech, publicPost: publicPost)
             } else if publicPost {
                 result.speechUnavailable = true
@@ -540,6 +617,7 @@ enum SocialMovieReader {
             }
         }
         try Task.checkCancellation()
+        if includeImages && publicPost { result.images = publicSamples.images }
         for sample in samples.values { result.images[sample.position] = sample.bytes }
         result.evidence.sort { $0.position < $1.position }
         return result
@@ -613,6 +691,8 @@ enum SocialMovieReader {
     @available(iOS 26.0, *)
     private static func spokenWords(_ asset: AVAsset, languageHint: String?, limit: Double,
                                     includeTiming: Bool) async throws -> Transcript {
+        let timer = SocialReadInterval(.speech)
+        defer { timer.finish() }
         let installed = SpeechTranscriber.isAvailable ? await SpeechTranscriber.installedLocales : []
         try Task.checkCancellation()
         var primary: SpeechTranscriber?

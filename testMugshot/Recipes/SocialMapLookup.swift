@@ -63,8 +63,8 @@ enum SocialMapLookup {
         }
     }
 
-    /// If a city-only search found no plausible venue, try once with
-    /// "Coffee". Keep a more specific neighborhood query as given.
+    /// Try the published name first. Use at most two shorter trade names
+    /// while retaining the geography and checking the original identity.
     @MainActor
     static func matches(for clue: SocialCafe,
                         search: @MainActor (String) async throws -> [SocialMapPlace]) async throws -> [SocialMapPlace] {
@@ -72,6 +72,7 @@ enum SocialMapLookup {
         // field-level privacy check. Validate even an injected lookup.
         guard let terms = clue.directoryQuery else { throw RecipeImportError.missingDetails }
         func fetch(_ query: String) async throws -> [SocialMapPlace] {
+            try Task.checkCancellation()
             let rows = try await search(query)
             try Task.checkCancellation()
             guard rows.count <= SocialMapPlace.directoryLimit else { throw URLError(.dataLengthExceedsMaximum) }
@@ -89,6 +90,22 @@ enum SocialMapLookup {
             guard let alternateTerms = local.directoryQuery else { return [] }
             let listings = try await fetch(alternateTerms)
             return listings.filter { $0.valid && (tag.matches($0, for: clue) || clue.canReviewDistrict(of: $0)) }
+        }
+        let variants = clue.shorterCafeNames
+        if !variants.isEmpty, !clue.city.isEmpty,
+           !clue.area.isEmpty || clue.sheetTown.region != nil || variants.count > 1 {
+            var rows = results
+            for variant in variants {
+                var probe = clue
+                probe.resolve(rows)
+                // Never shrink a list of plausible branches to manufacture a singleton.
+                guard !probe.hasAddressToReview else { break }
+                probe.name = variant
+                probe.city = clue.directoryTown
+                guard let query = probe.directoryQuery else { break }
+                rows = try await fetch(query)
+            }
+            return rows
         }
         guard clue.area.isEmpty, !clue.city.isEmpty,
               !clue.name.recipeContains(#"\b(?:coffee|cafe|roasters)\b"#) else { return results }

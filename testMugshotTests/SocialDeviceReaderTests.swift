@@ -4,6 +4,67 @@ import Testing
 @testable import testMugshot
 
 struct SocialDeviceReaderTests {
+    private actor PublicSamples {
+        private(set) var requests = [[SocialReadingInput]]()
+        func receive(_ values: [SocialReadingInput]) { requests.append(values) }
+    }
+
+    @Test func evidenceIsCollectedOnlyAfterAFinalVerifiedReadWithAnActiveOwner() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let owner = "user." + UUID().uuidString
+        try inbox.activate(owner)
+        let publicPost = try tiktok()
+        let link = try #require(SocialPostLink(source))
+        let sink = PublicSamples()
+        let deliver: SocialDeviceReader.EvidenceDelivery = { values, _ in await sink.receive(values) }
+        let reader = SocialDeviceReader(load: { _ in publicPost }, inspect: { _ in
+            .init(evidence: [.init(kind: .frame, position: 18, text: "1 tsp honey")],
+                  images: [18: Data([1])], framesDecoded: 2)
+        })
+        let preview = try await reader.read(link, owner: owner, inbox: inbox, finalOnly: false, evidence: deliver)
+        #expect(preview.stage == .caption)
+        let early = await sink.requests
+        #expect(early.isEmpty)
+        _ = try await reader.read(link, owner: owner, inbox: inbox, finalOnly: true, evidence: deliver)
+        let finished = await sink.requests
+        #expect(finished.count == 1)
+        let inputs = try #require(finished.first)
+        #expect(inputs.contains { $0.kind == "caption" && $0.text == publicPost.caption })
+        #expect(inputs.contains { $0.kind == "frame" && $0.position == 18 && $0.jpeg == Data([1]) })
+        let withdrawal = "Please keep this location private."
+        for channel in [SocialEvidence.Channel.spoken, .noticeOnly] {
+            let privacy = SocialDeviceReader(load: { _ in publicPost }, inspect: { _ in
+                .init(evidence: [.init(kind: .speech, position: 5, text: withdrawal, channel: channel)],
+                      images: [5: Data([2])], framesDecoded: 2)
+            })
+            _ = try await privacy.read(link, owner: owner, inbox: inbox, finalOnly: true, evidence: deliver)
+        }
+        let host = SocialHostEvidence(caption: withdrawal, evidence: [], incomplete: false)
+        for hostOnly in [true, false] {
+            let sender = SocialDeviceReader(load: { _ in publicPost }, host: hostOnly ? host : nil,
+                                            senderRejections: .init(recipes: !hostOnly), inspect: { _ in
+                .init(images: [5: Data([2])], framesDecoded: 2)
+            })
+            _ = try await sender.read(link, owner: owner, inbox: inbox, finalOnly: true, evidence: deliver)
+        }
+        let switched = SocialDeviceReader(load: { _ in publicPost }, inspect: { _ in
+            try inbox.activate("guest")
+            return .init(images: [5: Data([2])], framesDecoded: 2)
+        })
+        await #expect(throws: RecipeImportError.changedAccount) {
+            try await switched.read(link, owner: owner, inbox: inbox, finalOnly: true, evidence: deliver)
+        }
+        let native = try await reader.read(link, owner: "guest", inbox: inbox, finalOnly: true, evidence: deliver)
+        let receipt = SocialImportEvidence(native)
+        #expect(receipt.channels?.contains("frame") == true)
+        #expect(receipt.channels?.contains("caption") == true)
+        #expect(receipt.channels?.contains("speech") == false && receipt.packetProof == nil)
+        #expect(!receipt.summary.contains("honey"))
+        let after = await sink.requests
+        #expect(after.count == 1)
+    }
+
     @Test func unrelatedFramesCannotSilenceVisitsFromAnotherChannel() {
         let title = "An evening with friends."
         let frames = (0..<65).map { SocialEvidence(kind: .frame, position: $0, text: "Train window \($0)") }

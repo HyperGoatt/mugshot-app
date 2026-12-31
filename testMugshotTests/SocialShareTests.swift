@@ -10,6 +10,165 @@ struct SocialShareTests {
     private let short = "https://www.tiktok.com/t/ZTY42/?share_id=private"
     private let caption = "Maple latte\n2 shots espresso\n15 ml maple syrup\nStir over ice."
 
+    @MainActor @Test func doneCanLeaveAsSoonAsTheRequestIsOnDiskAndOnlyItsOwnSheetCanUndo() async throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let item = NSExtensionItem()
+        item.attachments = [NSItemProvider(object: try #require(NSURL(string: short)))]
+        let input = await SocialShareInput.read([item])
+        let direct = try #require(input.freshPost())
+        let first = try SocialShareHandoff.begin(direct.link, host: direct.host, owner: "guest", inbox: inbox)
+        #expect(first.ownsRequest && first.ticket.media == .preview)
+        #expect(first.ticket.action == .whenReady && first.ticket.readOnDevice == true)
+        #expect(first.ticket.source == "https://www.tiktok.com/t/ZTY42")
+        // Done closes the extension without another write. Reopen from a fresh inbox.
+        let reopened = RecipeInbox(root: inbox.root)
+        #expect(try reopened.socialReport(owner: "guest").tickets == [first.ticket])
+        let duplicate = try SocialShareHandoff.begin(direct.link, host: nil, owner: "guest", inbox: inbox)
+        #expect(duplicate.ticket == first.ticket && !duplicate.ownsRequest)
+        #expect(throws: RecipeImportError.self) { try duplicate.undo(in: inbox) }
+        try first.undo(in: inbox)
+        #expect(try reopened.socialReport(owner: "guest").tickets.isEmpty)
+        #expect(throws: RecipeImportError.self) {
+            _ = try first.record(.init(findings: .init(), stage: .video), in: inbox)
+        }
+        #expect(try reopened.socialReport(owner: "guest").tickets.isEmpty)
+    }
+
+    @Test func aCaptionSurvivesImmediateDoneAndStaleUndoCannotClearNewerWork() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/421"
+        let link = try #require(SocialPostLink(source))
+        let first = try SocialShareHandoff.begin(link, host: nil, owner: "guest", inbox: inbox)
+        var findings = SocialReader.read(source: source, caption: caption)
+        findings.credit = SocialPreviewCredit(request: link, original: source, resolved: source)
+        let early = try first.record(.init(findings: findings, stage: .caption), in: inbox)
+        #expect(early.ownsRequest && early.ticket.media == .preview)
+        #expect(early.ticket.findings.recipes.first?.drink.name == "Maple latte")
+        #expect(early.ticket.findings.recipes.first?.sourceText == "")
+        #expect(throws: RecipeImportError.self) { try first.undo(in: inbox) }
+        let full = try early.record(.init(findings: findings, stage: .video), in: inbox)
+        #expect(full.ticket.media == nil && full.ticket.action == .whenReady)
+        #expect(full.ticket.completed.isEmpty && !full.ticket.isFinished)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [full.ticket])
+        try inbox.activate("user." + UUID().uuidString)
+        #expect(throws: RecipeImportError.self) { try full.undo(in: inbox) }
+        try inbox.activate("guest")
+        try full.undo(in: inbox)
+        #expect(try inbox.socialReport(owner: "guest").tickets.isEmpty)
+    }
+
+    @Test func automaticHandoffPreservesAnEarlierBookmarkAndNeverOffersToUndoIt() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink(reel))
+        var bookmark = SocialTicket(owner: "guest", source: reel, findings: .init())
+        bookmark.confirm(.linkOnly)
+        let saved = try inbox.submitSocial(bookmark)
+        let repeated = try SocialShareHandoff.begin(link, host: nil, owner: "guest", inbox: inbox)
+        #expect(!repeated.ownsRequest && repeated.ticket == saved)
+        #expect(throws: RecipeImportError.self) { try repeated.undo(in: inbox) }
+        #expect(try inbox.socialReport(owner: "guest").tickets == [saved])
+    }
+
+    @Test func aliasCannotTakeOwnershipOfAnEarlierReviewOrRevealItsPendingText() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/823"
+        var original = SocialTicket(owner: "guest", source: source,
+                                    findings: SocialReader.read(source: source, caption: caption))
+        original.confirm(.review)
+        let prior = try inbox.submitSocial(original)
+        let alias = try #require(SocialPostLink(short))
+        let created = try SocialShareHandoff.begin(alias, host: nil, owner: "guest", inbox: inbox)
+        var facts = SocialReader.read(source: created.ticket.source, caption: caption)
+        facts.credit = SocialPreviewCredit(request: alias, original: short, resolved: source)
+        let reused = try created.record(.init(findings: facts, stage: .caption), in: inbox)
+        #expect(!reused.ownsRequest && reused.ticket == prior)
+        #expect(throws: RecipeImportError.self) { try reused.undo(in: inbox) }
+        #expect(throws: RecipeImportError.self) {
+            _ = try created.record(.init(findings: facts, stage: .video), in: inbox)
+        }
+        #expect(try inbox.socialReport(owner: "guest").tickets == [prior])
+    }
+
+    @Test func senderWarningSurvivesDoneWithoutStoringTheOriginalCaption() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/741"
+        let link = try #require(SocialPostLink(source))
+        let host = SocialHostEvidence(caption: "External use only\nPRIVATE_SAMPLE_NOTE", evidence: [], incomplete: false)
+        let queued = try SocialShareHandoff.begin(link, host: host, owner: "guest", inbox: inbox)
+        #expect(queued.ticket.senderRejections.recipes)
+        let data = try JSONEncoder().encode(queued.ticket)
+        #expect(!String(decoding: data, as: UTF8.self).contains("PRIVATE_SAMPLE_NOTE"))
+        var facts = SocialReader.read(source: source, caption: caption)
+        facts.credit = SocialPreviewCredit(request: link, original: source, resolved: source)
+        let final = try queued.record(.init(findings: facts, stage: .video), in: inbox)
+        #expect(final.ticket.findings.recipes.isEmpty)
+        #expect(final.ticket.readyIDs(automatic: true).isEmpty)
+        #expect(final.ticket.media == nil && final.ticket.action == .linkOnly)
+    }
+
+    @MainActor @Test func optionalTextCannotHoldARecognizedLinkForTheFullProviderTimeout() async throws {
+        let provider = NSItemProvider(object: try #require(NSURL(string: reel)))
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { _ in nil }
+        let item = NSExtensionItem()
+        item.attachments = [provider]
+        let began = ProcessInfo.processInfo.systemUptime
+        let input = await SocialShareInput.read([item], quickReceipt: true)
+        #expect(ProcessInfo.processInfo.systemUptime - began < 1.5)
+        #expect(input.freshPost()?.link == SocialPostLink(reel))
+        #expect(input.observation.incomplete)
+    }
+
+    @Test func assistedSheetStagesOnlyForAnOptedInOwnerAndUndoRemovesStagedEvidence() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let owner = "user." + UUID().uuidString
+        let version = UUID()
+        try inbox.activate(owner)
+        let source = "https://www.tiktok.com/@fixture/video/754"
+        let link = try #require(SocialPostLink(source))
+        let local = try SocialShareHandoff.begin(link, host: nil, owner: owner, inbox: inbox)
+        #expect(local.ticket.assistVersion == nil)
+        try inbox.setAssist(.init(version: version), owner: owner)
+        #expect(inbox.evidenceDelivery(for: local.ticket) == nil)
+        try local.undo(in: inbox)
+        let fresh = try SocialShareHandoff.begin(link, host: nil, owner: owner, inbox: inbox)
+        guard SocialTicket.analysisPilot else {
+            #expect(fresh.ticket.assistVersion == nil)
+            try fresh.undo(in: inbox)
+            return
+        }
+        #expect(fresh.ticket.assistVersion == version)
+        var facts = SocialReader.read(source: source, caption: caption)
+        facts.credit = SocialPreviewCredit(request: link, original: source, resolved: source)
+        var result = SocialPostReader.Reading(findings: facts, stage: .video)
+        let pending = try fresh.record(result, in: inbox)
+        #expect(pending.ticket.media == .preview && !pending.ticket.awaitingAssist)
+        let packet = [SocialReadingInput(kind: "caption", position: 0, text: "Synthetic excerpt")]
+        let credit = try #require(facts.credit)
+        result.packetProof = try SocialAssistState.proof(packet)
+        try inbox.stageEvidence(packet, for: pending.ticket, credit: credit)
+        let queued = try pending.record(result, in: inbox)
+        #expect(queued.ticket.media == nil && queued.ticket.assistState == .ready)
+        #expect(queued.ticket.readyIDs(automatic: true).isEmpty)
+        let (staged, url) = try inbox.assistPacket(queued.ticket)
+        #expect(staged.evidence == packet && staged.job == queued.ticket.assistJob)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        try queued.undo(in: inbox)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(throws: RecipeImportError.self) { try inbox.stageEvidence(packet, for: pending.ticket, credit: credit) }
+        #expect(try inbox.socialReport(owner: owner).tickets.isEmpty)
+    }
+
     @Test func recognizedSourcesStripTrackingAndRefuseUnrelatedPages() {
         #expect(SocialPostLink(reel)?.url.absoluteString == "https://www.instagram.com/reel/Ab_7-d")
         #expect(SocialPostLink(short)?.isShort == true)

@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Saved and Map — development preview, 2026-12-30
@@ -17,6 +17,14 @@ last_verified: 2026-12-30
 | --- | --- | --- |
 | Add | Photo setup, ratings, personal notes, review and saved receipt | Owner acceptance of camera, edits and recovery on iPhone |
 | [Share a sip](REPAIR_SHARING_STATUS.md#sharing-a-saved-sip) | Native image sharing, Receipt, Prints, Edge, crop and selection, Story and Post sizes | Device and destination acceptance, including direct Stories with provider configuration |
+
+## Private imports — restricted pilot, 2026-12-31
+
+| Surface | Implementation and remaining gate |
+| --- | --- |
+| [Share and Imports](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) | Durable queue, Done, Undo, in-sheet Maps and recipe confirmation, named save notice and grouped review. Build 74 tries shorter names automatically and closes the sheet on a successful single-cafe decision. Physical acceptance from both apps remains open. |
+| Public evidence | Timed OCR, speech, published text, place clues and selected images across supported media. Source access and blinded accuracy remain unmeasured. |
+| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) | One user opted in on iPhone. The $10 monthly pilot budget is live with no count or expiry for that account. Two real checks reached the owner's library on build 71. Build 72 received an enhanced TikTok result inside the sheet and needed a manual address correction. Direct Reel delivery, broader accuracy and wider release remain open. |
 
 ## Shared posts — development preview, 2026-12-27
 

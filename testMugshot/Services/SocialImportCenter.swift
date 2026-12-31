@@ -28,6 +28,16 @@ final class SocialImportCenter: ObservableObject {
     }()
     @Published private(set) var tickets: [SocialTicket] = []
     @Published private(set) var issue: String?
+    @Published private(set) var newlyFiled: [SocialTicket.SavedItem] = []
+
+    func dismissNewSaves() { newlyFiled.removeAll() }
+
+    private func announce(_ saved: SocialTicket, since prior: [SocialTicket.SavedItem]) {
+        guard saved.owner == owner?.defaultsComponent else { return }
+        let known = Set((prior + newlyFiled).map(\.id))
+        let added = saved.savedItems.filter { !known.contains($0.id) }
+        if !added.isEmpty { newlyFiled.append(contentsOf: added) }
+    }
     @Published private(set) var owner: LocalAccountScope?
     @Published private(set) var processing: Set<UUID> = []
     @Published private(set) var activity: [UUID: SocialDeviceReader.Activity] = [:]
@@ -43,6 +53,32 @@ final class SocialImportCenter: ObservableObject {
     // A pause belongs to one exact revision in the current activation.
     // A later edit or a second share may have already finished the read.
     private var interrupted: [UUID: Int] = [:]
+    @Published private(set) var preference = SocialAssistState()
+    @Published private(set) var changingPreference = false
+    @Published private(set) var assistIssue: String?
+    private let jobs: SocialAssistClient
+    private var polling: Task<Void, Never>?
+    private var pollDelay = 2
+    private var passRenewal: Task<Void, Never>?
+
+    private func prepareSheetAccess() {
+        guard SocialTicket.analysisPilot, self === SocialImportCenter.shared else { return }
+        passRenewal?.cancel()
+        passRenewal = nil
+        guard let owner, let actor = owner.userID, let inbox, store.scope == owner,
+              let version = try? inbox.assistPreference(owner.defaultsComponent).version else {
+            SocialSheetPass.clear()
+            return
+        }
+        if let pass = SocialSheetPass.current(), pass.permits(actor, version),
+           pass.expires > Date().timeIntervalSince1970 + 43_200 { return }
+        passRenewal = Task { [weak self] in
+            guard let grant = try? await SocialAssistClient.renewSheetAccess(owner: actor, version: version),
+                  let self, !Task.isCancelled, self.owner == owner, store.scope == owner,
+                  (try? inbox.assistPreference(owner.defaultsComponent).version) == version else { return }
+            try? grant.store()
+        }
+    }
     private let analysis: SocialAnalysisClient
     private var generation = UUID()
     private var work: Task<Void, Never>?
@@ -56,7 +92,7 @@ final class SocialImportCenter: ObservableObject {
              guard let result = try await SocialPostRequest(ticket, inbox: inbox)?
                  .resolve(ticket, wait: wait, progress: progress) else { return nil }
              return (result.ticket, result.reading?.rejected ?? .init())
-         }, analysis: SocialAnalysisClient = .configured) {
+         }, analysis: SocialAnalysisClient = .configured, jobs: SocialAssistClient = .configured) {
         self.inbox = inbox
         self.store = store ?? .shared
         self.data = data
@@ -66,6 +102,7 @@ final class SocialImportCenter: ObservableObject {
         self.readPreview = readPreview
         self.readPost = readPost
         self.analysis = analysis
+        self.jobs = jobs
     }
 
     func activate(_ next: LocalAccountScope?) {
@@ -78,8 +115,13 @@ final class SocialImportCenter: ObservableObject {
         }
         interrupted.removeAll()
         if next != owner {
+            if owner?.userID != nil, SocialTicket.analysisPilot { jobs.cancelTransfer(nil) }
+            pollDelay = 2
+            preference = .init()
+            assistIssue = nil
             owner = next
             tickets = []
+            dismissNewSaves()
             issue = nil
             let prefix = "--connect-social-reader="
             if let next, let inbox,
@@ -89,10 +131,13 @@ final class SocialImportCenter: ObservableObject {
                 _ = try? inbox.acceptReader(id, owner: next.defaultsComponent)
             }
         }
+        prepareSheetAccess()
         refresh()
     }
 
     func refresh() {
+        polling?.cancel()
+        polling = nil
         work?.cancel()
         work = nil
         rescanAfterWork = false
@@ -100,10 +145,17 @@ final class SocialImportCenter: ObservableObject {
         processing = []
         activity = [:]
         guard let owner, let inbox, store.scope == owner else { return }
+        preference = (try? inbox.assistPreference(owner.defaultsComponent)) ?? .init()
         let key = generation
         work = Task { [weak self] in
             guard let self, self.generation == key else { return }
-            defer { if self.generation == key { self.work = nil } }
+            defer {
+                if self.generation == key {
+                    self.work = nil
+                    self.pollIfNeeded()
+                }
+            }
+            await self.retryRevocation(for: owner, inbox: inbox)
             repeat {
                 self.rescanAfterWork = false
                 await self.resume(owner: owner, inbox: inbox, key: key)
@@ -132,6 +184,7 @@ final class SocialImportCenter: ObservableObject {
         guard let inbox, let owner, store.scope == owner, ticket.owner == owner.defaultsComponent else {
             throw RecipeImportError.changedAccount
         }
+        guard !ticket.awaitingAssist else { throw RecipeImportError.unavailable }
         var accepted = try ticket.revision == 0 ? inbox.submitSocial(ticket) : inbox.replaceSocial(ticket)
         defer { refresh() }
         if accepted.id == ticket.id, !accepted.readyIDs(automatic: false).isEmpty {
@@ -147,6 +200,13 @@ final class SocialImportCenter: ObservableObject {
     func discard(_ ticket: SocialTicket) throws {
         guard let inbox, let owner, owner.defaultsComponent == ticket.owner else { throw RecipeImportError.changedAccount }
         try inbox.discardSocial(ticket)
+        if let version = ticket.assistVersion, let user = owner.userID, ticket.awaitingAssist, let job = ticket.assistJob {
+            jobs.cancelTransfer(job)
+            Task { [jobs] in
+                _ = try? await jobs.perform(.init(action: .cancel, owner: user, consentVersion: version,
+                                                  job: job), nil)
+            }
+        }
         refresh()
     }
 
@@ -193,7 +253,7 @@ final class SocialImportCenter: ObservableObject {
             var pending = Array(ordered.reversed())
             while var ticket = pending.popLast() {
                 guard current() else { return }
-                guard !ticket.isFinished, ticket.action != .linkOnly, interrupted[ticket.id] != ticket.revision else { continue }
+                guard !ticket.isFinished, ticket.action != .linkOnly || ticket.awaitingAssist, interrupted[ticket.id] != ticket.revision else { continue }
                 let id = ticket.id
                 processing.insert(id)
                 defer {
@@ -313,6 +373,12 @@ final class SocialImportCenter: ObservableObject {
                         ticket.media = nil
                         ticket = try inbox.replaceSocial(ticket)
                     }
+                    if ticket.awaitingAssist {
+                        ticket = try await processAssist(ticket, inbox: inbox, owner: owner, key: key)
+                        guard current() else { return }
+                        if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
+                        if ticket.awaitingAssist || ticket.action == .linkOnly { continue }
+                    }
                     if ticket.needsLookup {
                         var failed = false
                         for index in ticket.findings.cafes.indices {
@@ -337,7 +403,9 @@ final class SocialImportCenter: ObservableObject {
                     }
                     if !ticket.readyIDs(automatic: true).isEmpty {
                         let hadRecipes = !ticket.findings.recipes.isEmpty
+                        let prior = ticket.savedItems
                         ticket = try writer.apply(ticket, owner: owner, automatic: true)
+                        announce(ticket, since: prior)
                         saveRecipes = saveRecipes || hadRecipes
                     }
                     if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
@@ -379,6 +447,134 @@ final class SocialImportCenter: ObservableObject {
             guard current() else { return }
             issue = "Couldn’t open shared posts. Try again."
         }
+    }
+}
+#endif
+#if DEBUG
+extension SocialImportCenter {
+    /// A new consent version authorizes future shares only. Revocation is
+    /// committed locally before networking and repeated on the next activation.
+    func chooseEnhanced(_ enabled: Bool) async {
+        guard !changingPreference, let scope = owner, let actor = scope.userID, let inbox,
+              store.scope == scope, (try? inbox.activeOwner()) == scope.defaultsComponent else { return }
+        changingPreference = true
+        assistIssue = nil
+        defer { changingPreference = false; prepareSheetAccess() }
+        let name = scope.defaultsComponent
+        do {
+            let current = try inbox.assistPreference(name)
+            if enabled {
+                guard current.version == nil, current.revoking == nil else { return }
+                let version = UUID()
+                let response = try await jobs.perform(.init(action: .consent, owner: actor,
+                                                            consentVersion: version, enabled: true), nil)
+                guard response.state == .enabled else { throw RecipeImportError.unavailable }
+                do {
+                    guard owner == scope, store.scope == scope,
+                          try inbox.assistPreference(name) == current else { throw RecipeImportError.changedAccount }
+                    try inbox.setAssist(.init(version: version), owner: name)
+                } catch {
+                    _ = try? await jobs.perform(.init(action: .consent, owner: actor,
+                                                      consentVersion: version, enabled: false), nil)
+                    throw error
+                }
+            } else {
+                let local = SocialAssistState(revoking: current.version ?? current.revoking, choseDevice: true)
+                try inbox.setAssist(local, owner: name)
+                preference = local
+                if current.version != nil { jobs.cancelTransfer(nil) }
+            }
+            if owner == scope { refresh() }
+        } catch {
+            if owner == scope {
+                assistIssue = enabled ? "Enhanced imports aren’t available. This iPhone will keep checking posts."
+                    : "Couldn’t change your import setting. Please try again."
+            }
+        }
+    }
+
+    private func retryRevocation(for scope: LocalAccountScope, inbox: RecipeInbox) async {
+        guard let version = preference.revoking, let actor = scope.userID else { return }
+        do {
+            let reply = try await jobs.perform(.init(action: .consent, owner: actor, consentVersion: version,
+                                                     enabled: false), nil)
+            guard reply.state == .disabled, owner == scope, preference.revoking == version,
+                  try inbox.assistPreference(scope.defaultsComponent).revoking == version else {
+                throw RecipeImportError.unavailable
+            }
+            try inbox.setAssist(.init(choseDevice: true), owner: scope.defaultsComponent)
+            preference = .init(choseDevice: true)
+            assistIssue = nil
+        } catch {
+            if owner == scope && preference.revoking == version {
+                assistIssue = "Device only. We’ll finish turning off cloud processing when connected."
+            }
+        }
+    }
+
+    private func pollIfNeeded() {
+        guard tickets.contains(where: \.awaitingAssist) else { pollDelay = 2; return }
+        let pause = pollDelay
+        pollDelay = min(30, pollDelay * 2)
+        let key = generation
+        polling = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(pause)) } catch { return }
+            guard let self, self.generation == key, self.work == nil else { return }
+            self.refresh()
+        }
+    }
+
+    /// Queue only the exact packet produced by this read. The gate in
+    /// readyIDs prevents an automatic library write while a result is pending.
+    private func processAssist(_ ticket: SocialTicket, inbox: RecipeInbox, owner: LocalAccountScope,
+                               key: UUID) async throws -> SocialTicket {
+        var next = ticket
+        guard SocialTicket.analysisPilot, let actor = owner.userID, let version = ticket.assistVersion,
+              ticket.assistOwner == actor, preference.version == version,
+              let (packet, _) = try? inbox.assistPacket(ticket) else {
+            next.assistState = .unavailable
+            return try inbox.replaceSocial(next)
+        }
+        let enqueue = ticket.assistState == .ready
+        let action: SocialAssistClient.Request.Action = enqueue ? .enqueue : .status
+        let request = SocialAssistClient.Request(action: action, owner: actor,
+                                                consentVersion: version, job: packet.job)
+        do {
+            let validate: SocialAssistClient.Authorize = {
+                guard self.active(owner, key, inbox), self.preference.version == version else {
+                    throw RecipeImportError.changedAccount
+                }
+                let (current, file) = try inbox.assistPacket(ticket)
+                guard current.evidence == packet.evidence else { throw RecipeImportError.unreadable }
+                return file
+            }
+            let reply = try await jobs.perform(request, enqueue ? validate : nil)
+            _ = try validate()
+            switch reply.state {
+            case .queued, .processing:
+                if !enqueue { return ticket }
+                next.assistState = .processing
+            case .finished:
+                guard let reading = reply.result else { throw RecipeImportError.unreadable }
+                try next.applyReading(reading, evidence: packet.evidence)
+            case .limited: next.assistState = .limited
+            default: next.assistState = .unavailable
+            }
+        } catch {
+            guard active(owner, key, inbox) else { throw CancellationError() }
+            if case RecipeImportError.changedAccount = error { throw error }
+            if let url = error as? URLError,
+               [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost].contains(url.code) {
+                return ticket
+            }
+            next.assistState = .unavailable
+        }
+        guard active(owner, key, inbox) else { throw CancellationError() }
+        let accepted = try inbox.replaceSocial(next)
+        if accepted.assistState == .checked {
+            _ = try? await jobs.perform(.init(action: .ack, owner: actor, consentVersion: version, job: packet.job), nil)
+        }
+        return accepted
     }
 }
 #endif

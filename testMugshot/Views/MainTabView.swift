@@ -150,6 +150,9 @@ struct MainTabView: View {
                     Task { await authModel.restoreSession(dataManager: dataManager) }
                 }
             }
+            #if DEBUG
+            SocialSaveNotice()
+            #endif
             AutomaticSipRecoveryBanner(
                 state: automaticSipRecovery.state,
                 issues: automaticSipRecovery.issues,

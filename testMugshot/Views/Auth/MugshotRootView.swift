@@ -19,7 +19,18 @@ struct MugshotRootView: View {
     @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
 #endif
     
-    var body: some View {
+    @ViewBuilder var body: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if MugshotLaunchEnvironment.isUITesting,
+           ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-import") {
+            SocialSheetPreview(recipe: ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-recipe"))
+        } else { contentScene }
+        #else
+        contentScene
+        #endif
+    }
+
+    private var contentScene: some View {
         Group {
 #if DEBUG
             if showsStandaloneMugsyStudio {

@@ -1,10 +1,124 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-22
+last_verified: 2026-12-31
 ---
 
+## Share sheet access
+
+On 2026-12-31 the owner approved deployment of the separate
+[share-social-post function](../supabase/functions/share-social-post/index.ts)
+for development build 72. Version 1 is active in the private pilot. All eight
+hosted files matched commit `3ae7ae9`. The app reader and worker stayed at
+version 3. The deployment changed no tables, secrets, schedules or billing.
+
+The endpoint rejected missing and malformed passes with HTTP 401 and GET
+with HTTP 405. After a fresh launch on the paired iPhone, the signed-in
+app's grant request returned HTTP 200 in 405 ms. This measured authorization
+only. It created no paid job. The existing account, opt-in and $10 monthly
+ceiling were unchanged. Verify a new share separately on each platform.
+See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
+
+Only deploy the new function for the approved private pilot. Keep the
+existing reader's JWT verification enabled. The new endpoint performs its
+own authentication for two credential types. Only a valid signed-in user
+with an enabled consent version can request a pass. The handler checks
+the user with Auth and asks the existing RPC for the status of a fresh
+random job ID. Only an authorized missing ID qualifies. No job is created.
+The server derives a project- and purpose-specific signing key using HKDF
+from the existing dedicated worker secret. The 24-hour pass permits only
+queue, status, acknowledgement and cancellation for that actor and consent.
+The command still checks the live account, revoked consent, evidence
+identity, pilot eligibility and shared monthly reservation where applicable.
+It cannot change consent or call the synchronous model path.
+
+Check anonymous requests, stale and cross-owner passes, revocation, missing
+configuration, malformed evidence and replay before rollout. The client
+falls back to the original app route when sheet access is unavailable.
+To roll back, disable only the share endpoint. Keep the authenticated
+reader, worker and cleanup schedule available for outstanding jobs.
+
+## Private social import pilot
+
+On 2026-12-31 the owner authorized enhanced imports for private testing on
+development build 71. The initial deployment applied migrations
+`20261222163635` and `20261231000000`. Both functions match the sources
+at `b9186e4`. The Supabase queue, worker and expiry schedules are active.
+The server uses pilot mode and the existing OpenAI project. One signed-in
+account qualified and enabled the setting on the iPhone.
+
+The [monthly pilot migration](../supabase/migrations/20261231175100_social_read_monthly_pilot.sql)
+raised the shared social-import ceiling to $10 per UTC calendar month.
+The operator switched only the approved account to `monthly_only` with
+no count or expiration. The original opt-in, paid job and 206 microdollars
+of usage survived the change. The account can switch to device-only
+processing at any time. General release and its $25 ceiling remain off.
+
+Verified row security on all six private tables and service-only access
+to all six public RPCs. Both functions rejected unauthenticated calls.
+The scheduler picked up a synthetic job submitted through the database
+command with the active consent version. GPT-6 Luna returned the cafe,
+drink and all three quantities shown only in the test image. The ledger
+settled 206 microdollars for one call. Replaying the job returned the same
+result without a second reservation. Dispatch removed the evidence and
+acknowledgement cleared the result. This test did not use a real post or
+write a library item. The owner then confirmed a real cafe and recipe on build 71.
+Physical acceptance for the new extension, the blinded benchmark and
+wider release review remain open. See [device checks](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports).
+
+### Deployment and rollback
+
+1. Validate the original budget migration, the
+   [job migration](../supabase/migrations/20261231000000_intelligent_social_read.sql)
+   and the monthly pilot migration in order on a disposable instance.
+   Require pgmq, pg_cron, pg_net and
+   Vault. Check private schema grants, RLS, expiry, account erasure,
+   concurrent admission, service-role-only RPCs and both cron schedules.
+2. Deploy the authenticated [reader](../supabase/functions/read-social-post/index.ts)
+   and the [worker](../supabase/functions/process-social-post/index.ts)
+   together only for an approved environment. Set the Vault entry
+   `mugshot_social_read_worker_url` to that project's HTTPS function URL
+   ending in `/functions/v1/process-social-post`. Set
+   `mugshot_social_read_worker_secret` and server-only
+   `SOCIAL_READ_WORKER_SECRET` to the same dedicated 32–512 byte ASCII
+   secret. The worker validates this bearer itself. Never reuse the service
+   key. Keep `OPENAI_API_KEY` on the server. Verify unauthenticated,
+   wrong-owner and anonymous requests fail before processing.
+3. Keep `SOCIAL_READ_ENABLED` off by default. The policy in
+   `private.social_read_policy` starts in pilot mode with no accounts.
+   Existing grants keep their count and expiry on upgrade. For an approved
+   ongoing pilot, set `monthly_only` to true and both `allowance` and
+   `expires_at` to NULL on that account's `private.social_read_budget`
+   row. Preserve prior job IDs. New monthly checks use the indexed charge
+   records for replay protection. Release mode requires a separate decision.
+   Both movie and shared-link calls reserve 10,000 microdollars against
+   one UTC month under a row lock. The pilot cap is $10 and the release
+   cap is $25. Valid usage releases the difference once. Uncertain
+   outcomes retain the full reservation. Verify the configured Luna
+   model, prices and token bounds before enabling or changing inference.
+   Keep the ledger intact on rollback.
+4. The reader queues only random handles in `mugshot_social`. A fast
+   worker can start on enqueue. A minute schedule recovers unclaimed
+   work. A pre-dispatch lease can expire. A dispatched call cannot
+   be replayed. Verify actual delivery, lease recovery, cancellation
+   during inference and the independent minute purge of expired data.
+   Dispatch erases queued evidence. Acknowledgement, cancellation or
+   expiry clears results. The job lifetime is at most 24 hours.
+5. To end an individual grant, revoke that account's pilot access.
+   To stop all admission set policy mode to `off` and disable the function
+   switch. Keep authenticated cleanup paths and the sweep running.
+   Confirm that no unattended inference remains and that native reading
+   still works. No function retrieves arbitrary media URLs.
+
+For local verification use `node qa/pglite/check-social-jobs.mjs`,
+the isolated PostgreSQL concurrency check in `qa/pglite` and the
+Deno tests under `supabase/functions/read-social-post`. The local queue,
+scheduler and provider stand-ins do not establish hosted delivery.
+
 ## Private social analysis pilot — candidate, 2026-12-22
+
+> Historical plan. The [December 31 deployment](#private-social-import-pilot)
+> supersedes the activation and budget status below.
 
 [Migration 20261222163635](../supabase/migrations/20261222163635_private_social_read_budget.sql)
 and [read-social-post](../supabase/functions/read-social-post/index.ts)

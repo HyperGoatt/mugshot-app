@@ -49,6 +49,14 @@ struct RecipePortion: Identifiable, Codable, Equatable, Sendable {
         }
         guard let amount, amount.isFinite, amount > 0 else { return fallback }
         let units = rest.recipeGroups(#"^(fl\.?\s*oz|tbsp|tsp|teaspoons?|tablespoons?|cups?|ml|millilit(?:er|re)s?|lit(?:er|re)s?|l|oz|ounces?|g|grams?|kg|mg|shots?|pumps?|scoops?|pinches|pinch|drops?|dashes|dash|slices?|sprigs?|sticks?|parts?|cubes?|bags?|pods?)\.?\s+(?:of\s+)?(.+)$"#)
+        // A separated culinary C is a cup. Keep temperatures (including
+        // "180 C") and words beginning with C out of this shorthand.
+        if amount <= 32, rest.hasPrefix("C "), rest.count > 2 {
+            let ingredient = String(rest.dropFirst(2)).recipeTrim
+            if !ingredient.isEmpty && !ingredient.recipeContains(#"^(?:oven|degrees?|celsius|temperature)\b"#) {
+                return Self(name: ingredient, amount: amount, unit: amount > 1 ? "cups" : "cup")
+            }
+        }
         var unit = ""
         if units.count == 2 { unit = units[0]; rest = units[1].recipeTrim }
         else if !text.recipeContains(#"\s"#) { return fallback }

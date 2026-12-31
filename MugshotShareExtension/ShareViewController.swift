@@ -46,7 +46,9 @@ final class ShareImportViewModel: ObservableObject {
     @Published var check: (SocialShareInput, SocialShareCheck.Session)?
     @Published var social: SocialTicket?
     private(set) var postRequest: SocialPostRequest?
-    private(set) var pendingCorrection: SocialTicket?
+    private(set) var queued: SocialShareHandoff?
+    private var queuedInput: SocialShareInput?
+    @Published private(set) var pendingCorrection: SocialTicket?
     private(set) var socialCover: Data?
     @Published var unavailable: String?
     private var movie: NSItemProvider?
@@ -253,7 +255,7 @@ final class ShareImportViewModel: ObservableObject {
         let inbox = RecipeInbox.shared
         let ownerAtStart = session == nil ? (try? inbox?.activeOwner()) : nil
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
-        let input = await SocialShareInput.read(items)
+        let input = await SocialShareInput.read(items, quickReceipt: session == nil && SocialDeviceReader.enabled)
         guard !Task.isCancelled else { return }
         if let session {
             check = (input, session)
@@ -353,6 +355,12 @@ final class ShareImportViewModel: ObservableObject {
             }
             // A bookmark may be upgraded by a richer share. Existing edits
             // and receipts take priority over re-reading the same media.
+            if let previous, previous.awaitingAssist {
+                // A link-only device result may still have a pending job.
+                // Reopening it must never enqueue a second analysis.
+                social = previous
+                return
+            }
             if let previous, previous.action != .linkOnly {
                 if SocialDeviceReader.enabled, let offered = input.freshPost(),
                    let retry = previous.cafeRetry, retry.source == offered.link.url.absoluteString,
@@ -361,6 +369,10 @@ final class ShareImportViewModel: ObservableObject {
                     social = request.applyingSenderChecks(to: retry)
                     return
                 }
+                // A repeat already has a durable receipt. Show it immediately,
+                // even when its optional correction needs thumbnail OCR.
+                recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
+                social = previous
                 if SocialDeviceReader.enabled, previous.media == .preview {
                     do {
                         let correction = try await input.repeatCorrection(for: previous, owner: owner, inbox: inbox)
@@ -374,10 +386,25 @@ final class ShareImportViewModel: ObservableObject {
                         return
                     }
                 }
-                recipe = previous.findings.recipes.first ?? RecipeImport(source: source)
-                social = previous
                 return
             }
+        }
+        if previous == nil, SocialDeviceReader.enabled,
+           let direct = input.freshPost(evidence: [input.titleEvidence].compactMap({ $0 })) {
+            do {
+                let handoff = try SocialShareHandoff.begin(direct.link, host: direct.host, owner: owner, inbox: inbox)
+                // A racing receipt already belongs to the app. Leave its
+                // edits intact and never let this sheet undo it.
+                if handoff.ownsRequest {
+                    queuedInput = input
+                    queued = handoff
+                }
+                social = handoff.ticket
+            } catch {
+                guard !Task.isCancelled else { return }
+                unavailable = "Couldn’t add this post to Imports. Open Mugshot and try sharing again."
+            }
+            return
         }
         var supplementary: [SocialEvidence] = []
         var incomplete = input.observation.incomplete
@@ -452,6 +479,30 @@ final class ShareImportViewModel: ObservableObject {
         social = offered
     }
 
+    /// A thumbnail can take seconds to arrive. Fetch it only after Done
+    /// and Undo are available. Limit evidence to this URL provider.
+    func queuedRequest() async throws -> SocialPostRequest {
+        guard let queued, let input = queuedInput, let inbox = RecipeInbox.shared,
+              try inbox.activeOwner() == queued.ticket.owner else { throw RecipeImportError.changedAccount }
+        var evidence = [input.titleEvidence].compactMap { $0 }
+        var incomplete = input.observation.incomplete
+        if let provider = input.images.first {
+            let deadline = ProcessInfo.processInfo.systemUptime + 2.5
+            if let bytes = await SocialShareInput.image(provider, until: deadline),
+               let text = try? await RecipeSourceLoader.text(in: bytes), !text.recipeTrim.isEmpty,
+               text.utf8.count <= 3200 {
+                evidence.append(.init(kind: .slide, position: 1, text: text))
+            } else { incomplete = true }
+        }
+        try Task.checkCancellation()
+        guard let direct = input.freshPost(evidence: evidence, incomplete: incomplete),
+              direct.link.url.absoluteString == queued.ticket.source else { throw RecipeImportError.unreadable }
+        let fresh = SocialTicket(owner: queued.ticket.owner, source: queued.ticket.source, findings: .init())
+        guard let request = SocialPostRequest(fresh, inbox: inbox, directShare: true, host: direct.host),
+              request.onDevice else { throw RecipeImportError.changedAccount }
+        return request
+    }
+
     // Keep only a small re-encoded thumbnail in the lifetime of this sheet.
     private func setSocialCover(_ data: Data) {
         guard let image = try? RecipeSourceLoader.thumbnail(data, size: 256) else { return }
@@ -460,6 +511,7 @@ final class ShareImportViewModel: ObservableObject {
 
     func saveSocial(_ ticket: SocialTicket) async throws -> SocialTicket {
         guard let inbox = RecipeInbox.shared, ticket.owner == importOwner else { throw RecipeImportError.changedAccount }
+        guard !ticket.awaitingAssist else { throw RecipeImportError.unavailable }
         if ticket.revision > 0 { return try inbox.replaceSocial(ticket) }
         if ticket.media == .movie {
             guard let movie else { throw RecipeImportError.unreadable }
@@ -537,6 +589,8 @@ private struct ShareImportView: View {
                 Text(message).multilineTextAlignment(.center)
                 Button("Done", action: onFinished).buttonStyle(RecipeActionStyle())
             }.padding(20).background(Color.creamWhite)
+        } else if let queued = model.queued, let inbox = RecipeInbox.shared {
+            SocialQueuedShareView(handoff: queued, inbox: inbox, request: model.queuedRequest, close: onFinished)
         } else if let ticket = model.social {
             SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, request: model.postRequest,
                              pendingCorrection: model.pendingCorrection, save: model.saveSocial, close: onFinished,

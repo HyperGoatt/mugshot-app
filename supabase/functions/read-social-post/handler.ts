@@ -4,12 +4,15 @@ export type Services = {
   enabled: boolean;
   authenticate: (authorization: string) => Promise<string | null>;
   reserve: (actor: string, job: string | null) => Promise<boolean>;
+  command?: (actor: string, intent: ImportCommand) => Promise<unknown>;
+  settle?: (actor: string, job: string, micros: number) => Promise<void>;
   run: (request: ReturnType<typeof modelRequest>) => Promise<unknown>;
 };
 type RecordValue = Record<string, unknown>;
 const encoder = new TextEncoder();
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const noLink = (s: string) =>
+  !/\b(?:tiktok|instagram)\.com\b/i.test(s) &&
   !/(?:\w+:\/\/|www\.|\S*@\S+|[\u0000-\u0008\u000B-\u001F\u007F])/i.test(s);
 function record(value: unknown): value is RecordValue {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -104,7 +107,10 @@ function sanitizedJPEG(data: unknown): string | undefined {
   return;
 }
 
-export function validEvidence(input: unknown): input is Evidence[] {
+export function validEvidence(
+  input: unknown,
+  publicPost = false,
+): input is Evidence[] {
   if (!Array.isArray(input) || !input.length || input.length > 24) return false;
   let total = 0, images = 0;
   for (const item of input) {
@@ -118,9 +124,12 @@ export function validEvidence(input: unknown): input is Evidence[] {
           : ["kind", "position", "text"],
       ) ||
       (item.kind !== "speech" && item.kind !== "frame" &&
-        item.kind !== "slide" && item.kind !== "caption") ||
+        item.kind !== "slide" && item.kind !== "caption" &&
+        !(publicPost &&
+          (item.kind === "location" || item.kind === "subtitle" ||
+            item.kind === "description"))) ||
       typeof item.position !== "number" || !Number.isInteger(item.position) ||
-      item.position < 0 || item.position > 90 ||
+      item.position < 0 || item.position > (publicPost ? 600 : 90) ||
       typeof item.text !== "string" || !noLink(item.text) ||
       (!hasImage && !item.text.trim())
     ) return false;
@@ -128,7 +137,10 @@ export function validEvidence(input: unknown): input is Evidence[] {
     total += size;
     if (size > 1024 || total > 8192) return false;
     if (hasImage) {
-      if (++images > 4 || item.kind !== "frame") return false;
+      if (
+        ++images > 4 ||
+        (item.kind !== "frame" && !(publicPost && item.kind === "slide"))
+      ) return false;
       const filtered = sanitizedJPEG(item.jpeg);
       if (!filtered) return false;
       item.jpeg = filtered;
@@ -156,7 +168,7 @@ function part(value: RecordValue, refs: number[]) {
       typeof i.ref === "number" && refs.includes(i.ref)
     );
 }
-function result(data: unknown, count: number): unknown {
+export function result(data: unknown, count: number): unknown {
   if (
     !record(data) || data.status !== "completed" ||
     data.model !== "gpt-6-luna" || !Array.isArray(data.output)
@@ -215,12 +227,67 @@ function result(data: unknown, count: number): unknown {
   return value;
 }
 
+type Base = { version: 2; owner: string; consentVersion: string };
+export type ImportCommand =
+  & Base
+  & (
+    | { action: "consent"; enabled: boolean }
+    | { action: "enqueue"; job: string; evidence: Evidence[] }
+    | { action: "status" | "cancel" | "ack"; job: string }
+  );
+export function validCommand(body: RecordValue): body is ImportCommand {
+  const fields = ["version", "owner", "consentVersion", "action"];
+  if (
+    body.version !== 2 || typeof body.consentVersion !== "string" ||
+    !uuid.test(body.consentVersion)
+  ) return false;
+  if (body.action === "consent") {
+    return exact(body, [...fields, "enabled"]) &&
+      typeof body.enabled === "boolean";
+  }
+  if (typeof body.job !== "string" || !uuid.test(body.job)) return false;
+  if (body.action === "enqueue") {
+    return exact(body, [...fields, "job", "evidence"]) &&
+      validEvidence(body.evidence, true);
+  }
+  return typeof body.action === "string" &&
+    ["cancel", "status", "ack"].includes(body.action) &&
+    exact(body, [...fields, "job"]);
+}
+
+// Standard GPT-6 Luna pricing in billionths of a dollar per token.
+// Unknown usage always leaves the full reservation in the monthly ledger.
+export function chargedMicros(data: unknown): number | null {
+  if (
+    !record(data) || data.model !== "gpt-6-luna" ||
+    data.service_tier !== "default" || !record(data.usage)
+  ) return null;
+  const {
+    input_tokens: input,
+    output_tokens: output,
+    input_tokens_details: details,
+  } = data.usage;
+  if (!record(details)) return null;
+  const { cached_tokens: cached, cache_write_tokens: written } = details;
+  function valid(n: unknown): n is number {
+    return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  }
+  if (
+    !valid(input) || !valid(output) || !valid(cached) || !valid(written) ||
+    input === 0 || cached + written > input || input > 65536 || output > 1800
+  ) return null;
+  return Math.ceil(
+    ((input - cached - written) * 100 + cached * 10 + written * 125 +
+      output * 500) / 1000,
+  );
+}
+
 export async function handle(
   request: Request,
   services: Services,
 ): Promise<Response> {
   if (request.method !== "POST") return reply(405);
-  if (!services.enabled) return reply(503);
+  if (!services.enabled && !services.command) return reply(503);
   const token = request.headers.get("authorization") ?? "";
   if (!/^Bearer [^\s,]+$/i.test(token)) return reply(401);
   if (
@@ -240,6 +307,39 @@ export async function handle(
       !record(body) || typeof body.owner !== "string" ||
       body.owner.toLowerCase() !== actor.toLowerCase()
     ) return reply(403);
+    if (body.version === 2) {
+      if (!validCommand(body)) return reply(400);
+      // An off switch must still let the owner retract staged content.
+      const cleanup = body.action === "ack" || body.action === "cancel" ||
+        (body.action === "consent" && !body.enabled);
+      if (!services.command || (!services.enabled && !cleanup)) {
+        return reply(503);
+      }
+      if (request.signal.aborted) return reply(408);
+      const report = await services.command(actor, body);
+      if (!record(report)) return reply(502);
+      if (report.state === "forbidden") return reply(403);
+      if (report.state === "missing") return reply(404);
+      if (report.state === "conflict") return reply(409);
+      if (report.state === "finished" && record(report.result)) {
+        return reply(200, { state: "finished", result: report.result });
+      }
+      if (
+        typeof report.state !== "string" ||
+        ![
+          "enabled",
+          "disabled",
+          "queued",
+          "processing",
+          "failed",
+          "cancelled",
+          "limited",
+          "expired",
+        ].includes(report.state)
+      ) return reply(502);
+      return reply(200, { state: report.state });
+    }
+    if (!services.enabled) return reply(503);
     if (body.check === true && exact(body, ["owner", "check"])) {
       return reply(200, { allowed: await services.reserve(actor, null) });
     }
@@ -253,10 +353,12 @@ export async function handle(
       return reply(403);
     }
     if (request.signal.aborted) return reply(408);
-    const output = result(
-      await services.run(modelRequest(body.evidence)),
-      body.evidence.length,
-    );
+    const raw = await services.run(modelRequest(body.evidence));
+    const cost = chargedMicros(raw);
+    if (cost !== null) {
+      await services.settle?.(actor, body.job, cost).catch(() => {});
+    }
+    const output = result(raw, body.evidence.length);
     return output ? reply(200, output) : reply(502);
   } catch {
     return reply(502);

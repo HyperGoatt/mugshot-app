@@ -16,6 +16,475 @@ extension Binding {
     }
 }
 
+/// The same protected receipt moves from a progressive preview to an explicit
+/// decision. A swipe or Done leaves the last durable revision for the app.
+struct SocialQueuedShareView: View {
+    @State private var handoff: SocialShareHandoff
+    let inbox: RecipeInbox
+    let request: @MainActor () async throws -> SocialPostRequest
+    let close: () -> Void
+    let assist: SocialSheetAssist
+    let search: @MainActor @Sendable (String) async throws -> [SocialMapPlace]
+    @State private var activity: SocialDeviceReader.Activity = .opening
+    @State private var feedback = SocialShareFeedback()
+    @State private var working = true
+    @State private var enhancing = false
+    @State private var left = false
+    @State private var problem: String?
+    @State private var draft: SocialTicket?
+    @State private var confirmed = false
+    @State private var editing = false
+    @State private var adjusting = Set<UUID>()
+    @Environment(\.socialHostActive) private var hostActive
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(handoff: SocialShareHandoff, inbox: RecipeInbox,
+         request: @escaping @MainActor () async throws -> SocialPostRequest,
+         assist: SocialSheetAssist? = nil,
+         search: @escaping @MainActor @Sendable (String) async throws -> [SocialMapPlace] = { try await SocialMapLookup.search($0) },
+         close: @escaping () -> Void) {
+        _handoff = State(initialValue: handoff)
+        self.inbox = inbox
+        self.request = request
+        self.assist = assist ?? .live
+        self.search = search
+        self.close = close
+    }
+
+    private var active: Bool { !left && SocialShareFeedback.isActive(host: hostActive, scene: scene) }
+    private var ticket: SocialTicket { handoff.ticket }
+    private var empty: Bool { ticket.findings.isEmpty }
+    private var reviewing: Bool { draft != nil && !confirmed }
+    private var owns: Bool { !left && handoff.ownsRequest && (try? inbox.activeOwner()) == ticket.owner }
+    private var title: String {
+        if confirmed { return "Ready for Mugshot" }
+        if ticket.isFinished { return "Already saved" }
+        if !handoff.ownsRequest { return "Already in Saved" }
+        if !empty {
+            if let cafe = singleCafe {
+                return cafe.addressForConfirmation?.name ?? cafe.name
+            }
+            return (draft ?? ticket).reviewHeading
+        }
+        if working { return "Mugsy’s on it" }
+        return ticket.media == .preview || ticket.awaitingAssist ? "Open Mugshot to finish" : "Link saved"
+    }
+
+    private var singleCafe: SocialCafe? {
+        let findings = (draft ?? ticket).findings
+        return findings.recipes.isEmpty && findings.cafes.count == 1 ? findings.cafes.first : nil
+    }
+
+    private var status: String {
+        if confirmed { return "Your picks will be added privately the next time you open Mugshot." }
+        if ticket.isFinished { return "You can find this in Saved." }
+        if !handoff.ownsRequest { return "Open Imports in Mugshot to see the latest details." }
+        if working { return "You can tap Done anytime. Mugshot will pick up where you left off." }
+        if reviewing { return "" }
+        if ticket.media == .preview || ticket.awaitingAssist {
+            return "Your link is safe. Open Mugshot to finish checking this post."
+        }
+        if empty {
+            return ticket.findings.incomplete
+                ? "We could only read part of the post. You can try again from Imports."
+                : "We didn’t find a cafe or recipe. You can revisit the original in Saved."
+        }
+        return "Check the details in Saved."
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    intro
+                    if confirmed {
+                        receipt
+                    } else if let draft = Binding($draft) {
+                        controls(draft)
+                    } else if !empty && handoff.ownsRequest {
+                        discoveries
+                    }
+                    if let evidence = ticket.importEvidence, handoff.ownsRequest, !confirmed, !working {
+                        DisclosureGroup("How Mugshot found this") {
+                            Text(evidence.summary).font(.callout).foregroundStyle(Color.roastBrown)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .accessibilityIdentifier("social.evidence")
+                    }
+                }
+                .padding(18).frame(maxWidth: 600).frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(empty || confirmed ? .center : .top, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Color.creamWhite)
+            .safeAreaInset(edge: .bottom) { actions }
+            .navigationTitle("Mugshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.creamWhite, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                if reviewing {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: done) { Image(systemName: "xmark") }
+                            .accessibilityLabel("Close and keep in Imports")
+                            .accessibilityIdentifier("social.done")
+                    }
+                }
+            }
+            .preferredColorScheme(.light)
+            .task { await read() }
+            .task(id: confirmed) {
+                guard confirmed, !voiceOver else { return }
+                do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
+                done()
+            }
+            .onChange(of: active) { _, isActive in
+                if isActive, (try? inbox.activeOwner()) != ticket.owner { done() }
+            }
+        }
+        .tint(Color.mugshotSageText)
+        .foregroundStyle(Color.espressoBrown)
+    }
+
+    private var intro: some View {
+        let side: CGFloat = empty || confirmed ? 156 : 78
+        let moment: SocialMugsy.Moment = confirmed ? .saved : working ? .reading(activity)
+            : empty ? .waiting : ticket.findings.recipes.isEmpty ? .cafe : .recipe
+        return VStack(spacing: 7) {
+            SocialMugsy(moment: moment).frame(width: side, height: side)
+            Text(([ticket.platform] + [ticket.creator].compactMap { $0 }).joined(separator: " · "))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+            Text(title).font(.system(.title, design: .serif, weight: .bold))
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("social.title")
+            if !status.isEmpty {
+                Text(status).foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 370)
+            }
+            if working {
+                HStack(spacing: 9) {
+                    if let fraction = activity.fraction, !enhancing {
+                        ProgressView(value: fraction).progressViewStyle(.linear).frame(width: 62)
+                    } else { ProgressView().controlSize(.small) }
+                    Text(enhancing ? "Checking the details" : activity.title(for: ticket.platform)).font(.callout.weight(.medium))
+                }
+                .foregroundStyle(Color.mugshotSageText).padding(.vertical, 8)
+                .accessibilityElement(children: .combine).accessibilityIdentifier("social.readingPost")
+            }
+        }
+        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+    }
+
+    private var receipt: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(ticket.findings.cafes.filter { ticket.confirmed.contains($0.id) }) { cafe in
+                Label(cafe.chosen?.name ?? cafe.name, systemImage: "bookmark.fill")
+            }
+            ForEach(ticket.findings.recipes.filter { ticket.confirmed.contains($0.id) }) { recipe in
+                Label(recipe.drink.name, systemImage: "book.closed.fill")
+            }
+            if ticket.confirmed.count < ticket.pendingIDs.count {
+                Text("The rest will stay in Saved for review.").font(.callout)
+            }
+        }
+        .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityIdentifier("social.receipt")
+    }
+
+    @ViewBuilder
+    private func controls(_ form: Binding<SocialTicket>) -> some View {
+        let item = form.wrappedValue
+        let singleRecipe = item.findings.recipes.count == 1 && item.findings.cafes.isEmpty
+        ForEach(item.findings.cafes) { cafe in
+            if let place = cafe.addressForConfirmation, singleCafe != nil, !adjusting.contains(cafe.id) {
+                address(cafe, place)
+            } else if singleCafe != nil, !cafe.hasAddressToReview {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Address unconfirmed", systemImage: "mappin.slash")
+                        .font(.headline)
+                    let locality = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+                    if !locality.isEmpty { Text(locality).font(.subheadline) }
+                    Text("Mugsy couldn’t verify the address. Keep this post privately in Imports for later.")
+                        .font(.callout).foregroundStyle(Color.roastBrown)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityIdentifier("social.unconfirmedAddress")
+            } else {
+                SocialCafeCard(cafe: form.findings.cafes.socialItem(cafe), excluded: form.excluded,
+                               sign: nil, single: singleCafe != nil, searching: false,
+                               canLookup: { owns && !confirmed }, reveal: {})
+            }
+        }
+        ForEach(item.findings.recipes) { recipe in
+            let review = item.requiresRecipeReview(recipe)
+            if singleRecipe, review {
+                Label(recipe.warnings.first ?? "Check the quantities and steps before saving.", systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(Color.roastBrown).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            SocialRecipeCard(recipe: form.findings.recipes.socialItem(recipe), excluded: form.excluded,
+                             reviewed: form.reviewed, openedEditor: $editing,
+                             requiresReview: review, confirmInFooter: singleRecipe, choosing: false,
+                             showName: !singleRecipe, showFullRecipe: singleRecipe)
+        }
+    }
+
+    private func address(_ cafe: SocialCafe, _ place: SocialMapPlace) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Apple Maps", systemImage: "mappin.and.ellipse")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.mugshotSageText)
+            Text(place.address).font(.headline).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("social.sheetAddress")
+            if !cafe.area.isEmpty {
+                Text(cafe.area).font(.subheadline).foregroundStyle(Color.roastBrown)
+            }
+            if !cafe.tip.isEmpty {
+                Divider()
+                Text(cafe.tip).font(.body).foregroundStyle(Color.roastBrown)
+            }
+            Button {
+                adjusting.insert(cafe.id)
+            } label: {
+                Label("Change location", systemImage: "magnifyingglass").font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
+            }.accessibilityIdentifier("social.changeAddress")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 8)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.mugshotLine))
+    }
+
+    private var discoveries: some View {
+        VStack(spacing: 10) {
+            ForEach(ticket.findings.recipes) { recipe in
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ingredients(recipe.drink)
+                        ForEach(recipe.selected) { component in
+                            Divider()
+                            Label(component.name, systemImage: "drop").font(.headline)
+                            ingredients(component)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(recipe.drink.name).font(.headline)
+                            Text("\(recipe.drink.items.count) ingredients · \(recipe.drink.steps.count) steps")
+                                .font(.subheadline).foregroundStyle(Color.roastBrown)
+                            if !recipe.selected.isEmpty {
+                                Text(recipe.selected.map(\.name).joined(separator: " · "))
+                                    .font(.subheadline).foregroundStyle(Color.mugshotSageText)
+                            }
+                        }
+                    } icon: { Image(systemName: recipe.asComponent ? "drop" : "book.closed") }
+                    .frame(minHeight: 44)
+                }
+                .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityIdentifier("social.queuedRecipe")
+            }
+            ForEach(ticket.findings.cafes) { cafe in
+                Label {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(cafe.displayName).font(.headline)
+                        if let address = cafe.chosen?.address {
+                            Text(address).font(.subheadline).foregroundStyle(Color.roastBrown)
+                        } else {
+                            let location = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+                            Text(location.isEmpty ? "Check the location" : location + " · Check location")
+                                .font(.subheadline).foregroundStyle(Color.mugshotSageText)
+                        }
+                        if !cafe.tip.isEmpty { Text(cafe.tip).font(.callout) }
+                        if cafe.tag != nil {
+                            Text("Tagged on " + ticket.platform).font(.caption.weight(.medium))
+                                .foregroundStyle(Color.mugshotSageText)
+                        }
+                    }
+                } icon: { Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.mugshotSageText) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityElement(children: .combine).accessibilityIdentifier("social.queuedCafe")
+            }
+        }
+    }
+
+    private func ingredients(_ part: RecipePart) -> some View {
+        Group {
+            ForEach(part.items) { ingredient in
+                let measure = SocialRecipeDrafts.isMissingNumber(ingredient) ? "Check amount" : ingredient.quantity
+                Text([measure, ingredient.name].filter { !$0.isEmpty }.joined(separator: " "))
+            }
+            if let tools = part.tools, !tools.isEmpty { Text("Use " + tools.joined(separator: ", ")) }
+            ForEach(Array(part.steps.enumerated()), id: \.offset) { step, value in
+                Text("\(step + 1). \(value)").foregroundStyle(Color.roastBrown)
+            }
+        }
+        .font(.callout)
+    }
+
+    private var selection: SocialTicket? {
+        guard let draft else { return nil }
+        return draft.sheetSelection(offering: singleCafe.map { !adjusting.contains($0.id) } == true)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 4) {
+            if let problem { Text(problem).font(.callout).accessibilityIdentifier("social.issue") }
+            if let selection {
+                Label(selection.sheetDestination, systemImage: "lock").font(.caption.weight(.medium))
+                    .padding(.bottom, 4)
+                Button(selection.sheetSaveLabel) { save(selection) }
+                    .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.saveFinds")
+            } else if reviewing {
+                if singleCafe?.hasAddressToReview != false {
+                    Text(singleCafe == nil ? "Select the items you’d like to save." : "Choose an address to add this cafe.")
+                        .font(.callout).foregroundStyle(Color.roastBrown)
+                }
+                Button("Keep for review") {
+                    guard var next = draft else { return }
+                    next.confirm(.review)
+                    save(next)
+                }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.keepReview")
+            } else {
+                if !confirmed {
+                    Label(ticket.assistVersion == nil ? "Private · On this iPhone" : "Private · Enhanced imports",
+                          systemImage: "lock").font(.caption.weight(.medium))
+                }
+                Button("Done", action: done).buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.done")
+            }
+            if handoff.ownsRequest && !confirmed {
+                Button("Undo import", action: undo)
+                    .frame(minHeight: 44).accessibilityIdentifier("social.undo")
+            }
+        }
+        .multilineTextAlignment(.center).disabled(left)
+        .padding(.horizontal, 18).padding(.vertical, 8).background(Color.creamWhite)
+    }
+
+    private func done() {
+        guard !left else { return }
+        left = true
+        close()
+    }
+
+    private func save(_ choice: SocialTicket) {
+        guard !confirmed, !left else { return }
+        guard owns else { done(); return }
+        do {
+            let saved = try handoff.commit(choice, in: inbox)
+            handoff = saved
+            problem = nil
+            SocialShareFeedback.accepted(choice.action ?? .review, current: true)?.play(isEnabled: active)
+            // The protected write above is the commit point. A single cafe
+            // goes straight back to the host. The app names it after filing.
+            if choice.action == .review || (singleCafe != nil && choice.action == .selection) {
+                done()
+                return
+            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { confirmed = true }
+        } catch {
+            guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
+            problem = "Couldn’t save this version. Your import is still in Saved."
+            MugshotHaptic.warning.play(isEnabled: active)
+        }
+    }
+
+    private func undo() {
+        guard !left, handoff.ownsRequest, !confirmed else { return }
+        do {
+            let cancel = enhancing || ticket.assistState == .processing
+            let packet = cancel ? (try? inbox.assistPacket(ticket))?.0 : nil
+            try handoff.undo(in: inbox)
+            MugshotHaptic.selection.play(isEnabled: active)
+            if let packet {
+                Task { _ = try? await assist.send(.cancel, packet) }
+            }
+            done()
+        } catch {
+            guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
+            problem = "The import changed. Open Saved to check the latest version."
+            MugshotHaptic.warning.play(isEnabled: active)
+        }
+    }
+
+    private func receive(_ accepted: SocialShareHandoff) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { handoff = accepted }
+        feedback.discovery(hasResult: !empty && handoff.ownsRequest)?.play(isEnabled: active)
+    }
+
+    private func read() async {
+        guard working, !left, handoff.ownsRequest else { return }
+        feedback.begin()?.play(isEnabled: active)
+        do {
+            if ticket.media == .preview {
+                let source = try await request()
+                for finalOnly in [false, true] {
+                    guard !left, !Task.isCancelled else { return }
+                    let result = try await source.readForSheet(ticket, finalOnly: finalOnly) { value in
+                        if working && !left && !Task.isCancelled { activity = value }
+                    }
+                    guard !left, !Task.isCancelled else { return }
+                    receive(try handoff.record(result, in: inbox))
+                    if result.stage != .caption || !handoff.ownsRequest { break }
+                }
+            }
+            if owns, ticket.awaitingAssist {
+                enhancing = true
+                let limit = ContinuousClock.now.advanced(by: .seconds(10))
+                while ticket.awaitingAssist, owns, ContinuousClock.now < limit {
+                    try Task.checkCancellation()
+                    let next = try await assist.advance(handoff, in: inbox)
+                    guard !left, !Task.isCancelled else { return }
+                    receive(next)
+                    if ticket.awaitingAssist { try await Task.sleep(for: .milliseconds(850)) }
+                }
+            }
+        } catch {
+            // Leave the last committed revision for the foreground reader.
+        }
+        enhancing = false
+        guard !left, !Task.isCancelled else { return }
+        guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
+        if owns, ticket.media == nil, !empty {
+            await locate()
+            guard !left, !Task.isCancelled, owns else { return }
+            if ticket.findings.awaitingMedia != true { draft = ticket }
+        }
+        working = false
+    }
+
+    private func locate() async {
+        let clues = ticket.findings.cafes.filter(\.awaitsLookup)
+        guard !clues.isEmpty else { return }
+        activity = .location
+        var next = ticket
+        var failed = false
+        let start = ticket
+        func current() -> Bool { owns && !Task.isCancelled && ticket == start && working }
+        await SocialMapLookup.lookup(clues, search: { query in
+            try await SocialMapLookup.searchIfCurrent(query, current: current, search: search)
+        }) { clue, hits in
+            guard current(), let index = next.findings.cafes.firstIndex(of: clue) else { return false }
+            if let hits { next.findings.cafes[index].resolve(hits) } else { failed = true }
+            return true
+        }
+        guard current() else { return }
+        next.needsLookup = failed
+        do {
+            let saved = try inbox.replaceSocial(next)
+            receive(SocialShareHandoff(saved, originated: start.id))
+        } catch {
+            problem = "This import changed. Open Saved to check the latest version."
+        }
+    }
+}
+
 /// Used in the extension and when reopening the same private request in Saved.
 struct SocialReviewView: View {
     /// Resolve only against the same visible, uncommitted draft.
@@ -113,6 +582,7 @@ struct SocialReviewView: View {
     private var title: String {
         if let receipt { return receipt.rawValue }
         if ticket.isFinished { return "Already saved" }
+        if ticket.awaitingAssist { return "Already in Imports" }
         if reading { return activity.title(for: ticket.platform) }
         if pendingCorrection != nil { return "Update this check?" }
         if ticket.waitingForConnection { return "Waiting for connection" }
@@ -163,6 +633,11 @@ struct SocialReviewView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("social.readingPost")
+                    } else if ticket.awaitingAssist {
+                        Text(ticket.assistState == .ready
+                             ? "Open Mugshot to finish checking this post. Your link is saved privately."
+                             : "Mugshot is checking the details. You can come back to Imports later.")
+                            .accessibilityIdentifier("social.alreadyQueued")
                     } else if let pendingCorrection {
                         Text(correctionMessage(pendingCorrection))
                     } else if ticket.waitingForConnection {
@@ -282,7 +757,7 @@ struct SocialReviewView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
-                if receipt == nil, !reading, !ticket.isFinished, ticket.media == nil,
+                if receipt == nil, !reading, !ticket.isFinished, !ticket.awaitingAssist, ticket.media == nil,
                    canDeferCaption ||
                    (addRecipe != nil && ticket.findings.recipes.isEmpty) ||
                    (findCafe != nil && ticket.findings.cafes.isEmpty) {
@@ -661,7 +1136,8 @@ struct SocialReviewView: View {
                     write = Task { await persist(pendingCorrection, action: .whenReady) }
                 }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.updatePending")
                 Button("Keep current check", action: close).frame(minHeight: 44)
-            } else if receipt != nil || ticket.isFinished || ticket.media == .preview || (noResult && !ticket.canCheckLink) {
+            } else if receipt != nil || ticket.isFinished || ticket.awaitingAssist || ticket.media == .preview ||
+                        (noResult && !ticket.canCheckLink) {
                 Button("Done", action: close).buttonStyle(RecipeActionStyle())
             } else {
                 Label(privateDestination, systemImage: "lock").font(.caption.weight(.medium))
@@ -964,12 +1440,13 @@ private struct SocialRecipeCard: View {
     let confirmInFooter: Bool
     let choosing: Bool
     let showName: Bool
+    var showFullRecipe = false
     @State private var expanded: Bool?
     @State private var inspecting = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var showAmounts: Bool {
-        expanded ?? (requiresReview ||
+        expanded ?? (showFullRecipe || requiresReview ||
                      (!showName && recipe.drink.items.count <= 6 && recipe.drink.steps.count <= 3))
     }
 
@@ -1094,8 +1571,13 @@ private struct SocialRecipeCard: View {
                                 }
                             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }.buttonStyle(.plain)
-                        Toggle("Save " + component.name, isOn: part.included)
-                            .labelsHidden().frame(minHeight: 44)
+                        if showFullRecipe && recipe.drink.items.contains(where: { $0.componentID == component.id }) {
+                            Image(systemName: "link").foregroundStyle(Color.mugshotSageText)
+                                .accessibilityLabel("Included with this recipe")
+                        } else {
+                            Toggle("Save " + component.name, isOn: part.included)
+                                .labelsHidden().frame(minHeight: 44)
+                        }
                     }
                     .padding(10).background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 14))
                 }

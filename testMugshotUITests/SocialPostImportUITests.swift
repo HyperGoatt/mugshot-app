@@ -5,6 +5,76 @@ import XCTest
 /// be evaluated independently on a signed phone with approved material.
 @MainActor
 final class SocialPostImportUITests: XCTestCase {
+    func testSaveCafeInSheet() { checkSheet(recipe: false) }
+    func testSaveRecipeInSheet() { checkSheet(recipe: true) }
+
+    private func launchSheet(_ flags: [String]) -> XCUIApplication {
+        continueAfterFailure = false
+        let id = UUID().uuidString
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-home-guest", "--ui-testing-reduce-motion",
+                               "--ui-testing-recipe-library=" + id, "--ui-testing-recipe-inbox=" + id,
+                               "--ui-testing-sheet-import"]
+        app.launchArguments += flags
+        app.launch()
+        return app
+    }
+
+    func testTwoBranchesRequireAnAddressChoiceWithoutTyping() {
+        let app = launchSheet(["--ui-testing-sheet-branches"])
+        let options = app.buttons.matching(identifier: "social.placeOption")
+        XCTAssertTrue(options.element(boundBy: 1).waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["social.saveFinds"].exists)
+        XCTAssertFalse(app.textFields["social.placeQuery"].exists)
+        options.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["social.sheetAddress"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["social.sheetAddress"].label.contains("22 Park Road"))
+        XCTAssertEqual(app.buttons["social.saveFinds"].label, "Save to Want to Try")
+        XCTAssertFalse(app.staticTexts["social.issue"].exists)
+    }
+
+    func testAnUnverifiedAddressKeepsThePostWithoutASearchPrompt() {
+        let app = launchSheet(["--ui-testing-sheet-no-address"])
+        XCTAssertTrue(app.buttons["social.keepReview"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["social.saveFinds"].exists)
+        XCTAssertFalse(app.buttons["social.authorizeLookup"].exists)
+        XCTAssertFalse(app.textFields["social.placeQuery"].exists)
+        XCTAssertFalse(app.buttons["social.placeDetails"].exists)
+        XCTAssertFalse(app.staticTexts["social.issue"].exists)
+    }
+
+    private func checkSheet(recipe: Bool) {
+        let app = launchSheet(recipe ? ["--ui-testing-sheet-recipe"] : [])
+        let save = app.buttons["social.saveFinds"]
+        XCTAssertTrue(save.waitForExistence(timeout: 12))
+        XCTAssertEqual(save.label, recipe ? "Save to Recipes" : "Save to Want to Try")
+        let detail = recipe ? "15 ml" : "102 Oak Lane, Albany, NY 12203"
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", detail)).firstMatch.exists)
+        if !recipe {
+            XCTAssertEqual(app.staticTexts["social.title"].label, "Copper Finch Coffee")
+            XCTAssertFalse(app.textFields["social.placeQuery"].exists)
+            XCTAssertFalse(app.buttons["social.authorizeLookup"].exists)
+            XCTAssertFalse(app.staticTexts["social.issue"].exists)
+        }
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = recipe ? "Recipe sheet" : "Cafe sheet"
+        capture.lifetime = .keepAlways
+        add(capture)
+        save.tap()
+        if recipe {
+            XCTAssertEqual(app.staticTexts["social.title"].label, "Ready for Mugshot")
+        } else {
+            XCTAssertTrue(app.staticTexts["social.title"].waitForNonExistence(timeout: 2))
+        }
+        let name = recipe ? "Maple oat latte" : "Copper Finch Coffee"
+        let notice = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Saved privately' AND label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        let receipt = XCTAttachment(screenshot: app.screenshot())
+        receipt.name = "Saved receipt"
+        receipt.lifetime = .keepAlways
+        add(receipt)
+    }
+
     func testCompletedCheckNeverLeavesAReadingRowInSavedLinks() {
         continueAfterFailure = false
         let id = UUID().uuidString
@@ -105,6 +175,10 @@ final class SocialPostImportUITests: XCTestCase {
         tap("social.inbox")
         XCTAssertTrue(app.staticTexts["Saved links"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Instagram · Link"].exists)
+        let history = XCTAttachment(screenshot: app.screenshot())
+        history.name = "Imports · Recovered link"
+        history.lifetime = .keepAlways
+        add(history)
         tap("social.paste")
         item("social.paste").typeText("https://www.instagram.com/reel/DEMO0000/\nMaple Latte\n2 shots espresso\n15 ml maple syrup\nStir over ice.")
         tap("social.check")
@@ -119,6 +193,17 @@ final class SocialPostImportUITests: XCTestCase {
         XCTAssertTrue(latte.firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(latte.count, 1)
         XCTAssertFalse(item("social.inbox").exists)
+        app.terminate()
+        app.launch()
+        tap("mugshot.tab.saved")
+        tap("saved.import")
+        XCTAssertTrue(app.staticTexts["Recently saved"].waitForExistence(timeout: 8))
+        let completed = XCTAttachment(screenshot: app.screenshot())
+        completed.name = "Imports · Completed recipe"
+        completed.lifetime = .keepAlways
+        add(completed)
+        tap("social.openRecipe")
+        XCTAssertTrue(app.staticTexts["Maple Latte"].firstMatch.waitForExistence(timeout: 8))
     }
 }
 #endif

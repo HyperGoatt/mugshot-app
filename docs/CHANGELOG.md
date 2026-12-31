@@ -1,8 +1,56 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
+
+## 2026-12-31 — Automatic cafe lookup in development build 74
+
+- Mugsy tries shorter business names when the original Apple Maps query
+  misses, keeping the same city, region and neighborhood. One compatible
+  address is ready for **Save to Want to Try**. A successful tap closes
+  the sheet. Multiple branches still need a choice.
+- Verified [one enhanced TikTok result](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports)
+  in build 72. The address needed manual correction in that build.
+  The private pilot, server and spending limit are unchanged.
+
+## 2026-12-31 — Confirm a find in the share sheet
+
+- Added an inline Apple Maps address, alternate branch selection and an
+  expanded recipe with editable amounts. The share sheet records the
+  decision once. A private notice names new library items after delivery.
+- Added an optional, short-lived import pass for the development share
+  extension. It uses the existing opt-in, queue, job identity and monthly
+  pilot budget. See [pilot status](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+- Added review-only matching for shortened business names with compatible
+  geography. New recipe imports recognize separated uppercase C for cups.
+- Deployed the share function to the one-account pilot. Build 72 launched
+  on the paired iPhone and the server issued its first import pass.
+  The first live share and the subsequent address fix are recorded above.
+
+## 2026-12-31 — Enhanced imports on one iPhone
+
+- Enabled the [private pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+  for one signed-in account on development build 71. The initial grant
+  allowed 25 requests with a $5 monthly ceiling.
+- Confirmed the setting on the iPhone. A separate synthetic job ran
+  through the hosted queue and OpenAI. Direct shares with enhanced
+  processing still need testing on both platforms.
+- Removed the request count and end date for that account and raised
+  the shared pilot ceiling to $10 per UTC month. Kept the existing
+  opt-in, charges and duplicate checks. No app update is required.
+
+## 2026-12-30 — Private social imports in development build 71
+
+- Queue an eligible public share privately before opening the post. Done
+  leaves the request in Saved. Undo applies only to the new request.
+- Group Imports by progress and open the matching library item from a
+  receipt. Keep unverified branches and disputed recipe parts together.
+- Select timed text and images across the supported public movie. Add
+  an explicit, revocable choice to check future shares with OpenAI.
+- Add a [hosted job and spending limit](SUPABASE_RELEASE_WORKFLOW.md)
+  for both import paths. Hosted processing remains off. See the
+  [pilot and outstanding acceptance checks](SOCIAL_IMPORT_PILOT.md).
 
 ## 2026-12-30 — Saved and Map
 

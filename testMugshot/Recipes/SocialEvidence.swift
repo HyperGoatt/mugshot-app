@@ -184,6 +184,91 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         return exact + nearby + possible
     }
 
+    /// A spelled-out region in a post and its postal abbreviation on a Maps
+    /// card are the same constraint. Never infer a region from the device.
+    private static let postalRegions: [String: String] = [
+        "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+        "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC",
+        "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL",
+        "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA",
+        "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN",
+        "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+        "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+        "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK",
+        "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI", "south carolina": "SC",
+        "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
+        "virginia": "VA", "washington": "WA", "west virginia": "WV", "wisconsin": "WI", "wyoming": "WY",
+        "puerto rico": "PR", "alberta": "AB", "british columbia": "BC", "manitoba": "MB",
+        "new brunswick": "NB", "newfoundland and labrador": "NL", "northwest territories": "NT",
+        "nova scotia": "NS", "nunavut": "NU", "ontario": "ON", "prince edward island": "PE",
+        "quebec": "QC", "saskatchewan": "SK", "yukon": "YT"
+    ]
+
+    static func postalCode(for region: String) -> String? {
+        if region.utf8.count == 2, region.utf8.allSatisfy({ (65...90).contains($0) }) { return region }
+        return postalRegions[region.placeWords]
+    }
+
+    var sheetTown: (name: String, region: String?) {
+        let fields = city.components(separatedBy: ",").map(\.recipeTrim)
+        if fields.count == 2, !fields[0].isEmpty, let code = Self.postalCode(for: fields[1]) {
+            return (fields[0], code)
+        }
+        if fields.count == 1, let split = city.lastIndex(of: " ") {
+            let code = String(city[city.index(after: split)...])
+            if code.count == 2, Self.postalRegions.values.contains(code) {
+                return (String(city[..<split]).recipeTrim, code)
+            }
+        }
+        return (city, nil)
+    }
+
+    var directoryTown: String {
+        let town = sheetTown
+        return town.region.map { town.name + ", " + $0 } ?? city
+    }
+
+    /// Preserve the business words. "Finch Coffee Shop" can be listed as
+    /// "Finch Coffee" or "Finch", never an arbitrary partial name.
+    var shorterCafeNames: [String] {
+        let words = name.placeWords
+        for suffix in [" coffee roasters", " coffee shop", " coffee house", " coffee bar", " coffee", " cafe"] where words.hasSuffix(suffix) {
+            let stem = String(words.dropLast(suffix.count))
+            guard stem.count >= 3, !stem.contains(where: \.isNumber),
+                  !["the", "coffee", "cafe", "best", "local", "new", "our", "your", "shop"].contains(stem)
+            else { return [] }
+            return suffix.hasPrefix(" coffee ") ? [stem + " coffee", stem] : [stem]
+        }
+        return []
+    }
+
+    private func sameTownForReview(_ place: SocialMapPlace) -> Bool {
+        let town = sheetTown
+        guard !town.name.isEmpty, place.hasLocality(town.name),
+              place.locality == nil || place.locality?.townKey == town.name.townKey else { return false }
+        guard let region = town.region else { return true }
+        let fields = place.address.components(separatedBy: ",").map(\.recipeTrim)
+        guard let index = fields.dropFirst().firstIndex(where: { $0.townKey == town.name.townKey }),
+              fields.indices.contains(index + 1) else { return false }
+        let printed = fields[index + 1].replacingOccurrences(
+            of: #"\s+(?:\d{4,6}(?:-\d{4})?|[A-Z]\d[A-Z]\s?\d[A-Z]\d)$"#,
+            with: "", options: [.regularExpression, .caseInsensitive]).recipeTrim
+        return Self.postalCode(for: printed) == region
+    }
+
+    /// A single compatible directory listing can appear above the Save button.
+    /// It never becomes a selection until the person taps that button.
+    var addressForConfirmation: SocialMapPlace? {
+        if let chosen { return chosen }
+        if let taggedMatch { return taggedMatch }
+        guard tag == nil, choices.count == 1, let place = choices.first, place.valid,
+              place.coffeeCategory, sameTownForReview(place),
+              place.name.placeWords == name.placeWords || shorterCafeNames.contains(place.name.placeWords),
+              area.isEmpty || place.district == nil || place.district?.townKey == area.townKey
+        else { return nil }
+        return place
+    }
+
     /// Text from a post is only a search clue. A nearby point of interest,
     /// name alone or two matching branches never suffice for a selection.
     mutating func resolve(_ matches: [SocialMapPlace]) {
@@ -201,7 +286,9 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
             if let tag { return tag.matches(place, for: self) }
             // Consider exact names together. A fuzzy name must have local evidence.
             let candidate = place.name.placeWords
+            if sheetTown.region != nil, !sameTownForReview(place) { return false }
             if candidate == expected { return true }
+            if shorterCafeNames.contains(candidate), place.coffeeCategory, sameTownForReview(place) { return true }
             let named = " " + candidate + " "
             guard !expected.isEmpty, named.contains(" " + expected + " ") else { return false }
             if town.isEmpty { return true }

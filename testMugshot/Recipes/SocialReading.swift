@@ -47,7 +47,13 @@ struct SocialReading: Decodable, Sendable {
             if !labels.allSatisfy({ $0.isEmpty || text.contains($0.ingredientKey) }) {
                 result.incomplete = true
             }
-            let place = SocialCafe(name: cafe.name, city: cafe.city, area: cafe.area, tip: cafe.tip)
+            var place = SocialCafe(name: cafe.name, city: cafe.city, area: cafe.area, tip: cafe.tip)
+            let citations = cafe.refs.map { evidence[$0 - 1] }.filter { $0.kind != "description" }
+            if !place.permitsDirectoryLookup(citations: citations, post: evidence, single: cafes.count == 1) {
+                place.requiresLocationConfirmation = true
+                place.directoryChecked = true
+                result.incomplete = true
+            }
             if !result.cafes.contains(where: { $0.query.ingredientKey == place.query.ingredientKey }) {
                 result.cafes.append(place)
             }
@@ -110,6 +116,139 @@ struct SocialReading: Decodable, Sendable {
 
     private static func safe(_ text: String) -> Bool {
         text.count <= 400 && !text.recipeContains(#"(?:\w+://|www\.|@|[\p{Cc}])"#)
+    }
+}
+
+private extension SocialCafe {
+    /// Keep the creator's locality as an independent constraint. An exact
+    /// city + region hashtag can corroborate a single stop, never name it.
+    func permitsDirectoryLookup(citations: [SocialReadingInput], post: [SocialReadingInput], single: Bool) -> Bool {
+        let primary = citations.map { " " + $0.text.placeWords + " " }
+        func mentions(_ label: String) -> Bool {
+            let words = label.placeWords
+            return !words.isEmpty && primary.contains { $0.contains(" " + words + " ") }
+        }
+        guard area.isEmpty || mentions(area) else { return false }
+        let town = sheetTown
+        let local = mentions(city) || mentions(directoryTown)
+        let taggedTown: Bool = {
+            guard single, let region = town.region, !town.name.isEmpty else { return false }
+            let key = town.name.placeWords.replacingOccurrences(of: " ", with: "") + region.lowercased()
+            return post.contains { item in
+                guard item.kind == "caption" else { return false }
+                return item.text.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "#" }).contains {
+                    $0.first == "#" && String($0.dropFirst()).placeWords == key
+                }
+            }
+        }()
+        guard city.isEmpty || local || taggedTown else { return false }
+        if mentions(name) { return true }
+        guard single, !town.name.isEmpty, SocialCafeTag.localityLabel(town.name) != nil,
+              SocialCafeTag.businessLabel(name, corroborated: true) != nil,
+              !SocialCafeTag.hasPrivateAddress(post.map(\.text).joined(separator: "\n"), evidence: [])
+        else { return false }
+        if shorterCafeNames.contains(where: mentions) { return true }
+        // The reader can see a storefront in a cited frame that local OCR
+        // missed. Only send a named coffee business with a corroborated town.
+        // A model suggestion can never select the Maps result.
+        return SocialCafeTag.isShopName(name) && !shorterCafeNames.isEmpty &&
+            citations.contains { ($0.kind == "frame" || $0.kind == "slide") && $0.jpeg?.isEmpty == false }
+    }
+}
+
+extension SocialFindings {
+    /// A remote proposal never owns a Maps ID or replaces a native quantity,
+    /// manual choice, recipe ID or resolved batch. Attach review requirements
+    /// to the affected draft so other verified discoveries can still file.
+    func reconciling(_ suggestions: SocialFindings) -> Self {
+        var output = self
+        for proposal in suggestions.cafes {
+            guard let query = proposal.directoryQuery, !query.isEmpty else { continue }
+            let sameName = output.cafes.indices.filter {
+                output.cafes[$0].name.placeWords == proposal.name.placeWords
+            }
+            if sameName.contains(where: { i in
+                let local = output.cafes[i]
+                return (proposal.city.isEmpty || local.city.isEmpty || local.city.townKey == proposal.city.townKey) &&
+                    (proposal.area.isEmpty || local.area.isEmpty || local.area.townKey == proposal.area.townKey)
+            }) { continue }
+            // Two descriptions might be separate stops or a disagreement.
+            // Do not choose which branch to save from a model response.
+            for i in sameName where proposal.directoryChecked != true && !output.cafes[i].confirmedManually {
+                output.cafes[i].selectedID = nil
+                output.cafes[i].requiresLocationConfirmation = true
+            }
+            guard output.cafes.count < 24 else { output.incomplete = true; continue }
+            var pending = SocialCafe(name: proposal.name, city: proposal.city, area: proposal.area, tip: proposal.tip)
+            pending.requiresLocationConfirmation = true
+            pending.directoryChecked = proposal.directoryChecked
+            output.cafes.append(pending)
+        }
+        for var draft in suggestions.recipes {
+            let key = draft.drink.name.ingredientKey
+            guard !key.isEmpty else { continue }
+            // Keep an alternate version of a required batch attached to
+            // its parent drink for review. It must not file independently.
+            var alreadyLinked = false
+            for i in output.recipes.indices where output.recipes[i].source == draft.source {
+                let batches = output.recipes[i].components.filter { $0.name.ingredientKey == key }
+                guard !batches.isEmpty else { continue }
+                alreadyLinked = true
+                if batches.contains(where: { !Self.sameMethod($0, draft.drink) }) {
+                    output.recipes[i].warn("Check the homemade components against the original post.")
+                    if output.captionRecipe == output.recipes[i].id { output.captionRecipe = nil }
+                }
+            }
+            if alreadyLinked { continue }
+            if let i = output.recipes.firstIndex(where: { $0.drink.name.ingredientKey == key }) {
+                guard draft.source == output.recipes[i].source else { continue }
+                let original = output.recipes[i]
+                if original.asComponent == draft.asComponent, Self.sameMethod(original.drink, draft.drink),
+                   original.components.count == draft.components.count,
+                   zip(original.components, draft.components).allSatisfy({ Self.sameMethod($0, $1) }) { continue }
+                var checked = original
+                // A required batch can be missing from an otherwise complete
+                // serving. Link only to an existing, unbound dose by name.
+                for batch in draft.selected where checked.components.count < 8 {
+                    let positions = checked.drink.items.indices.filter {
+                        checked.drink.items[$0].name.ingredientKey == batch.name.ingredientKey
+                    }
+                    guard !checked.components.contains(where: { $0.name.ingredientKey == batch.name.ingredientKey }),
+                          positions.count == 1, let position = positions.first,
+                          checked.drink.items[position].componentID == nil,
+                          checked.drink.items[position].savedVersionID == nil else { continue }
+                    RecipeReader.link(batch, to: &checked)
+                }
+                if checked.drink.steps.isEmpty { checked.drink.steps = draft.drink.steps }
+                checked.warn("Check the amounts and instructions against the original post.")
+                output.recipes[i] = checked
+                if output.captionRecipe == checked.id { output.captionRecipe = nil }
+                continue
+            }
+            guard output.recipes.count < 8 else { output.incomplete = true; continue }
+            draft.warn("Check the ingredients and steps from this post.")
+            if let credit = output.credit { draft.creator = credit.handle }
+            output.recipes.append(draft)
+        }
+        if output.recipes.count > 1 {
+            for index in output.recipes.indices { output.recipes[index].multipleFromPost = true }
+            output.captionRecipe = nil
+        }
+        return output
+    }
+
+    /// Ignore casing, optional empty lists and sentence punctuation while
+    /// preserving ingredient order, precise quantities and method details.
+    private static func sameMethod(_ local: RecipePart, _ proposal: RecipePart) -> Bool {
+        func words(_ text: String) -> String {
+            text.lowercased().recipeTrim.trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+        }
+        return local.name.ingredientKey == proposal.name.ingredientKey &&
+            local.items.count == proposal.items.count && zip(local.items, proposal.items).allSatisfy { a, b in
+                a.name.ingredientKey == b.name.ingredientKey && a.amount == b.amount && words(a.unit) == words(b.unit)
+            } && local.steps.map(words) == proposal.steps.map(words) && words(local.yield) == words(proposal.yield) &&
+            (local.alternatives ?? []).map(words) == (proposal.alternatives ?? []).map(words) &&
+            (local.tools ?? []).map(words) == (proposal.tools ?? []).map(words)
     }
 }
 #endif

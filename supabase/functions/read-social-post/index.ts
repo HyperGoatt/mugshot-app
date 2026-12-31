@@ -1,32 +1,25 @@
 import { createClient } from "npm:@supabase/supabase-js@2.110.8";
 import { getPublicSupabaseKey } from "../_shared/public-key.ts";
-import { getSecretSupabaseKey } from "../_shared/secret-key.ts";
-import { boundedJSON, handle } from "./handler.ts";
+import { backend, clientOptions } from "./backend.ts";
+import { handle } from "./handler.ts";
+import { command, processOne } from "./jobs.ts";
+
+declare const EdgeRuntime: { waitUntil: (work: Promise<unknown>) => void };
 
 Deno.serve((request) => {
   const base = Deno.env.get("SUPABASE_URL") ?? "";
-  const publicKey = getPublicSupabaseKey() ?? "";
-  const secret = getSecretSupabaseKey() ?? "";
-  const apiKey = Deno.env.get("OPENAI_API_KEY") ?? "";
-  const options = {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-        fetch(input, {
-          ...init,
-          redirect: "error",
-          signal: AbortSignal.timeout(10000),
-        }),
-    },
-  };
+  const publicKey = getPublicSupabaseKey();
+  const { worker, enabled } = backend();
+  if (!worker || !base || !publicKey) {
+    return new Response(null, { status: 503 });
+  }
   return handle(request, {
-    enabled: Deno.env.get("SOCIAL_READ_ENABLED") === "true" &&
-      !!(base && publicKey && secret && apiKey),
+    enabled,
     authenticate: async (authorization) => {
       const viewer = createClient(base, publicKey, {
-        ...options,
+        ...clientOptions,
         global: {
-          ...options.global,
+          ...clientOptions.global,
           headers: { Authorization: authorization },
         },
       });
@@ -38,29 +31,30 @@ Deno.serve((request) => {
       });
       return !live.error && live.data === true ? user.id : null;
     },
-    reserve: async (actor, job) => {
-      const result = await createClient(base, secret, options).rpc(
-        "reserve_social_read_v1",
-        { p_actor: actor, p_job: job },
-      );
-      return !result.error && result.data === true;
-    },
-    run: async (body) => {
-      const response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          "Authorization": "Bearer " + apiKey,
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(30000)]),
-        body: JSON.stringify(body),
+    reserve: async (actor, job) =>
+      await worker.rpc("reserve_social_read_v1", {
+        p_actor: actor,
+        p_job: job,
+      }) === true,
+    settle: async (actor, job, micros) => {
+      await worker.rpc("settle_social_read_v2", {
+        p_actor: actor,
+        p_job: job,
+        p_micros: micros,
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw Error("unavailable");
-      }
-      return await boundedJSON(response, 131072);
     },
+    command: async (actor, intent) => {
+      const report = await command(worker, actor, intent);
+      // Return immediately after durable handoff. Cron handles interruptions.
+      if (
+        enabled && intent.action === "enqueue" &&
+        (report as { state?: string } | null)?.state === "queued" &&
+        typeof EdgeRuntime !== "undefined"
+      ) {
+        EdgeRuntime.waitUntil(processOne(worker).catch(() => {}));
+      }
+      return report;
+    },
+    run: worker.run,
   });
 });

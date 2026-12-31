@@ -133,6 +133,91 @@ struct SocialShareObservation: Codable, Equatable, Sendable {
     var textOffered = false
 }
 
+/// A sheet may undo only the request it created. Persist the same ticket through
+/// every stage, so dismissing the extension never requires a second write.
+struct SocialShareHandoff: Sendable {
+    let ticket: SocialTicket
+    let ownsRequest: Bool
+
+    init(_ accepted: SocialTicket, originated id: UUID) {
+        ticket = accepted
+        ownsRequest = accepted.id == id && accepted.completed.isEmpty
+    }
+
+    static func begin(_ link: SocialPostLink, host: SocialHostEvidence?, owner: String,
+                      inbox: RecipeInbox) throws -> Self {
+        try Task.checkCancellation()
+        guard SocialPublicPost.supports(link) else { throw RecipeImportError.unsupported }
+        var proposal = SocialTicket(owner: owner, source: link.url.absoluteString, findings: .init())
+        proposal.requestPreview()
+        proposal.readOnDevice = true
+        if let host {
+            proposal.retainSenderChecks(SocialReader.rejections(host.caption, host.evidence, fragment: true),
+                                        incomplete: host.incomplete)
+        }
+        let accepted = try inbox.submitSocial(proposal, onlyIfNew: true)
+        return Self(accepted, originated: proposal.id)
+    }
+
+    func undo(in inbox: RecipeInbox) throws {
+        guard ownsRequest, ticket.completed.isEmpty, try inbox.activeOwner() == ticket.owner else {
+            throw RecipeImportError.changedAccount
+        }
+        // Discard checks the revision and owner under the inbox lock. An
+        // outdated sheet cannot delete an edit or a newer delivery receipt.
+        try inbox.discardSocial(ticket)
+    }
+
+    func record(_ reading: SocialPostReader.Reading, in inbox: RecipeInbox) throws -> Self {
+        try Task.checkCancellation()
+        guard ownsRequest, ticket.media == .preview, ticket.readOnDevice == true,
+              ticket.findings.credit == nil || ticket.findings.credit == reading.findings.credit,
+              reading.findings.credit?.valid(for: ticket.source) != false,
+              reading.findings.recipes.allSatisfy({ $0.source == ticket.source }) else {
+            throw RecipeImportError.unreadable
+        }
+        var next = ticket
+        var result = reading.findings
+        result.incomplete = result.incomplete || ticket.findings.incomplete ||
+            (result.isEmpty && !reading.stage.checkedMedia)
+        if reading.stage != .caption {
+            if result.credit == nil {
+                // Sender-only text can help review but cannot prove a location.
+                reading.rejected.apply(to: &result)
+                next.finishPreview(result)
+            } else {
+                next.finishPost(result, rejected: reading.rejected)
+            }
+            next.importEvidence = SocialImportEvidence(reading)
+            if ticket.assistVersion == nil {
+                let accepted = try inbox.replaceSocial(next, rejected: reading.rejected)
+                return Self(accepted, originated: ticket.id)
+            }
+            do {
+                let accepted = try inbox.finishAssistedSheet(next, rejected: reading.rejected)
+                return Self(accepted, originated: ticket.id)
+            } catch RecipeImportError.unavailable {
+                // No eligible packet reached disk. Let the app resume
+                // without erasing the privately queued early findings.
+                result = next.findings
+                next = ticket
+            }
+        }
+        next.findings = result
+        next.retainSenderChecks(reading.rejected, incomplete: result.incomplete)
+        next.needsLookup = false
+        next.minimize()
+        if !next.valid {
+            // An unmeasured draft cannot become an actionable caption.
+            // Keep the identity and vetoes for the full read instead.
+            next.findings = .init(incomplete: true, credit: result.credit)
+        }
+        next.importEvidence = SocialImportEvidence(reading)
+        let accepted = try inbox.replaceSocial(next, rejected: reading.rejected)
+        return Self(accepted, originated: ticket.id)
+    }
+}
+
 /// In-memory evidence. Deliberately not Codable. Reading the share does not
 /// follow links, request images or movies, or persist any part of the post.
 @MainActor
@@ -242,7 +327,7 @@ struct SocialShareInput {
         return input
     }
 
-    static func read(_ items: [NSExtensionItem], timeout: TimeInterval = 2.5) async -> Self {
+    static func read(_ items: [NSExtensionItem], timeout: TimeInterval = 2.5, quickReceipt: Bool = false) async -> Self {
         guard !Task.isCancelled else { return Self() }
         var result = Self()
         result.unambiguousShare = items.count == 1
@@ -301,7 +386,14 @@ struct SocialShareInput {
                 }
                 if offers(.plainText) {
                     result.observation.textOffered = true
-                    if let value = await ShareItemRead<String>().load(provider, type: .plainText, deadline: deadline) {
+                    // A single verified URL can be offered twice by the host.
+                    // Bound the optional alternate representation. Never skip
+                    // checking a sibling, media attachment or diagnostic share.
+                    let optional = quickReceipt && verifiedURL && items.count == 1 &&
+                        item.attachments?.count == 1 && result.movies.isEmpty && result.observation.audioCount == 0 &&
+                        result.link.map(SocialPublicPost.supports) == true
+                    let until = optional ? min(deadline, ProcessInfo.processInfo.systemUptime + 0.25) : deadline
+                    if let value = await ShareItemRead<String>().load(provider, type: .plainText, deadline: until) {
                         result.observation.plainText = true
                         if let text = result.append(value) {
                             if verifiedURL { connectedText.insert(text) }
@@ -566,6 +658,56 @@ extension SocialShareInput {
             }
             return nil
         }
+    }
+}
+
+extension SocialTicket {
+    /// Only the displayed single-item card can combine inspection and approval
+    /// into one tap. Mixed posts keep their individual choices and warnings.
+    func sheetSelection(offering address: Bool) -> Self? {
+        guard media == nil, findings.awaitingMedia != true, completed.isEmpty,
+              action == .whenReady || action == .review else { return nil }
+        var next = self
+        if findings.recipes.isEmpty, findings.cafes.count == 1, address,
+           let place = findings.cafes[0].addressForConfirmation {
+            next.findings.cafes[0].choose(place)
+        }
+        if findings.cafes.isEmpty, findings.recipes.count == 1, let recipe = findings.recipes.first,
+           recipe.canSave { next.reviewed.insert(recipe.id) }
+        guard !next.selectedIDs.isEmpty else { return nil }
+        // No recipe can file without an included, usable required batch.
+        for recipe in next.findings.recipes where next.selectedIDs.contains(recipe.id) {
+            let required = Set(recipe.drink.items.compactMap(\.componentID))
+            guard required.isSubset(of: recipe.selected.filter { $0.hasDetails && !$0.name.recipeTrim.isEmpty }.map(\.id))
+            else { return nil }
+        }
+        next.confirm(.selection)
+        next.needsLookup = next.findings.cafes.contains(where: { $0.awaitsLookup && !next.confirmed.contains($0.id) })
+        return next
+    }
+
+    private var savingRecipes: [RecipeImport] { findings.recipes.filter { confirmed.contains($0.id) } }
+    var sheetSaveLabel: String {
+        if savingRecipes.isEmpty { return "Save to Want to Try" }
+        if savingRecipes.count == confirmed.count { return "Save to Recipes" }
+        return "Save \(confirmed.count) items"
+    }
+    var sheetDestination: String {
+        if savingRecipes.isEmpty { return "Private · Want to Try" }
+        if savingRecipes.count < confirmed.count { return "Private · Want to Try and Recipes" }
+        return savingRecipes.allSatisfy(\.asComponent) ? "Private · Recipes · Components" : "Private · Recipes"
+    }
+}
+
+extension SocialShareHandoff {
+    func commit(_ choice: SocialTicket, in inbox: RecipeInbox) throws -> Self {
+        guard ownsRequest, choice.id == ticket.id, choice.owner == ticket.owner,
+              choice.revision == ticket.revision, choice.media == nil,
+              choice.assistState == ticket.assistState,
+              choice.action == .review || (choice.action == .selection && !choice.confirmed.isEmpty &&
+                choice.confirmed == choice.selectedIDs && choice.confirmed.isSubset(of: ticket.pendingIDs))
+        else { throw RecipeImportError.changedAccount }
+        return try Self(inbox.replaceSocial(choice), originated: ticket.id)
     }
 }
 #endif

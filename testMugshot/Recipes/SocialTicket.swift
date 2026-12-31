@@ -70,6 +70,9 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     /// Only the originating action can opt a pending request into a direct check.
     var readOnDevice: Bool?
     private(set) var previewStatus: PreviewStatus?
+    var assistVersion: UUID?
+    var assistState: SocialAssistState.Job?
+    var importEvidence: SocialImportEvidence?
     var requestAnalysis: Bool?
     var analysisUnavailable: Bool?
 
@@ -906,7 +909,7 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     func readyIDs(automatic: Bool) -> Set<UUID> {
-        guard !checkingConfirmedRecipe else { return [] }
+        guard !checkingConfirmedRecipe, !awaitingAssist else { return [] }
         switch action {
         case .selection:
             return confirmed.intersection(selectedIDs)
@@ -977,6 +980,8 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
 
     var valid: Bool {
         guard action != nil, source.isEmpty || SocialPostLink(source)?.url.absoluteString == source,
+              assistVersion == nil || assistOwner != nil,
+              !awaitingAssist || (assistVersion != nil && media == nil && completed.isEmpty),
               validSenderChecks,
               sharedReadSession == nil || media == .preview || checkingConfirmedRecipe,
               readOnDevice == nil || (readOnDevice == true && sharedReadSession == nil &&

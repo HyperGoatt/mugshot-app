@@ -8,6 +8,7 @@ struct SavedTabView: View {
 
     var onComposeRecipe: ((SipDraft) -> Void)?
     @State private var recipesOpen = false
+    @State private var importedRecipe: RecipeShelfRoute?
     @EnvironmentObject private var authModel: AppAuthModel
     @EnvironmentObject private var tabCoordinator: TabCoordinator
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -145,7 +146,8 @@ struct SavedTabView: View {
             // survive a visit to Recipes or a round trip to the sip composer.
             if recipesOpen {
                 let owner = LocalAccountScope.forUserID(authModel.authenticatedUser?.id)
-                RecipeLibraryView(owner: owner, origin: "Saved", onClose: { recipesOpen = false },
+                RecipeLibraryView(owner: owner, origin: "Saved", initialRoute: importedRecipe,
+                                  onClose: { importedRecipe = nil; recipesOpen = false },
                                   onCompose: openRecipeDraft) { use in
                     openRecipeDraft(use.draft(ownerID: owner.userID))
                 }.id(owner)
@@ -153,6 +155,7 @@ struct SavedTabView: View {
         }
         .onChange(of: authModel.authenticatedUser?.id) { _, _ in
             recipesOpen = false
+            importedRecipe = nil
             activeSheet = nil
             searchText = ""
             filtersByCategory = [:]
@@ -162,7 +165,14 @@ struct SavedTabView: View {
         }
         #if DEBUG
         .sheet(isPresented: $showingPostImports) {
-            SocialImportsView(owner: .forUserID(authModel.authenticatedUser?.id))
+            SocialImportsView(owner: .forUserID(authModel.authenticatedUser?.id), openRecipe: { id in
+                let store = HomeRecipeWorkspaceStore.shared
+                guard store.scope == .forUserID(authModel.authenticatedUser?.id),
+                      let ref = store.workspace.record(id)?.reference else { return }
+                importedRecipe = .detail(ref)
+                showingPostImports = false
+                recipesOpen = true
+            })
         }
         #endif
         .sheet(item: $activeSheet) { sheet in

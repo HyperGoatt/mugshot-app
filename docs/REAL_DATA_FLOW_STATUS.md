@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Independent card ratings and Journal search — 2026-12-30
@@ -19,6 +19,67 @@ It joins the optional context rating and note search fields only to the
 matching owner and visit. A failed enrichment leaves ordinary visits
 available. Note text stays out of shared summaries, search result cards
 and Feed. No server policy, write contract or stored score changed.
+
+## Private imports in Debug — 2026-12-31
+
+The [build 71 reader](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71)
+writes a protected owner request before network work. The share sheet
+can refine that request by revision. A repeat can read the prior receipt.
+Only the owning app writes library items. A user correction, deletion,
+owner change or expired request prevents a stale result from filing.
+The local receipt keeps categorical sources and saved item identities.
+
+The device is the default. With enhanced imports enabled for a signed-in
+account, the app stores a versioned choice in the owner inbox. Only new
+requests with that version can stage a separate, protected, backup-excluded
+file. The model input contains selected public evidence and can include
+personal information visible in text and images. It excludes source URLs,
+login credentials, the movie, raw audio and the Apple Maps identity.
+Account export excludes the temporary file and job authorization. The
+first access after 24 hours rejects expired evidence and a writable scan
+cleans it up. Completion, Undo and revocation remove it sooner.
+
+The paid job uses a stable, owner-specific UUID derived from the verified
+destination and creator. Two devices resolving the same post reuse the
+same charge key. An evidence mismatch prevents reuse of an unrelated result.
+On build 71 the extension has no server credential. The containing app checks the
+active user, version and revision again before a file-backed transfer to
+read-social-post. The [worker](SUPABASE_RELEASE_WORKFLOW.md) receives an
+opaque queue handle, claims evidence and reserves one model call. OpenAI
+receives no owner or job key. The app validates evidence references, commits
+the revised ticket, then acknowledges the temporary result. Switching to
+device only invalidates local consent first and retries server revocation on
+activation if offline. A request already dispatched cannot be recalled.
+The [hosted pilot](SUPABASE_RELEASE_WORKFLOW.md#private-social-import-pilot)
+is active for a single account with no count or expiration. The iPhone
+and server both confirmed opt-in. Both import paths share the same
+$10 monthly ledger. A new UTC month renews the budget and keeps the
+existing job IDs for duplicate detection. The worker processed synthetic evidence
+submitted directly to the queue. Two real build 71 checks subsequently
+produced a private cafe and component after owner review.
+
+Build 72 uses [share sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
+The private endpoint is active. It issued the signed-in app a 24-hour
+import pass for its existing opt-in. Issuance creates no job or charge.
+Only this pass and its project and consent binding go in the shared,
+device-only, unlocked Keychain. The account session and model key stay out
+of the extension. The sheet can submit selected evidence and poll while
+open. The owner, revision and consent are checked before delivery and again
+on response. Acknowledgement follows the protected ticket write. Dismissal,
+timeout or absent access leaves the same job available to the app. A
+confirmed selection freezes the displayed destinations and amounts against
+late suggestions. Only the app commits library records and announces the
+result locally. No new analytics, raw-media uploads or tables are involved.
+
+In development build 74, a single named coffee business read from a
+cited frame or slide can trigger a Maps lookup if the post independently
+supports the town. An exact city and region hashtag in the caption can
+corroborate that location. A hashtag alone cannot establish a business.
+An accessibility description alone cannot authorize lookup. A missing
+match can trigger up to two shorter queries for the same town, region and
+neighborhood. Only public place terms go to Maps. The sheet presents the
+returned listing for approval and closes after the protected decision
+is written. A failed write keeps the sheet open.
 
 ## Social shares in Debug — 2026-12-27
 
