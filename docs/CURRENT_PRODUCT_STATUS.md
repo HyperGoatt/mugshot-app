@@ -25,7 +25,12 @@ Owner review with friends remains open. There was no TestFlight upload.
 
 Development 0.5.3 (76) is signed locally. The shared detail view, tighter
 Feed captions and Activity → Shared passed fixture checks in the Simulator.
-All 77 focused native tests passed. Build 75 remains on the iPhone.
+All 77 focused native tests passed.
+
+Development build 76 from `cb782da` installed over build 75 on the paired
+iPhone. All 53 files matched their backup hashes before launch. The
+running development executable was verified. The separate production
+app stayed on build 8. Owner testing is pending. No TestFlight upload.
 
 ## Saved and Map — 2026-12-30
 
@@ -75,8 +80,8 @@ its selection and tap-to-return behavior.
 in Friends. Open the group to choose another order. An invited friend can
 use Log a Sip or select an existing Friends post from the same cafe. A link
 keeps everyone's stars, journals, comments, photos and reactions separate.
-Refresh Friends on build 75 to pick up the deployed contracts. Check the
-Feed bell for pending invitations. These do not trigger a push alert.
+Refresh Friends on build 75 or later to pick up the deployed contracts.
+Check the Feed bell for pending invitations. These do not trigger a push alert.
 
 Journal shows a separate profile and a card for each recent sip. See all
 and the calendar button open the most recent month with entries. A date

@@ -4,6 +4,13 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Development build 76 on iPhone
+
+- Development 0.5.3 (76) from `cb782da` installed over build 75 and
+  launched on the paired iPhone. All 53 compared files matched their
+  backups before launch. Production stayed on build 8. Owner testing
+  remains open. No TestFlight upload.
+
 ## 2026-12-31 — Linked orders live and shared posts in development
 
 - [Linked orders and cafe rating privacy](LINKED_ORDERS.md) are live for
