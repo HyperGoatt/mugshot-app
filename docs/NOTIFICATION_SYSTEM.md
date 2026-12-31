@@ -1,8 +1,24 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-12
+last_verified: 2026-12-31
 ---
+
+## Shared posts — development, 2026-12-31
+
+The Feed bell opens Activity. **Shared** opens Received and Sent for
+existing visit recommendations. Opening a post checks the viewer's current
+access. A confirmation means the server recorded the share. It makes no
+claim about receipt or reading. Shared posts have no push, read receipt,
+chat, or effect on the Activity badge.
+
+## Linked order invitations — 2026-12-31
+
+The Feed bell includes pending [linked order invitations](LINKED_ORDERS.md).
+Activity displays invitations from the signed-in viewer's link inbox.
+Opening one resolves the currently visible post before offering a link.
+The existing notification read state, push preferences and APNs payloads
+are unchanged. Marking Activity as read leaves a pending invitation open.
 
 ## Native inbox presentation — 2026-12-12
 

@@ -4,21 +4,37 @@ status: current
 last_verified: 2026-12-31
 ---
 
-## Independent card ratings and Journal search — 2026-12-30
+## Friends Feed, independent ratings and Journal search — 2026-12-31
 
-The canonical visit score remains the sip rating. Visible cafe cards with
-a V3 projection request only the visit ID and context rating from the
-existing caller-bound detail RPC. The request follows the current viewer
-and visit. A missing rating stays absent. The combined score never supplies
-a missing value. Reaction previews use the existing authorized people
-endpoint. The full detail still relies on the audience-filtered reflection.
+The [linked order store](../testMugshot/Services/Supabase/LinkedOrderStore.swift)
+requests only identifiers authorized for the viewer. Friends selects the
+first matching post in feed order after search. Other scopes and Journal
+keep individual posts. Activity resolves the sender's post through the usual
+detail read. Post creation saves link intent with the pending visit. Recovery
+uses the same finalized post and invitation or send operation on retry.
+
+The [new contracts](LINKED_ORDERS.md) return sip and optional cafe scores
+in the V2 Feed projection. A missing cafe score stays absent. Older servers
+use the existing V1 projection and on-screen rating request when the new
+function is unavailable. Detail still uses the audience-filtered reflection.
+A requested visibility change requires the new write contract. Both
+migrations are deployed. Signed-in tests on disposable QA passed.
+Multi-account testing on real devices remains open.
+
+Activity → Shared reads visit recommendations for the current sender
+or recipient. It uses the authenticated viewer's session to resolve
+post titles, handles and detail. A note belongs to the share. Sending a
+post never copies the author's photo or journal into a message, grants
+access to the post or changes its audience. A missing or inaccessible
+post can become unavailable. No shared post content is persisted by the
+inbox. On an uncertain send, check Sent before trying again.
 
 Journal uses the owner policy on `visit_v3_reflections` and filters on
 both the signed-in user and the loaded visit IDs in groups of at most 100.
 It joins the optional context rating and note search fields only to the
 matching owner and visit. A failed enrichment leaves ordinary visits
 available. Note text stays out of shared summaries, search result cards
-and Feed. No server policy, write contract or stored score changed.
+and Feed.
 
 ## Private imports in Debug — 2026-12-31
 

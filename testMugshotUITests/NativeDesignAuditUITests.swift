@@ -1373,8 +1373,9 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertEqual(input.value as? String, "Save me a seat")
         app.buttons["Minimize comment"].tap()
         XCTAssertTrue(post.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Edit sip"].isHittable)
         let reopen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comment,")).firstMatch
+        for _ in 0..<7 where !reopen.isHittable { screen.swipeDown(velocity: .slow) }
+        XCTAssertTrue(app.buttons["Edit sip"].isHittable)
         XCTAssertTrue(reopen.isHittable)
         reopen.tap()
         XCTAssertTrue(input.waitForExistence(timeout: 4))
@@ -1391,7 +1392,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         app.swipeUp()
         capture("journal-lower", in: app)
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["Feed"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 4))
         capture("feed", in: app)
         app.swipeUp()
         capture("feed-lower", in: app)
@@ -1406,19 +1407,18 @@ final class NativeDesignAuditUITests: XCTestCase {
     func testInactiveTabsDoNotExposeDuplicateMemories() {
         let app = launch(["--saved-audit-scenario=populated"])
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
         app.buttons["mugshot.tab.journal"].tap()
         XCTAssertTrue(app.staticTexts["Recent sips"].waitForExistence(timeout: 4))
         capture("tab-isolation", in: app)
-        XCTAssertFalse(app.staticTexts["mugshot.screen.title.feed"].exists)
-        XCTAssertFalse(app.buttons["feed.scope.control"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["mugshot.screen.title.feed"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "journal.sip.00000000-0000-4000-8010-000000000201").count, 1)
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
         capture("tab-return", in: app)
         XCTAssertFalse(app.staticTexts["Recent sips"].exists)
         XCTAssertFalse(app.staticTexts["mugshot.screen.title.saved"].exists)
-        // The first memory is Private. Your Mix omits it and shows the
+        // The first memory is Private. Friends omits it and shows the
         // Friends entry from the same Journal exactly once.
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Honey oat cortado at ")).firstMatch.exists)
         let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open Flat white at "))
@@ -1605,7 +1605,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         XCTAssertTrue(app.buttons["journal.sip.00000000-0000-4000-8010-000000000201"].isHittable)
         capture("landscape-journal", in: app)
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 5))
         capture("landscape-feed", in: app)
         app.buttons["mugshot.tab.map"].tap()
         XCTAssertTrue(app.textFields["Search places"].waitForExistence(timeout: 5))

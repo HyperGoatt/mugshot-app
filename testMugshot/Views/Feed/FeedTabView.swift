@@ -95,6 +95,18 @@ enum FeedViewport {
         // editing a search, scrolling takes precedence over clipping text.
         max(320, availableHeight - dockHeight)
     }
+
+    // Keep the controls above the floating tabs when space permits. Reserve
+    // the preview row even before a like so reacting never resizes the photo.
+    static func photoRatio(original: CGFloat, width: CGFloat, postHeight: CGFloat, hasCaption: Bool) -> CGFloat {
+        guard original < 8.0 / 9.0, width > 0 else { return original }
+        let authorAndOrder: CGFloat = 54 + 44 + 44
+        let captionAndGap: CGFloat = hasCaption ? 44 + 2 : 6
+        let reactionsAndActions: CGFloat = 32 + 44 + 6
+        let available = postHeight - authorAndOrder - captionAndGap - reactionsAndActions
+        // Stay portrait. On very short screens the reader can scroll.
+        return max(original, width / max(width * 9 / 8, available))
+    }
 }
 
 struct FeedTabView: View {
@@ -113,7 +125,10 @@ struct FeedTabView: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var reducesMotion: Bool { motionOverride ?? reduceMotion }
-    @State private var selectedScope: FeedScope = .ranked
+    @State private var selectedScope: FeedScope = .friends
+    @ObservedObject private var linkedOrders = LinkedOrderStore.shared
+    @State private var journalSide: SipDetailJournalSide?
+    @State private var sending: RemoteVisitSummary?
     @State private var selectedPostRoute: FeedPostRoute?
     @State private var selectedProfileRoute: PeopleProfileRoute?
     @State private var selectedCafeRoute: CanonicalCafeRoute?
@@ -137,7 +152,6 @@ struct FeedTabView: View {
     @State private var showsPeopleFirstWeekPrompt = false
     @State private var opensComments = false
     @State private var reactionsFor: RemoteVisitSummary?
-    @Namespace private var scopeAnimation
     @AppStorage(RoadmapFeatureFlags.phase3ExplainableTasteGraph) private var phase3ExplainableTasteGraph = true
     @FocusState private var isFeedSearchFocused: Bool
 
@@ -163,11 +177,6 @@ struct FeedTabView: View {
                         .accessibilityHidden(!tabIsActive)
                         .transition(reducesMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
-                if tabIsActive {
-                    feedScopeBar
-                } else {
-                    feedScopeBar.hidden()
-                }
                 GeometryReader { viewport in
                     feedStream
                         .environment(\.feedPostHeight, FeedViewport.postHeight(
@@ -185,7 +194,9 @@ struct FeedTabView: View {
                             visit: visit,
                             dataManager: dataManager,
                             initialPhotoCacheKey: selectedPostPhotoKey,
-                            opensComments: opensComments
+                            opensComments: opensComments,
+                            initialJournalSide: journalSide,
+                            fromFeed: true
                         )
                     case .remote(let visit):
                         RemoteVisitDetailView(
@@ -195,6 +206,8 @@ struct FeedTabView: View {
                             dataManager: dataManager,
                             initialPhotoCacheKey: selectedPostPhotoKey,
                             opensComments: opensComments,
+                            initialJournalSide: journalSide,
+                            fromFeed: true,
                             onComposeDraft: { draft in
                                 selectedPostRoute = nil
                                 onComposeDraft?(draft)
@@ -204,6 +217,7 @@ struct FeedTabView: View {
                     }
                 }
                 .id(route.id)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("feed.destination.\(route.visitID.uuidString)")
             }
             .navigationDestination(item: $selectedProfileRoute) { route in
@@ -214,6 +228,11 @@ struct FeedTabView: View {
                         await loadRemoteFeedIfNeeded(forceRefresh: true)
                     }
                 )
+            }
+        }
+        .sheet(item: $sending) { post in
+            if let accountID = authModel.authenticatedUser?.id {
+                RecommendToFriendView(accountID: accountID, visitID: post.id, title: post.visit.drinkDisplayName)
             }
         }
         .sheet(item: $reactionsFor) { summary in
@@ -236,11 +255,15 @@ struct FeedTabView: View {
         .onChange(of: authModel.authenticatedUser?.id) { _, _ in
             mediaSelections = FeedMediaSelectionStore()
             reactionsFor = nil
+            selectedPostRoute = nil
+            sending = nil
+            linkedOrders.reset()
             pendingSocialVisitIDs.removeAll()
             pendingFavoriteCafeIDs.removeAll()
             socialRecoveryMessage = nil
         }
         .environment(\.feedMediaSelections, mediaSelections)
+        .environment(\.feedOrdersOnPage, remoteVisits)
         .task(id: "\(feedTaskID)|\(tabIsActive)") {
             guard tabIsActive else { return }
             await loadRemoteFeedIfNeeded()
@@ -284,49 +307,42 @@ struct FeedTabView: View {
         }
     }
 
-    private var feedTitle: some View {
-        Text("Feed")
-            .font(.system(size: 30, design: .serif))
-            .foregroundStyle(Color.espressoBrown)
-            .padding(.leading, 2)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("mugshot.screen.title.feed")
+    private var pendingInvitations: Int {
+        guard let viewer = authModel.authenticatedUser?.id else { return 0 }
+        return linkedOrders.invitations(for: viewer).filter { $0.recipientID == viewer }.count
     }
 
     private var feedHeader: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
-                feedTitle
-                Spacer(minLength: 1)
-                headerActions
+        HStack(spacing: 0) {
+            Menu {
+                Picker("Show sips from", selection: $selectedScope) {
+                    ForEach([FeedScope.friends, .ranked, .everyone], id: \.self) { scope in
+                        Text(scope.displayName).tag(scope)
+                    }
+                }
+                Divider()
+                Button {
+                    peopleHubSource = .feed
+                    isPeopleHubPresented = true
+                } label: { Label("Friends and requests", systemImage: "person.2") }
+                Text(MugshotCount.sips(canonicalSipCount) + " in your Journal")
+            } label: {
+                HStack(spacing: 7) {
+                    Text(selectedScope.displayName)
+                        .font(.system(.title, design: .serif))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.roastBrown)
+                }
+                .foregroundStyle(Color.espressoBrown)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 54)
-            VStack(alignment: .leading, spacing: 4) {
-                feedTitle
-                headerActions
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: 668)
-    }
-
-    private var headerActions: some View {
-        HStack(spacing: 4) {
-            ActivityBellButton(unreadCount: activityStore.inboxUnreadCount) {
-                onActivityRequested?()
-            }
-            MugshotIconButton(systemName: "person.2.fill", size: 36) {
-                peopleHubSource = .feed
-                isPeopleHubPresented = true
-            }
-            .accessibilityLabel("People, requests, and friends")
-            FeedSipCount(value: canonicalSipCount)
-            MugshotIconButton(
-                systemName: "magnifyingglass",
-                size: 36,
-                isActive: isFeedSearchPresented
-            ) {
+            .accessibilityLabel(selectedScope.displayName)
+            .accessibilityHint("Switch feeds or find friends")
+            .accessibilityIdentifier("mugshot.screen.title.feed")
+            Spacer(minLength: 4)
+            Button {
                 withAnimation(reducesMotion ? nil : DesignSystem.Motion.fast) {
                     isFeedSearchPresented.toggle()
                 }
@@ -336,47 +352,31 @@ struct FeedTabView: View {
                         guard isFeedSearchPresented, tabIsActive else { return }
                         isFeedSearchFocused = true
                     }
-                } else {
-                    feedSearchQuery = ""
-                }
+                } else { feedSearchQuery = "" }
+            } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 20))
+                    .foregroundStyle(isFeedSearchPresented ? Color.mugshotSageText : .espressoBrown)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Search feed")
-        }
-    }
-
-    private var feedScopeBar: some View {
-        HStack(spacing: 0) {
-            ForEach(FeedScope.allCases, id: \.self) { scope in
-                let selected = scope == selectedScope
-                Button {
-                    selectedScope = scope
-                } label: {
-                    Text(scope.displayName)
-                        .font(.system(size: 14.5, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Color.espressoBrown : .roastBrown)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background {
-                            if selected {
-                                Capsule()
-                                    .fill(Color.mugshotMint)
-                                    .matchedGeometryEffect(id: "scope", in: scopeAnimation)
-                            }
+            Button { onActivityRequested?() } label: {
+                Image(systemName: "bell").font(.system(size: 20))
+                    .foregroundStyle(Color.espressoBrown)
+                    .overlay(alignment: .topTrailing) {
+                        if pendingInvitations > 0 || activityStore.hasUnread {
+                            Circle().fill(Color.mugshotSageText)
+                                .overlay(Circle().strokeBorder(Color.creamWhite, lineWidth: 2))
+                                .frame(width: 11, height: 11).offset(x: 4, y: -3)
                         }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
+            .accessibilityLabel("Activity")
+            .accessibilityValue("\(activityStore.inboxUnreadCount) unread, \(pendingInvitations) order invitations")
         }
-        .animation(reducesMotion ? nil : DesignSystem.Motion.base, value: selectedScope)
-        .padding(.horizontal, 3)
-        .background { Capsule().fill(Color.sandBeige.opacity(0.86)).padding(.vertical, 1) }
-        .padding(.top, -1)
-        .padding(.bottom, 5)
-        .padding(.horizontal, 14)
-        .frame(maxWidth: 668)
-        .accessibilityIdentifier("feed.scope.control")
+        .buttonStyle(.plain)
+        .padding(.leading, 18).padding(.trailing, 8)
+        .frame(maxWidth: 668, minHeight: 46)
     }
 
     private var peopleFirstWeekPrompt: some View {
@@ -526,7 +526,9 @@ struct FeedTabView: View {
         }
     }
 
-    private func openPost(_ route: FeedPostRoute, photoKey: String? = nil, comments: Bool = false) {
+    private func openPost(_ route: FeedPostRoute, photoKey: String? = nil, comments: Bool = false,
+                          journal: SipDetailJournalSide? = nil) {
+        journalSide = journal
         selectedPostPhotoKey = photoKey
         opensComments = comments
         selectedPostRoute = route
@@ -549,8 +551,8 @@ struct FeedTabView: View {
         } else if remoteVisits.isEmpty {
             MugsyEmptyStateView(
                 placement: selectedScope == .friends ? .friendsEmpty : .feedEmpty,
-                title: selectedScope == .friends ? "No friend-visible visits yet" : "No public visits yet",
-                message: selectedScope == .friends ? "Sips from friends will appear here as your circle grows." : "Public sips will appear here as people log them.",
+                title: selectedScope == .friends ? "Who do you get coffee with?" : "No public visits yet",
+                message: selectedScope == .friends ? "Add a friend to see what they’re drinking." : "Public sips will appear here as people log them.",
                 primaryAction: logSipEmptyAction,
                 secondaryAction: selectedScope == .friends ? findPeopleEmptyAction : exploreMapEmptyAction
             )
@@ -602,7 +604,10 @@ struct FeedTabView: View {
                         openPost(.remote(visit), comments: true)
                     },
                     onLikers: { reactionsFor = visit },
-                    viewerID: authModel.authenticatedUser?.id
+                    viewerID: authModel.authenticatedUser?.id,
+                    links: authModel.authenticatedUser.map { SipPostLinks(visit: visit, viewerID: $0.id, dataManager: dataManager) },
+                    onJournal: { side, key in openPost(.remote(visit), photoKey: key, journal: side) },
+                    onSend: { sending = visit }
                 )
                 if index == 0, showsPeopleFirstWeekPrompt {
                     peopleFirstWeekPrompt.padding(16)
@@ -673,14 +678,18 @@ struct FeedTabView: View {
                             cafe: dataManager.getCafe(id: visit.cafeId)
                         )
                     },
-                    onComment: { openPost(.local(visit), comments: true) }
+                    onComment: { openPost(.local(visit), comments: true) },
+                    onJournal: { side, key in openPost(.local(visit), photoKey: key, journal: side) }
                 )
             }
         }
     }
 
     private var filteredRemoteVisits: [RemoteVisitSummary] {
-        remoteVisits.filter { $0.matchesFeedSearch(feedSearchQuery) }
+        let matches = remoteVisits.filter { $0.matchesFeedSearch(feedSearchQuery) }
+        guard selectedScope == .friends, let viewerID = authModel.authenticatedUser?.id else { return matches }
+        let keep = linkedOrders.visibleRepresentatives(matches.map(\.id), viewerID: viewerID)
+        return matches.filter { keep.contains($0.id) }
     }
 
     private var filteredLocalVisits: [Visit] {
@@ -775,6 +784,7 @@ struct FeedTabView: View {
             hasMoreRemoteVisits = cached.hasMore
             isLoadingRemoteVisits = false
             if cached.isFresh {
+                try? await linkedOrders.refresh(visitIDs: cached.visits.map(\.id), viewerID: userId)
                 return .success
             }
         }
@@ -802,6 +812,7 @@ struct FeedTabView: View {
             hasMoreRemoteVisits = visits.count == feedPageSize
             RemoteFeedMemoryCache.shared.store(visits, hasMore: hasMoreRemoteVisits, for: cacheKey)
             isLoadingRemoteVisits = false
+            try? await linkedOrders.refresh(visitIDs: visits.map(\.id), viewerID: userId)
             await refreshCanonicalSipCount(userID: userId, service: service)
             guard !Task.isCancelled, authModel.authenticatedUser?.id == userId,
                   feedTaskID == cacheKey, activeFeedRequestID == requestID else { return .cancelled }
@@ -875,6 +886,7 @@ struct FeedTabView: View {
                 hasMore: hasMoreRemoteVisits,
                 for: cacheKey
             )
+            try? await linkedOrders.refresh(visitIDs: uniquePage.map(\.id), viewerID: userId)
         } catch {
             guard !Task.isCancelled, activePageRequestID == pageID, cacheKey == feedTaskID else { return }
             socialRecoveryMessage = "Couldn’t load more sips. Pull to refresh and try again."
@@ -1024,27 +1036,6 @@ struct FeedTabView: View {
     }
 }
 
-private struct FeedSipCount: View {
-    let value: Int
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(MugsyCatalogPose.identityMasterAsset)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 36, height: 36)
-                .accessibilityHidden(true)
-            Text(MugshotCount.sips(value))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.roastBrown)
-                .fixedSize(horizontal: true, vertical: true)
-                .accessibilityValue("Total")
-        }
-        .frame(minWidth: 88, minHeight: 44)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-}
-
 struct RemoteFeedVisitCard: View {
     let visit: RemoteVisitSummary
     let isCafeSaved: Bool
@@ -1062,6 +1053,9 @@ struct RemoteFeedVisitCard: View {
 
     var onLikers: (() -> Void)? = nil
     var viewerID: UUID? = nil
+    var links: SipPostLinks? = nil
+    var onJournal: ((SipDetailJournalSide, String?) -> Void)? = nil
+    var onSend: (() -> Void)? = nil
     @Environment(\.isMugshotTabActive) private var tabIsActive
     @State private var isVisible = false
     @State private var preview: (request: FeedReactionPreviewRequest, people: [ReactionPeoplePage.Person])?
@@ -1086,7 +1080,10 @@ struct RemoteFeedVisitCard: View {
                 onSave: canSave && !isSavingCafe ? onSaveCafe : nil,
                 onDoubleTap: {
                     if !isSocialActionInFlight && !visit.socialState.currentUserHasLiked { onLike() }
-                }
+                },
+                links: links, onJournal: onJournal,
+                onLikers: visit.socialState.likeCount > 0 ? onLikers : nil,
+                onSend: viewerID != nil && VisitVisibility.supabaseValue(visit.visit.visibility) != .private ? onSend : nil
             ) {
                 if visit.socialState.likeCount > 0, let onLikers {
                     FeedLikers(
@@ -1127,7 +1124,7 @@ struct RemoteFeedVisitCard: View {
                 ) : nil,
             ratings: ratings,
             caption: consumerPreviewCaption(visit.visit.caption),
-            authorName: visit.authorDisplayName,
+            authorName: viewerID == visit.visit.userId ? "You" : visit.authorDisplayName,
             username: visit.authorUsername,
             avatarURL: visit.author?.avatarURL,
             timestamp: FeedTimeLabel.string(for: visit.visit.createdAtDate),
@@ -1215,6 +1212,9 @@ struct RemoteFeedVisitCard: View {
             if canSave {
                 FeedSaveButton(saved: isCafeSaved, action: onSaveCafe)
                     .disabled(isSavingCafe)
+            } else if let onSend {
+                Button(action: onSend) { Label("Send", systemImage: "paperplane").font(.subheadline) }
+                    .buttonStyle(.plain).frame(minHeight: 44)
             }
         }
         .padding(.horizontal, 8)
@@ -1270,11 +1270,10 @@ private struct FeedLikers: View {
             .font(.system(size: 14))
             .lineLimit(1)
             .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -9)
         .accessibilityHint("Opens the people who reacted")
     }
 }
@@ -1290,7 +1289,11 @@ private struct FeedSocialLabel: View {
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(active ? Color.mugshotSageText : .espressoBrown)
                 .scaleEffect(x: icon == "bubble.right" ? -1 : 1, y: 1)
-            Text(String(count)).font(.system(size: 14.5, weight: .semibold)).monospacedDigit()
+            Text(icon == "bubble.right"
+                ? (count == 0 ? "Reply" : "\(count) " + (count == 1 ? "reply" : "replies"))
+                : (count == 0 ? "Like" : String(count)))
+                .font(.subheadline.weight(.medium)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.82)
         }
         .frame(minWidth: icon == "bubble.right" ? 56 : 60, minHeight: 44)
         .contentShape(Rectangle())
@@ -1303,11 +1306,14 @@ private struct FeedSaveButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(saved ? Color.mugshotSageText : .espressoBrown)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 5) {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark").font(.system(size: 20))
+                Text(saved ? "Saved" : "Save cafe").font(.subheadline.weight(.medium))
+                    .lineLimit(1).minimumScaleFactor(0.82)
+            }
+            .foregroundStyle(saved ? Color.mugshotSageText : .espressoBrown)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(saved ? .isSelected : [])
@@ -1379,6 +1385,7 @@ struct VisitCard: View {
     var onMediaOpen: ((String) -> Void)? = nil
     var onCafeTap: (() -> Void)? = nil
     var onComment: (() -> Void)? = nil
+    var onJournal: ((SipDetailJournalSide, String?) -> Void)? = nil
     
     var cafe: Cafe? {
         dataManager.getCafe(id: visit.cafeId)
@@ -1401,9 +1408,9 @@ struct VisitCard: View {
                 drinkName: localDrinkDisplayName,
                 locationName: localLocationName,
                 locationDetail: localLocationDetail,
-                ratings: SipCardRatings(visit: visit),
+                ratings: SipCardRatings(visit: visit, social: true),
                 caption: consumerPreviewCaption(visit.caption),
-                authorName: user?.displayNameOrUsername ?? user?.username ?? "Mugshot User",
+                authorName: user == nil ? "Mugshot User" : "You",
                 username: user?.username ?? "user",
                 avatarURL: user?.avatarImageName,
                 timestamp: FeedTimeLabel.string(for: visit.createdAt),
@@ -1416,7 +1423,8 @@ struct VisitCard: View {
             onCafeTap: visit.context == .cafe ? onCafeTap : nil,
             onMediaOpen: onMediaOpen,
             onSave: visit.context == .cafe && cafe != nil ? saveLocalCafe : nil,
-            onDoubleTap: { if !isLiked { toggleLike() } }
+            onDoubleTap: { if !isLiked { toggleLike() } },
+            onJournal: onJournal
         ) {
             if isLiked, let viewer = dataManager.appData.currentUser {
                 HStack(spacing: 8) {
@@ -1510,6 +1518,8 @@ struct VisitDetailView: View {
     @State private var visit: Visit
     let presentationMode: SipDetailPresentationMode
     let opensComments: Bool
+    let initialJournalSide: SipDetailJournalSide?
+    let fromFeed: Bool
     let onCafeRequested: ((Cafe) -> Void)?
     @Environment(\.dismiss) var dismiss
     @State private var commentText = ""
@@ -1527,6 +1537,8 @@ struct VisitDetailView: View {
         presentationMode: SipDetailPresentationMode = .pushed,
         initialPhotoCacheKey: String? = nil,
         opensComments: Bool = false,
+        initialJournalSide: SipDetailJournalSide? = nil,
+        fromFeed: Bool = false,
         onCafeRequested: ((Cafe) -> Void)? = nil
     ) {
         self._visit = State(initialValue: visit)
@@ -1545,6 +1557,8 @@ struct VisitDetailView: View {
         self.dataManager = dataManager
         self.presentationMode = presentationMode
         self.opensComments = opensComments
+        self.initialJournalSide = initialJournalSide
+        self.fromFeed = fromFeed
         self.onCafeRequested = onCafeRequested
     }
     
@@ -1605,11 +1619,13 @@ struct VisitDetailView: View {
             onTaggedAccount: { _ in },
             onCommentMention: { _ in },
             onRemoveOwnTag: {},
-            opensComments: opensComments
+            opensComments: opensComments,
+            initialJournalSide: initialJournalSide,
+            fromFeed: fromFeed
         )
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
-        .mugshotBottomNavHidden()
+        .mugshotBottomNavHidden(!fromFeed || presentationMode != .pushed || isCommentFocused)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { localDetailToolbar }
         .toolbarBackground(Color.creamWhite, for: .navigationBar)
@@ -1656,28 +1672,8 @@ struct VisitDetailView: View {
         }
     }
 
-    @ToolbarContentBuilder
     private var localDetailToolbar: some ToolbarContent {
-        MugshotToolbarAction(placement: .topBarLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: presentationMode.dismissIcon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .sipDetailToolbarIcon()
-            }
-            .accessibilityLabel(presentationMode.dismissLabel)
-        }
-
-        ToolbarItem(placement: .principal) {
-            SipDetailByline(model: sharedPresentation.content, onAuthorTap: nil)
-        }
-
-        MugshotToolbarAction(placement: .topBarTrailing) {
-            if isOwnVisit {
-                SipDetailMenu(presentation: sharedPresentation, onAction: perform) {
-                    EmptyView()
-                }
-            }
-        }
+        SipPostToolbar(presentation: sharedPresentation, mode: presentationMode, perform: perform)
     }
 
     private var sharedPresentation: SipDetailPresentation {

@@ -3,9 +3,19 @@ import SwiftUI
 /// Human-language importance options shared by the V3 UI Lab and production composer.
 protocol MugshotV3ImportanceOption: CaseIterable, Identifiable, Equatable {
     var title: String { get }
+    var weight: Double { get }
 }
 
-extension SipCriterionImportance: MugshotV3ImportanceOption {}
+extension SipCriterionImportance: MugshotV3ImportanceOption {
+    var postArrow: String? {
+        switch self {
+        case .less: "arrow.down"
+        case .normal: nil
+        case .more: "arrow.up.right"
+        case .most: "arrow.up"
+        }
+    }
+}
 
 #if DEBUG
 extension V3LabImportance: MugshotV3ImportanceOption {}
@@ -287,7 +297,7 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                     .foregroundColor(.espressoBrown)
                     .padding(.bottom, 3)
 
-                ForEach(Array(Importance.allCases)) { option in
+                ForEach(Importance.allCases.sorted { $0.weight < $1.weight }) { option in
                     Button {
                         withAnimation((motionOverride ?? reduceMotion) ? nil : DesignSystem.Motion.fast) {
                             importance = option
@@ -297,6 +307,11 @@ struct MugshotV3CriterionRow<Importance: MugshotV3ImportanceOption>: View {
                         HStack {
                             Text(option.title)
                                 .font(.system(size: 13, weight: .semibold))
+                            if let arrow = SipCriterionImportance(weight: option.weight).postArrow {
+                                Image(systemName: arrow)
+                                    .font(.footnote.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
                             Spacer()
                             if importance == option {
                                 Image(systemName: "checkmark.circle.fill")

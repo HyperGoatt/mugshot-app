@@ -4,6 +4,34 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## Five-tab development build — 2026-12-31
+
+Development 0.5.3 (75) includes Map, Feed, Add, Saved and Journal at
+`b130ffb`. The build number is a local override. The development app
+and its share, notification and widget extensions passed signing checks.
+
+With local fixtures in the Simulator, Saved opened five cafes on Map.
+Friends and Journal agreed on both ratings for the same sip. A rating
+opened the post, and closing Log a Sip returned to Journal. A friend's
+public journal folded and reopened, with replies available in both states.
+
+Build 75 installed over development build 74 on the paired iPhone.
+All 53 files compared before launch matched their backup hashes. The
+development app launched and its running process was verified. The
+separate production app stayed on build 8.
+
+The [linked orders](LINKED_ORDERS.md) and cafe rating contracts are live.
+Owner review with friends remains open. There was no TestFlight upload.
+
+Development 0.5.3 (76) is signed locally. The shared detail view, tighter
+Feed captions and Activity → Shared passed fixture checks in the Simulator.
+All 77 focused native tests passed.
+
+Development build 76 from `cb782da` installed over build 75 on the paired
+iPhone. All 53 files matched their backup hashes before launch. The
+running development executable was verified. The separate production
+app stayed on build 8. Owner testing is pending. No TestFlight upload.
+
 ## Saved and Map — 2026-12-30
 
 In the development build, choose a category under My cafes, search or
@@ -39,13 +67,21 @@ a selection, with Prints available for multiple photos and Edge for one
 or more. This candidate still needs owner testing on iPhone and has no
 TestFlight acceptance.
 
-## Feed, Journal and sip details — 2026-12-30
+## Feed, Journal and sip details — 2026-12-31
 
-The development candidate restores the floating Liquid Glass tab bar
-and its sliding selection. Feed and Journal scroll beneath it. Tapping the
-selected tab returns to the top. Feed keeps Your Mix, Friends and Everyone
-above a freely scrolling stream. A photo opens the selected image in detail.
-The caption sits above reactions, comments and the cafe bookmark.
+Friends opens first. Its title menu switches to Your Mix or Everyone
+and opens friend management. Search and Activity sit beside it. A post
+shows who went, their order and cafe, the photo, caption and each available
+rating. Tapping a rating opens that friend's journal at the matching entry.
+Tapping the photo opens the selected image. The floating tab bar retains
+its selection and tap-to-return behavior.
+
+[Linked orders](LINKED_ORDERS.md) group visible posts from a shared visit
+in Friends. Open the group to choose another order. An invited friend can
+use Log a Sip or select an existing Friends post from the same cafe. A link
+keeps everyone's stars, journals, comments, photos and reactions separate.
+Refresh Friends on build 75 or later to pick up the deployed contracts.
+Check the Feed bell for pending invitations. These do not trigger a push alert.
 
 Journal shows a separate profile and a card for each recent sip. See all
 and the calendar button open the most recent month with entries. A date
@@ -55,12 +91,26 @@ writing and keeps the text off the cards. The existing Archive still offers
 bookmarks and map browsing. The account Journal retains its existing
 window of up to 500 recent sips, including for calendar and search.
 
-Detail displays the full photo, caption, allowed sip and cafe notes, and a
-rating receipt. Notes start expanded. Their audience can be narrower than
-the post's. The action bar stays visible during scrolling. Owners get Edit
-sip and, where available, Log again for private sips. A viewer can react,
-comment and save the cafe where permitted. The composer replaces the bar
-during a reply.
+A shared post shows the full caption, social actions and a single journal
+that starts expanded. Its header folds and reopens the authorized notes and
+criteria together. Less, normal, more and most importance use a down arrow,
+no icon, an up-right arrow and an up arrow. Journal visibility and cafe
+rating visibility are independent.
+
+Development candidate 0.5.3 (76) uses the same detail layout from
+Journal, Feed, Profile, Map, Saved, Add and Activity. Personal views preserve
+private writing, hidden cafe scores and tasting responses. Owner editing,
+sharing and Log again remain available where supported. Feed brings the
+reaction preview and actions closer to a short caption. When space is
+tight, Feed fits the portrait preview above the floating tabs where
+possible. Full detail preserves the original photo framing.
+
+The paper plane on a friend's post sends a reference to the original
+post. In the new candidate, the Feed bell opens **Activity → Shared**.
+Received and Sent include eligible earlier shares. Opening a post checks
+the current audience. The sender's confirmation records a successful send,
+without indicating that anyone opened it. The owner can still use the
+native share sheet for their own sip.
 
 Development 0.5.3 (68) retains the pending social-import pilot. The
 verified in-place update from build 67 preserved all 51 compared files
@@ -453,8 +503,8 @@ The share preview starts with Private counts excluded. It can only pass
 dates and aggregate counts to the exported image.
 
 Feed and detail separate the drink and place from the photograph so the
-text remains readable regardless of crop. A photo-free sip has a compact
-illustration. A photo’s accessible area follows the crop. Loading has a
+text remains readable regardless of crop. A photo-free Feed post keeps the order and caption
+together without reserving a photo frame. A photo’s accessible area follows the crop. Loading has a
 separate label. Denial and a failed download share the same unavailable
 state to avoid disclosing the cause.
 

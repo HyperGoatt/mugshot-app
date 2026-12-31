@@ -4,6 +4,43 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Development build 76 on iPhone
+
+- Development 0.5.3 (76) from `cb782da` installed over build 75 and
+  launched on the paired iPhone. All 53 compared files matched their
+  backups before launch. Production stayed on build 8. Owner testing
+  remains open. No TestFlight upload.
+
+## 2026-12-31 — Linked orders live and shared posts in development
+
+- [Linked orders and cafe rating privacy](LINKED_ORDERS.md) are live for
+  compatible apps including build 75. The Feed bell shows invitations.
+- Development candidate 76 brings the Feed post design to Journal and
+  other detail routes, preserves private owner actions and entries,
+  tightens short caption spacing, and keeps portrait previews clear
+  of the tab bar where space permits.
+- Activity → Shared adds Received and Sent for post shares. Sending keeps
+  the original post audience. Confirmation points the sender back to Sent.
+
+## 2026-12-31 — Five tabs in development build 75
+
+- Development 0.5.3 (75) combines Map, Feed, Add, Saved and Journal with
+  build 74's Apple Maps lookup. It installed over build 74 and launched
+  on the paired iPhone. All 53 compared files matched before launch.
+- [Owner review and live checks](CURRENT_PRODUCT_STATUS.md#five-tab-development-build--2026-12-31)
+  remain open. No hosted or TestFlight changes were made.
+
+## 2026-12-31 — Friends Feed and linked orders
+
+- Feed opens on Friends. Portrait photos, captions, separate ratings and
+  inline replies lead into a post with a collapsible journal. The owner's
+  Journal keeps its own calendar, editing and private entry views.
+- [Linked orders](LINKED_ORDERS.md) let friends join the same cafe outing
+  with the usual Log a Sip flow or a post they already shared. Each person
+  keeps their own post. A separate setting controls the cafe rating.
+- The later deployment is recorded above. Review with friends on iPhone
+  and distribution remain open.
+
 ## 2026-12-31 — Automatic cafe lookup in development build 74
 
 - Mugsy tries shorter business names when the original Apple Maps query

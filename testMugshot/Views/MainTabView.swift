@@ -76,6 +76,7 @@ struct MainTabView: View {
     
     var body: some View {
         routedScene
+            .environment(\.retryLinkedOrder, automaticSipRecovery.retryNow)
     }
 
     private var coreScene: some View {

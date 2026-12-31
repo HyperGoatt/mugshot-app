@@ -23,6 +23,7 @@ struct LogVisitView: View {
     @AppStorage(RoadmapFeatureFlags.cafeSessionsAndPulse) private var cafeSessionsAndPulse = true
 
     @StateObject private var composerModel: SipComposerModel
+    @State private var detachedOrder = false
     @State private var photoImages: [UIImage] = []
     @State private var didRestoreDraft = false
     @State private var isDraftPersisted = false
@@ -235,6 +236,23 @@ struct LogVisitView: View {
     var body: some View {
         observedComposer
             .background(Color.creamWhite.ignoresSafeArea())
+            .task(id: authModel.authenticatedUser?.id) {
+                if let id = authModel.authenticatedUser?.id, !LinkedOrderStore.shared.isAvailable(for: id) {
+                    try? await LinkedOrderStore.shared.refresh(visitIDs: [], viewerID: id)
+                }
+            }
+            .onChange(of: draft) { _, next in
+                guard let plan = next.linkedOrderIntent, !showSavedConfirmation,
+                      pendingSubmission == nil, !isSaving,
+                      !plan.matches(next, viewerID: authModel.authenticatedUser?.id) else { return }
+                draft.linkedOrderIntent = nil
+                detachedOrder = true
+            }
+            .alert("Your sip will stay separate", isPresented: $detachedOrder) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Only Friends posts at the same cafe can be linked. Your draft is safe and any invitation stays pending.")
+            }
     }
 
     private var navigationComposer: some View {
@@ -2470,7 +2488,7 @@ struct LogVisitView: View {
         }
         let details = pending.resolvedBrewDetails
 
-        return SipDraft(
+        var recovered = SipDraft(
             id: pending.id,
             ownerUserID: authenticatedUserID,
             createdAt: pending.createdAt,
@@ -2526,6 +2544,9 @@ struct LogVisitView: View {
             homeMakeAgain: pending.v3Reflection?.homeMakeAgain,
             homeCoffeeBagID: pending.homeCoffeeBagID
         )
+        recovered.shareContextRating = pending.v3Reflection?.shareContextRating
+        recovered.linkedOrderIntent = pending.linkedOrderIntent
+        return recovered
     }
 
     private func reconstructedCafeSessionState(
@@ -2877,7 +2898,8 @@ struct LogVisitView: View {
         draft.cafeSessionDraft?.experienceDraft?.ratingCriteria = draft.contextRatingCriteria
         draft.cafeSessionDraft?.experienceDraft?.privateNotes = draft.contextNotes
         draft.cafeSessionDraft?.experienceDraft?.updatedAt = .now
-        draft.cafeSessionDraft?.shareProjection.includesCafeRating = draft.contextScore != nil
+        draft.cafeSessionDraft?.shareProjection.includesCafeRating =
+            draft.contextScore != nil && draft.shareContextRating != false
     }
 
     private func persistDraft() {
@@ -2993,6 +3015,18 @@ struct LogVisitView: View {
             defer { checkingPublicationPolicy = false }
             do {
                 let service = SharedProfileService(client: try SupabaseClientProvider.shared.client())
+                if let plan = draft.linkedOrderIntent, pendingSubmission == nil,
+                   case let .join(_, sourceID, _) = plan.action {
+                    let links = LinkedOrderStore.shared
+                    try await links.refresh(visitIDs: [sourceID], viewerID: owner)
+                    guard authModel.authenticatedUser?.id == owner, draft.linkedOrderIntent == plan else { return }
+                    guard plan.matches(draft, viewerID: owner),
+                          links.invitations(for: owner).contains(where: { plan.accepts($0, now: .now) }) else {
+                        draft.linkedOrderIntent = nil
+                        errorMessage = "This invitation is no longer available. Review your sip to post it separately."
+                        return
+                    }
+                }
                 let policy = try await service.publicationPolicy()
                 guard authModel.authenticatedUser?.id == owner else { return }
                 if policy.acknowledged == true { saveSip() }
@@ -3423,6 +3457,7 @@ struct LogVisitView: View {
                     homeRecipeAttachments: draft.isLibraryHome ? [] : draft.launchContext.homeRecipeAttachments,
                     homeAttemptID: draft.launchContext.homeAttemptID,
                     taggedCompanions: draft.taggedCompanions,
+                    linkedOrderIntent: draft.linkedOrderIntent,
                     cafeSession: makePendingCafeSessionLink(userID: authenticatedUser.id),
                     images: photoImages,
                     posterPhotoIndex: draft.posterPhotoIndex
@@ -3493,7 +3528,7 @@ struct LogVisitView: View {
                     remoteVisit: finalizedVisit,
                     knownRemoteMemoryCount: ownerSipCount
                 )
-                completionStatusMessage = postPublicationSetup.warning
+                completionStatusMessage = postPublicationSetup.completionMessage
                 if submission.isPostPublicationSetupComplete {
                     pendingStore.remove(submission)
                 }
@@ -3743,7 +3778,7 @@ struct LogVisitView: View {
                HomeRecipeWorkspaceStore.shared.scope == .user(authenticatedUser.id) {
                 try? HomeRecipeWorkspaceStore.shared.setPublicationStatus(.published, for: homeAttemptID)
             }
-            completionStatusMessage = postPublicationSetup.warning
+            completionStatusMessage = postPublicationSetup.completionMessage
             if submission.isPostPublicationSetupComplete {
                 pendingStore.remove(submission)
             }
@@ -4383,7 +4418,8 @@ struct LogVisitView: View {
             evidence: evidence,
             publicCaption: completedDraft.socialCaption.remoteTrimmedNonEmpty,
             photoImages: photoImages,
-            coverImage: coverImage
+            coverImage: coverImage,
+            shareContextRating: completedDraft.shareContextRating
         )
     }
 

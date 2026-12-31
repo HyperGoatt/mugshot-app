@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-23
+last_verified: 2026-12-31
 ---
 
 # Repository map
@@ -38,6 +38,19 @@ artwork rendering; `MugsyExpandedAccessoryView.swift` adds props without definin
 new anatomy. `Views/Developer/MugsyPoseCatalogSheet.swift` exposes the catalog in
 Mugsy Studio. Native reference renders come from actual production SwiftUI source
 via `scripts/render-mugsy-catalog.py`, without launching a Simulator.
+
+## Friends Feed and group visits
+
+[FeedTabView](../testMugshot/Views/Feed/FeedTabView.swift) owns scope, search
+and post selection. [SipDetailScreen](../testMugshot/Views/Feed/SipDetailScreen.swift)
+uses [SipPostDetail](../testMugshot/Views/Feed/SipPostDetail.swift) for both
+personal and shared posts. The reading determines which notes and ratings
+are visible. [Shared posts](../testMugshot/Views/Feed/SharedPostsView.swift)
+uses [ActivityService](../testMugshot/Services/Supabase/ActivityService.swift)
+to read and send visit recommendations. Tapping a row opens the existing
+Activity visit destination. [Linked orders](LINKED_ORDERS.md) connects
+Activity, Feed, the standard Add composer and publication recovery through
+a viewer-scoped store. Journal retains the original entries.
 
 ## Native Home/Recipes implementation
 

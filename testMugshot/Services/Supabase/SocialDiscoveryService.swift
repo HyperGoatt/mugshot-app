@@ -23,6 +23,35 @@ final class SocialDiscoveryService {
         ).execute().value
     }
 
+    /// The connection RPC caps each page at 50. Search across the full
+    /// confirmed list, keeping the service's stable relationship cursor.
+    func linkedOrderFriends(viewerID: UUID) async throws -> [SocialConnection] {
+        struct Page: Encodable {
+            let p_kind = "friends"
+            let p_limit = 50
+            let p_after_created_at: String?
+            let p_after_id: UUID?
+        }
+
+        var result: [SocialConnection] = []
+        var seen = Set<UUID>()
+        var cursor: SocialConnection?
+        repeat {
+            try Task.checkCancellation()
+            guard client.auth.currentUser?.id == viewerID else { throw LinkedOrderError.unavailable }
+            let page: [SocialConnection] = try await client.rpc(
+                "list_social_connections",
+                params: Page(p_after_created_at: cursor?.createdAt, p_after_id: cursor?.relationshipID)
+            ).setHeader(name: "x-mugshot-account-id", value: viewerID.uuidString.lowercased()).execute().value
+            guard client.auth.currentUser?.id == viewerID else { throw LinkedOrderError.unavailable }
+            let new = page.filter { seen.insert($0.userID).inserted }
+            result.append(contentsOf: new)
+            guard page.count == 50, !new.isEmpty else { break }
+            cursor = page.last
+        } while cursor != nil
+        return result
+    }
+
     func tagSuggestions(limit: Int = 50) async throws -> [SipCompanionSuggestion] {
         try await client.rpc(
             "visit_tag_suggestions_v1",

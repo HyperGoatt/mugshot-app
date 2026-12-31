@@ -578,6 +578,7 @@ enum PendingVisitPublicationReconciliation {
         record.recipePublicationCompletedAt = nil
         record.homeRecipeAttachmentsCompletedAt = nil
         record.visitTagsCompletedAt = nil
+        record.linkedOrderReceipt = nil
     }
 }
 

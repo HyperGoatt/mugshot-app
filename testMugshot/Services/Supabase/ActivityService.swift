@@ -420,6 +420,82 @@ final class ActivityService {
     }
 }
 
+extension ActivityService {
+    /// The existing RPC and participant RLS use auth.uid(), so freeze the
+    /// bearer just as we do for other legacy Activity operations.
+    func sendPost(_ visitID: UUID, from accountID: UUID, to recipient: UUID, note: String) async throws {
+        struct Parameters: Encodable {
+            let p_recipient_id: UUID
+            let p_target_kind = "visit"
+            let p_target_id: UUID
+            let p_note: String
+        }
+        let api = try await legacyAccountClient(accountID: accountID)
+        try Task.checkCancellation()
+        try requireAccount(accountID)
+        let receipt: TrustedRecommendation = try await api.rpc("send_trusted_recommendation",
+            params: Parameters(p_recipient_id: recipient, p_target_id: visitID, p_note: note)
+        ).execute().value
+        try requireAccount(accountID)
+        guard SharedPost.confirms(receipt, sender: accountID, recipient: recipient, visit: visitID) else {
+            throw ActivityServiceError.accountScopeChanged
+        }
+    }
+
+    func sharedPosts(_ request: SharedPostList.Request) async throws -> [SharedPost] {
+        struct Title: Decodable {
+            let id: UUID
+            let user_id: UUID
+            let drink_subtype: String?
+            let drink_type_custom: String?
+            let drink_type: String?
+            var drink: String {
+                drink_subtype?.remoteTrimmedNonEmpty ?? drink_type_custom?.remoteTrimmedNonEmpty
+                    ?? drink_type?.remoteTrimmedNonEmpty ?? "Sip"
+            }
+        }
+        struct Person: Decodable { let id: UUID; let username: String }
+        let api = try await legacyAccountClient(accountID: request.account)
+        let received = request.folder == .received
+        let query = api.from("trusted_recommendations")
+            .select("id,sender_id,recipient_id,target_kind,target_visit_id,note,status,created_at,updated_at")
+            .eq("target_kind", value: "visit")
+            .eq(received ? "recipient_id" : "sender_id", value: request.account.uuidString)
+        if received { _ = query.neq("status", value: "dismissed") }
+        let items: [TrustedRecommendation] = try await query
+            .order("created_at", ascending: false).order("id", ascending: false)
+            .range(from: request.offset, to: request.offset + SharedPostList.pageSize)
+            .execute().value
+        try requireAccount(request.account)
+        try Task.checkCancellation()
+        let rows = items.compactMap { SharedPost($0, account: request.account, folder: request.folder) }
+        guard !rows.isEmpty else { return [] }
+
+        // A sent receipt can outlive access. Resolve only the current,
+        // authorized drink label and usernames. Never reuse the sender's copy.
+        let titles: [Title] = try await api.from("visits")
+            .select("id,user_id,drink_subtype,drink_type_custom,drink_type")
+            .in("id", values: Array(Set(rows.map(\.visitID))).map(\.uuidString))
+            .execute().value
+        try requireAccount(request.account)
+        try Task.checkCancellation()
+        let ids = Set(rows.map(\.peerID) + titles.map(\.user_id))
+        let people: [Person] = try await api.from("users").select("id,username")
+            .in("id", values: ids.map(\.uuidString)).execute().value
+        try requireAccount(request.account)
+        let handles = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.username) })
+        return rows.map { row in
+            var result = row
+            result.peerUsername = handles[row.peerID]
+            if let title = titles.first(where: { $0.id == row.visitID }) {
+                result.drink = title.drink
+                result.authorUsername = handles[title.user_id]
+            }
+            return result
+        }
+    }
+}
+
 private struct ActivityDeviceClaimParameters: Encodable {
     let pDeviceID: UUID
     let pEnvironment: String

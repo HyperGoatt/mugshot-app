@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 ## Sharing a saved sip
@@ -14,6 +14,13 @@ hide ratings, cafe details or Mugsy, and switch to a 1080 × 1350 Post.
 Photo-free sips use a text receipt. A Story with two to four of the
 owner’s sips uses one cover each. The first keeps its selected crop.
 Edits apply only to this export.
+
+The [Friends Feed candidate](LINKED_ORDERS.md) also respects each sip's
+cafe rating choice. If the author withheld that rating, the exported image
+omits it, including when that sip is added to a collage. More sharing
+options uses the sip score alone to avoid revealing a private rating through
+a combined score. Linking orders never adds another person's photo or words
+to this export.
 
 The image can show photos, the drink, cafe, separate ratings and Mugshot
 branding. Home uses a generic label. Elsewhere omits the setting.

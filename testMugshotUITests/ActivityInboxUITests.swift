@@ -3,6 +3,26 @@ import XCTest
 final class ActivityInboxUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    @MainActor func testSharedPostsShowReceivedAndSentFromActivity() {
+        let app = launch(extra: ["--activity-inbox-state=empty"])
+        let shared = app.buttons["activity.shared"]
+        XCTAssertTrue(shared.waitForExistence(timeout: 10))
+        shared.tap()
+        let received = app.buttons["shared.post.Received"]
+        XCTAssertTrue(received.waitForExistence(timeout: 8))
+        XCTAssertTrue(received.label.contains("From @jules"))
+        XCTAssertTrue(received.label.contains("By @maya"))
+        app.buttons["Sent"].tap()
+        let sent = app.buttons["shared.post.Sent"]
+        XCTAssertTrue(sent.waitForExistence(timeout: 8))
+        XCTAssertTrue(sent.label.contains("To @luis"))
+        XCTAssertFalse(received.exists)
+        sent.tap()
+        let destination = app.staticTexts["shared.preview.destination"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 8))
+        XCTAssertEqual(destination.label, "00000000-0000-4000-8000-00000000F065")
+    }
+
     @MainActor func testBellOpensMixedActivityAndReadAllNeverOpensAReminder() {
         let app = launch()
         let logging = app.buttons["activity.row.mugsy:fixture"]

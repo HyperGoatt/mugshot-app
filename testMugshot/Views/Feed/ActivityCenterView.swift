@@ -36,6 +36,7 @@ struct ActivityBellButton: View {
 
 struct ActivityCenterView: View {
     @ObservedObject var store: ActivityCenterStore
+    @ObservedObject private var links = LinkedOrderStore.shared
     @ObservedObject var router: ActivityDeepLinkRouter
     @ObservedObject var dataManager: DataManager
     @ObservedObject private var notificationCoordinator = NotificationDeviceCoordinator.shared
@@ -61,13 +62,41 @@ struct ActivityCenterView: View {
     @State private var path: [ActivityDeepLinkDestination] = []
     @State private var routeSource: ActivityOpenSource = .activityBell
     @State private var dismissedPushEducation = false
+    @State private var selectedOrder: RemoteVisitSummary?
     @State private var showsNotificationSettings = false
     @State private var openingReminderKey: String?
     @State private var reminderUnavailable = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            activityContent
+            VStack(spacing: 0) {
+                if currentOwner == accountID {
+                    NavigationLink {
+                        SharedPostsView(accountID: accountID, dataManager: dataManager)
+                            .id(accountID)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Label("Shared", systemImage: "paperplane")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.mugshotSageText)
+                            Spacer(minLength: 0)
+                            if !textSize.isAccessibilitySize {
+                                Text("Received and sent").font(.subheadline)
+                            }
+                            Image(systemName: "chevron.right").font(.footnote)
+                        }
+                        .foregroundStyle(Color.roastBrown)
+                        .frame(minHeight: 52)
+                        .padding(.horizontal, 18)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Shared posts, received and sent")
+                    .accessibilityIdentifier("activity.shared")
+                    Divider().padding(.horizontal, 18)
+                }
+                activityContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
                 .background(Color.creamWhite)
                 .navigationTitle("Activity")
                 .navigationBarTitleDisplayMode(.inline)
@@ -87,6 +116,7 @@ struct ActivityCenterView: View {
                 }
         }
         .tint(.mugshotSageText)
+        .task(id: accountID) { await refreshInvitations() }
         .task(id: accountID) {
             path = []
             await store.activate(accountID: accountID)
@@ -98,12 +128,20 @@ struct ActivityCenterView: View {
         }
         .onChange(of: accountID) { _, _ in
             path = []
+            selectedOrder = nil
             showsNotificationSettings = false
             openingReminderKey = nil
             reminderUnavailable = false
         }
         .onChange(of: router.pendingRoute?.id) { _, _ in
             handlePendingRoute()
+        }
+        // The invitation row goes away as soon as the link is accepted.
+        // Keep the standard Add confirmation and receipt presented through that change.
+        .sheet(item: $selectedOrder) { order in
+            if currentOwner == accountID {
+                LinkedOrderSheet(visit: order, viewerID: accountID, dataManager: dataManager)
+            }
         }
         .sheet(isPresented: $showsNotificationSettings) {
             if currentOwner == accountID {
@@ -122,6 +160,16 @@ struct ActivityCenterView: View {
         } message: {
             Text(store.actionError ?? "Please try again.")
         }
+    }
+
+    private var pendingOrders: [LinkedOrderInvitation] {
+        guard accountID == currentOwner else { return [] }
+        return links.invitations(for: accountID).filter { $0.recipientID == accountID }
+    }
+
+    private func refreshInvitations() async {
+        guard currentOwner == accountID else { return }
+        try? await links.refresh(visitIDs: [], viewerID: accountID)
     }
 
     @ViewBuilder
@@ -148,7 +196,7 @@ struct ActivityCenterView: View {
                 .frame(maxWidth: .infinity)
             }
         case .loaded:
-            if store.events.isEmpty {
+            if store.events.isEmpty && pendingOrders.isEmpty {
                 ScrollView {
                     VStack(spacing: 14) {
                         if shouldShowPushEducation {
@@ -176,12 +224,15 @@ struct ActivityCenterView: View {
                     }
                     .padding(16)
                 }
-                .refreshable { await store.refresh() }
+                .refreshable { await store.refresh(); await refreshInvitations() }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         if shouldShowPushEducation {
                             pushEducationCard
+                        }
+                        ForEach(pendingOrders) { invitation in
+                            LinkedOrderActivity(invitation: invitation, viewerID: accountID) { selectedOrder = $0 }
                         }
                         ForEach(store.events, id: \.inboxKey) { event in
                             ActivityEventRow(event: event, isOpening: openingReminderKey == event.inboxKey) {
@@ -206,7 +257,7 @@ struct ActivityCenterView: View {
                     .frame(maxWidth: 620)
                     .frame(maxWidth: .infinity)
                 }
-                .refreshable { await store.refresh() }
+                .refreshable { await store.refresh(); await refreshInvitations() }
             }
         }
     }
@@ -447,7 +498,7 @@ private struct ActivityEventRow: View {
     }
 }
 
-private struct ActivityVisitDestination: View {
+struct ActivityVisitDestination: View {
     let visitID: UUID
     let currentUserID: UUID
     let routeSource: ActivityOpenSource
@@ -497,13 +548,16 @@ private struct ActivityVisitDestination: View {
         errorMessage = nil
         summary = nil
         do {
-            let service = VisitService(client: try SupabaseClientProvider.shared.client())
+            let client = try SupabaseClientProvider.shared.client()
+            guard client.auth.currentUser?.id == expectedAccountID else { throw ActivityServiceError.accountScopeChanged }
+            let service = VisitService(client: client)
             let detail = try await service.fetchVisitDetail(
                 visitId: visitID,
                 currentUserId: expectedAccountID
             )
-            guard currentUserID == expectedAccountID,
-                  !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard currentUserID == expectedAccountID, client.auth.currentUser?.id == expectedAccountID,
+                  detail.summary.id == visitID else { throw ActivityServiceError.accountScopeChanged }
             summary = detail.summary
         } catch is CancellationError {
             return

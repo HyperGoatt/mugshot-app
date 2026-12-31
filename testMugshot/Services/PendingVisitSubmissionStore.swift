@@ -56,6 +56,8 @@ struct PendingVisitSubmissionRecord: Codable, Equatable, Identifiable {
     /// Ordinary post tags. Tags do not grant shared ownership and do not
     /// require consent. Optional keeps older pending records decodable.
     let taggedCompanions: [SipCompanion]?
+    var linkedOrderIntent: LinkedOrderIntent? = nil
+    var linkedOrderReceipt: LinkedOrderReceipt? = nil
     var posterPhotoIndex: Int
     var localPhotoNames: [String]
     var objectPaths: [String]
@@ -132,12 +134,17 @@ struct PendingVisitSubmissionRecord: Codable, Equatable, Identifiable {
             && visitTagsCompletedAt == nil
     }
 
+    var needsLinkedOrderCompletion: Bool {
+        isRemoteFinalized && linkedOrderIntent != nil && linkedOrderReceipt == nil
+    }
+
     var isPostPublicationSetupComplete: Bool {
         isRemoteFinalized
             && !needsCafeSessionPublicationCompletion
             && !needsV3ReflectionCompletion
             && !needsRecipePublicationCompletion
             && !needsVisitTagsCompletion
+            && !needsLinkedOrderCompletion
             && !needsHomeRecipeAttachmentsCompletion
     }
 
@@ -194,6 +201,7 @@ struct PendingVisitSubmissionRecord: Codable, Equatable, Identifiable {
               userId == authenticatedUserID,
               draft.ownerUserID == nil || draft.ownerUserID == authenticatedUserID,
               resolvedEntryContext == draft.context,
+              linkedOrderIntent == draft.linkedOrderIntent,
               cafesReferToSamePlace(cafe, draft.cafe) else {
             return false
         }
@@ -384,6 +392,7 @@ final class PendingVisitSubmissionStore {
         homeRecipeAttachments: [HomeRecipePostAttachment]? = nil,
         homeAttemptID: UUID? = nil,
         taggedCompanions: [SipCompanion]? = nil,
+        linkedOrderIntent: LinkedOrderIntent? = nil,
         cafeSession: PendingCafeSessionLink? = nil,
         images: [UIImage],
         posterPhotoIndex: Int
@@ -444,6 +453,7 @@ final class PendingVisitSubmissionStore {
             v3Reflection: v3Reflection,
             recipePublication: recipePublication,
             taggedCompanions: taggedCompanions,
+            linkedOrderIntent: linkedOrderIntent,
             posterPhotoIndex: min(max(posterPhotoIndex, 0), max(localNames.count - 1, 0)),
             localPhotoNames: localNames,
             objectPaths: objectPaths,
@@ -848,6 +858,9 @@ final class PendingVisitSubmissionStore {
                 ?? record.v3ReflectionCompletedAt
             merged.recipePublicationCompletedAt = merged.recipePublicationCompletedAt
                 ?? record.recipePublicationCompletedAt
+            if merged.linkedOrderIntent == record.linkedOrderIntent {
+                merged.linkedOrderReceipt = merged.linkedOrderReceipt ?? record.linkedOrderReceipt
+            }
             merged.visitTagsCompletedAt = merged.visitTagsCompletedAt
                 ?? record.visitTagsCompletedAt
             merged.homeRecipeAttachmentsCompletedAt = merged.homeRecipeAttachmentsCompletedAt

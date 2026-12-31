@@ -76,6 +76,8 @@ struct RemoteVisitDetailView: View {
     let onCafeRequested: ((Cafe) -> Void)?
     let initialPhotoCacheKey: String?
     let opensComments: Bool
+    let initialJournalSide: SipDetailJournalSide?
+    let fromFeed: Bool
 
     init(
         visitId: UUID,
@@ -85,6 +87,8 @@ struct RemoteVisitDetailView: View {
         justPosted: Bool = false,
         initialPhotoCacheKey: String? = nil,
         opensComments: Bool = false,
+        initialJournalSide: SipDetailJournalSide? = nil,
+        fromFeed: Bool = false,
         onRepeat: ((RemoteVisitDetail) -> Void)? = nil,
         onComposeDraft: ((SipDraft) -> Void)? = nil,
         presentationMode: SipDetailPresentationMode = .pushed,
@@ -99,6 +103,8 @@ struct RemoteVisitDetailView: View {
         self.justPosted = justPosted
         self.initialPhotoCacheKey = initialPhotoCacheKey
         self.opensComments = opensComments
+        self.initialJournalSide = initialJournalSide
+        self.fromFeed = fromFeed
         self.onRepeat = onRepeat
         self.onComposeDraft = onComposeDraft
         self.presentationMode = presentationMode
@@ -152,6 +158,11 @@ struct RemoteVisitDetailView: View {
     @State private var homePublicationDraft: SipDraft?
     @State private var showsHomeRecipeAttachments = false
     @FocusState private var isCommentFocused: Bool
+
+    private struct LinkRefreshID: Equatable {
+        let viewer: UUID?
+        let visit: UUID
+    }
 
     private var displayedSummary: RemoteVisitSummary {
         detail?.summary ?? initialSummary
@@ -239,8 +250,17 @@ struct RemoteVisitDetailView: View {
                     onCommentMention: openCommentMentionProfile,
                     onRemoveOwnTag: { Task { await removeOwnTag() } },
                     opensComments: opensComments,
-                    reactionPeople: reactionPreview
+                    reactionPeople: reactionPreview,
+                    initialJournalSide: initialJournalSide,
+                    fromFeed: fromFeed,
+                    links: currentUserId.map { SipPostLinks(visit: detail.summary, viewerID: $0, dataManager: dataManager) },
+                    profileVisibility: profileHideAction
                 )
+                .task(id: LinkRefreshID(viewer: currentUserId, visit: visitId)) {
+                    guard let currentUserId, detail.id == visitId,
+                          LinkedOrderEligibility.isShareable(detail.summary.visit) else { return }
+                    try? await LinkedOrderStore.shared.refresh(visitIDs: [visitId], viewerID: currentUserId)
+                }
             } else if isLoading {
                 SipDetailLoadingView()
             } else if let loadError {
@@ -259,7 +279,7 @@ struct RemoteVisitDetailView: View {
         detailContentScene
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
-        .mugshotBottomNavHidden()
+        .mugshotBottomNavHidden(!fromFeed || presentationMode != .pushed || isCommentFocused)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { detailToolbar }
         .toolbarBackground(Color.creamWhite, for: .navigationBar)
@@ -319,11 +339,9 @@ struct RemoteVisitDetailView: View {
             }
         }
         .sheet(isPresented: $isShowingRecommendation) {
-            RecommendToFriendView(
-                kind: recommendationKind,
-                targetID: recommendationTargetID,
-                title: displayedSummary.visit.drinkDisplayName
-            )
+            if let currentUserId {
+                RecommendToFriendView(accountID: currentUserId, visitID: visitId, title: displayedSummary.visit.drinkDisplayName)
+            }
         }
         .sheet(item: $recipeAdaptationRequest) { recipe in
             SipRecipeAdaptationSheet(recipe: recipe) { name in
@@ -519,49 +537,37 @@ struct RemoteVisitDetailView: View {
         }
     }
 
-    @ViewBuilder private var profileHideAction: some View {
-        if let detail, isOwnVisit(detail) {
-            Button(profilePostHidden ? "Show on my profile" : "Hide from my profile") {
-                guard !savingProfileHide else { return }
-                savingProfileHide = true
-                let owner = currentUserId
-                Task { @MainActor in
-                    defer { savingProfileHide = false }
-                    do {
-                        let hidden = try await SharedProfileService(client: SupabaseClientProvider.shared.client())
-                            .setTaggedPostHidden(visitID: visitId, hidden: !profilePostHidden)
-                        guard currentUserId == owner else { return }
-                        profilePostHidden = hidden
-                        socialStatus = hidden ? "Hidden from your profile. Tagged friends’ profiles are unchanged." : "Shown on your profile, subject to your audience and sharing settings."
-                    } catch { socialError = "Your profile visibility change wasn’t saved. Please try again." }
-                }
-            }.disabled(!profileHideLoaded || savingProfileHide)
+    private var profileHideAction: SipPostProfileVisibility? {
+        guard let detail, isOwnVisit(detail) else { return nil }
+        return SipPostProfileVisibility(hidden: profilePostHidden, enabled: profileHideLoaded && !savingProfileHide) {
+            guard !savingProfileHide else { return }
+            savingProfileHide = true
+            let owner = currentUserId
+            Task { @MainActor in
+                defer { savingProfileHide = false }
+                do {
+                    let hidden = try await SharedProfileService(client: SupabaseClientProvider.shared.client())
+                        .setTaggedPostHidden(visitID: visitId, hidden: !profilePostHidden)
+                    guard currentUserId == owner else { return }
+                    profilePostHidden = hidden
+                    socialStatus = hidden ? "Hidden from your profile. Tagged friends’ profiles are unchanged." : "Shown on your profile, subject to your audience and sharing settings."
+                } catch { socialError = "Your profile visibility change wasn’t saved. Please try again." }
+            }
         }
     }
 
     @ToolbarContentBuilder
     private var detailToolbar: some ToolbarContent {
-        MugshotToolbarAction(placement: .topBarLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: presentationMode.dismissIcon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .sipDetailToolbarIcon()
-            }
-            .accessibilityLabel(presentationMode.dismissLabel)
-        }
-
-        ToolbarItem(placement: .principal) {
-            if let detail {
-                SipDetailByline(model: sharedPresentation(for: detail).content, onAuthorTap: openAuthorProfile)
-            }
-        }
-
-        MugshotToolbarAction(placement: .topBarTrailing) {
-            if let detail {
-                SipDetailMenu(presentation: sharedPresentation(for: detail), onAction: perform) {
-                    profileHideAction
+        if let detail {
+            SipPostToolbar(presentation: sharedPresentation(for: detail), mode: presentationMode, perform: perform)
+        } else {
+            MugshotToolbarAction(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: presentationMode.dismissIcon)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .disabled(isDeletingVisit)
+                .accessibilityLabel(presentationMode.dismissLabel)
             }
         }
     }
@@ -1228,19 +1234,8 @@ struct RemoteVisitDetailView: View {
         }
     }
 
-    private var recommendationKind: TrustedRecommendationKind {
-        displayedSummary.visit.recipeVersionID == nil ? .visit : .recipe
-    }
-
-    private var recommendationTargetID: UUID {
-        displayedSummary.visit.recipeVersionID ?? visitId
-    }
-
     private func canRecommend(_ detail: RemoteVisitDetail) -> Bool {
-        if detail.summary.visit.recipeVersionID != nil && isOwnVisit(detail) {
-            return true
-        }
-        return VisitVisibility.supabaseValue(detail.summary.visit.visibility) != .private
+        VisitVisibility.supabaseValue(detail.summary.visit.visibility) != .private
     }
 
     private var reactionShelf: some View {
@@ -3084,7 +3079,9 @@ struct SipShareCardPayload: Equatable {
     let drinkName: String
     let cafeName: String
     let locationDetail: String?
+    /// Independent sip rating. The optional companion score is already authorized for sharing.
     let rating: Double
+    let contextRating: Double?
     let date: Date
     let publicCaption: String?
     let remotePhotoURL: String?
@@ -3101,6 +3098,7 @@ struct SipShareCardPayload: Equatable {
         cafeName: String,
         locationDetail: String? = nil,
         rating: Double,
+        contextRating: Double? = nil,
         date: Date,
         publicCaption: String?,
         remotePhotoURL: String?,
@@ -3116,6 +3114,7 @@ struct SipShareCardPayload: Equatable {
         self.cafeName = cafeName
         self.locationDetail = locationDetail
         self.rating = rating
+        self.contextRating = contextRating
         self.date = date
         self.publicCaption = publicCaption
         self.remotePhotoURL = remotePhotoURL
@@ -3211,8 +3210,10 @@ struct SipSharePresenter: ViewModifier {
                 locationDetail: payload.locationDetail,
                 createdAt: payload.date,
                 sipScore: payload.rating,
-                contextScore: nil,
-                mugshotScore: payload.rating,
+                contextScore: payload.contextRating,
+                mugshotScore: V3VisitReflection.deriveMugshotScore(
+                    sipScore: payload.rating, contextScore: payload.contextRating
+                ),
                 identityTitle: "Your Taste Passport",
                 identityDetail: "This memory is already part of the story your Passport is learning.",
                 memoryCount: 0,

@@ -84,7 +84,7 @@ final class MugshotContrastUITests: XCTestCase {
             app.launch()
             let retry = app.buttons["Try again"].firstMatch
             let review = app.buttons["Review"].firstMatch
-            let feed = app.staticTexts["mugshot.screen.title.feed"].firstMatch
+            let feed = app.buttons["mugshot.screen.title.feed"].firstMatch
             let journal = app.buttons["mugshot.tab.journal"]
             XCTAssertTrue(retry.waitForExistence(timeout: 8))
             let suffix = large ? "-large" : ""
@@ -175,7 +175,7 @@ final class MugshotContrastUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
             XCTAssertTrue(app.buttons["mugshot.tab.add"].isHittable)
             XCTAssertLessThan(retry.frame.maxY, app.frame.maxY * 0.55)
-            let feed = app.staticTexts["mugshot.screen.title.feed"]
+            let feed = app.buttons["mugshot.screen.title.feed"]
             XCTAssertTrue(feed.isHittable)
             XCTAssertGreaterThanOrEqual(feed.frame.minY, retry.frame.maxY)
             if large {
@@ -263,7 +263,7 @@ final class MugshotContrastUITests: XCTestCase {
         XCTAssertLessThanOrEqual(first.frame.maxY, dock.frame.minY)
         try check("journal", in: app, scroll: journal)
         app.buttons["mugshot.tab.feed"].tap()
-        XCTAssertTrue(app.staticTexts["mugshot.screen.title.feed"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["mugshot.screen.title.feed"].waitForExistence(timeout: 6))
         XCTAssertGreaterThanOrEqual(app.scrollViews["feed.refresh.scroll"].frame.maxY, dock.frame.maxY)
         XCTAssertTrue(dock.isHittable)
         try check("feed", in: app, scroll: app.scrollViews["feed.refresh.scroll"])
