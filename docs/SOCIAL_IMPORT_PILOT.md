@@ -24,7 +24,8 @@ coverage, accuracy, latency or vendor selection.
 
 ## Confirm in the share sheet
 
-Development build 72 adds this path to the private queue described below.
+Development build 72 introduced this path. Build 74 refines cafe matching
+and dismissal in the private queue described below.
 It applies to a new, supported public post shared directly from TikTok or
 Instagram. A repeat can show its previous request or saved receipt.
 
@@ -32,16 +33,17 @@ Instagram. A repeat can show its previous request or saved receipt.
    leaves a private request. **Undo import** removes the current request
    only while it still belongs to this sheet. An already dispatched check
    can still cost money.
-2. For one cafe, check the business name and full Apple Maps address.
-   **Save to Want to Try** accepts that specific place. **Change location**
-   keeps branch selection in the sheet. If several locations match, select
-   one. A shorter Maps name can be offered when the business category and
-   town agree. That name difference never authorizes an automatic save.
+2. Mugsy checks Apple Maps automatically. If the original name misses,
+   it can try the coffee business name without a generic ending. Check
+   the listing and full address. **Save to Want to Try** records that
+   choice and closes the sheet. **Change location** is optional. Choose
+   a branch when there are several. If Mugsy cannot verify the address,
+   keep the post for review. A name variation never authorizes a save.
 3. A single recipe opens with amounts and steps expanded. Review any
    warning, edit as needed, then tap **Save to Recipes**. A standalone
    syrup goes to Components. A drink and its required homemade parts
    travel together. Additional uncertain results stay in review.
-4. **Ready for Mugshot** confirms a durable decision. The owning app
+4. Recipes and grouped saves show **Ready for Mugshot**. The owning app
    files those exact picks on activation without asking again. A dismissible
    **Saved privately** notice lists the names and destinations of new
    local receipts. Cloud synchronization can still be pending.
@@ -51,8 +53,7 @@ Instagram. A repeat can show its previous request or saved receipt.
    The enhanced path depends on [sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
 
 On build 71 the owner reported success with one cafe and one recipe. The
-cafe still required a manual search in Saved. Those two results do not
-verify the build 72 extension or establish general platform coverage.
+cafe still required a manual search in Saved.
 
 ## Private imports in build 71
 
@@ -109,6 +110,22 @@ On December 31 the signed development build 72 replaced build 71 in place
 on the paired iPhone. All 53 compared files matched before launch. After
 the share function went live, the app requested a pass on relaunch and
 the server issued it. The grant check involves no OpenAI call.
+
+The owner then shared a public TikTok and saw a named cafe in about
+five seconds. The extension submitted evidence, polled and acknowledged
+the result. The job matched the post and settled at 588 microdollars.
+Apple Maps returned no listing for the longer business name. A manual
+shorter query found the shop, but the original error stayed visible.
+This verifies in-sheet model delivery on one TikTok. It leaves branch
+accuracy, the new save interaction and direct Reel delivery open.
+
+For build 74, a separate Simulator check used the reported venue and
+town with an example frame reference and the public caption's location
+hashtag. The real Apple Maps service returned no match on the first
+query. The second query found one cafe at the same street address the
+owner had selected. Together the two lookups took 0.92 seconds in that
+run. The app offered the listing for a tap and left it out of automatic
+saves. This check did not reread the video or call OpenAI.
 
 For a live check, use a new public TikTok and a new public Instagram Reel.
 Keep the sheet open. Match the request to a new job and a settled charge,

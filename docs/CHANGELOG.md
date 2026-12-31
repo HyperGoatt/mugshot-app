@@ -4,6 +4,16 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Automatic cafe lookup in development build 74
+
+- Mugsy tries shorter business names when the original Apple Maps query
+  misses, keeping the same city, region and neighborhood. One compatible
+  address is ready for **Save to Want to Try**. A successful tap closes
+  the sheet. Multiple branches still need a choice.
+- Verified [one enhanced TikTok result](SOCIAL_IMPORT_PILOT.md#testing-enhanced-imports)
+  in build 72. The address needed manual correction in that build.
+  The private pilot, server and spending limit are unchanged.
+
 ## 2026-12-31 — Confirm a find in the share sheet
 
 - Added an inline Apple Maps address, alternate branch selection and an
@@ -16,7 +26,7 @@ last_verified: 2026-12-31
   geography. New recipe imports recognize separated uppercase C for cups.
 - Deployed the share function to the one-account pilot. Build 72 launched
   on the paired iPhone and the server issued its first import pass.
-  A live post in each app still needs an end-to-end check.
+  The first live share and the subsequent address fix are recorded above.
 
 ## 2026-12-31 — Enhanced imports on one iPhone
 

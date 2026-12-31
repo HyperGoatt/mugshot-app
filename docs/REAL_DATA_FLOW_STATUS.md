@@ -71,6 +71,16 @@ confirmed selection freezes the displayed destinations and amounts against
 late suggestions. Only the app commits library records and announces the
 result locally. No new analytics, raw-media uploads or tables are involved.
 
+In development build 74, a single named coffee business read from a
+cited frame or slide can trigger a Maps lookup if the post independently
+supports the town. An exact city and region hashtag in the caption can
+corroborate that location. A hashtag alone cannot establish a business.
+An accessibility description alone cannot authorize lookup. A missing
+match can trigger up to two shorter queries for the same town, region and
+neighborhood. Only public place terms go to Maps. The sheet presents the
+returned listing for approval and closes after the protected decision
+is written. A failed write keeps the sheet open.
+
 ## Social shares in Debug — 2026-12-27
 
 The extension and Saved use a development-only owner folder under the

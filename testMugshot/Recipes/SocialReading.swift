@@ -48,17 +48,8 @@ struct SocialReading: Decodable, Sendable {
                 result.incomplete = true
             }
             var place = SocialCafe(name: cafe.name, city: cafe.city, area: cafe.area, tip: cafe.tip)
-            // A visual guess or an accessibility description alone cannot
-            // send a name or a neighborhood to a directory provider. Require
-            // whole labels from a primary cited observation, never a substring.
-            let clues = cafe.refs.compactMap { index -> String? in
-                let item = evidence[index - 1]
-                return item.kind == "description" ? nil : " " + item.text.placeWords + " "
-            }
-            let grounded = [place.name, place.city, place.area].allSatisfy { field in
-                field.isEmpty || (!field.placeWords.isEmpty && clues.contains { $0.contains(" " + field.placeWords + " ") })
-            }
-            if !grounded {
+            let citations = cafe.refs.map { evidence[$0 - 1] }.filter { $0.kind != "description" }
+            if !place.permitsDirectoryLookup(citations: citations, post: evidence, single: cafes.count == 1) {
                 place.requiresLocationConfirmation = true
                 place.directoryChecked = true
                 result.incomplete = true
@@ -125,6 +116,43 @@ struct SocialReading: Decodable, Sendable {
 
     private static func safe(_ text: String) -> Bool {
         text.count <= 400 && !text.recipeContains(#"(?:\w+://|www\.|@|[\p{Cc}])"#)
+    }
+}
+
+private extension SocialCafe {
+    /// Keep the creator's locality as an independent constraint. An exact
+    /// city + region hashtag can corroborate a single stop, never name it.
+    func permitsDirectoryLookup(citations: [SocialReadingInput], post: [SocialReadingInput], single: Bool) -> Bool {
+        let primary = citations.map { " " + $0.text.placeWords + " " }
+        func mentions(_ label: String) -> Bool {
+            let words = label.placeWords
+            return !words.isEmpty && primary.contains { $0.contains(" " + words + " ") }
+        }
+        guard area.isEmpty || mentions(area) else { return false }
+        let town = sheetTown
+        let local = mentions(city) || mentions(directoryTown)
+        let taggedTown: Bool = {
+            guard single, let region = town.region, !town.name.isEmpty else { return false }
+            let key = town.name.placeWords.replacingOccurrences(of: " ", with: "") + region.lowercased()
+            return post.contains { item in
+                guard item.kind == "caption" else { return false }
+                return item.text.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "#" }).contains {
+                    $0.first == "#" && String($0.dropFirst()).placeWords == key
+                }
+            }
+        }()
+        guard city.isEmpty || local || taggedTown else { return false }
+        if mentions(name) { return true }
+        guard single, !town.name.isEmpty, SocialCafeTag.localityLabel(town.name) != nil,
+              SocialCafeTag.businessLabel(name, corroborated: true) != nil,
+              !SocialCafeTag.hasPrivateAddress(post.map(\.text).joined(separator: "\n"), evidence: [])
+        else { return false }
+        if shorterCafeNames.contains(where: mentions) { return true }
+        // The reader can see a storefront in a cited frame that local OCR
+        // missed. Only send a named coffee business with a corroborated town.
+        // A model suggestion can never select the Maps result.
+        return SocialCafeTag.isShopName(name) && !shorterCafeNames.isEmpty &&
+            citations.contains { ($0.kind == "frame" || $0.kind == "slide") && $0.jpeg?.isEmpty == false }
     }
 }
 

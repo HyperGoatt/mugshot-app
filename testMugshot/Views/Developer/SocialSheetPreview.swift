@@ -16,9 +16,18 @@ struct SocialSheetPreview: View {
             } else if let post, let inbox {
                 SocialQueuedShareView(handoff: post, inbox: inbox,
                     request: { throw RecipeImportError.unavailable },
-                    search: { _ in
-                        [.init(id: "fixture-branch", name: "Copper Finch", address: "102 Oak Lane, Albany, NY 12203",
-                               latitude: 42.6, longitude: -73.8, coffeeCategory: true, locality: "Albany", district: "Pine Hills")]
+                    search: { query in
+                        guard query.placeWords == "copper finch coffee albany ny" else { return [] }
+                        let flags = ProcessInfo.processInfo.arguments
+                        if flags.contains("--ui-testing-sheet-no-address") { return [] }
+                        let place = SocialMapPlace(id: "fixture-branch", name: "Copper Finch Coffee",
+                            address: "102 Oak Lane, Albany, NY 12203", latitude: 42.6, longitude: -73.8,
+                            coffeeCategory: true, locality: "Albany", district: "Pine Hills")
+                        guard flags.contains("--ui-testing-sheet-branches") else { return [place] }
+                        var other = place
+                        other.id = "fixture-second"
+                        other.address = "22 Park Road, Albany, NY 12203"
+                        return [place, other]
                     }, close: {
                         closed = true
                         RecipeInboxCoordinator.shared.activate(.guest)
@@ -40,10 +49,16 @@ struct SocialSheetPreview: View {
                         .init(name: "Oat milk", amount: 120, unit: "ml")
                     ], steps: ["Stir the maple syrup into the espresso.", "Steam the oat milk and pour it over the espresso."]),
                     warnings: ["Check the quantities before saving."])
-                var venue = SocialCafe(name: "Copper Finch Coffee", city: "Albany, NY", area: "Pine Hills", tip: "Try the cardamom bun with a flat white.")
-                venue.requiresLocationConfirmation = true
+                let reading = SocialReading(cafes: [
+                    .init(name: "Copper Finch Coffee Shop", city: "Albany, New York", area: "",
+                          tip: "Try the cardamom bun with a flat white.", refs: [1])
+                ], recipes: [], partial: false)
+                let suggested = try reading.findings(source: address, evidence: [
+                    .init(kind: "frame", position: 2, text: "Copper Finch Coffee"),
+                    .init(kind: "caption", position: 0, text: "A morning walk #AlbanyNY")
+                ])
                 var item = SocialTicket(owner: "guest", source: address,
-                                        findings: recipe ? .init(recipes: [serving]) : .init(cafes: [venue]))
+                                        findings: recipe ? .init(recipes: [serving]) : SocialFindings().reconciling(suggested))
                 item.confirm(.review)
                 inbox = store
                 post = try SocialShareHandoff(store.submitSocial(item), originated: item.id)

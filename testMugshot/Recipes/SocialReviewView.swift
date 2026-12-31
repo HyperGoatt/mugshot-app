@@ -35,7 +35,6 @@ struct SocialQueuedShareView: View {
     @State private var confirmed = false
     @State private var editing = false
     @State private var adjusting = Set<UUID>()
-    @State private var requestedAddress: SocialCafe?
     @Environment(\.socialHostActive) private var hostActive
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -138,9 +137,6 @@ struct SocialQueuedShareView: View {
             }
             .preferredColorScheme(.light)
             .task { await read() }
-            .task(id: requestedAddress) {
-                if let requestedAddress { await findAddress(requestedAddress) }
-            }
             .task(id: confirmed) {
                 guard confirmed, !voiceOver else { return }
                 do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
@@ -206,21 +202,22 @@ struct SocialQueuedShareView: View {
         ForEach(item.findings.cafes) { cafe in
             if let place = cafe.addressForConfirmation, singleCafe != nil, !adjusting.contains(cafe.id) {
                 address(cafe, place)
+            } else if singleCafe != nil, !cafe.hasAddressToReview {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Address unconfirmed", systemImage: "mappin.slash")
+                        .font(.headline)
+                    let locality = [cafe.area, cafe.city].filter { !$0.isEmpty }.joined(separator: ", ")
+                    if !locality.isEmpty { Text(locality).font(.subheadline) }
+                    Text("Mugsy couldn’t verify the address. Keep this post privately in Imports for later.")
+                        .font(.callout).foregroundStyle(Color.roastBrown)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18).background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityIdentifier("social.unconfirmedAddress")
             } else {
                 SocialCafeCard(cafe: form.findings.cafes.socialItem(cafe), excluded: form.excluded,
-                               sign: nil, single: singleCafe != nil, searching: requestedAddress == cafe,
+                               sign: nil, single: singleCafe != nil, searching: false,
                                canLookup: { owns && !confirmed }, reveal: {})
-                if !cafe.hasAddressToReview, cafe.directoryChecked == true, cafe.directoryQuery != nil,
-                   !item.excluded.contains(cafe.id) {
-                    Button {
-                        requestedAddress = cafe
-                    } label: {
-                        Label("Find " + cafe.name + " on Apple Maps", systemImage: "map")
-                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                    }
-                    .disabled(requestedAddress != nil)
-                    .accessibilityIdentifier("social.authorizeLookup")
-                }
             }
         }
         ForEach(item.findings.recipes) { recipe in
@@ -345,8 +342,10 @@ struct SocialQueuedShareView: View {
                 Button(selection.sheetSaveLabel) { save(selection) }
                     .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("social.saveFinds")
             } else if reviewing {
-                Text(singleCafe == nil ? "Select the items you’d like to save." : "Choose an address to add this cafe.")
-                    .font(.callout).foregroundStyle(Color.roastBrown)
+                if singleCafe?.hasAddressToReview != false {
+                    Text(singleCafe == nil ? "Select the items you’d like to save." : "Choose an address to add this cafe.")
+                        .font(.callout).foregroundStyle(Color.roastBrown)
+                }
                 Button("Keep for review") {
                     guard var next = draft else { return }
                     next.confirm(.review)
@@ -382,7 +381,12 @@ struct SocialQueuedShareView: View {
             handoff = saved
             problem = nil
             SocialShareFeedback.accepted(choice.action ?? .review, current: true)?.play(isEnabled: active)
-            if choice.action == .review { done(); return }
+            // The protected write above is the commit point. A single cafe
+            // goes straight back to the host. The app names it after filing.
+            if choice.action == .review || (singleCafe != nil && choice.action == .selection) {
+                done()
+                return
+            }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { confirmed = true }
         } catch {
             guard (try? inbox.activeOwner()) == ticket.owner else { done(); return }
@@ -453,28 +457,6 @@ struct SocialQueuedShareView: View {
             if ticket.findings.awaitingMedia != true { draft = ticket }
         }
         working = false
-    }
-
-    /// A visual-only lead cannot be sent to a directory automatically.
-    /// One explicit request checks the displayed lead without retyping.
-    private func findAddress(_ clue: SocialCafe) async {
-        func current() -> Bool {
-            owns && !Task.isCancelled && !confirmed && requestedAddress == clue &&
-                draft?.findings.cafes.contains(clue) == true
-        }
-        defer { if requestedAddress == clue { requestedAddress = nil } }
-        do {
-            let hits = try await SocialMapLookup.matches(for: clue) { query in
-                try await SocialMapLookup.searchIfCurrent(query, current: current, search: search)
-            }
-            guard current(), let index = draft?.findings.cafes.firstIndex(of: clue) else { return }
-            var resolved = clue
-            resolved.resolve(hits)
-            draft?.findings.cafes[index] = resolved
-            problem = resolved.hasAddressToReview ? nil : "No matching address. Tap the cafe to adjust the search."
-        } catch {
-            if current() { problem = "Couldn’t check Apple Maps. Try again when you’re connected." }
-        }
     }
 
     private func locate() async {

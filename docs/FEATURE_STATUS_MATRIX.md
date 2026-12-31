@@ -22,9 +22,9 @@ last_verified: 2026-12-31
 
 | Surface | Implementation and remaining gate |
 | --- | --- |
-| [Share and Imports](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) | Durable queue, Done, Undo, in-sheet Maps and recipe confirmation, named save notice and grouped review. Unplugged shares from both apps and timing remain open. |
+| [Share and Imports](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) | Durable queue, Done, Undo, in-sheet Maps and recipe confirmation, named save notice and grouped review. Build 74 tries shorter names automatically and closes the sheet on a successful single-cafe decision. Physical acceptance from both apps remains open. |
 | Public evidence | Timed OCR, speech, published text, place clues and selected images across supported media. Source access and blinded accuracy remain unmeasured. |
-| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) | One user opted in on iPhone. The $10 monthly pilot budget is live with no count or expiry for that account. The hosted worker read synthetic evidence, recorded one charge and reused the result on replay. Two real checks reached the owner's library on build 71. The new endpoint issued an import pass to build 72 on iPhone. In-sheet cloud delivery, broader accuracy and wider release remain open. |
+| [Enhanced imports](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access) | One user opted in on iPhone. The $10 monthly pilot budget is live with no count or expiry for that account. Two real checks reached the owner's library on build 71. Build 72 received an enhanced TikTok result inside the sheet and needed a manual address correction. Direct Reel delivery, broader accuracy and wider release remain open. |
 
 ## Shared posts — development preview, 2026-12-27
 
