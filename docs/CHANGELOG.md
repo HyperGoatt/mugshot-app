@@ -7,9 +7,10 @@ last_verified: 2026-12-31
 ## 2026-12-31 — Five tabs in development build 75
 
 - Development 0.5.3 (75) combines Map, Feed, Add, Saved and Journal with
-  build 74's Apple Maps lookup. The app and three extensions are signed
-  for local testing. [Verification and open checks](CURRENT_PRODUCT_STATUS.md#five-tab-development-build--2026-12-31)
-  cover this candidate. No hosted or TestFlight changes were made.
+  build 74's Apple Maps lookup. It installed over build 74 and launched
+  on the paired iPhone. All 53 compared files matched before launch.
+- [Owner review and live checks](CURRENT_PRODUCT_STATUS.md#five-tab-development-build--2026-12-31)
+  remain open. No hosted or TestFlight changes were made.
 
 ## 2026-12-31 — Friends Feed and linked orders
 

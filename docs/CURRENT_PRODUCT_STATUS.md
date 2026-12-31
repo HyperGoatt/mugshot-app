@@ -15,11 +15,14 @@ Friends and Journal agreed on both ratings for the same sip. A rating
 opened the post, and closing Log a Sip returned to Journal. A friend's
 public journal folded and reopened, with replies available in both states.
 
-The paired iPhone went offline with development build 74 installed.
-Installation of build 75 and owner review are pending. Live [linked
-orders](LINKED_ORDERS.md) and separate cafe rating privacy require the
-pending database rollout and checks across signed-in accounts. This build
-has no TestFlight acceptance.
+Build 75 installed over development build 74 on the paired iPhone.
+All 53 files compared before launch matched their backup hashes. The
+development app launched and its running process was verified. The
+separate production app stayed on build 8.
+
+Owner review remains open. Live [linked orders](LINKED_ORDERS.md) and
+separate cafe rating privacy require the pending database rollout and
+checks across signed-in accounts. There was no TestFlight upload.
 
 ## Saved and Map — 2026-12-30
 
