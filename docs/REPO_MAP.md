@@ -21,6 +21,11 @@ checks the active account for the [review functions](../supabase/migrations/2027
 [CafePlacePicker](../testMugshot/Views/Saved/CafePlacePicker.swift) owns
 manual selection. [CafePlacePilot](../testMugshot/Models/CafePlacePilot.swift)
 contains the Debug-only trip and reviewed snapshot.
+The development app uses `Models/CafePlaceMatch.swift` to match public
+listings locally. [CafeTextSearch](../testMugshot/Services/CafeTextSearch.swift)
+handles the IDs-only request and validates the response. See
+[local configuration](LOCAL_CONFIG_SETUP.md) for the two iOS keys and
+[data ownership](REAL_DATA_FLOW_STATUS.md) for per-viewer choices.
 The [ID lookup](../scripts/cafe_place_matching/lookup.py) and
 [batch classifier](../scripts/cafe_place_matching/matching.py) run outside
 the app. See [review operations](SUPABASE_RELEASE_WORKFLOW.md).

@@ -44,13 +44,14 @@ enum CafePlaceSubmission: Equatable {
 enum CafePlaceLink: Equatable {
     case verified(String)
     case pilot(String)
+    case automatic(String)
     case selection(String)
     case missing
     case unavailable
 
     var googleID: String? {
         switch self {
-        case .verified(let id), .pilot(let id), .selection(let id): return id
+        case .verified(let id), .pilot(let id), .automatic(let id), .selection(let id): return id
         case .missing, .unavailable: return nil
         }
     }
@@ -59,7 +60,7 @@ enum CafePlaceLink: Equatable {
         switch self {
         case .verified(let id): return .report(id)
         case .selection(let id): return .suggest(id)
-        case .pilot, .missing, .unavailable: return nil
+        case .pilot, .automatic, .missing, .unavailable: return nil
         }
     }
 }

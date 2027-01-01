@@ -6,30 +6,49 @@ last_verified: 2027-01-01
 
 ## Cafe matching development preview — 2027-01-01
 
-Build 79 supersedes the direct listing lookup in build 78. Cafe Details
-requests a reviewed match by the catalog or Apple ID. The Apple map and
-native actions remain available without a match. Find on Google submits
-only the search the viewer types. Selecting a result affects the current
-screen. A suggestion or a wrong-location report requires a separate
-confirmation and the matching database functions.
+Development candidate 80 can show a Google listing for a cafe with no
+Mugshot visits. Opening full Cafe Details can search for an independently
+documented storefront, including an eligible Cafe field trip stop. The
+compact map preview skips this search. Coverage depends on the public
+listings supplied to the [Debug pilot](LOCAL_CONFIG_SETUP.md).
 
-The review migration passed focused local database tests. It has not
-been deployed. In its absence the Debug app can show a short-lived
-reviewed snapshot and local choices. Shared suggestions and reports stay
-off. The six-stop Cafe field trip is available only in Debug. It creates
-no catalog entries on presentation. The local build includes 52 reviewed
-Apple and Google pairs from 121 rows plus four new storefronts. Source
-links and catalog data remain outside Git. The count reflects a public
-website review and MapKit checks. Google has not independently validated
-the full batch. The signed build passed local package checks. Device
-installation and live review of new matches remain open.
-See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
+Google can return a single result for the wrong branch. Check the
+Google listing name and use **Wrong location?** to hide a listing.
+Choose a replacement or tap **Undo** in the picker. Without a match,
+**Find on Google** opens the picker.
+Flagging a pilot result keeps that ID hidden for this viewer on the device.
+A local correction does not change the shared catalog, past visits or
+other viewers' listings. The Apple map, save and sip actions remain
+available without Google. See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
+
+The signed development package contains 87 public search inputs, including
+six Cafe field trip stops with no preset Google IDs. It also has a separate
+snapshot of 44 reviewed links. These counts can overlap. During Simulator
+checks all six stops returned one candidate each and loaded the requested
+Google ID. This does not establish accuracy for the full catalog. The
+Simulator also showed a different branch after a manual choice, kept
+a flagged listing hidden across a relaunch and restored one after Undo.
+
+The review migration remains local. Live acceptance on the phone and
+production configuration remain open. There is no TestFlight handoff.
+
+### Earlier build 79
+
+Build 79 looked up reviewed matches by catalog or Apple ID. Search
+choices lasted for the current screen. The review migration passed
+focused local database tests. With shared review unavailable, the
+signed Debug build used a short-lived snapshot of 52 reviewed Apple
+and Google pairs from 121 rows plus four new storefronts. The count
+reflects public website review and MapKit checks. Google has not
+independently validated the full batch. Source links and catalog data
+remain outside Git. The signed build passed local package checks.
+Installation and live review of its new matches were still open.
 
 ## Cafe Details development preview — 2027-01-01
 
 Cafe Details uses the common screen in Saved, Map, Feed and Journal.
 The native cafe header, Apple Maps and bottom actions work without Google.
-When configured, a verified Places UI Kit listing can supply its current
+When configured, a Places UI Kit listing can supply its current
 opening status, price, photos and inline reviews. The seven-day schedule
 is available through the external listing. Unmatched or unavailable data
 leaves the cafe, native photos and journal accessible.
@@ -37,12 +56,15 @@ leaves the cafe, native photos and journal accessible.
 The Mugshot cafe score averages shared ratings visible to the current
 viewer. Separate sections show personal sips, friends and public posts.
 See [data ownership](REAL_DATA_FLOW_STATUS.md) and [local setup](LOCAL_CONFIG_SETUP.md).
-Development build 78 uses a restricted Places UI Kit key in the Mugshot
+
+### Earlier build 78
+
+Development build 78 used a restricted Places UI Kit key in the Mugshot
 Google Cloud project. In the app on an iOS 26.3 Simulator, the known Google
 place ID for Storyville Coffee showed its photo collage, current hours
 status and inline reviews. A coordinate query at the same address returned
 a different ID without the fields needed to verify it. Apple-only listings
-keep the external link and skip the automatic query.
+in build 78 kept the external link and skipped the automatic query.
 
 On the development iPhone 16 Pro, build 78 replaced 76. All 58 backed-up
 app and shared files matched before launch. The SDK returned the requested

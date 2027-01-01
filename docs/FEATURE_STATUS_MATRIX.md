@@ -8,8 +8,9 @@ last_verified: 2027-01-01
 
 | Area | Implemented | Still to establish |
 | --- | --- | --- |
-| Cafe information | Shared native header, Apple Maps, save menu, actions, themed Places UI Kit Essentials for reviewed IDs, manual branch selection, external hours link and native fallback | Production key and release privacy review |
-| Location review | Account-bound lookup, private suggestions, individual reports, offline classification and a Debug pilot | Migration deployment, authenticated acceptance and ongoing branch review |
+| Cafe information | Shared native header, Apple Maps, save menu, actions, themed Places UI Kit Essentials, manual branch selection, external hours link and native fallback | Production key and release privacy review |
+| Development matching | [Build 80 pilot](LOCAL_CONFIG_SETUP.md) searches for independently documented public storefronts in full details. A single result can appear as a likely match. Each viewer can hide an incorrect listing and keep a replacement on device. | Coverage and wrong-branch checks on the phone |
+| Location review | Account-bound lookup, private suggestions, individual reports and offline classification. Pilot corrections stay separate from shared review. | Migration deployment, authenticated acceptance and ongoing branch review |
 | Cafe activity | Caller-visible cafe average, personal history and distinct friend and public sip groups | Account-backed acceptance across different audiences on device |
 
 ## Saved and Map — development preview, 2026-12-30

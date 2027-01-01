@@ -5,6 +5,9 @@ import SwiftUI
 /// No MapKit fields or device position are sent on the user's behalf.
 /// Creating a new request is an explicit action, never a keystroke.
 struct CafePlacePicker: View {
+    var hidden = false
+    var onUndo: (() -> Void)? = nil
+    var isHidden: (String) -> Bool = { _ in false }
     let onSelection: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
@@ -21,6 +24,19 @@ struct CafePlacePicker: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
+                if hidden {
+                    HStack {
+                        Label("Location hidden on this device.", systemImage: "checkmark.circle")
+                            .font(.subheadline)
+                        Spacer()
+                        if let onUndo {
+                            Button("Undo", action: onUndo)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .accessibilityLabel("Undo hiding location")
+                        }
+                    }
+                    .foregroundStyle(Color.mugshotSageText)
+                }
                 Text("Which location?")
                     .font(.system(.title, design: .serif))
                 Text("Enter the cafe name and street or city. Google receives your search when you submit it. Check the address before choosing.")
@@ -106,6 +122,10 @@ struct CafePlacePicker: View {
             guard attempt == token, submitted == value else { return }
             guard let id = place.placeID.flatMap(CafePlaceTarget.placeID) else {
                 status = "This listing has no usable ID. Choose another location."
+                return
+            }
+            guard !isHidden(id) else {
+                status = "You hid this location. Choose a different listing."
                 return
             }
             attempt = UUID()

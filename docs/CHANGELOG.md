@@ -4,6 +4,19 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Cafe matching pilot, development build 80
+
+- On opening full Cafe Details, look up eligible public storefronts by
+  independently sourced name and address. Show a single likely result in
+  Places UI Kit Essentials. Offer the location picker when uncertain.
+- Remember choices and hide flagged listings for that viewer on this
+  device. Undo an accidental flag in the picker. A local correction
+  never changes another person's cafe.
+  A server decision, including a withheld match, takes precedence.
+- Limit automatic search to a [configured Debug development app](LOCAL_CONFIG_SETUP.md)
+  with a separate iOS key. No migration deployment, production activation
+  or TestFlight distribution.
+
 ## 2027-01-01 — Reviewed cafe locations, development build 79
 
 - Separate Google matches from cafe identity. Keep manual pins private,

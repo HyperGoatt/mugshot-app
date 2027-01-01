@@ -6,22 +6,52 @@ last_verified: 2027-01-01
 
 ## Cafe Details — 2027-01-01
 
-The legacy catalog Google ID remains a hint. It cannot trigger inline
-details or set an external place ID. With a configured key and a signed-in
-viewer, a detail sheet sends the catalog UUID or Apple ID, or both, to
-Mugshot. A verified response supplies an ID for Places UI Kit Essentials.
-A null response suppresses the listing. Debug builds can use a reviewed
-snapshot when signed out or when the matching endpoint is absent. A
-network, account or permission failure cannot restore a suppressed ID.
-A change of viewer or storefront resets the card, search and submission.
+### How the app selects a listing
 
-Find on Google uses the standard Place Search component only on explicit
-submission. Google receives the typed query. It receives no automatic
-Apple lookup, personal pin, journal text, friends, account ID or device
-coordinates from this workflow. A selection expires with the screen.
-Suggestions and reports send only provider or catalog IDs under the active
-account to Mugshot. The app checks that the SDK returns the requested ID
-before showing any details. A tap on the external link can send the cafe
+For a signed-in viewer, full Cafe Details can send the catalog UUID or
+Apple ID, or both, to Mugshot. A verified response supplies the Google
+ID. A successful null response can mean the viewer already reported
+the listing. It suppresses automatic matches, including stored choices
+and the reviewed Debug snapshot. A network, account or permission error
+prevents automatic fallback. Manual search remains available. A local
+rejection hides the same ID even if the server later returns it.
+A legacy Google ID alone cannot authorize
+inline details. Changing the viewer or storefront resets the active card,
+search and submission.
+
+When signed out or when the review function is undeployed, the
+[development pilot](LOCAL_CONFIG_SETUP.md) can reuse a local match or
+look up an eligible public storefront. It compares the cafe with an
+independently sourced listing on the device. Opening full details can
+send that public name and address to Google Text Search. The compact
+map preview skips the request. Raw Apple Maps fields, personal pins, GPS,
+account IDs, friends, notes and journal entries stay out of that request.
+
+Concurrent requests for the same text share one lookup. The app uses
+an ephemeral session without cookies, redirects or a URL cache. It
+requests up to two IDs and a next-page token. Exactly one usable ID
+and no next-page token permit a likely match in Places UI Kit Essentials.
+Missing or ambiguous results leave manual search available. The app
+checks that the SDK returned the requested ID. This check cannot prove
+that the ID belongs to the right storefront.
+
+### What a choice or report changes
+
+**Find on Google** sends the typed query to the Place Search component
+when the viewer submits it. In the development pilot, the device can
+reuse an ID for that viewer and storefront. Automatic choices expire
+after 30 days. Manual picks and hidden IDs have no expiry. Signed-out
+viewers share one guest profile on the device. Flagging an incorrect pilot
+listing keeps it hidden across openings. The viewer can undo the most
+recent local flag from the picker before leaving that detail, or pick a
+different location. These flags and proposed corrections stay on the
+device. They never approve a shared link or reassign visits.
+
+Reporting a server-verified link uses the account-bound review function
+when available. After a successful server lookup, manual choices stay
+on screen only unless the viewer submits a suggestion for review.
+Shared review receives provider or catalog IDs under the
+active account. A tap on the external listing link can send the cafe
 name and address plus the current eligible place ID to Google Maps.
 
 Google renders attribution, opening status, photos and reviews. Its content
@@ -30,7 +60,10 @@ The [private review tables](SUPABASE_RELEASE_WORKFLOW.md) store identifiers,
 decisions, timestamps and submitting account references. They never store
 Google response text, photos, phones or coordinates. A failed component
 leaves native content and retry available. [Debug configuration](LOCAL_CONFIG_SETUP.md)
-includes a live check that logs only whether the returned ID matched.
+includes a live check that logs whether search returned a single candidate
+and whether the SDK returned the requested ID. It logs neither ID.
+
+### Activity and cafe score
 
 For an authenticated viewer, the app queries equivalent storefronts
 through the existing catalog access policies. Personal history deduplicates
