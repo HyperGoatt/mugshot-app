@@ -153,9 +153,11 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         // unclassified tag is only a temporary Maps query. Never send a
         // bare residential address or a label that declares another use.
         if needsCheck && !suitableForLookup(name) { return nil }
+        let postal = postalAddress(location["address"] ?? parts["street_address"], street: street)
         var shop = SocialCafe(name: name, city: city)
+        if let postal, code == nil || postal.region == code { shop.city = postal.town }
         let alias = street.isEmpty || city.isEmpty ? nil : aliasInCaption(caption, for: name)
-        shop.tag = Self(street: street, district: "", alternateName: alias, regionCode: code)
+        shop.tag = Self(street: street, district: "", alternateName: alias, regionCode: code ?? postal?.region)
         shop.requiresLocationConfirmation = true
         return (shop, needsCheck)
     }
@@ -262,6 +264,21 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
         return business(poi, name: name, city: city, caption: caption)
     }
 
+    /// A platform field can name a neighboring municipality. Only a complete
+    /// numbered storefront with its own town, region and postcode can supply
+    /// a postal town. Never take one from an unrelated caption or viewer.
+    private static func postalAddress(_ raw: Any?, street: String) -> (town: String, region: String)? {
+        guard !street.isEmpty, let line = raw as? String, line.utf8.count <= 512,
+              !line.recipeContains(#"[\p{C}]|://|www\.|[<>@#]"#) else { return nil }
+        let fields = line.components(separatedBy: ",").map(\.recipeTrim)
+        guard (3...4).contains(fields.count), streetKey(fields[0]) == streetKey(street),
+              let town = localityLabel(fields[1]),
+              fields[2].recipeContains(#"^[A-Z]{2}\h+(?:\d{5}(?:-\d{4})?|[A-Z]\d[A-Z]\h?\d[A-Z]\d)$"#),
+              let code = region(in: line, city: town),
+              SocialCafe.isPostalRegion(code) else { return nil }
+        return (town, code)
+    }
+
     private static func business(_ poi: [String: Any], name: String, city: String, caption: String) -> SocialCafe {
         var street = "", area = "", district = ""
         var code: String?
@@ -281,7 +298,14 @@ struct SocialCafeTag: Codable, Equatable, Sendable {
             }
         }
         let alias = street.isEmpty || city.isEmpty ? nil : aliasInCaption(caption, for: name)
-        var shop = SocialCafe(name: name.asciiCafe, city: city, area: area)
+        let postal = postalAddress(poi["address"], street: street)
+        if let postal {
+            code = postal.region
+            // The second field already supplies the postal town.
+            area = ""
+            district = ""
+        }
+        var shop = SocialCafe(name: name.asciiCafe, city: postal?.town ?? city, area: area)
         shop.tag = Self(street: street, district: district, alternateName: alias, regionCode: code)
         // A tagged business can share its building with another tenant.
         // The user must confirm the actual Maps listing.

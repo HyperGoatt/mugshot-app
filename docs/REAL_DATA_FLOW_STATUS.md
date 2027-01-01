@@ -97,6 +97,21 @@ neighborhood. Only public place terms go to Maps. The sheet presents the
 returned listing for approval and closes after the protected decision
 is written. A failed write keeps the sheet open.
 
+In development build 77 the extension can resume an existing review for
+the active owner and verified post. An alternate short link must resolve
+to the existing identity. Only the originating sheet can undo its request.
+Later shares keep the original consent, job, revision checks and completed
+record IDs. If another writer finishes first, the sheet can show the new
+revision and requires a fresh tap for any remaining choice.
+
+For both platforms, a complete numbered business address with a recognized
+US or Canadian region and postcode can supply the postal town. The phone
+checks the returned storefront against the tag. Numbered streets stay
+local. A matching Apple listing or an exact numbered storefront with
+compatible town evidence can reconcile repeated rows, including older
+pending reviews. Manual choices, conflicting addresses and separate branches
+remain distinct. The same reconciliation runs before foreground delivery.
+
 ## Social shares in Debug — 2026-12-27
 
 The extension and Saved use a development-only owner folder under the
@@ -322,7 +337,7 @@ Within a read, identical name and locality searches in the same
 directory mode can share one response. This includes an empty
 response or temporary connection failure. Compare each requested
 branch separately. Discard the shared lookup state at the end of the
-read. An explicit visit can still be offered for manual search.
+read. Unverified visits stay available for private review.
 
 A second pending share can finish a timed-out read of the same verified
 post in either order. Keep the account boundary, original identity and

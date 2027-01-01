@@ -139,6 +139,40 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     var pendingIDs: Set<UUID> {
         Set(findings.recipes.map(\.id) + findings.cafes.map(\.id)).subtracting(excluded).subtracting(completed.keys)
     }
+
+    /// Reconcile only independent, unedited rows from this post. A listing
+    /// remains an offer until Save. Do not merge a chain by business name.
+    mutating func combineCafeMatches() {
+        guard media == nil, confirmed.isEmpty, findings.cafes.count > 1 else { return }
+        var cafes = findings.cafes
+        let names = Dictionary(grouping: cafes.indices, by: { cafes[$0].name.placeWords })
+        guard names.count < cafes.count else { return }
+        var removed = Set<UUID>()
+        // Visit weaker rows first, preserving the structured tag when both
+        // rows already resolve to the same Apple listing.
+        let indices = cafes.indices.reversed()
+        let order = indices.filter { cafes[$0].tag == nil } + indices.filter { cafes[$0].tag != nil }
+        for i in order where !excluded.contains(cafes[i].id) && !removed.contains(cafes[i].id) {
+            let row = cafes[i]
+            guard !row.confirmedManually, row.selectedID == nil,
+                  let group = names[row.name.placeWords], group.count > 1 else { continue }
+            let eligible = group.filter { j in
+                let other = cafes[j]
+                guard j != i, !excluded.contains(other.id), !removed.contains(other.id),
+                      !other.confirmedManually, other.choices.count == 1,
+                      let listing = other.addressForConfirmation else { return false }
+                return row.duplicates(other, at: listing)
+            }
+            guard let target = eligible.first, let listing = cafes[target].addressForConfirmation,
+                  eligible.allSatisfy({ j in
+                      guard let match = cafes[j].addressForConfirmation else { return false }
+                      return listing.id == match.id && listing.address.placeWords == match.address.placeWords
+                  }) else { continue }
+            if cafes[target].tip.isEmpty { cafes[target].tip = row.tip }
+            removed.insert(row.id)
+        }
+        if !removed.isEmpty { findings.cafes = cafes.filter { !removed.contains($0.id) } }
+    }
     var isFinished: Bool { !completed.isEmpty && pendingIDs.isEmpty && media == nil }
     var title: String {
         if SocialDeviceReader.enabled && isNarratedCafeReview { return "Check cafe location" }

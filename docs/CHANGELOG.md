@@ -4,6 +4,20 @@ status: current
 last_verified: 2026-12-31
 ---
 
+## 2026-12-31 — Review a repeat share in development build 77
+
+- Reopen the same private cafe or recipe review from TikTok or Instagram.
+  A repeat can continue an existing check and accept the result in the
+  sheet. Undo remains exclusive to the share that created the request.
+- Check the postal town on a complete storefront tag against Apple Maps.
+  Combine duplicate evidence for a verified address, keep genuine branches
+  distinct and present the addresses without a search field. The host app
+  files accepted items on activation without another confirmation.
+- A Simulator check with the reported public TikTok metadata, live Maps,
+  a simulated model proposal and an isolated inbox returned one correct
+  address. Direct share acceptance on both platforms remains open.
+  No server, billing or distribution change.
+
 ## 2026-12-31 — Development build 76 on iPhone
 
 - Development 0.5.3 (76) from `cb782da` installed over build 75 and

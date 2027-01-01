@@ -24,10 +24,9 @@ coverage, accuracy, latency or vendor selection.
 
 ## Confirm in the share sheet
 
-Development build 72 introduced this path. Build 74 refines cafe matching
-and dismissal in the private queue described below.
-It applies to a new, supported public post shared directly from TikTok or
-Instagram. A repeat can show its previous request or saved receipt.
+Development build 77 supports new and repeated shares of supported public
+TikToks and Instagram posts. A repeat can reopen the same owner's pending
+review. A confirmed choice or saved receipt stays intact.
 
 1. Share the post to Mugshot. Mugsy shows findings as they arrive. **Done**
    leaves a private request. **Undo import** removes the current request
@@ -36,9 +35,11 @@ Instagram. A repeat can show its previous request or saved receipt.
 2. Mugsy checks Apple Maps automatically. If the original name misses,
    it can try the coffee business name without a generic ending. Check
    the listing and full address. **Save to Want to Try** records that
-   choice and closes the sheet. **Change location** is optional. Choose
-   a branch when there are several. If Mugsy cannot verify the address,
-   keep the post for review. A name variation never authorizes a save.
+   choice and closes the sheet. If multiple branches match, tap the
+   correct address. **Change branch** lets you revise a choice. Mugsy
+   checks the postal town on a numbered tag and combines duplicate
+   evidence for one listing. There is no manual search in this flow.
+   If no address is verified, keep the post privately for review.
 3. A single recipe opens with amounts and steps expanded. Review any
    warning, edit as needed, then tap **Save to Recipes**. A standalone
    syrup goes to Components. A drink and its required homemade parts
@@ -47,9 +48,10 @@ Instagram. A repeat can show its previous request or saved receipt.
    files those exact picks on activation without asking again. A dismissible
    **Saved privately** notice lists the names and destinations of new
    local receipts. Cloud synchronization can still be pending.
-5. On a slow read, dismiss and reopen Mugshot later. Verified items may
-   file automatically. If a post cannot be checked or a branch still needs
-   a choice, check Saved → Import. Device-only mode needs no server pass.
+5. On a slow read, use **Check again** when offered, or dismiss and share
+   the same post again. A pending enhanced check reuses its existing job.
+   A repeat cannot undo the original import. The app can also resume work
+   on activation. Device-only mode needs no server pass.
    The enhanced path depends on [sheet access](SUPABASE_RELEASE_WORKFLOW.md#share-sheet-access).
 
 On build 71 the owner reported success with one cafe and one recipe. The
@@ -127,6 +129,15 @@ owner had selected. Together the two lookups took 0.92 seconds in that
 run. The app offered the listing for a tap and left it out of automatic
 saves. This check did not reread the video or call OpenAI.
 
+The owner saw two entries for one storefront on build 76. The public
+TikTok tag named a different municipality from its printed address.
+The old combined query returned no results. A build 77 Simulator check
+opened that short link with the native reader and sent only the shop
+name and postal town to live Apple Maps. One listing matched the expected
+numbered street and region. The isolated inbox accepted one **Save to
+Want to Try** on a repeat share. The model proposal was simulated. This
+check did not process video or spend OpenAI credits.
+
 For a live check, use a new public TikTok and a new public Instagram Reel.
 Keep the sheet open. Match the request to a new job and a settled charge,
 then confirm the displayed address or recipe in the sheet. Reopen Mugshot
@@ -192,7 +203,7 @@ remain outstanding.
 2. The sheet separates cafes from drinks. Distinct addresses need a matching
    city and local clue before a single exact coffee venue is preselected.
    The names appear together. Up to three lookups run concurrently in the
-   sheet. Expand a row to compare branches, search or skip it. A checkmark
+   sheet. Expand a row to compare branches or skip it. A checkmark
    controls inclusion for a resolved address. An exact restaurant name can
    be offered for review. Filter unrelated businesses even in the right city.
    When a city-only lookup finds no plausible name, a single retry may add

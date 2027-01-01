@@ -118,6 +118,14 @@ before launch. Owner acceptance and TestFlight distribution remain separate.
 
 ## Private post imports — restricted pilot, 2026-12-31
 
+[Development build 77](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet)
+continues the five-tab candidate. A repeat share can finish a pending
+review inside Mugsy's sheet. A previous confirmation stays confirmed.
+Mugsy checks the postal town on a numbered place tag, combines duplicate
+evidence for the same listing and offers an address for approval. Distinct
+branches are selectable without typing. A live metadata and Maps check
+used a simulated model result. Owner acceptance from both apps remains open.
+
 [Build 72](SOCIAL_IMPORT_PILOT.md#confirm-in-the-share-sheet) adds inline
 cafe and recipe confirmation, followed by an automatic local library write
 and a named receipt when Mugshot opens. The
@@ -125,7 +133,7 @@ and a named receipt when Mugshot opens. The
 for the private pilot. Build 72 launched on the paired iPhone and the
 server issued the app an import pass. One direct TikTok returned an
 enhanced result in the sheet but needed a manual address search.
-Development build 74 retries shorter names and closes the sheet after
+Development build 74 introduced retries with shorter names and dismissal after
 the user accepts a cafe. Live acceptance on both platforms is pending.
 
 [Build 71](SOCIAL_IMPORT_PILOT.md#private-imports-in-build-71) accepts
