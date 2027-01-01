@@ -1,8 +1,60 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe location review candidate — 2027-01-01
+
+The [link migration](../supabase/migrations/20270101184233_cafe_place_links.sql)
+and [focused contract](../supabase/tests/cafe_place_links_contract.sql)
+are local only. Testing used isolated PostgreSQL 17, representative catalog
+and admission fixtures and concurrent sessions. Full hosted replay,
+deployment and authenticated acceptance are open. Preserve release holds
+on other migrations and inspect the target plan before applying anything.
+
+Use independently sourced public business information. Skip personal pins,
+test data and uncertain locations. Use the full branch address, including
+suite, and only a confirmed branch-specific phone. Keep private inputs
+and results outside Git. The optional [lookup](../scripts/cafe_place_matching/lookup.py)
+requires a separate API-restricted server key and an approved project.
+Google documents the [IDs-only field mask](https://developers.google.com/maps/documentation/places/web-service/text-search#fieldmask).
+The tool requests only IDs and the next-page token. It never follows a
+second page, issues a Details request or writes to the database.
+
+```sh
+umask 077
+python3 -B scripts/cafe_place_matching/lookup.py --key-file "$KEY_FILE" < "$BRANCHES" > "$EVIDENCE"
+python3 -B scripts/cafe_place_matching/matching.py < "$ALL_ROWS" > "$DECISIONS"
+python3 -B -m unittest discover -s scripts/cafe_place_matching
+```
+
+Use a private key file with mode 0600 or 0400. Supply a JSON array of
+objects with `key` (C001 through C124), `brand`, `street`, `city` and
+optional E.164 `branch_phone`. For the classifier, join the returned
+evidence to **all** catalog keys, including skipped rows. Add `legacy_id`
+for collision checks, `url_ids` for branch-published links and
+`reviewed_ids` only after independent branch verification. Mark any
+unresolved query or location conflict `incomplete`. Keep duplicate claims
+on every affected row. Review every decision before approval.
+
+Only the service role can stage a candidate with
+`stage_cafe_place_link_v1(cafe_id, apple_id, google_id)` and decide its
+returned UUID with `review_cafe_place_link_v1(candidate_id, approve)`.
+Reject a withdrawn link before approving a replacement. Pending links age
+out after 30 days. Recheck accepted links within 12 months. A storefront
+change holds its links. Exact external pairs can attach after the first
+provider attestation. An alternate-provider retry reuses the same cafe.
+The existing cafe UUID continues to own all saved and social records.
+
+The authenticated `get_cafe_place_link_v1` checks the account header,
+visibility, collisions, expiry and individual reports. The authenticated
+`report_cafe_place_link_v1` hides the exact verified link for its reporter.
+`propose_cafe_place_link_v1` keeps suggestions private with a ten-per-hour
+limit per account. An identical retry reuses the pending suggestion.
+Inspect private reports and current suggestions as a privileged reviewer.
+Neither action automatically confirms a link. Account deletion cascades
+through reports and suggestions. A deployment does not publish a batch.
 
 ## Friends Feed contracts deployed — 2026-12-31
 

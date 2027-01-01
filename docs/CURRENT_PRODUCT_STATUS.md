@@ -4,6 +4,27 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## Cafe matching development preview — 2027-01-01
+
+Build 79 supersedes the direct listing lookup in build 78. Cafe Details
+requests a reviewed match by the catalog or Apple ID. The Apple map and
+native actions remain available without a match. Find on Google submits
+only the search the viewer types. Selecting a result affects the current
+screen. A suggestion or a wrong-location report requires a separate
+confirmation and the matching database functions.
+
+The review migration passed focused local database tests. It has not
+been deployed. In its absence the Debug app can show a short-lived
+reviewed snapshot and local choices. Shared suggestions and reports stay
+off. The six-stop Cafe field trip is available only in Debug. It creates
+no catalog entries on presentation. The local build includes 52 reviewed
+Apple and Google pairs from 121 rows plus four new storefronts. Source
+links and catalog data remain outside Git. The count reflects a public
+website review and MapKit checks. Google has not independently validated
+the full batch. The signed build passed local package checks. Device
+installation and live review of new matches remain open.
+See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
+
 ## Cafe Details development preview — 2027-01-01
 
 Cafe Details uses the common screen in Saved, Map, Feed and Journal.

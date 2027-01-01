@@ -12,3 +12,4 @@ tmp/pdfs/
 Config/SupabaseConfig.local.xcconfig
 testMugshot/Configuration/SupabaseConfig.local.xcconfig
 Config/Places.local.xcconfig
+Config/CafePilot.local.xcconfig

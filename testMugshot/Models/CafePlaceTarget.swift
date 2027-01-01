@@ -29,7 +29,7 @@ struct CafePlaceTarget: Hashable {
         CLLocationCoordinate2DIsValid(point) && (point.latitude != 0 || point.longitude != 0)
     }
 
-    private static func placeID(_ value: String) -> String? {
+    static func placeID(_ value: String) -> String? {
         guard value.utf8.count <= 512, !value.isEmpty,
               value.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
                   || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
@@ -71,7 +71,7 @@ struct CafePlaceTarget: Hashable {
         var url = URLComponents(string: "https://www.google.com/maps/search/")
         var fields = [URLQueryItem(name: "api", value: "1"),
                       URLQueryItem(name: "query", value: [name, address].joined(separator: ", "))]
-        if let id = (verifiedID ?? googleID).flatMap(Self.placeID) {
+        if let id = verifiedID.flatMap(Self.placeID) {
             fields.append(URLQueryItem(name: "query_place_id", value: id))
         }
         url?.queryItems = fields

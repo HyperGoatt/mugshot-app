@@ -6,26 +6,31 @@ last_verified: 2027-01-01
 
 ## Cafe Details — 2027-01-01
 
-The app reads the optional existing `google_place_id` from catalog rows.
-This identifier travels with the cafe, separately from its Apple identity.
-It does not change the stitching key. With an iOS-restricted Places UI Kit
-key, the detail screen requests a Google listing by its known place ID.
-Apple-only storefronts can open an external listing on tap but do not
-create an automatic Google query. A manual pin alone is ineligible.
-The SDK receives no journal text, friend list, user ID, search history or
-device location from this flow. The external listing link sends
-the cafe name, public address and available place ID only on a tap.
+The legacy catalog Google ID remains a hint. It cannot trigger inline
+details or set an external place ID. With a configured key and a signed-in
+viewer, a detail sheet sends the catalog UUID or Apple ID, or both, to
+Mugshot. A verified response supplies an ID for Places UI Kit Essentials.
+A null response suppresses the listing. Debug builds can use a reviewed
+snapshot when signed out or when the matching endpoint is absent. A
+network, account or permission failure cannot restore a suppressed ID.
+A change of viewer or storefront resets the card, search and submission.
 
-Google renders its own attribution, hours status, collage and reviews.
-The app checks returned identity in memory and keeps Google content out
-of Mugshot storage, analytics, the Apple map and the shared cafe score.
-An unsuccessful request leaves the native screen available. Explicit
-retry creates a new component. See [local configuration](LOCAL_CONFIG_SETUP.md).
+Find on Google uses the standard Place Search component only on explicit
+submission. Google receives the typed query. It receives no automatic
+Apple lookup, personal pin, journal text, friends, account ID or device
+coordinates from this workflow. A selection expires with the screen.
+Suggestions and reports send only provider or catalog IDs under the active
+account to Mugshot. The app checks that the SDK returns the requested ID
+before showing any details. A tap on the external link can send the cafe
+name and address plus the current eligible place ID to Google Maps.
 
-The optional Debug launch check passes one known public listing ID into
-the same view. It uses no account or journal data for the Google query.
-A successful match can be confirmed in the local developer console without
-printing credentials, provider content or identifiers.
+Google renders attribution, opening status, photos and reviews. Its content
+stays outside Mugshot storage, analytics, the Apple map and the cafe score.
+The [private review tables](SUPABASE_RELEASE_WORKFLOW.md) store identifiers,
+decisions, timestamps and submitting account references. They never store
+Google response text, photos, phones or coordinates. A failed component
+leaves native content and retry available. [Debug configuration](LOCAL_CONFIG_SETUP.md)
+includes a live check that logs only whether the returned ID matched.
 
 For an authenticated viewer, the app queries equivalent storefronts
 through the existing catalog access policies. Personal history deduplicates

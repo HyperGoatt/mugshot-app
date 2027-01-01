@@ -8,7 +8,8 @@ last_verified: 2027-01-01
 
 | Area | Implemented | Still to establish |
 | --- | --- | --- |
-| Cafe information | Shared native header, Apple Maps, save menu, actions, themed Places UI Kit Essentials for known Google IDs, live Simulator check, external hours link and native fallback | Broader matching for Apple-only listings, production key and release privacy review |
+| Cafe information | Shared native header, Apple Maps, save menu, actions, themed Places UI Kit Essentials for reviewed IDs, manual branch selection, external hours link and native fallback | Production key and release privacy review |
+| Location review | Account-bound lookup, private suggestions, individual reports, offline classification and a Debug pilot | Migration deployment, authenticated acceptance and ongoing branch review |
 | Cafe activity | Caller-visible cafe average, personal history and distinct friend and public sip groups | Account-backed acceptance across different audiences on device |
 
 ## Saved and Map — development preview, 2026-12-30

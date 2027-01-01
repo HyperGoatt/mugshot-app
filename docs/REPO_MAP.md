@@ -16,6 +16,14 @@ and [CafeVisitSections](../testMugshot/Views/Saved/CafeVisitSections.swift).
 storefront for [CafePlacesView](../testMugshot/Views/Saved/CafePlacesView.swift).
 [CafeRatingService](../testMugshot/Services/Supabase/CafeRatingService.swift)
 computes the viewer-specific score independently of the recent sip list.
+[CafePlaceLinkService](../testMugshot/Services/Supabase/CafePlaceLinkService.swift)
+checks the active account for the [review functions](../supabase/migrations/20270101184233_cafe_place_links.sql).
+[CafePlacePicker](../testMugshot/Views/Saved/CafePlacePicker.swift) owns
+manual selection. [CafePlacePilot](../testMugshot/Models/CafePlacePilot.swift)
+contains the Debug-only trip and reviewed snapshot.
+The [ID lookup](../scripts/cafe_place_matching/lookup.py) and
+[batch classifier](../scripts/cafe_place_matching/matching.py) run outside
+the app. See [review operations](SUPABASE_RELEASE_WORKFLOW.md).
 
 ## Task sources and fresh baselines
 

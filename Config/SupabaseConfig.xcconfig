@@ -18,3 +18,7 @@ MUGSHOT_SNAPCHAT_CLIENT_ID =
 // Independent, optional Places UI Kit key. Release never inherits the development key.
 #include? "Places.local.xcconfig"
 MUGSHOT_PLACES_UI_KEY = $(MUGSHOT_PLACES_$(CONFIGURATION)_KEY)
+
+// Optional reviewed provider IDs for a short-lived local Debug pilot only.
+#include? "CafePilot.local.xcconfig"
+MUGSHOT_PILOT_LINKS = $(MUGSHOT_PILOT_$(CONFIGURATION)_LINKS)

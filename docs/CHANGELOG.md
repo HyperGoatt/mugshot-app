@@ -4,6 +4,20 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Reviewed cafe locations, development build 79
+
+- Separate Google matches from cafe identity. Keep manual pins private,
+  preserve existing visits and require a reviewed link for automatic details.
+- Add a free IDs-only lookup tool and a batch classifier. Hold competing
+  branch IDs and duplicate listings for human review.
+- Add explicit location search, screen-only choices and an account-bound
+  review inbox. Reports hide a verified listing for the reporting viewer.
+  The [database change](SUPABASE_RELEASE_WORKFLOW.md) is local.
+- Offer a Debug field trip to real Apple storefronts with no seeded visits.
+  Support short-lived reviewed links in a locally configured Debug build.
+  The local audit identified 52 pairs across 121 catalog rows. No
+  production key, TestFlight upload or migration deployment.
+
 ## 2027-01-01 — Live Cafe Details in development build 78
 
 - Use a development-only key in the Mugshot Cloud project for Places UI

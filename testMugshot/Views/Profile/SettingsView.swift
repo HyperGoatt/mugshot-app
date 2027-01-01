@@ -303,6 +303,14 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var helpLegalRows: some View {
+        #if DEBUG
+        if CafePlaces.enabled {
+            NavigationLink { CafePlaceTour(dataManager: dataManager) } label: {
+                settingsRow("Cafe field trip", systemImage: "cup.and.saucer")
+            }
+            Divider().padding(.leading, 52)
+        }
+        #endif
         NavigationLink { AboutMugshotView() } label: {
             settingsRow("About Mugshot", systemImage: "info.circle")
         }
@@ -1144,7 +1152,7 @@ private enum PrivacyDocument {
         ("Effective date", "This summary applies to the current Mugshot app release. The full, current policy is always available from the link below."),
         ("What Mugshot stores", "Mugshot stores your profile, journal, photos, private notes, ratings, recipes, saved cafes and lists, social interactions, activity history, and safety reports to provide the app."),
         ("How it is used", "Your information keeps your journal in sync and shows each post, recipe, list, and social interaction only to its permitted audience. Private journal notes are not used as social copy."),
-        ("Cafe details", "When Google Maps details are available, opening a supported public listing sends its place ID or storefront coordinates to Google. Google may process network and device information. Your private notes and journal are excluded. See About Mugshot for Google’s terms and privacy policy."),
+        ("Cafe details", "When Google Maps details are available, opening a verified listing sends its place ID to Google. Find on Google sends the text you submit. Sending a correction shares the location IDs with Mugshot for review. Google may process network and device information. Your private notes and journal are excluded. See About Mugshot for Google’s terms and privacy policy."),
         ("Optional reminders", "If you choose Mugsy reminders, Mugshot uses minimal save times, reminder choices, and recent app activity to choose useful moments and avoid sending too much. Private notes, photos, drink details, and precise location are not included in reminder analytics. You can turn reminders on or off in Notifications."),
         ("Content moderation", "Mugshot checks shared text against basic blocked terms. Shared photos, posts, comments, and profiles can be reported for human review. You can block abusive accounts. Private journal entries and private notes are excluded."),
         ("External processing", "Mugshot does not send content to OpenAI. Reports, review decisions, and appeals are handled by Mugshot."),

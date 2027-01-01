@@ -589,7 +589,6 @@ struct CafeDetailView: View {
     @State private var summaryRequest = UUID()
     @State private var refresh = 0
     @State private var showListMembership = false
-    @State private var showReportUnavailable = false
     @State private var privateNoteDraft: String
     @State private var isSavingPrivateNote = false
     @State private var privateNoteStatus: String?
@@ -717,13 +716,9 @@ struct CafeDetailView: View {
                         .accessibilityAddTraits(currentCafe.isFavorite ? .isSelected : [])
                     }
                     MugshotToolbarAction(placement: .navigationBarTrailing) {
-                        Menu {
-                            Button(action: presentListMembership) { Label("Lists", systemImage: "rectangle.stack") }
-                            Button { showReportUnavailable = true } label: {
-                                Label("Report a data issue", systemImage: "exclamationmark.bubble")
-                            }
-                        } label: { Image(systemName: "ellipsis") }
-                        .accessibilityLabel("More cafe actions")
+                        Button(action: presentListMembership) {
+                            Label("Lists", systemImage: "rectangle.stack")
+                        }
                     }
                 }
             }
@@ -738,11 +733,6 @@ struct CafeDetailView: View {
                     dataManager: dataManager,
                     onAuthenticationRequired: onAuthenticationRequired
                 )
-            }
-            .alert("Reporting is coming soon", isPresented: $showReportUnavailable) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Mugshot does not yet send cafe data reports. No report was submitted.")
             }
             .navigationDestination(
                 isPresented: Binding(
@@ -904,13 +894,11 @@ struct CafeDetailView: View {
                 }
                 .padding(.horizontal, 18)
 
-                if let target = requestedPlace {
-                    CafePlacesView(target: target, pageOffset: $pageOffset,
-                                   restorePosition: $restorePosition) { detailHero }
-                        .id(target)
-                } else {
-                    detailHero
-                }
+                let scope = CafePlaceScope(cafe: currentCafe, target: requestedPlace,
+                                           viewer: authModel.authenticatedUser?.id)
+                CafePlacePanel(cafe: currentCafe, scope: scope, pageOffset: $pageOffset,
+                               restorePosition: $restorePosition) { detailHero }
+                    .id(scope)
 
                 VStack(alignment: .leading, spacing: 20) {
                     contactActions

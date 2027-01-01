@@ -89,25 +89,38 @@ and logs private. Never use a server credential. Removing the local value and
 rebuilding restores native-only behavior. Revoke the key in Cloud to stop
 its use by existing builds.
 
-For development build 78, use the **Mugshot** Cloud project
+For development builds 78 and 79, use the **Mugshot** Cloud project
 (`mugshot-477117`). The local key is limited to Places UI Kit and the
 development iOS identifier. For a live simulator check, use the same
 `.dev` identifier and matching extension identifiers. Leave the production
 identifier off this key. Preserve the existing development reader flags
 when updating the owner's phone.
 
-On an explicitly authorized Debug run, `--debug-open-live-cafe` opens
-Storyville Coffee at Pike Place Market in the normal Cafe Details sheet
-after session restoration. It uses a known Google listing ID. Presentation
-does not create a saved cafe, visit or catalog row. Closing the sheet
-returns to normal app navigation. Each such launch can incur an Essentials
-load. The option has no effect in Release or automated tests.
+Build 79 supports a private, optional `Config/CafePilot.local.xcconfig`.
+Set `MUGSHOT_PILOT_Debug_LINKS` to a Unix timestamp followed by
+comma-separated `digest:googleID` entries. Use lowercase hex SHA-256 of
+the UTF-8 string `apple:<provider ID>` or `cafe:<lowercase UUID>`.
+Include only reviewed, unambiguous branches. Never commit local values.
+These IDs are recoverable from a development bundle. The pilot expires in
+30 days, rejects conflicting entries and cannot override a server result.
+There is no Release lookup in the snapshot.
+
+In Debug, Settings → Cafe field trip opens the sample list. The launch
+arguments `--debug-open-live-cafe --cafe-stop=0` open the first public
+Apple listing after session restoration. Indices 0 through 5 select stops.
+Neither opening the list nor viewing a stop creates a visit or saved cafe.
+The screen uses normal cafe actions, so an explicit save or sip is real.
+Automated tests and Release do not present this tour on launch.
 
 The standard [Place Details view](https://developers.google.com/maps/documentation/places/ios-sdk/place-details-ui-kit)
 is billed per [component instantiation](https://developers.google.com/maps/documentation/places/ios-sdk/places-ui-kit-overview).
 The compact preview skips the component. Expanding reviews resizes the
 same instance. A retry or reopening the cafe can create another billable
-load. The app does not issue a separate paid match or photo request.
+load. Submitting a manual search creates a separate Essentials Place
+Search component. Choosing a result can then load a details component.
+No Pro component or separate photo request is used. The optional
+[IDs-only batch tool](SUPABASE_RELEASE_WORKFLOW.md) has its own credential
+and never runs in the app.
 Review [current prices](https://developers.google.com/maps/billing-and-pricing/pricing)
 and set appropriate project quotas before rollout. UI tests, Xcode previews
 and hosted unit tests skip automatic Google loads.

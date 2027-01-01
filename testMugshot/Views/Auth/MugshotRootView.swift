@@ -16,7 +16,7 @@ struct MugshotRootView: View {
     @State private var startsCreatingAccount = true
     @State private var profileSetupGate: ProfileSetupGate = .checking
 #if DEBUG
-    @State private var liveCafe: Cafe?
+    @State private var liveTour = false
     @State private var pendingLiveCafe = ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe")
     @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
 #endif
@@ -24,10 +24,12 @@ struct MugshotRootView: View {
     @ViewBuilder var body: some View {
         #if DEBUG
         rootScene
-            .sheet(item: $liveCafe) { cafe in
-                CafeDetailView(cafe: cafe, dataManager: dataManager)
+            .sheet(isPresented: $liveTour) {
+                let args = ProcessInfo.processInfo.arguments
+                let index = args.first(where: { $0.hasPrefix("--cafe-stop=") })
+                    .flatMap { Int($0.dropFirst("--cafe-stop=".count)) } ?? 0
+                CafePlaceTour(dataManager: dataManager, initial: index)
                     .environmentObject(authModel)
-                    .preferredColorScheme(.light)
             }
         #else
         contentScene
@@ -51,16 +53,7 @@ struct MugshotRootView: View {
     private func presentLiveCafeIfRequested() {
         guard pendingLiveCafe, CafePlaces.enabled else { return }
         pendingLiveCafe = false
-        let sample = Cafe(
-            name: "Storyville Coffee",
-            location: .init(latitude: 47.6089633, longitude: -122.3404978),
-            address: "94 Pike St, Suite 34, Seattle, WA",
-            googlePlaceID: "ChIJBR3G8LJqkFQRWD2Wzn0qG3c",
-            placeCategory: "Coffee shop"
-        )
-        liveCafe = dataManager.appData.cafes.first {
-            $0.googlePlaceID == sample.googlePlaceID
-        } ?? sample
+        liveTour = true
     }
     #endif
 
