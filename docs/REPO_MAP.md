@@ -1,10 +1,21 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Repository map
+
+## Cafe Details
+
+The [shared detail sheet](../testMugshot/Views/Saved/SavedTabView.swift)
+owns navigation, private notes and loading. Native controls live in
+[CafeDetailComponents](../testMugshot/Views/Saved/CafeDetailComponents.swift)
+and [CafeVisitSections](../testMugshot/Views/Saved/CafeVisitSections.swift).
+[CafePlaceTarget](../testMugshot/Models/CafePlaceTarget.swift) checks the
+storefront for [CafePlacesView](../testMugshot/Views/Saved/CafePlacesView.swift).
+[CafeRatingService](../testMugshot/Services/Supabase/CafeRatingService.swift)
+computes the viewer-specific score independently of the recent sip list.
 
 ## Task sources and fresh baselines
 

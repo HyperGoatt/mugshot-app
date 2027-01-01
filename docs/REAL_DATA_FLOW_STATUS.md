@@ -1,8 +1,40 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe Details — 2027-01-01
+
+The app reads the optional existing `google_place_id` from catalog rows.
+This identifier travels with the cafe, separately from its Apple identity.
+It does not change the stitching key. With an iOS-restricted Places UI Kit
+key, the detail screen requests a Google listing by catalog ID or by the
+coordinates of an Apple-identified storefront. A manual pin alone is
+ineligible. The SDK receives no journal text, friend list, user ID, search
+history or device location from this flow. The external listing link sends
+the cafe name, public address and available place ID only on a tap.
+
+Google renders its own attribution, hours status, collage and reviews.
+The app checks returned identity in memory and keeps Google content out
+of Mugshot storage, analytics, the Apple map and the shared cafe score.
+An unsuccessful request leaves the native screen available. Explicit
+retry creates a new component. See [local configuration](LOCAL_CONFIG_SETUP.md).
+
+For an authenticated viewer, the app queries equivalent storefronts
+through the existing catalog access policies. Personal history deduplicates
+local and remote sip IDs. Up to 200 recent visible sips populate the
+activity sections. Confirmed friends are paged separately. Other people’s
+friends-only rows never enter the public group.
+
+The independent cafe score pages through all eligible shared posts
+using the viewer’s session. It counts standalone or primary cafe visits
+once. The caller-filtered V2 projection supplies the cafe score. An
+explicitly hidden or absent score contributes nothing. For an older
+session without a reflection, only an authorized matching public Cafe
+Pulse rating can contribute. The app drops incomplete results and
+discards responses on viewer or cafe changes. The score is never saved
+as a personal rating. No new server contract is required.
 
 ## Friends Feed, independent ratings and Journal search — 2026-12-31
 

@@ -1,8 +1,15 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe Details — development preview, 2027-01-01
+
+| Area | Implemented | Still to establish |
+| --- | --- | --- |
+| Cafe information | Shared native header, Apple Maps, save menu, actions, optional themed Places UI Kit Essentials, external hours link and native fallback | Match coverage on real storefronts, production key and release privacy review |
+| Cafe activity | Caller-visible cafe average, personal history and distinct friend and public sip groups | Account-backed acceptance across different audiences on device |
 
 ## Saved and Map — development preview, 2026-12-30
 

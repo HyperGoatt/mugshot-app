@@ -1,8 +1,22 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## 2027-01-01 — Cafe Details development preview
+
+- Open a cafe from Map, Saved, Feed or Journal to see the address, Apple
+  map, directions, saving options and Log a Sip. A compact Map preview
+  waits for expansion before starting a Google request.
+- Use the standard Places UI Kit for a matched listing when configured.
+  Keep the closing time, photos and reviews together. The full listing
+  opens separately. A missing match or key leaves the native screen usable.
+- Separate shared cafe ratings from the personal reflection, sip scores
+  and Google rating. Put personal history, friends and public sips into
+  distinct groups. Keep private notes out of listing requests and sharing.
+- This draft continues the development stack. No backend migration, app
+  version change, physical installation or TestFlight handoff.
 
 ## 2026-12-31 — Review a repeat share in development build 77
 

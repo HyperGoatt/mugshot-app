@@ -71,3 +71,34 @@ Safe checks:
 - `Config/SupabaseConfig.local.xcconfig` is ignored by git.
 
 Do not print local key values into logs, docs, screenshots, or final reports.
+
+## Optional Google Places UI Kit
+
+The app target uses GooglePlacesSwift 11.4.1 through Swift Package Manager.
+Default builds have no key. To configure a development build, the ignored
+`Config/Places.local.xcconfig` can define `MUGSHOT_PLACES_Debug_KEY`.
+The app reads the expanded `MUGSHOT_PLACES_UI_KEY` from Info.plist.
+A Release build requires its own separately approved configuration.
+Keep the release setting empty until production activation is authorized.
+
+Enable only Places UI Kit on an approved billed project. Restrict the key
+to that API and the intended iOS bundle IDs. The development phone app uses
+`co.mugshot.app.dev`. The default simulator uses `co.mugshot.app`. Client
+keys can be recovered from app bundles. Keep the local file, build products
+and logs private. Never use a server credential. Removing the local value and
+rebuilding restores native-only behavior. Revoke the key in Cloud to stop
+its use by existing builds.
+
+The standard [Place Details view](https://developers.google.com/maps/documentation/places/ios-sdk/place-details-ui-kit)
+is billed per [component instantiation](https://developers.google.com/maps/documentation/places/ios-sdk/places-ui-kit-overview).
+The compact preview skips the component. Expanding reviews resizes the
+same instance. A retry or reopening the cafe can create another billable
+load. The app does not issue a separate paid match or photo request.
+Review [current prices](https://developers.google.com/maps/billing-and-pricing/pricing)
+and set appropriate project quotas before rollout. UI tests, Xcode previews
+and hosted unit tests skip automatic Google loads.
+
+Before release, review Google's [attribution and privacy requirements](https://developers.google.com/maps/documentation/places/ios-sdk/policies),
+the public privacy policy, App Store disclosures and SDK notices under
+About Mugshot. Check both storefront accuracy and inline review behavior
+when upgrading the SDK.

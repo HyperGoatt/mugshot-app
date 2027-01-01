@@ -173,6 +173,7 @@ enum SavedAuditFixtures {
                 address: "401 Grove Street, San Francisco, CA",
                 isFavorite: true,
                 wantToTry: true,
+                appleMapsPlaceID: "fixture-juniper",
                 placeCategory: "Cafe"
             ),
             Cafe(

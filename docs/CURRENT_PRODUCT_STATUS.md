@@ -1,8 +1,24 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe Details development preview — 2027-01-01
+
+Cafe Details uses the common screen in Saved, Map, Feed and Journal.
+The native cafe header, Apple Maps and bottom actions work without Google.
+When configured, a verified Places UI Kit listing can supply its current
+opening status, price, photos and inline reviews. The seven-day schedule
+is available through the external listing. Unmatched or unavailable data
+leaves the cafe, native photos and journal accessible.
+
+The Mugshot cafe score averages shared ratings visible to the current
+viewer. Separate sections show personal sips, friends and public posts.
+See [data ownership](REAL_DATA_FLOW_STATUS.md) and [local setup](LOCAL_CONFIG_SETUP.md).
+The standalone simulator study demonstrated inline reviews on one listing
+with SDK 11.4.1. Further storefront coverage, physical review, production
+configuration and release acceptance remain open.
 
 ## Five-tab development build — 2026-12-31
 

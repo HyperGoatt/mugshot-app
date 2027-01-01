@@ -19,6 +19,8 @@ struct Cafe: Identifiable, Codable, Equatable {
     var visitCount: Int
     // Stable Apple Maps place identity. Do not use the website URL as identity.
     var appleMapsPlaceID: String?
+    // Optional provider ID from the catalog. Never used to stitch Apple listings.
+    var googlePlaceID: String?
     // Legacy Apple/website reference retained for backward-compatible local data.
     var mapItemURL: String?
     var websiteURL: String? // Website URL if available from Apple Maps
@@ -39,6 +41,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         averageRating: Double = 0.0,
         visitCount: Int = 0,
         appleMapsPlaceID: String? = nil,
+        googlePlaceID: String? = nil,
         mapItemURL: String? = nil,
         websiteURL: String? = nil,
         placeCategory: String? = nil,
@@ -57,6 +60,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         self.averageRating = averageRating
         self.visitCount = visitCount
         self.appleMapsPlaceID = appleMapsPlaceID
+        self.googlePlaceID = googlePlaceID
         self.mapItemURL = mapItemURL
         self.websiteURL = websiteURL
         self.placeCategory = placeCategory
@@ -77,6 +81,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         case averageRating
         case visitCount
         case appleMapsPlaceID
+        case googlePlaceID
         case mapItemURL
         case websiteURL
         case placeCategory
@@ -110,6 +115,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         averageRating = try container.decode(Double.self, forKey: .averageRating)
         visitCount = try container.decode(Int.self, forKey: .visitCount)
         appleMapsPlaceID = try container.decodeIfPresent(String.self, forKey: .appleMapsPlaceID)
+        googlePlaceID = try container.decodeIfPresent(String.self, forKey: .googlePlaceID)
         mapItemURL = try container.decodeIfPresent(String.self, forKey: .mapItemURL)
         websiteURL = try container.decodeIfPresent(String.self, forKey: .websiteURL)
         placeCategory = try container.decodeIfPresent(String.self, forKey: .placeCategory)
@@ -134,6 +140,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         try container.encode(averageRating, forKey: .averageRating)
         try container.encode(visitCount, forKey: .visitCount)
         try container.encodeIfPresent(appleMapsPlaceID, forKey: .appleMapsPlaceID)
+        try container.encodeIfPresent(googlePlaceID, forKey: .googlePlaceID)
         try container.encodeIfPresent(mapItemURL, forKey: .mapItemURL)
         try container.encodeIfPresent(websiteURL, forKey: .websiteURL)
         try container.encodeIfPresent(placeCategory, forKey: .placeCategory)
@@ -155,6 +162,7 @@ struct Cafe: Identifiable, Codable, Equatable {
         lhs.averageRating == rhs.averageRating &&
         lhs.visitCount == rhs.visitCount &&
         lhs.appleMapsPlaceID == rhs.appleMapsPlaceID &&
+        lhs.googlePlaceID == rhs.googlePlaceID &&
         lhs.mapItemURL == rhs.mapItemURL &&
         lhs.websiteURL == rhs.websiteURL &&
         lhs.placeCategory == rhs.placeCategory &&
@@ -276,7 +284,7 @@ enum CafeIdentity {
         return collapsed.isEmpty ? nil : collapsed
     }
 
-    private static func normalizedName(_ value: String) -> String {
+    static func normalizedName(_ value: String) -> String {
         value
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .lowercased()

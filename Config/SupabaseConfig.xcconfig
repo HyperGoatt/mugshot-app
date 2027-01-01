@@ -14,3 +14,7 @@ MUGSHOT_META_APP_ID =
 MUGSHOT_SNAPCHAT_CLIENT_ID =
 
 #include? "SupabaseConfig.local.xcconfig"
+
+// Independent, optional Places UI Kit key. Release never inherits the development key.
+#include? "Places.local.xcconfig"
+MUGSHOT_PLACES_UI_KEY = $(MUGSHOT_PLACES_$(CONFIGURATION)_KEY)

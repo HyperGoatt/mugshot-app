@@ -11,6 +11,7 @@
 		A11400000000000000000002 /* MugsyPoseGuide.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E801012F00000000000101 /* MugsyPoseGuide.png */; };
 		A11400000000000000000003 /* MugsyPoseTasting.png in Resources */ = {isa = PBXBuildFile; fileRef = 74E80200000000000000000B /* MugsyPoseTasting.png */; };
 		70A000032F00000000000003 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 70A000022F00000000000002 /* Supabase */; };
+		869000032F00000000000003 /* GooglePlacesSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 869000022F00000000000002 /* GooglePlacesSwift */; };
 		71B600012F00000000000001 /* MugshotWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 71B600032F00000000000003 /* MugshotWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		72C000032F00000000000003 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 72C000022F00000000000002 /* PostHog */; };
 		73D700012F00000000000001 /* MugshotShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 73D700032F00000000000003 /* MugshotShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -256,6 +257,7 @@
 			files = (
 				72C000032F00000000000003 /* PostHog in Frameworks */,
 				70A000032F00000000000003 /* Supabase in Frameworks */,
+				869000032F00000000000003 /* GooglePlacesSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -382,6 +384,7 @@
 			packageProductDependencies = (
 				72C000022F00000000000002 /* PostHog */,
 				70A000022F00000000000002 /* Supabase */,
+				869000022F00000000000002 /* GooglePlacesSwift */,
 			);
 			productName = testMugshot;
 			productReference = 40E276812EC7997A005528D1 /* testMugshot.app */;
@@ -543,6 +546,7 @@
 			packageReferences = (
 				72C000042F00000000000004 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				70A000042F00000000000004 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				869000042F00000000000004 /* XCRemoteSwiftPackageReference "ios-places-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 40E276822EC7997A005528D1 /* Products */;
@@ -844,6 +848,7 @@
 				"EXECUTABLE_NAME[sdk=iphoneos*]" = MugshotDiagnostics;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) -ObjC";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -876,6 +881,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) -ObjC";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1199,6 +1205,14 @@
 				version = 2.54.1;
 			};
 		};
+		869000042F00000000000004 /* XCRemoteSwiftPackageReference "ios-places-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googlemaps/ios-places-sdk.git";
+			requirement = {
+				kind = exactVersion;
+				version = 11.4.1;
+			};
+		};
 		72C000042F00000000000004 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/PostHog/posthog-ios.git";
@@ -1214,6 +1228,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 70A000042F00000000000004 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		869000022F00000000000002 /* GooglePlacesSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 869000042F00000000000004 /* XCRemoteSwiftPackageReference "ios-places-sdk" */;
+			productName = GooglePlacesSwift;
 		};
 		72C000022F00000000000002 /* PostHog */ = {
 			isa = XCSwiftPackageProductDependency;
