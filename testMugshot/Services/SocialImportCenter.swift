@@ -379,6 +379,8 @@ final class SocialImportCenter: ObservableObject {
                         if let index = tickets.firstIndex(where: { $0.id == ticket.id }) { tickets[index] = ticket }
                         if ticket.awaitingAssist || ticket.action == .linkOnly { continue }
                     }
+                    let previousCount = ticket.findings.cafes.count
+                    ticket.combineCafeMatches()
                     if ticket.needsLookup {
                         var failed = false
                         for index in ticket.findings.cafes.indices {
@@ -398,7 +400,10 @@ final class SocialImportCenter: ObservableObject {
                                 issue = "Some locations couldn’t be checked. Try again when you’re connected."
                             }
                         }
+                        ticket.combineCafeMatches()
                         ticket.needsLookup = failed
+                        ticket = try inbox.replaceSocial(ticket)
+                    } else if ticket.findings.cafes.count != previousCount {
                         ticket = try inbox.replaceSocial(ticket)
                     }
                     if !ticket.readyIDs(automatic: true).isEmpty {

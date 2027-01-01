@@ -139,9 +139,29 @@ struct SocialShareHandoff: Sendable {
     let ticket: SocialTicket
     let ownsRequest: Bool
 
-    init(_ accepted: SocialTicket, originated id: UUID) {
+    init(_ accepted: SocialTicket, originated id: UUID?) {
         ticket = accepted
         ownsRequest = accepted.id == id && accepted.completed.isEmpty
+    }
+
+    /// A verified repeat may finish an outstanding review, but may never
+    /// acquire the right to delete it, including after an alias is resolved.
+    func updating(_ accepted: SocialTicket) -> Self {
+        Self(accepted, originated: ownsRequest ? ticket.id : nil)
+    }
+
+    var canContinue: Bool {
+        guard !ticket.isFinished, ticket.confirmed.isEmpty else { return false }
+        if ticket.awaitingAssist { return true }
+        if ticket.media == .preview { return ticket.readOnDevice == true }
+        return ticket.media == nil && !ticket.pendingIDs.isEmpty &&
+            (ticket.action == .review || ticket.action == .whenReady || ticket.action == .selection)
+    }
+
+    func pendingRead(in inbox: RecipeInbox) -> SocialPostRequest? {
+        guard !ownsRequest, canContinue, ticket.media == .preview, ticket.readOnDevice == true,
+              let request = SocialPostRequest(ticket, inbox: inbox), request.onDevice else { return nil }
+        return request
     }
 
     static func begin(_ link: SocialPostLink, host: SocialHostEvidence?, owner: String,
@@ -170,7 +190,8 @@ struct SocialShareHandoff: Sendable {
 
     func record(_ reading: SocialPostReader.Reading, in inbox: RecipeInbox) throws -> Self {
         try Task.checkCancellation()
-        guard ownsRequest, ticket.media == .preview, ticket.readOnDevice == true,
+        guard canContinue, ticket.media == .preview, ticket.readOnDevice == true,
+              ownsRequest || reading.stage != .caption,
               ticket.findings.credit == nil || ticket.findings.credit == reading.findings.credit,
               reading.findings.credit?.valid(for: ticket.source) != false,
               reading.findings.recipes.allSatisfy({ $0.source == ticket.source }) else {
@@ -191,11 +212,11 @@ struct SocialShareHandoff: Sendable {
             next.importEvidence = SocialImportEvidence(reading)
             if ticket.assistVersion == nil {
                 let accepted = try inbox.replaceSocial(next, rejected: reading.rejected)
-                return Self(accepted, originated: ticket.id)
+                return updating(accepted)
             }
             do {
                 let accepted = try inbox.finishAssistedSheet(next, rejected: reading.rejected)
-                return Self(accepted, originated: ticket.id)
+                return updating(accepted)
             } catch RecipeImportError.unavailable {
                 // No eligible packet reached disk. Let the app resume
                 // without erasing the privately queued early findings.
@@ -214,7 +235,7 @@ struct SocialShareHandoff: Sendable {
         }
         next.importEvidence = SocialImportEvidence(reading)
         let accepted = try inbox.replaceSocial(next, rejected: reading.rejected)
-        return Self(accepted, originated: ticket.id)
+        return updating(accepted)
     }
 }
 
@@ -665,11 +686,12 @@ extension SocialTicket {
     /// Only the displayed single-item card can combine inspection and approval
     /// into one tap. Mixed posts keep their individual choices and warnings.
     func sheetSelection(offering address: Bool) -> Self? {
-        guard media == nil, findings.awaitingMedia != true, completed.isEmpty,
-              action == .whenReady || action == .review else { return nil }
+        guard media == nil, findings.awaitingMedia != true, confirmed.isEmpty,
+              action == .whenReady || action == .review || action == .selection else { return nil }
         var next = self
-        if findings.recipes.isEmpty, findings.cafes.count == 1, address,
-           let place = findings.cafes[0].addressForConfirmation {
+        next.combineCafeMatches()
+        if next.findings.recipes.isEmpty, next.findings.cafes.count == 1, address,
+           let place = next.findings.cafes[0].addressForConfirmation {
             next.findings.cafes[0].choose(place)
         }
         if findings.cafes.isEmpty, findings.recipes.count == 1, let recipe = findings.recipes.first,
@@ -701,13 +723,15 @@ extension SocialTicket {
 
 extension SocialShareHandoff {
     func commit(_ choice: SocialTicket, in inbox: RecipeInbox) throws -> Self {
-        guard ownsRequest, choice.id == ticket.id, choice.owner == ticket.owner,
+        guard canContinue, ticket.media == nil, choice.id == ticket.id, choice.owner == ticket.owner,
+              choice.source == ticket.source, choice.created == ticket.created,
+              choice.completed == ticket.completed, choice.pendingIDs.isSubset(of: ticket.pendingIDs),
               choice.revision == ticket.revision, choice.media == nil,
               choice.assistState == ticket.assistState,
               choice.action == .review || (choice.action == .selection && !choice.confirmed.isEmpty &&
                 choice.confirmed == choice.selectedIDs && choice.confirmed.isSubset(of: ticket.pendingIDs))
         else { throw RecipeImportError.changedAccount }
-        return try Self(inbox.replaceSocial(choice), originated: ticket.id)
+        return try updating(inbox.replaceSocial(choice))
     }
 }
 #endif

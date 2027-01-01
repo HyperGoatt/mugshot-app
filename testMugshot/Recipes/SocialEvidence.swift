@@ -209,6 +209,8 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
         return postalRegions[region.placeWords]
     }
 
+    static func isPostalRegion(_ code: String) -> Bool { postalRegions.values.contains(code) }
+
     var sheetTown: (name: String, region: String?) {
         let fields = city.components(separatedBy: ",").map(\.recipeTrim)
         if fields.count == 2, !fields[0].isEmpty, let code = Self.postalCode(for: fields[1]) {
@@ -267,6 +269,36 @@ struct SocialCafe: Identifiable, Equatable, Sendable, Codable {
               area.isEmpty || place.district == nil || place.district?.townKey == area.townKey
         else { return nil }
         return place
+    }
+
+    /// Match older unresolved pins locally. Previous readers stored the postal
+    /// town as the area when the platform supplied a different municipality.
+    /// A shared name, a failed search or a nearby coordinate is insufficient.
+    func duplicates(_ verified: SocialCafe, at place: SocialMapPlace) -> Bool {
+        guard !confirmedManually, selectedID == nil, differentDistrict == nil,
+              name.placeWords == verified.name.placeWords, !name.placeWords.isEmpty,
+              place.valid, place.coffeeCategory else { return false }
+        if !choices.isEmpty {
+            guard choices.count == 1, let match = addressForConfirmation else { return false }
+            return match.id == place.id && match.address.placeWords == place.address.placeWords
+        }
+        guard place.name.placeWords == name.placeWords else { return false }
+        if let tag {
+            let street = SocialCafeTag.streetKey(tag.street)
+            let first = SocialCafeTag.streetKey(String(place.address.prefix { $0 != "," }))
+            guard street.contains(where: \.isNumber), street == first, !city.isEmpty else { return false }
+            if sameTownForReview(place) && tag.matches(place, for: self, forReview: false) { return true }
+            // A legacy storefront tag may have swapped city and district.
+            // Cross that boundary only for the exact numbered business with
+            // an independently verified postal city. Never for a city pin.
+            return tag.cityOnly != true && tag.district.isEmpty && !area.isEmpty &&
+                place.locality?.townKey == area.townKey && verified.sheetTown.name.townKey == area.townKey &&
+                tag.permitsRegion(of: place.address, city: area)
+        }
+        // A verified numbered tag may have a second, town-only caption.
+        guard let pin = verified.tag, pin.street.contains(where: \.isNumber),
+              !verified.city.isEmpty, sameTownForReview(place) else { return false }
+        return area.isEmpty || place.district?.townKey == area.townKey
     }
 
     /// Text from a post is only a search clue. A nearby point of interest,

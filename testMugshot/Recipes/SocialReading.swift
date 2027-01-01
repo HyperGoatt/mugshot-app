@@ -167,11 +167,27 @@ extension SocialFindings {
             let sameName = output.cafes.indices.filter {
                 output.cafes[$0].name.placeWords == proposal.name.placeWords
             }
-            if sameName.contains(where: { i in
+            let compatible = sameName.filter { i in
                 let local = output.cafes[i]
-                return (proposal.city.isEmpty || local.city.isEmpty || local.city.townKey == proposal.city.townKey) &&
+                let proposed = proposal.sheetTown
+                let region = local.tag?.regionCode ?? local.sheetTown.region
+                if let region, let other = proposed.region, region != other { return false }
+                let sameTown = local.city.townKey == proposal.city.townKey ||
+                    (local.sheetTown.name.townKey == proposed.name.townKey && region != nil)
+                return (proposal.city.isEmpty || local.city.isEmpty || sameTown) &&
                     (proposal.area.isEmpty || local.area.isEmpty || local.area.townKey == proposal.area.townKey)
-            }) { continue }
+            }
+            if !compatible.isEmpty {
+                // A model can add a tip to a single identified storefront.
+                // Keep the local row, tag, address constraints and approval.
+                if compatible.count == 1, let i = compatible.first,
+                   output.cafes[i].tag != nil, output.cafes[i].tip.isEmpty,
+                   !output.cafes[i].confirmedManually, !proposal.city.isEmpty,
+                   output.cafes[i].sheetTown.name.townKey == proposal.sheetTown.name.townKey {
+                    output.cafes[i].tip = proposal.tip
+                }
+                continue
+            }
             // Two descriptions might be separate stops or a disagreement.
             // Do not choose which branch to save from a model response.
             for i in sameName where proposal.directoryChecked != true && !output.cafes[i].confirmedManually {

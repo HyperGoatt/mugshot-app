@@ -299,5 +299,34 @@ struct SocialAssistTests {
         await #expect(throws: URLError.self) { try await assist.advance(origin, in: inbox) }
         #expect(try inbox.assistPacket(initial).0.job == initial.assistJob)
     }
+
+    @Test func repeatedShareChecksExistingJobAndNeverGainsUndo() async throws {
+        guard SocialTicket.analysisPilot else { return }
+        defer { clean() }
+        let (inbox, _) = try fixture(.init(perform: { _, _ in throw RecipeImportError.unavailable }))
+        try inbox.setAssist(.init(version: UUID()), owner: scope.defaultsComponent)
+        let initial = try staged(inbox)
+        var calls: [String] = []
+        let assist = SocialSheetAssist { action, packet in
+            calls.append(action.rawValue)
+            #expect(packet.job == initial.assistJob)
+            if action == .enqueue { return .init(state: .queued) }
+            if action == .status {
+                return .init(state: .finished, result: .init(cafes: [
+                    .init(name: "Spruce Coffee", city: "", area: "", tip: "", refs: [1])
+                ], recipes: [], partial: false))
+            }
+            return .init(state: .expired)
+        }
+        _ = try await assist.advance(.init(initial, originated: initial.id), in: inbox)
+        let link = try #require(SocialPostLink(source))
+        let repeatShare = try SocialShareHandoff.begin(link, host: nil, owner: scope.defaultsComponent, inbox: inbox)
+        let result = try await assist.advance(repeatShare, in: inbox)
+        await Task.yield()
+        #expect(result.canContinue && !result.ownsRequest)
+        #expect(result.ticket.findings.cafes.first?.name == "Spruce Coffee")
+        #expect(throws: RecipeImportError.self) { try result.undo(in: inbox) }
+        #expect(calls == ["enqueue", "status", "ack"])
+    }
 }
 #endif

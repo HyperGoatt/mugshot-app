@@ -355,11 +355,15 @@ final class ShareImportViewModel: ObservableObject {
             }
             // A bookmark may be upgraded by a richer share. Existing edits
             // and receipts take priority over re-reading the same media.
-            if let previous, previous.awaitingAssist {
-                // A link-only device result may still have a pending job.
-                // Reopening it must never enqueue a second analysis.
-                social = previous
-                return
+            if let previous, previous.media == nil, previous.cafeRetry == nil {
+                let repeatShare = SocialShareHandoff(previous, originated: nil)
+                if repeatShare.canContinue || !previous.confirmed.isEmpty {
+                    // Reuse this owner's revision and, if applicable, its job.
+                    // Never give a repeat share Undo over the original.
+                    queued = repeatShare
+                    social = previous
+                    return
+                }
             }
             if let previous, previous.action != .linkOnly {
                 if SocialDeviceReader.enabled, let offered = input.freshPost(),
@@ -380,6 +384,9 @@ final class ShareImportViewModel: ObservableObject {
                             throw RecipeImportError.changedAccount
                         }
                         pendingCorrection = correction
+                        if correction == nil, previous.readOnDevice == true {
+                            queued = SocialShareHandoff(previous, originated: nil)
+                        }
                     } catch {
                         guard !Task.isCancelled else { return }
                         unavailable = "Open Saved in Mugshot to see the latest details for this post."
@@ -393,12 +400,8 @@ final class ShareImportViewModel: ObservableObject {
            let direct = input.freshPost(evidence: [input.titleEvidence].compactMap({ $0 })) {
             do {
                 let handoff = try SocialShareHandoff.begin(direct.link, host: direct.host, owner: owner, inbox: inbox)
-                // A racing receipt already belongs to the app. Leave its
-                // edits intact and never let this sheet undo it.
-                if handoff.ownsRequest {
-                    queuedInput = input
-                    queued = handoff
-                }
+                queuedInput = input
+                queued = handoff
                 social = handoff.ticket
             } catch {
                 guard !Task.isCancelled else { return }
@@ -594,8 +597,7 @@ private struct ShareImportView: View {
         } else if let ticket = model.social {
             SocialReviewView(ticket: ticket, inExtension: true, cover: model.socialCover, request: model.postRequest,
                              pendingCorrection: model.pendingCorrection, save: model.saveSocial, close: onFinished,
-                             addRecipe: { _ in model.route = .recipe; model.social = nil },
-                             findCafe: { _ in model.social = nil; model.choosePlace() })
+                             addRecipe: { _ in model.route = .recipe; model.social = nil })
         } else {
             content
         }

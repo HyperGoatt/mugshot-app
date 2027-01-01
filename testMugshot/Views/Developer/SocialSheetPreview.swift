@@ -59,9 +59,24 @@ struct SocialSheetPreview: View {
                 ])
                 var item = SocialTicket(owner: "guest", source: address,
                                         findings: recipe ? .init(recipes: [serving]) : SocialFindings().reconciling(suggested))
+                let flags = ProcessInfo.processInfo.arguments
+                if flags.contains("--ui-testing-sheet-legacy-pin") {
+                    var older = SocialCafe(name: "Copper Finch Coffee", city: "Colonie", area: "Albany")
+                    older.tag = .init(street: "102 Oak Ln", district: "", alternateName: nil)
+                    var current = SocialCafe(name: older.name, city: "Albany, NY", tip: "Try the cardamom bun.")
+                    current.resolve([SocialMapPlace(id: "fixture-branch", name: older.name,
+                        address: "102 Oak Lane, Albany, NY 12203", latitude: 42.6, longitude: -73.8,
+                        coffeeCategory: true, locality: "Albany", district: "Pine Hills")])
+                    item.findings.cafes = [older, current]
+                }
                 item.confirm(.review)
                 inbox = store
-                post = try SocialShareHandoff(store.submitSocial(item), originated: item.id)
+                let submitted = try store.submitSocial(item)
+                if flags.contains("--ui-testing-sheet-repeat"), let link = SocialPostLink(address) {
+                    post = try SocialShareHandoff.begin(link, host: nil, owner: "guest", inbox: store)
+                } else {
+                    post = SocialShareHandoff(submitted, originated: item.id)
+                }
             } catch { assertionFailure("Could not create isolated import") }
         }
     }

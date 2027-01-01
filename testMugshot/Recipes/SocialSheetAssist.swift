@@ -82,7 +82,7 @@ extension SocialTicket {
 }
 
 /// A stopped sheet leaves the identical packet and job available to the
-/// foreground app. Only the extension's own newly created receipt is eligible.
+/// foreground app or a repeat share. Both reuse the original job and consent.
 @MainActor
 struct SocialSheetAssist {
     enum Action: String, Codable { case enqueue, status, ack, cancel }
@@ -130,7 +130,7 @@ struct SocialSheetAssist {
 
     func advance(_ handoff: SocialShareHandoff, in inbox: RecipeInbox) async throws -> SocialShareHandoff {
         var ticket = handoff.ticket
-        guard handoff.ownsRequest, SocialTicket.analysisPilot, ticket.awaitingAssist else {
+        guard handoff.canContinue, SocialTicket.analysisPilot, ticket.awaitingAssist else {
             throw RecipeImportError.unavailable
         }
         try Task.checkCancellation()
@@ -155,7 +155,7 @@ struct SocialSheetAssist {
             // while the acknowledgement travels back to the service.
             Task { _ = try? await send(.ack, packet) }
         }
-        return SocialShareHandoff(saved, originated: ticket.id)
+        return handoff.updating(saved)
     }
 }
 #endif

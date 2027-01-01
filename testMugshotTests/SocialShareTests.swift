@@ -75,7 +75,7 @@ struct SocialShareTests {
         #expect(try inbox.socialReport(owner: "guest").tickets == [saved])
     }
 
-    @Test func aliasCannotTakeOwnershipOfAnEarlierReviewOrRevealItsPendingText() throws {
+    @Test func aliasCannotTakeOwnershipOfAnEarlierReviewOrDeleteIt() throws {
         let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: inbox.root) }
         try inbox.activate("guest")
@@ -95,6 +95,31 @@ struct SocialShareTests {
             _ = try created.record(.init(findings: facts, stage: .video), in: inbox)
         }
         #expect(try inbox.socialReport(owner: "guest").tickets == [prior])
+    }
+
+    @Test func shortLinkCanFinishAStillPendingOriginalWithoutStartingAnotherDraft() throws {
+        guard SocialDeviceReader.enabled else { return }
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/844"
+        let canonical = try #require(SocialPostLink(source))
+        let first = try SocialShareHandoff.begin(canonical, host: nil, owner: "guest", inbox: inbox)
+        var facts = SocialReader.read(source: source, caption: caption)
+        facts.credit = SocialPreviewCredit(request: canonical, original: source, resolved: source)
+        let preview = try first.record(.init(findings: facts, stage: .caption), in: inbox)
+        let alias = try #require(SocialPostLink(short))
+        let repeatShare = try SocialShareHandoff.begin(alias, host: nil, owner: "guest", inbox: inbox)
+        let credit = try #require(SocialPreviewCredit(request: alias, original: short, resolved: source))
+        let pending = try repeatShare.record(.init(findings: .init(credit: credit), stage: .caption), in: inbox)
+        #expect(!pending.ownsRequest && pending.ticket.id == preview.ticket.id)
+        #expect(pending.pendingRead(in: inbox)?.link == canonical)
+        let result = try pending.record(.init(findings: facts, stage: .video), in: inbox)
+        #expect(!result.ownsRequest && result.pendingRead(in: inbox) == nil)
+        let choice = try #require(result.ticket.sheetSelection(offering: false))
+        let saved = try result.commit(choice, in: inbox)
+        #expect(saved.ticket.confirmed.count == 1)
+        #expect(try inbox.socialReport(owner: "guest").tickets == [saved.ticket])
     }
 
     @Test func senderWarningSurvivesDoneWithoutStoringTheOriginalCaption() throws {

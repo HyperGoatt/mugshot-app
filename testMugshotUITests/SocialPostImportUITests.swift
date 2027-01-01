@@ -7,6 +7,12 @@ import XCTest
 final class SocialPostImportUITests: XCTestCase {
     func testSaveCafeInSheet() { checkSheet(recipe: false) }
     func testSaveRecipeInSheet() { checkSheet(recipe: true) }
+    func testRepeatWithAnOlderDuplicateTagShowsOneVerifiedAddress() {
+        checkSheet(recipe: false, repeatShare: true)
+    }
+    func testRepeatRecipeIsReviewableAndSavesInTheSheet() {
+        checkSheet(recipe: true, repeatShare: true)
+    }
 
     private func launchSheet(_ flags: [String]) -> XCUIApplication {
         continueAfterFailure = false
@@ -26,6 +32,7 @@ final class SocialPostImportUITests: XCTestCase {
         XCTAssertTrue(options.element(boundBy: 1).waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["social.saveFinds"].exists)
         XCTAssertFalse(app.textFields["social.placeQuery"].exists)
+        XCTAssertFalse(app.buttons["Search Maps"].exists)
         options.element(boundBy: 1).tap()
         XCTAssertTrue(app.staticTexts["social.sheetAddress"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["social.sheetAddress"].label.contains("22 Park Road"))
@@ -43,17 +50,28 @@ final class SocialPostImportUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["social.issue"].exists)
     }
 
-    private func checkSheet(recipe: Bool) {
-        let app = launchSheet(recipe ? ["--ui-testing-sheet-recipe"] : [])
+    private func checkSheet(recipe: Bool, repeatShare: Bool = false) {
+        var flags = recipe ? ["--ui-testing-sheet-recipe"] : []
+        if repeatShare {
+            flags.append("--ui-testing-sheet-repeat")
+            if !recipe { flags.append("--ui-testing-sheet-legacy-pin") }
+        }
+        let app = launchSheet(flags)
         let save = app.buttons["social.saveFinds"]
         XCTAssertTrue(save.waitForExistence(timeout: 12))
         XCTAssertEqual(save.label, recipe ? "Save to Recipes" : "Save to Want to Try")
+        XCTAssertFalse(app.staticTexts["Already in Saved"].exists)
+        XCTAssertEqual(app.buttons["social.undo"].exists, !repeatShare)
         let detail = recipe ? "15 ml" : "102 Oak Lane, Albany, NY 12203"
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", detail)).firstMatch.exists)
         if !recipe {
             XCTAssertEqual(app.staticTexts["social.title"].label, "Copper Finch Coffee")
             XCTAssertFalse(app.textFields["social.placeQuery"].exists)
             XCTAssertFalse(app.buttons["social.authorizeLookup"].exists)
+            XCTAssertFalse(app.buttons["social.changeAddress"].exists)
+            XCTAssertFalse(app.buttons["Search Maps"].exists)
+            XCTAssertEqual(app.staticTexts.matching(identifier: "social.sheetAddress").count, 1)
+            XCTAssertFalse(app.staticTexts["2 cafes to try"].exists)
             XCTAssertFalse(app.staticTexts["social.issue"].exists)
         }
         let capture = XCTAttachment(screenshot: app.screenshot())

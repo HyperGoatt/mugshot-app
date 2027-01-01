@@ -10,6 +10,161 @@ struct SocialSheetTests {
               latitude: 42.6, longitude: -73.8, coffeeCategory: true, locality: "Albany", district: "Pine Hills")
     }
 
+    @Test func oneStorefrontWithConflictingPostalTownUsesTheVerifiedStreet() throws {
+        var pin = SocialCafe(name: place.name, city: "Colonie", area: "Albany")
+        pin.tag = .init(street: "102 Oak Ln", district: "", alternateName: nil)
+        pin.requiresLocationConfirmation = true
+        var caption = SocialCafe(name: place.name, city: "Albany, NY", tip: "Try the maple latte.")
+        caption.requiresLocationConfirmation = true
+        caption.resolve([place])
+        var ticket = SocialTicket(owner: "guest", source: "", findings: .init(cafes: [pin, caption]))
+        ticket.confirm(.review)
+        let selection = try #require(ticket.sheetSelection(offering: true))
+        #expect(selection.findings.cafes.count == 1)
+        #expect(selection.findings.cafes.first?.chosen == place)
+        #expect(selection.findings.cafes.first?.tip == caption.tip)
+        #expect(selection.pendingIDs == selection.confirmed)
+    }
+
+    @Test func secondShareCanConfirmAnExistingRecipeWithoutAcquiringUndo() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink("https://www.instagram.com/reel/EXAMPLE/"))
+        let recipe = RecipeImport(source: link.url.absoluteString, drink: .init(name: "Maple latte",
+            items: [.init(name: "Milk", amount: 125, unit: "ml")], steps: ["Steam the milk."]))
+        var original = SocialTicket(owner: "guest", source: link.url.absoluteString, findings: .init(recipes: [recipe]))
+        original.confirm(.review)
+        let existing = try inbox.submitSocial(original)
+        let reopened = try SocialShareHandoff.begin(link, host: nil, owner: "guest", inbox: inbox)
+        #expect(!reopened.ownsRequest)
+        #expect(throws: RecipeImportError.self) { try reopened.undo(in: inbox) }
+        let choice = try #require(reopened.ticket.sheetSelection(offering: false))
+        let saved = try reopened.commit(choice, in: inbox)
+        #expect(!saved.ownsRequest)
+        #expect(saved.ticket.id == existing.id)
+        #expect(saved.ticket.confirmed == [recipe.id])
+        #expect(try inbox.socialReport(owner: "guest").tickets == [saved.ticket])
+        #expect(throws: RecipeImportError.self) { _ = try reopened.commit(choice, in: inbox) }
+    }
+
+    @Test func postalLabelRepairsBothProvidersWithoutSendingTheStreetToMaps() throws {
+        let location = ["name": "Copper Finch", "city": "Colonie", "address": "102 Oak Ln, Albany, NY 12203, USA",
+                        "ttTypeNameTiny": "Coffee Shop", "category_name": "Cafe"]
+        let pin = try #require(SocialCafeTag.read(location, caption: ""))
+        let reel = try #require(SocialCafeTag.instagram(location, caption: "")?.cafe)
+        for cafe in [pin, reel] {
+            #expect(cafe.directoryQuery == "Copper Finch, Albany")
+            #expect(cafe.tag?.regionCode == "NY")
+            var otherStreet = place
+            otherStreet.id = "other-street"
+            otherStreet.address = "19 Oak Ln, Albany, NY 12203"
+            var wrongState = place
+            wrongState.id = "wrong-region"
+            wrongState.address = "102 Oak Ln, Albany, OR 97321"
+            var copy = cafe
+            copy.resolve([wrongState, otherStreet])
+            #expect(copy.addressForConfirmation == nil)
+            copy.resolve([otherStreet, place])
+            #expect(copy.addressForConfirmation == place)
+            #expect(copy.chosen == nil)
+            let model = SocialCafe(name: place.name, city: "Albany, New York", tip: "Try the cortado.")
+            let reconciled = SocialFindings(cafes: [copy]).reconciling(.init(cafes: [model]))
+            #expect(reconciled.cafes.count == 1)
+            #expect(reconciled.cafes.first?.tip == model.tip)
+            #expect(reconciled.cafes.first?.tag == cafe.tag)
+        }
+        var partial = location
+        partial["address"] = "102 Oak Ln, Albany, near the park"
+        #expect(SocialCafeTag.read(partial, caption: "")?.city == "Colonie")
+    }
+
+    @Test func distinctBranchesManualChoicesAndWeakCluesSurviveMatching() {
+        var cafe = SocialCafe(name: place.name, city: "Albany")
+        cafe.resolve([place])
+        var branch = place
+        branch.id = "south"
+        branch.address = "42 Park Road, Albany, NY 12203"
+        var south = SocialCafe(name: place.name, city: "Albany")
+        south.resolve([branch])
+        var another = SocialCafe(name: place.name, city: "Albany, NY")
+        another.resolve([place])
+        var manual = another
+        manual.choose(place)
+        var pin = SocialCafe(name: place.name, city: "Colonie", area: "Albany")
+        pin.tag = .init(street: "12 Oak Lane", district: "", alternateName: nil)
+        for extra in [manual, south, pin, SocialCafe(name: place.name, city: "Salem"),
+                      SocialCafe(name: place.name)] {
+            var ticket = SocialTicket(owner: "guest", source: "", findings: .init(cafes: [cafe, extra]))
+            ticket.confirm(.review)
+            ticket.combineCafeMatches()
+            #expect(ticket.findings.cafes == [cafe, extra])
+            if !extra.confirmedManually { #expect(ticket.sheetSelection(offering: true) == nil) }
+        }
+        var verified = SocialTicket(owner: "guest", source: "", findings: .init(cafes: [cafe, another]))
+        verified.confirm(.review)
+        verified.combineCafeMatches()
+        #expect(verified.findings.cafes.count == 1)
+        #expect(verified.readyIDs(automatic: true).isEmpty)
+    }
+
+    @Test func verifiedAliasResumesPriorReviewButCannotUndoItOrSaveForAnotherOwner() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let source = "https://www.tiktok.com/@fixture/video/8008"
+        var shop = SocialCafe(name: place.name, city: "Albany")
+        shop.resolve([place])
+        var item = SocialTicket(owner: "guest", source: source, findings: .init(cafes: [shop]))
+        item.confirm(.review)
+        let original = try inbox.submitSocial(item)
+        let link = try #require(SocialPostLink("https://www.tiktok.com/t/REPEAT/"))
+        let created = try SocialShareHandoff.begin(link, host: nil, owner: "guest", inbox: inbox)
+        let credit = try #require(SocialPreviewCredit(request: link, original: link.url.absoluteString, resolved: source))
+        let alias = try created.record(.init(findings: .init(credit: credit), stage: .caption), in: inbox)
+        #expect(alias.canContinue && !alias.ownsRequest && alias.ticket == original)
+        let choice = try #require(alias.ticket.sheetSelection(offering: true))
+        try inbox.activate("user." + UUID().uuidString)
+        #expect(throws: RecipeImportError.self) { _ = try alias.commit(choice, in: inbox) }
+        try inbox.activate("guest")
+        let accepted = try alias.commit(choice, in: inbox)
+        #expect(!accepted.ownsRequest && !accepted.canContinue)
+        #expect(throws: RecipeImportError.self) { try accepted.undo(in: inbox) }
+        #expect(try inbox.socialReport(owner: "guest").tickets == [accepted.ticket])
+        #expect(accepted.ticket.sheetSelection(offering: true) == nil)
+    }
+
+    @Test func partialReceiptCanFinishTheOtherStopWithoutRefilingTheFirst() throws {
+        let inbox = RecipeInbox(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        try inbox.activate("guest")
+        let link = try #require(SocialPostLink("https://www.instagram.com/reel/EXPLORE/"))
+        var first = SocialCafe(name: "Sparrow Coffee", city: "Albany")
+        var elsewhere = place
+        elsewhere.id = "south"
+        elsewhere.name = first.name
+        elsewhere.address = "48 Primrose Lane, Albany, NY 12203"
+        first.choose(elsewhere)
+        var second = SocialCafe(name: place.name, city: "Albany")
+        second.resolve([place])
+        var item = SocialTicket(owner: "guest", source: link.url.absoluteString,
+                                findings: .init(cafes: [first, second]))
+        item.confirm(.selection)
+        let submitted = try inbox.submitSocial(item)
+        let record = UUID()
+        item = submitted
+        item.complete(first.id, record: record)
+        let partial = try inbox.replaceSocial(item)
+        let review = SocialShareHandoff(partial, originated: nil)
+        #expect(review.canContinue)
+        let choice = try #require(partial.sheetSelection(offering: true))
+        let accepted = try review.commit(choice, in: inbox)
+        #expect(accepted.ticket.confirmed == [second.id])
+        #expect(accepted.ticket.completed == [first.id: record])
+        #expect(accepted.ticket.readyIDs(automatic: true) == [second.id])
+        #expect(!accepted.ownsRequest)
+    }
+
     @Test func shorterDirectoryNameWithCityAndRegionIsAChoiceOnly() {
         var cafe = SocialCafe(name: "Copper Finch Coffee", city: "Albany, NY", area: "Pine Hills")
         cafe.requiresLocationConfirmation = true
