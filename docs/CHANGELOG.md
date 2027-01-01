@@ -4,6 +4,20 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Live Cafe Details in development build 78
+
+- Use a development-only key in the Mugshot Cloud project for Places UI
+  Kit Essentials. No production key, additional Places lookup or Pro use.
+- Open a known public listing on demand in Debug without seeding a visit.
+  The app showed real Storyville Coffee photos, current opening status
+  and inline Google reviews on the Simulator.
+- Avoid unverified coordinate queries. Apple-only cafes retain the map,
+  native actions and external listing link.
+- Installed development 0.5.3 (78) over 76 on the owner's iPhone 16 Pro.
+  All 58 backed-up app and shared files matched before first launch.
+  The in-app callback verified the requested Google ID on the phone.
+  The separate TestFlight installation remained on build 9.
+
 ## 2027-01-01 — Cafe Details development preview
 
 - Open a cafe from Map, Saved, Feed or Journal to see the address, Apple

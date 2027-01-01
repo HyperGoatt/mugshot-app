@@ -16,9 +16,18 @@ leaves the cafe, native photos and journal accessible.
 The Mugshot cafe score averages shared ratings visible to the current
 viewer. Separate sections show personal sips, friends and public posts.
 See [data ownership](REAL_DATA_FLOW_STATUS.md) and [local setup](LOCAL_CONFIG_SETUP.md).
-The standalone simulator study demonstrated inline reviews on one listing
-with SDK 11.4.1. Further storefront coverage, physical review, production
-configuration and release acceptance remain open.
+Development build 78 uses a restricted Places UI Kit key in the Mugshot
+Google Cloud project. In the app on an iOS 26.3 Simulator, the known Google
+place ID for Storyville Coffee showed its photo collage, current hours
+status and inline reviews. A coordinate query at the same address returned
+a different ID without the fields needed to verify it. Apple-only listings
+keep the external link and skip the automatic query.
+
+On the development iPhone 16 Pro, build 78 replaced 76. All 58 backed-up
+app and shared files matched before launch. The SDK returned the requested
+place ID on the device. The screenshots and review expansion check came
+from the Simulator. TestFlight build 9 was unchanged. Broader matching,
+owner review on the phone and release configuration remain open.
 
 ## Five-tab development build — 2026-12-31
 

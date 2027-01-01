@@ -10,14 +10,16 @@ struct CafeDetailsTests {
              appleMapsPlaceID: "apple-storefront", discoveryNote: "Private journal text")
     }
 
-    @Test func matchingRequiresTheSameStorefront() throws {
+    @Test func appleOnlyListingCannotVerifyGoogleEvenAtIdenticalCoordinates() throws {
         let target = try #require(CafePlaceTarget(cafe: cafe))
-        #expect(target.matches(name: "Fir and Fern", address: "10 Oak Street", coordinate: point, id: "googleID"))
-        #expect(!target.matches(name: "Other Coffee", address: "10 Oak Street", coordinate: point, id: "googleID"))
-        #expect(!target.matches(name: "Fir & Fern", address: "14 Oak Street", coordinate: point, id: "googleID"))
-        #expect(!target.matches(name: "Fir & Fern", address: "10 Oak Street", coordinate: .init(latitude: 45.53, longitude: -122.67), id: "googleID"))
-        #expect(!target.matches(name: nil, address: "10 Oak Street", coordinate: point, id: "googleID"))
-        #expect(!target.matches(name: "Fir & Fern", address: "10 Oak Street", coordinate: kCLLocationCoordinate2DInvalid, id: "googleID"))
+        #expect(target.googleID == nil)
+        #expect(CafePlacePhase.resolved(expected: target.googleID, returned: "another") == .unmatched)
+        #expect(CafePlacePhase.resolved(expected: nil, returned: nil) == .unmatched)
+        var invalid = cafe
+        invalid.googlePlaceID = "not a valid ID"
+        let invalidTarget = try #require(CafePlaceTarget(cafe: invalid))
+        #expect(invalidTarget.googleID == nil)
+        #expect(target.listingURL(verifiedID: nil) != nil)
     }
 
     @Test func sameNumberDoesNotEstablishAStreetOrSuiteMatch() throws {
@@ -25,10 +27,11 @@ struct CafeDetailsTests {
         selected.address = "10 Oak St, Suite 33, Portland, OR"
         let target = try #require(CafePlaceTarget(cafe: selected))
         for address in ["10 Pine Street, Suite 33", "10 Oak Street, Ste 34", "10 Oak Street"] {
-            #expect(!target.matches(name: cafe.name, address: address, coordinate: point, id: "googleID"))
+            selected.address = address
+            let variant = try #require(CafePlaceTarget(cafe: selected))
+            #expect(!target.sameListing(as: variant))
         }
         selected.address = "10 Oak Street #33, Portland"
-        #expect(target.matches(name: cafe.name, address: selected.address, coordinate: point, id: "googleID"))
         let reformatted = try #require(CafePlaceTarget(cafe: selected))
         #expect(target.sameListing(as: reformatted))
     }
@@ -77,8 +80,13 @@ struct CafeDetailsTests {
         let decoded = try JSONDecoder().decode(Cafe.self, from: JSONEncoder().encode(summary.localCafe()))
         let target = try #require(CafePlaceTarget(cafe: decoded))
         #expect(target.googleID == "verified")
-        #expect(target.matches(name: nil, address: nil, coordinate: point, id: "verified"))
-        #expect(!target.matches(name: target.name, address: target.address, coordinate: point, id: "another"))
+        #expect(CafePlacePhase.resolved(expected: target.googleID, returned: "verified").verifiedID == "verified")
+        #expect(CafePlacePhase.resolved(expected: target.googleID, returned: "another") == .unmatched)
+        #expect(CafePlacePhase.resolved(expected: target.googleID, returned: nil) == .unmatched)
+        var different = decoded
+        different.googlePlaceID = "another"
+        let other = try #require(CafePlaceTarget(cafe: different))
+        #expect(!target.sameListing(as: other))
         var legacy = decoded
         legacy.googlePlaceID = nil
         #expect(CafeIdentity.key(for: legacy) == CafeIdentity.key(for: decoded))

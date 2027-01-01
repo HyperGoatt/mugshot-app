@@ -66,7 +66,7 @@ struct CafePlacesNotice: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
             Text("Google Maps").font(.headline)
-            Text("For supported cafes, Mugshot sends the cafe’s place ID or storefront coordinates to Google for photos, opening status and reviews. Your notes, friends and journal entries stay out of the request.")
+            Text("For supported cafes, Mugshot sends the cafe’s place ID to Google for photos, opening status and reviews. Your notes, friends and journal entries stay out of the request.")
             Link("Google Maps terms", destination: URL(string: "https://www.google.com/help/terms_maps/")!)
             Link("Google privacy policy", destination: URL(string: "https://policies.google.com/privacy")!)
             NavigationLink("Google Places open source licenses") {
@@ -84,6 +84,11 @@ struct CafePlacesNotice: View {
 
 enum CafePlacePhase: Equatable {
     case loading, verified(String), unmatched, failed
+
+    static func resolved(expected: String?, returned: String?) -> Self {
+        guard let expected, expected == returned else { return .unmatched }
+        return .verified(expected)
+    }
 
     var verifiedID: String? {
         if case let .verified(id) = self { return id }
@@ -129,8 +134,8 @@ struct CafePlacesView<Fallback: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if CafePlaces.enabled && phase.needsCard {
-                card
+            if let googleID = target.googleID, CafePlaces.enabled, phase.needsCard {
+                card(googleID: googleID)
             } else {
                 fallback()
                 if phase == .failed {
@@ -166,12 +171,17 @@ struct CafePlacesView<Fallback: View>: View {
     }
 
     @ViewBuilder
-    private var card: some View {
+    private func card(googleID: String) -> some View {
         let request = attempt
         let ready = phase.verifiedID != nil
-        CafePlaceCard(target: target) { result in
+        CafePlaceCard(googleID: googleID) { result in
             guard request == attempt, phase == .loading else { return }
             phase = result
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") {
+                FileHandle.standardError.write(Data("Live cafe detail verified: \(result.verifiedID != nil)\n".utf8))
+            }
+            #endif
         }
         .id(request)
         .onScrollGeometryChange(for: [Int].self) { geometry in
@@ -209,15 +219,14 @@ struct CafePlacesView<Fallback: View>: View {
 }
 
 private struct CafePlaceCard: View {
-    let target: CafePlaceTarget
+    let googleID: String
     let complete: (CafePlacePhase) -> Void
     @State private var query: PlaceDetailsQuery
 
-    init(target: CafePlaceTarget, complete: @escaping (CafePlacePhase) -> Void) {
-        self.target = target
+    init(googleID: String, complete: @escaping (CafePlacePhase) -> Void) {
+        self.googleID = googleID
         self.complete = complete
-        let identifier = target.googleID.map(PlaceIdentifier.placeID) ?? .coordinate(target.coordinate)
-        _query = State(initialValue: PlaceDetailsQuery(identifier: identifier))
+        _query = State(initialValue: PlaceDetailsQuery(identifier: .placeID(googleID)))
     }
 
     var body: some View {
@@ -225,13 +234,7 @@ private struct CafePlaceCard: View {
             if result.error != nil {
                 complete(.failed)
             } else if let place = result.place {
-                guard let id = place.placeID,
-                      target.matches(name: place.displayName, address: place.formattedAddress,
-                                     coordinate: place.location, id: id) else {
-                    complete(.unmatched)
-                    return
-                }
-                complete(.verified(id))
+                complete(.resolved(expected: googleID, returned: place.placeID))
             }
         }
     }

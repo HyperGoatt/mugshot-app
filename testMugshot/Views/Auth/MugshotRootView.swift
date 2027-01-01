@@ -16,11 +16,27 @@ struct MugshotRootView: View {
     @State private var startsCreatingAccount = true
     @State private var profileSetupGate: ProfileSetupGate = .checking
 #if DEBUG
+    @State private var liveCafe: Cafe?
+    @State private var pendingLiveCafe = ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe")
     @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
 #endif
     
     @ViewBuilder var body: some View {
-        #if DEBUG && targetEnvironment(simulator)
+        #if DEBUG
+        rootScene
+            .sheet(item: $liveCafe) { cafe in
+                CafeDetailView(cafe: cafe, dataManager: dataManager)
+                    .environmentObject(authModel)
+                    .preferredColorScheme(.light)
+            }
+        #else
+        contentScene
+        #endif
+    }
+
+    #if DEBUG
+    @ViewBuilder private var rootScene: some View {
+        #if targetEnvironment(simulator)
         if MugshotLaunchEnvironment.isUITesting,
            ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-import") {
             SocialSheetPreview(recipe: ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-recipe"))
@@ -29,6 +45,24 @@ struct MugshotRootView: View {
         contentScene
         #endif
     }
+
+    // A single live development check. Never seed the catalog or change saved
+    // data to present the sheet. Normal launches do not instantiate Places.
+    private func presentLiveCafeIfRequested() {
+        guard pendingLiveCafe, CafePlaces.enabled else { return }
+        pendingLiveCafe = false
+        let sample = Cafe(
+            name: "Storyville Coffee",
+            location: .init(latitude: 47.6089633, longitude: -122.3404978),
+            address: "94 Pike St, Suite 34, Seattle, WA",
+            googlePlaceID: "ChIJBR3G8LJqkFQRWD2Wzn0qG3c",
+            placeCategory: "Coffee shop"
+        )
+        liveCafe = dataManager.appData.cafes.first {
+            $0.googlePlaceID == sample.googlePlaceID
+        } ?? sample
+    }
+    #endif
 
     private var contentScene: some View {
         Group {
@@ -116,6 +150,9 @@ struct MugshotRootView: View {
             }
             startAnalyticsAfterRecovery()
             await processPendingAuthCallbacks()
+            #if DEBUG
+            presentLiveCafeIfRequested()
+            #endif
         }
         .onOpenURL { url in
             _ = friendInviteRouter.enqueue(url: url)

@@ -8,9 +8,9 @@ struct CafePlaceTarget: Hashable {
     let address: String
     let latitude: Double
     let longitude: Double
+    // SDK 11.4.1 did not return a name or address to verify coordinate
+    // results. An Apple-only storefront can link out, but cannot load inline.
     let googleID: String?
-
-    var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
 
     init?(cafe: Cafe) {
         guard let point = cafe.location, Self.valid(point),
@@ -34,22 +34,6 @@ struct CafePlaceTarget: Hashable {
               value.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
                   || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
         return value
-    }
-
-    /// A reverse lookup may return a nearby business or a building. No
-    /// component content is presented until the response proves its identity.
-    func matches(name candidate: String?, address street: String?,
-                 coordinate point: CLLocationCoordinate2D, id: String?) -> Bool {
-        guard let id, Self.placeID(id) != nil else { return false }
-        if let googleID { return googleID == id }
-        guard let candidate = candidate?.remoteTrimmedNonEmpty, Self.valid(point),
-              CafeIdentity.normalizedName(name) == CafeIdentity.normalizedName(candidate),
-              !CafeIdentity.normalizedName(name).isEmpty,
-              CLLocation(latitude: latitude, longitude: longitude)
-                  .distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude)) <= 50
-        else { return false }
-        guard let street else { return false }
-        return Self.sameStreet(address, street)
     }
 
     /// Preserve a query when a save or a catalog refresh only reformats the
