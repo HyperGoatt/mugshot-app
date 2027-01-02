@@ -8,11 +8,13 @@ last_verified: 2027-01-01
 
 ## Private recipe and cafe covers
 
-Development social imports can show a temporary poster for a completed single-subject save. The app checks the active account, receipt and original post or exact Maps branch. A standalone homemade ingredient must be the sole subject and have its own save. A drink’s linked ingredients never inherit its cover. Link-only, incomplete, excluded and ambiguous saves stay out. The app can check an eligible original preview through Link Presentation on opening the item again. Older saves require a manual check first. There is no new paid or backend service.
+For a completed save of one cafe or recipe, the development app can keep one small cover from the original post. It checks the active account, import receipt and original post or exact Maps branch. A standalone syrup or foam needs its own single-subject save. A drink’s linked ingredients never inherit its cover. Link-only, incomplete, excluded and ambiguous saves stay out.
 
-The app ranks available post stills and sampled frames on device. Faces, dense text, packaging, low quality and weak subject matches can leave a cover empty. Previews are memory-only for up to three minutes and clear on backgrounding, account change or memory pressure. They never become post photos, synced media, branded shares or public cafe images. A temporary preference can expire. Original library photos and owner choices take priority. Chosen recipe photos use existing private Home media. Chosen cafe photos, draft photos, local hide choices and eligible receipt IDs stay in the protected account directory on this device.
+Mugshot ranks available stills and sampled frames on device. Faces, dense text, packaging, poor quality and weak subject matches can leave a cover empty. Original library photos and personal choices take priority. When no usable local cover exists, opening an eligible save can check the original post through Link Presentation. This includes saves already authorized for previews in development build 82. Earlier saves without that permission require a manual check. In **Cover photo**, tap **Check for a post cover**, select the thumbnail and tap **Done**. Cancel leaves the previous choice intact. There is no bulk lookup, extra paid service or change to recipe extraction.
 
-Verify with a one-recipe save, a single cafe with a confirmed branch, a multi-stop post, a linked syrup, a standalone syrup, an inaccessible preview, and a switch of accounts. Check that a personal cover survives loss of connectivity. A successful reader test alone does not verify a live preview.
+A selected thumbnail stays in protected, account-specific storage on this iPhone while the item and its import receipt remain saved. Replacing or hiding it or removing the receipt removes the automatic thumbnail. It is excluded from backup, sync, public cafe images, posts and collages. Other candidate images stay temporary. The [data flow](REAL_DATA_FLOW_STATUS.md#private-recipe-and-cafe-covers) distinguishes this thumbnail from temporary analysis evidence.
+
+Verify with a one-recipe save, a single cafe with a confirmed branch, a multi-stop post, a linked syrup, a standalone syrup, an inaccessible preview, and a switch of accounts. Relaunch offline to check the automatic cover. Replace it, hide it and remove the import in separate checks. Verify the owner’s own photo stays intact. A successful reader test alone does not verify a live preview.
 
 **Development only. The access pilot is open.** The owner reported link-only
 results from TikTok and Instagram on build 33. No native payload was
@@ -198,7 +200,7 @@ remain outstanding.
    already be active. TikTok and Instagram post links are recognized locally.
    An existing draft or receipt for the same owner and verified post can
    reopen before image recognition. A link by itself stays eligible for an
-   upgrade. A thumbnail supplied by the host is displayed in memory only.
+   upgrade. A thumbnail supplied by the host stays in memory in the share sheet.
    For a share missing readable details outside the video tests, ask the host for a thumbnail within
    1.2 seconds. A thumbnail never counts as a full movie. **Keep just the
    link** stores a bookmark without requesting a network preview. A later
@@ -225,9 +227,10 @@ remain outstanding.
    options → Keep for review**. Missing methods, differing amounts, partial
    reads, mixed results and system previews require the fuller review.
    One confirmation covers the checked results. A shared syrup links to one
-   exact recipe version, with a separate dose on each drink. Preview images
-   are transient. Use the existing Mugshot artwork when no usable cover has
-   been supplied.
+   exact recipe version, with a separate dose on each drink. The sheet’s
+   preview is temporary. After a completed save, the app can keep a
+   [private cover](#private-recipe-and-cafe-covers). Otherwise the recipe
+   uses Mugshot artwork.
 4. Outside the direct queue, **Save when ready** records an explicit choice for this one post during
    a slow map search, for an attached movie or for a single post link.
    The extension closes after the request is on disk. Work resumes in the
@@ -492,7 +495,8 @@ These checks do not establish exactly what each platform app supplies in
 a new share. They are separate from the controlled native-app matrix.
 
 Before enabling the route for other people, verify the scope for platform
-access, automated analysis and temporary media copies, including [Apple
+access, automated analysis, temporary media copies and retained private
+thumbnails, including [Apple
 App Review sections 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
 Keep the distribution gate closed until the controlled checks and privacy
 review are complete.

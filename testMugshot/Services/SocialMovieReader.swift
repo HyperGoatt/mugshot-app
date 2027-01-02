@@ -631,7 +631,7 @@ enum SocialMovieReader {
 
     /// Render into a fresh bitmap. No movie metadata, GPS, file name or
     /// original attachment goes into this transient, bounded JPEG.
-    fileprivate static func jpeg(_ image: CGImage) -> Data? {
+    static func jpeg(_ image: CGImage) -> Data? {
         let scale = min(1, 768 / Double(max(image.width, image.height)))
         let width = max(1, Int(Double(image.width) * scale))
         let height = max(1, Int(Double(image.height) * scale))

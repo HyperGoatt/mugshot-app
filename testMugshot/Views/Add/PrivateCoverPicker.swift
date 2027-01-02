@@ -7,7 +7,7 @@ final class PrivateCoverChanges: ObservableObject {
     @Published var revision = 0
 }
 
-/// The only surface that may substitute a temporary preview. Keep this
+/// The only surface that may display a private source cover. Keep this
 /// out of posts, shared lists, collages, widgets and generic image caches.
 struct PrivateCoverFace<Photo: View, Empty: View>: View {
     @ObservedObject var store: HomeRecipeWorkspaceStore
@@ -21,6 +21,11 @@ struct PrivateCoverFace<Photo: View, Empty: View>: View {
     @State private var hidden = false
     @State private var ownerPhoto: UIImage?
 
+    private var isRecipe: Bool {
+        if case .recipe = target { return true }
+        return false
+    }
+
     private var key: String { "\(store.scope.defaultsComponent).\(target.key).\(changes.revision)" }
 
     var body: some View {
@@ -29,13 +34,15 @@ struct PrivateCoverFace<Photo: View, Empty: View>: View {
                 empty()
             } else if let ownerPhoto {
                 PrivateCoverBitmap(image: ownerPhoto, wide: wide, credit: "Your cover")
-            } else if hasPhoto {
+            } else if hasPhoto && isRecipe {
                 photo()
             } else {
                 #if DEBUG
-                SocialCoverPreview(target: target, owner: store.scope, wide: wide, fallback: empty)
+                SocialCoverPreview(target: target, owner: store.scope, wide: wide) {
+                    if hasPhoto { photo() } else { empty() }
+                }
                 #else
-                empty()
+                if hasPhoto { photo() } else { empty() }
                 #endif
             }
         }
@@ -84,12 +91,15 @@ private struct SocialCoverPreview<Empty: View>: View {
 
     var body: some View {
         Group {
-            if let image = gallery.choices(target, owner: owner).first {
+            if let image = gallery.displayedCover(target, owner: owner) {
                 let source = gallery.available(target, owner: owner)
                 let label = [source?.creator, source?.platform].compactMap { $0 }.joined(separator: " · ")
                 PrivateCoverBitmap(image: image, wide: wide, credit: label)
-                    .accessibilityLabel("Temporary post preview · " + label)
+                    .accessibilityLabel("Private cover on this iPhone · " + label)
             } else { fallback() }
+        }
+        .onAppear {
+            if phase == .active, imports.owner == owner { gallery.redisplay(target, owner: owner) }
         }
         .task(id: "\(target.key).\(owner.defaultsComponent).\(phase).\(imports.tickets.count).\(gallery.revision)") {
             guard phase == .active, imports.owner == owner else { return }
@@ -109,6 +119,7 @@ struct PrivateCoverPicker: View {
     private let cafePhoto: String?
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Option = .automatic
+    @State private var selectedCafePhoto = false
     @State private var initial: PrivateCoverFiles.Choice?
     @State private var original: RecipeCollection.Cover?
     @State private var chosen: PhotosPickerItem?
@@ -185,11 +196,11 @@ struct PrivateCoverPicker: View {
             if case .ownerPhoto = initial { values.append(Row(id: .existing, name: "Current photo", detail: "Chosen by you")) }
         }
         #if DEBUG
-        if cafePhoto == nil, cover?.original == nil, let source = gallery.available(target, owner: owner) {
+        if cover?.original == nil, let source = gallery.available(target, owner: owner) {
             let label = [source.creator, source.platform].compactMap { $0 }.joined(separator: " · ")
             for (index, image) in gallery.choices(target, owner: owner).enumerated() {
-                values.append(Row(id: .preview(ObjectIdentifier(image)), name: index == 0 ? "Original preview" : "From this post",
-                                  detail: label + " · Temporary"))
+                values.append(Row(id: .preview(ObjectIdentifier(image)), name: index == 0 ? "Post cover" : "From this post",
+                                  detail: label + " · On this iPhone"))
             }
         }
         #endif
@@ -256,20 +267,24 @@ struct PrivateCoverPicker: View {
                             Text(cafeName == nil ? "No usable photo came with this recipe. You can add one later."
                                  : "No verified photo for this location. You can add one later.")
                                 .font(.subheadline).foregroundStyle(Color.roastBrown)
-                            #if DEBUG
-                            if gallery.available(target, owner: owner) != nil {
-                                if gallery.isLoading(target) { ProgressView("Checking the original post…") }
-                                else {
-                                    Button("Check for a post preview") {
-                                        gallery.request(target, owner: owner, explicit: true)
-                                    }.frame(minHeight: 44)
-                                }
-                            }
-                            #endif
                         }
+                        #if DEBUG
+                        if cover?.original == nil, gallery.choices(target, owner: owner).isEmpty,
+                           gallery.available(target, owner: owner) != nil {
+                            if gallery.isLoading(target) { ProgressView("Checking the original post…") }
+                            else {
+                                Button("Check for a post cover") {
+                                    gallery.request(target, owner: owner, explicit: true)
+                                }.frame(minHeight: 44)
+                            }
+                        }
+                        #endif
                         LazyVStack(spacing: 0) {
                             ForEach(rows) { row in
-                                Button { selected = row.id } label: {
+                                Button {
+                                    selected = row.id
+                                    selectedCafePhoto = row.id == .automatic
+                                } label: {
                                     HStack(spacing: 12) {
                                         Color.sandBeige.frame(width: 58, height: 64)
                                             .overlay { artwork(row.id) }.clipShape(RoundedRectangle(cornerRadius: 12))
@@ -316,14 +331,16 @@ struct PrivateCoverPicker: View {
                 else if rows.contains(where: { $0.id == .existing }) { selected = .existing }
                 else if cover?.original != nil { selected = .original }
                 #if DEBUG
-                if selected == .automatic, let image = gallery.choices(target, owner: owner).first { selected = .preview(ObjectIdentifier(image)) }
+                if phase == .active { gallery.redisplay(target, owner: owner) }
+                if selected == .automatic, let image = gallery.displayedCover(target, owner: owner) { selected = .preview(ObjectIdentifier(image)) }
                 #endif
             }
             #if DEBUG
             .task(id: "\(phase).\(imports.tickets.count).\(gallery.revision)") {
-                guard phase == .active, owner == store.scope, cafePhoto == nil, cover?.current == nil else { return }
+                guard phase == .active, owner == store.scope, cover?.current == nil else { return }
                 gallery.request(target, owner: owner)
-                if selected == .automatic, let image = gallery.choices(target, owner: owner).first {
+                if case .preview = selected, transient(selected) == nil { selected = .automatic }
+                if selected == .automatic, !selectedCafePhoto, let image = gallery.displayedCover(target, owner: owner) {
                     selected = .preview(ObjectIdentifier(image))
                 }
             }
@@ -379,6 +396,13 @@ struct PrivateCoverPicker: View {
             }
             guard owner == store.scope else { throw RecipeImportError.changedAccount }
             try files.save(preference, for: target)
+            #if DEBUG
+            switch selected {
+            case .preview: break
+            case .automatic where !selectedCafePhoto: break
+            default: gallery.forget(target, owner: owner)
+            }
+            #endif
             PrivateCoverChanges.shared.revision &+= 1
             dismiss()
         } catch {

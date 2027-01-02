@@ -624,12 +624,18 @@ class DataManager: ObservableObject {
             authoritativeIDs.insert(cafe.id)
         }
 
+        #if DEBUG
+        let previousCafeIDs = appData.personalLibraryCafeIDs
+        #endif
         appData.personalLibraryCafeIDs = authoritativeIDs
         #if DEBUG
         preservePendingSocialCafes(pending)
         #endif
         prunePersonalLibraryMembership()
         save()
+        #if DEBUG
+        for id in previousCafeIDs.subtracting(appData.personalLibraryCafeIDs) { forgetSourceCover(id) }
+        #endif
     }
 
     func personalMapSnapshot(for userID: UUID) -> RemoteMapPinSnapshot? {
@@ -751,7 +757,7 @@ class DataManager: ObservableObject {
             if isFavorite || wantToTry || hasPersonalCafeVisit(cafeId: cafeId) {
                 appData.personalLibraryCafeIDs.insert(cafeId)
             } else {
-                appData.personalLibraryCafeIDs.remove(cafeId)
+                removePersonalCafeMembership(cafeId)
             }
             save()
         }
@@ -1065,15 +1071,38 @@ class DataManager: ObservableObject {
         appData.visits.contains { $0.context == .cafe && $0.cafeId == cafeId }
     }
 
+    private func removePersonalCafeMembership(_ id: UUID) {
+        guard appData.personalLibraryCafeIDs.remove(id) != nil else { return }
+        #if DEBUG
+        forgetSourceCover(id)
+        #endif
+    }
+
+    #if DEBUG
+    private func forgetSourceCover(_ id: UUID) {
+        guard self === DataManager.shared else { return }
+        let scope: LocalAccountScope
+        switch storageScope {
+        case .guest: scope = .guest
+        case .user(let user): scope = .user(user)
+        case .legacy: return
+        }
+        Task { @MainActor in
+            guard self.keepsSocialData(for: scope), !self.appData.personalLibraryCafeIDs.contains(id) else { return }
+            SocialPosterGallery.shared.forget(.cafe(id), owner: scope)
+        }
+    }
+    #endif
+
     private func synchronizePersonalLibraryMembership(for cafeId: UUID) {
         guard let cafe = appData.cafes.first(where: { $0.id == cafeId }) else {
-            appData.personalLibraryCafeIDs.remove(cafeId)
+            removePersonalCafeMembership(cafeId)
             return
         }
         if cafe.isFavorite || cafe.wantToTry || hasPersonalCafeVisit(cafeId: cafeId) {
             appData.personalLibraryCafeIDs.insert(cafeId)
         } else {
-            appData.personalLibraryCafeIDs.remove(cafeId)
+            removePersonalCafeMembership(cafeId)
         }
     }
 

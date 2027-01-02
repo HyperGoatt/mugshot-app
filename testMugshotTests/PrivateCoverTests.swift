@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import testMugshot
 
@@ -112,6 +113,97 @@ struct PrivateCoverTests {
     }
 
     #if DEBUG
+    @MainActor private func thumbnail(_ color: UIColor) throws -> Data {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 400)).image { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 400))
+        }
+        let cg = try #require(image.cgImage)
+        return try #require(SocialMovieReader.jpeg(cg))
+    }
+
+    @MainActor @Test func recipeAndCafePostersReopenOfflineAndStayOutOfSharedStorage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = PrivateCoverFiles(root: root.appendingPathComponent("account-a"))
+        let other = PrivateCoverFiles(root: root.appendingPathComponent("account-b"))
+        let id = UUID(), receipt = UUID()
+        let first = try thumbnail(.brown), second = try thumbnail(.green)
+        try files.enable(receipt, for: .recipe(id))
+        try files.enable(receipt, for: .cafe(id))
+        try files.savePoster(first, ticket: receipt, for: .recipe(id))
+        try files.savePoster(second, ticket: receipt, for: .cafe(id))
+        SocialPosterGallery.shared.clear()
+        let reopened = PrivateCoverFiles(root: files.root)
+        #expect(reopened.poster(.recipe(id), ticket: receipt) == first)
+        #expect(reopened.poster(.cafe(id), ticket: receipt) == second)
+        #expect(reopened.choice(for: .recipe(id)) == .automatic)
+        #expect(other.poster(.cafe(id), ticket: receipt) == nil)
+        let folder = files.root.appendingPathComponent("private-covers")
+        #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        #expect(reopened.draftPhoto(id) == nil)
+        try reopened.savePoster(second, ticket: receipt, for: .recipe(id), selected: true)
+        #expect(files.poster(.recipe(id), ticket: receipt) == second)
+        let all = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        #expect(all.filter { $0.pathExtension == "poster" }.count == 2)
+        #expect(UIImage(data: second) != nil)
+        #expect(second.count <= 196_608)
+    }
+
+    @MainActor @Test func replacementAndStaleWorkCannotReviveOrMisattributePosters() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = PrivateCoverFiles(root: root)
+        let key = PrivateCoverTarget.cafe(UUID())
+        let first = UUID(), second = UUID()
+        let photo = try thumbnail(.yellow)
+        try files.enable(first, for: key)
+        try files.savePoster(photo, ticket: first, for: key)
+        try files.enable(second, for: key)
+        #expect(files.poster(key, ticket: first) == nil)
+        #expect(files.poster(key, ticket: second) == nil)
+        #expect(throws: NSError.self) { try files.savePoster(photo, ticket: first, for: key) }
+        try files.savePoster(photo, ticket: second, for: key)
+        files.retirePoster(for: key, matching: first)
+        #expect(files.poster(key, ticket: second) == photo)
+        try files.save(.ownerPhoto(photo), for: key)
+        #expect(files.poster(key, ticket: second) == nil)
+        #expect(throws: NSError.self) { try files.savePoster(photo, ticket: second, for: key) }
+        files.retirePoster(for: key, matching: second)
+        #expect(files.choice(for: key) == .ownerPhoto(photo))
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("private-covers").path)
+        #expect(remaining == [key.key])
+    }
+
+    @MainActor @Test func recipeArchiveRetiresCoverWithoutChangingPersonalMedia() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = HomeRecipeWorkspaceStore(root: root)
+        store.activate(.guest)
+        let files = PrivateCoverFiles(root: store.directory(.guest))
+        let id = try store.saveRecipe(HomeRecipeEditorDraft(content: .namedCup("Matcha")))
+        let ticket = UUID()
+        try files.enable(ticket, for: .recipe(id))
+        try files.savePoster(thumbnail(.green), ticket: ticket, for: .recipe(id))
+        #expect(store.workspace.referencedPhotoNames.isEmpty)
+        try store.mutate { $0.recipes[0].isArchived = true }
+        #expect(files.receipt(for: .recipe(id)) == nil)
+        #expect(files.poster(.recipe(id), ticket: ticket) == nil)
+    }
+
+    @Test func replacingOrHidingCoverRetiresAutomaticGrant() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = PrivateCoverFiles(root: root)
+        let id = UUID()
+        try files.enable(UUID(), for: .cafe(id))
+        try files.enable(UUID(), for: .recipe(id))
+        try files.save(.ownerPhoto(Data([1, 2])), for: .cafe(id))
+        try files.save(.hidden, for: .recipe(id))
+        #expect(files.receipt(for: .cafe(id)) == nil)
+        #expect(files.receipt(for: .recipe(id)) == nil)
+    }
+
     @Test func onlySingleCompletedStandaloneBatchCanSupplyItsOwnImage() {
         let owner = LocalAccountScope.user(UUID())
         let other = LocalAccountScope.user(UUID())
@@ -127,6 +219,9 @@ struct PrivateCoverTests {
         #expect(SocialPosterOrigin(ticket: ticket, owner: other) == nil)
         ticket.excluded.insert(UUID())
         #expect(SocialPosterOrigin(ticket: ticket, owner: owner) == nil)
+        var cleared = ticket
+        cleared.clearUnfinished()
+        #expect(SocialPosterOrigin(ticket: cleared, owner: owner) == nil)
         ticket.excluded = []
         ticket.findings.incomplete = true
         #expect(SocialPosterOrigin(ticket: ticket, owner: owner) == nil)

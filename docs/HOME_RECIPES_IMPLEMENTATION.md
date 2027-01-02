@@ -58,9 +58,9 @@ A shared Home post can show an authorized recipe on its detail screen. Opening i
 
 ### Private recipe and cafe covers
 
-Development social imports can show a temporary poster for a completed single-subject save. The app checks the active account, receipt and original post or exact Maps branch. A standalone homemade ingredient must be the sole subject and have its own save. A drink’s linked ingredients never inherit its cover. Link-only, incomplete, excluded and ambiguous saves stay out. The app can check an eligible original preview through Link Presentation on opening the item again. Older saves require a manual check first. There is no new paid or backend service.
+An eligible save from a single-subject post can keep one small, private cover on this iPhone. It remains available offline across launches while the item and its import receipt stay saved. A standalone homemade ingredient can have its own cover. Linked ingredients never inherit the drink photo. Personal choices and original library photos take priority.
 
-The app ranks available post stills and sampled frames on device. Faces, dense text, packaging, low quality and weak subject matches can leave a cover empty. Previews are memory-only for up to three minutes and clear on backgrounding, account change or memory pressure. They never become post photos, synced media, branded shares or public cafe images. A temporary preference can expire. Original library photos and owner choices take priority. Chosen recipe photos use existing private Home media. Chosen cafe photos, draft photos, local hide choices and eligible receipt IDs stay in the protected account directory on this device.
+Replacing or hiding the cover or removing the receipt removes the automatic thumbnail. It never enters Home sync, backups, posts, cafe listings or branded collages. Chosen recipe photos still use private Home media. Personal cafe covers and draft photos remain local. See the [social cover rules](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) for eligibility and older saves.
 
 This section supersedes the earlier preview navigation and sharing sequence. The dated reports below describe their respective builds.
 

@@ -1,6 +1,8 @@
 #if DEBUG
 import SwiftUI
 
+private let socialCoverNotice = "When you save a cafe or recipe, Mugshot may keep one small cover from the post on this iPhone only."
+
 extension Binding {
     /// Confirmation removes completed rows while SwiftUI can still be
     /// rendering their outgoing views. Resolve edits by identity and let a
@@ -167,6 +169,10 @@ struct SocialQueuedShareView: View {
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("social.title")
             if !status.isEmpty {
                 Text(status).foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 370)
+            }
+            if !ticket.source.isEmpty, !ticket.isFinished, ticket.action != .linkOnly {
+                Text(socialCoverNotice).font(.footnote).foregroundStyle(Color.roastBrown)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 370)
             }
             if working {
@@ -1033,6 +1039,10 @@ struct SocialReviewView: View {
             .multilineTextAlignment(featureCafe ? .center : .leading)
             .frame(maxWidth: .infinity)
             if !inExtension { original }
+            if receipt == nil, !ticket.source.isEmpty, !ticket.isFinished, ticket.action != .linkOnly {
+                Text(socialCoverNotice).font(.footnote).foregroundStyle(Color.roastBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

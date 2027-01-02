@@ -191,7 +191,11 @@ final class SocialImportCenter: ObservableObject {
         if accepted.id == ticket.id, !accepted.readyIDs(automatic: false).isEmpty {
             let writer = SocialDelivery(inbox: inbox, recipes: store, data: data)
             accepted = try writer.apply(accepted, owner: owner, automatic: false)
-            if self === SocialImportCenter.shared { SocialPosterGallery.shared.filed(accepted, owner: owner) }
+            if self === SocialImportCenter.shared {
+                if let index = tickets.firstIndex(where: { $0.id == accepted.id }) { tickets[index] = accepted }
+                else { tickets.append(accepted) }
+                SocialPosterGallery.shared.filed(accepted, owner: owner)
+            }
             if owner.userID != nil, !ticket.findings.recipes.isEmpty {
                 Task { if self.owner == owner && store.scope == owner { await store.synchronize() } }
             }
@@ -202,7 +206,9 @@ final class SocialImportCenter: ObservableObject {
     func discard(_ ticket: SocialTicket) throws {
         guard let inbox, let owner, owner.defaultsComponent == ticket.owner else { throw RecipeImportError.changedAccount }
         try inbox.discardSocial(ticket)
-        if self === SocialImportCenter.shared { SocialPosterGallery.shared.discard(ticket.id) }
+        if self === SocialImportCenter.shared {
+            SocialPosterGallery.shared.removeSource(ticket, owner: owner)
+        }
         if let version = ticket.assistVersion, let user = owner.userID, ticket.awaitingAssist, let job = ticket.assistJob {
             jobs.cancelTransfer(job)
             Task { [jobs] in

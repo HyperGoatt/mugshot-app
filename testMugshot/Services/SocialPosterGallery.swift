@@ -118,34 +118,53 @@ struct SocialPosterScore {
                 }
                 // Extreme panoramas and very tall stills crop poorly in both views.
                 rank -= max(0, abs(log(Float(image.width) / Float(image.height))) - 0.4) * 0.18
-                ranked.append((rank, bytes))
+                // Persist only a bounded, metadata-free redraw, never the
+                // provider's input even when it already fits the size cap.
+                if let jpeg = SocialMovieReader.jpeg(image) { ranked.append((rank, jpeg)) }
             }
         }
         return ranked.sorted { $0.score > $1.score }.prefix(3).map(\.bytes)
     }
 }
 
-/// On-screen previews only. Source images never enter the Home media
-/// directory, pending visit payload, shared lists, receipts or analytics.
+/// Only the winning thumbnail is stored, separately from Home media.
+/// Candidates stay in memory and never enter posts, receipts or analytics.
 @MainActor
 final class SocialPosterGallery: ObservableObject {
-    static let shared = SocialPosterGallery()
+    static let shared = SocialPosterGallery(center: .shared, store: .shared, data: .shared)
+    private let center: SocialImportCenter
+    private let store: HomeRecipeWorkspaceStore
+    private let data: DataManager
+    private let fetchPreview: @MainActor (SocialTicket) async throws -> Data
+    private let rank: @Sendable ([SocialPosterSamples.Slot: Data], SocialTicket.SavedItem) -> [Data]
     private typealias Target = PrivateCoverTarget
     private struct Entry {
         let receipt: UUID
         let owner: LocalAccountScope
-        let expires: Date
+        let loaded: Date
+        var previewOnly: Bool
         var choices: [UIImage]
+        var bytes: [Data]
     }
     private var entries: [Target: Entry] = [:]
     private var tasks: [Target: Task<Void, Never>] = [:]
+    private var evicted = Set<Target>()
     private var tried: [Target: UUID] = [:]
     private var pending: [UUID: SocialPosterSamples] = [:]
     private var subscriptions = Set<AnyCancellable>()
     private var generation = UUID()
     @Published private(set) var revision = 0
 
-    private init() {
+    init(center: SocialImportCenter, store: HomeRecipeWorkspaceStore, data: DataManager,
+         fetchPreview: (@MainActor (SocialTicket) async throws -> Data)? = nil,
+         rank: @escaping @Sendable ([SocialPosterSamples.Slot: Data], SocialTicket.SavedItem) -> [Data] = {
+             SocialPosterScore.best($0, item: $1)
+         }) {
+        self.center = center
+        self.store = store
+        self.data = data
+        self.fetchPreview = fetchPreview ?? { try await Self.preview($0) }
+        self.rank = rank
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.didReceiveMemoryWarningNotification] {
             NotificationCenter.default.publisher(for: name).sink { [weak self] _ in
                 Task { @MainActor in self?.clear() }
@@ -158,16 +177,39 @@ final class SocialPosterGallery: ObservableObject {
         for task in tasks.values { task.cancel() }
         tasks.removeAll()
         tried.removeAll()
+        evicted.removeAll()
         entries.removeAll()
         pending.removeAll()
         revision &+= 1
     }
 
-    func discard(_ id: UUID) {
+    func removeSource(_ ticket: SocialTicket, owner: LocalAccountScope) {
+        guard ticket.owner == owner.defaultsComponent else { return }
+        let files = PrivateCoverFiles(root: store.directory(owner))
+        for item in ticket.savedItems {
+            let key: Target = item.kind == .cafe ? .cafe(item.id) : .recipe(item.id)
+            files.retirePoster(for: key, matching: ticket.id)
+        }
+        discard(ticket.id)
+    }
+
+    func forget(_ key: PrivateCoverTarget, owner: LocalAccountScope) {
+        let files = PrivateCoverFiles(root: store.directory(owner))
+        files.retirePoster(for: key)
+        guard owner == store.scope else { return }
+        tasks.removeValue(forKey: key)?.cancel()
+        entries[key] = nil
+        evicted.remove(key)
+        tried[key] = nil
+        revision &+= 1
+    }
+
+    private func discard(_ id: UUID) {
         pending[id] = nil
         for key in Array(tried.keys) where tried[key] == id {
             tasks.removeValue(forKey: key)?.cancel()
             entries[key] = nil
+            evicted.remove(key)
             tried[key] = nil
         }
         revision &+= 1
@@ -198,15 +240,13 @@ final class SocialPosterGallery: ObservableObject {
     }
 
     private func eligible(_ ticket: SocialTicket, owner: LocalAccountScope, key: Target) -> Bool {
-        let store = HomeRecipeWorkspaceStore.shared
-        guard SocialImportCenter.shared.owner == owner, store.scope == owner,
+        guard center.owner == owner, store.scope == owner,
               let source = SocialPosterOrigin(ticket: ticket, owner: owner), source.target == key else { return false }
         switch key {
         case .cafe(let id):
-            let data = DataManager.shared
             guard data.keepsSocialData(for: owner),
                   let cafe = data.appData.cafes.first(where: { $0.id == id }),
-                  cafe.wantToTry || cafe.isFavorite || cafe.visitCount > 0 else { return false }
+                  data.appData.personalLibraryCafeIDs.contains(id) else { return false }
             return source.matches(key, branch: cafe.appleMapsPlaceID, owner: owner)
         case .recipe(let id):
             guard let recipe = store.workspace.record(id), !recipe.isArchived,
@@ -230,38 +270,59 @@ final class SocialPosterGallery: ObservableObject {
         guard let origin = SocialPosterOrigin(ticket: ticket, owner: owner),
               eligible(ticket, owner: owner, key: origin.target) else { return }
         let key = origin.target
-        let folder = PrivateCoverFiles(root: HomeRecipeWorkspaceStore.shared.directory(owner))
+        let folder = PrivateCoverFiles(root: store.directory(owner))
+        guard folder.choice(for: key) == .automatic,
+              !hasPersonalRecipePhoto(key) else { return }
         if let prior = folder.receipt(for: key), prior != ticket.id,
-           SocialImportCenter.shared.tickets.contains(where: { $0.id == prior && eligible($0, owner: owner, key: key) }) { return }
+           center.tickets.contains(where: { $0.id == prior && eligible($0, owner: owner, key: key) }) { return }
         // Grants can only be minted here on a new successful write, or by
         // explicitly checking an older cover in the picker. No library sweep.
-        try? folder.enable(ticket.id, for: key)
+        do { try folder.enable(ticket.id, for: key) } catch { return }
         revision &+= 1
-        guard !samples.isEmpty, folder.choice(for: key) == .automatic else { return }
+        guard !samples.isEmpty, entries[key]?.receipt != ticket.id else { return }
         load(ticket, key: key, owner: owner, samples: samples)
     }
 
+    private func hasPersonalRecipePhoto(_ key: Target) -> Bool {
+        guard case .recipe(let id) = key else { return false }
+        return store.workspace.library.covers[id.uuidString]?.current != nil
+    }
+
     private func receipt(_ id: UUID, for key: Target, owner: LocalAccountScope) -> SocialTicket? {
-        SocialImportCenter.shared.tickets.first { $0.id == id && eligible($0, owner: owner, key: key) }
+        center.tickets.first { $0.id == id && eligible($0, owner: owner, key: key) }
     }
 
     func available(_ key: PrivateCoverTarget, owner: LocalAccountScope) -> SocialTicket? {
         if let current = entries[key], current.owner == owner,
            let source = receipt(current.receipt, for: key, owner: owner) { return source }
-        return SocialImportCenter.shared.tickets.first { eligible($0, owner: owner, key: key) }
+        return center.tickets.first { eligible($0, owner: owner, key: key) }
     }
 
     func choices(_ key: PrivateCoverTarget, owner: LocalAccountScope) -> [UIImage] {
-        guard let current = entries[key], current.owner == owner, current.expires > .now,
+        guard let current = entries[key], current.owner == owner,
               receipt(current.receipt, for: key, owner: owner) != nil else { return [] }
         return current.choices
+    }
+
+    func displayedCover(_ key: PrivateCoverTarget, owner: LocalAccountScope) -> UIImage? {
+        guard entries[key]?.previewOnly == false else { return nil }
+        return choices(key, owner: owner).first
     }
 
     func promote(_ image: ObjectIdentifier, for key: PrivateCoverTarget, owner: LocalAccountScope) -> Bool {
         let current = choices(key, owner: owner)
         guard let choice = current.firstIndex(where: { ObjectIdentifier($0) == image }),
               var entry = entries[key] else { return false }
+        // Do not change the visible selection if the device cannot save it.
+        let files = PrivateCoverFiles(root: store.directory(owner))
+        guard entry.bytes.indices.contains(choice) else { return false }
+        do {
+            if entry.previewOnly { try files.enable(entry.receipt, for: key) }
+            try files.savePoster(entry.bytes[choice], ticket: entry.receipt, for: key, selected: true)
+        } catch { return false }
+        entry.previewOnly = false
         entry.choices.swapAt(choice, 0)
+        entry.bytes.swapAt(choice, 0)
         entries[key] = entry
         revision &+= 1
         return true
@@ -269,26 +330,33 @@ final class SocialPosterGallery: ObservableObject {
 
     func isLoading(_ key: PrivateCoverTarget) -> Bool { tasks[key] != nil }
 
+    // Only a new appearance can retry an evicted entry. Waking all
+    // mounted rows on every eviction would constantly reread large libraries.
+    func redisplay(_ key: PrivateCoverTarget, owner: LocalAccountScope) {
+        guard owner == store.scope, evicted.remove(key) != nil else { return }
+        tried[key] = nil
+        request(key, owner: owner)
+    }
+
     func request(_ key: PrivateCoverTarget, owner: LocalAccountScope, explicit: Bool = false) {
-        guard owner == HomeRecipeWorkspaceStore.shared.scope, owner == SocialImportCenter.shared.owner,
+        guard owner == store.scope, owner == center.owner,
               tasks[key] == nil else { return }
         // Revisions wake the next visible rows as current requests finish.
         // A large library must never start a provider request per visible card.
         if !explicit && (tried[key] != nil || tasks.count >= 3) { return }
-        let files = PrivateCoverFiles(root: HomeRecipeWorkspaceStore.shared.directory(owner))
+        let files = PrivateCoverFiles(root: store.directory(owner))
         let candidate = explicit ? available(key, owner: owner) : files.receipt(for: key).flatMap { receipt($0, for: key, owner: owner) }
         guard let ticket = candidate, let link = SocialPostLink(ticket.source),
               !link.isShort || ticket.findings.credit?.valid(for: ticket.source) == true else { return }
-        if explicit {
-            try? files.enable(ticket.id, for: key)
-            entries[key] = nil
-        } else if tried[key] == ticket.id || files.choice(for: key) != .automatic { return }
-        load(ticket, key: key, owner: owner, samples: [:])
+        if !explicit && files.choice(for: key) != .automatic { return }
+        load(ticket, key: key, owner: owner, samples: [:], explicit: explicit)
     }
 
-    private func load(_ ticket: SocialTicket, key: Target, owner: LocalAccountScope, samples: [SocialPosterSamples.Slot: Data]) {
+    private func load(_ ticket: SocialTicket, key: Target, owner: LocalAccountScope,
+                      samples: [SocialPosterSamples.Slot: Data], explicit: Bool = false) {
         guard tasks[key] == nil else { return }
         let stamp = generation
+        evicted.remove(key)
         tried[key] = ticket.id
         tasks[key] = Task { [weak self] in
             guard let self else { return }
@@ -301,35 +369,57 @@ final class SocialPosterGallery: ObservableObject {
                     self.revision &+= 1
                 }
             }
+            let files = PrivateCoverFiles(root: self.store.directory(owner))
+            // Restore the actual image, even offline. Never depend on a CDN URL
+            // remaining valid, and never overwrite a selected frame on replay.
+            let original = await Task.detached(priority: .utility) {
+                files.poster(key, ticket: ticket.id)
+            }.value
+            guard !Task.isCancelled, self.generation == stamp,
+                  explicit || files.receipt(for: key) == ticket.id,
+                  self.receipt(ticket.id, for: key, owner: owner) != nil else { return }
+            if let original, let image = UIImage(data: original) {
+                self.show([image], bytes: [original], ticket: ticket.id, key: key, owner: owner)
+                return
+            }
             var available = samples
             if available.isEmpty {
                 // Coalesce scrolling. Never add another video or page read
                 // to a source already supplying an eligible image.
                 try? await Task.sleep(for: .milliseconds(320))
                 guard !Task.isCancelled, self.receipt(ticket.id, for: key, owner: owner) != nil,
-                      let image = try? await Self.preview(ticket) else { return }
+                      let image = try? await self.fetchPreview(ticket) else { return }
                 available[.preview] = image
             }
             guard !Task.isCancelled, self.generation == stamp else { return }
             let data = available
             guard let item = ticket.savedItems.first else { return }
-            let worker = Task.detached(priority: .utility) { SocialPosterScore.best(data, item: item) }
+            let rank = self.rank
+            let worker = Task.detached(priority: .utility) { rank(data, item) }
             let ranked = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
             guard !Task.isCancelled, self.generation == stamp, !ranked.isEmpty,
                   self.receipt(ticket.id, for: key, owner: owner) != nil else { return }
-            if self.entries.count >= 24, let oldest = self.entries.min(by: { $0.value.expires < $1.value.expires }) {
-                self.entries[oldest.key] = nil
+            guard explicit || files.receipt(for: key) == ticket.id else { return }
+            let images = ranked.compactMap { UIImage(data: $0) }
+            guard images.count == ranked.count, let jpeg = ranked.first else { return }
+            // Checking an older post offers a choice. Cancel must leave
+            // the current cover and its authorization unchanged.
+            if !explicit {
+                guard files.choice(for: key) == .automatic, !self.hasPersonalRecipePhoto(key) else { return }
+                do { try files.savePoster(jpeg, ticket: ticket.id, for: key) }
+                catch { return }
             }
-            let expires = Date.now.addingTimeInterval(180)
-            self.entries[key] = Entry(receipt: ticket.id, owner: owner, expires: expires,
-                                      choices: ranked.compactMap { UIImage(data: $0) })
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(180))
-                guard let self, self.entries[key]?.expires == expires else { return }
-                self.entries[key] = nil
-                self.revision &+= 1
-            }
+            self.show(images, bytes: ranked, ticket: ticket.id, key: key, owner: owner, previewOnly: explicit)
         }
+    }
+
+    private func show(_ images: [UIImage], bytes: [Data], ticket: UUID, key: Target,
+                      owner: LocalAccountScope, previewOnly: Bool = false) {
+        if entries.count >= 24, let oldest = entries.min(by: { $0.value.loaded < $1.value.loaded }) {
+            entries[oldest.key] = nil
+            evicted.insert(oldest.key)
+        }
+        entries[key] = Entry(receipt: ticket, owner: owner, loaded: .now, previewOnly: previewOnly, choices: images, bytes: bytes)
     }
 
     @MainActor

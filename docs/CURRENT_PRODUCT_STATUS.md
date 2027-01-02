@@ -8,7 +8,7 @@ last_verified: 2027-01-01
 
 The approved E experience uses **Saved → Recipes**, above Cafes and Lists, and **Add → Home**. Someone with a finished drink can go directly to photos and a name. The same three-step composer handles a usual, an adjusted recipe or a drink from scratch. Make Again is independent of the sip score. Journal and recipe history retain actual preparations. A homemade ingredient ends with a private batch receipt.
 
-An exact social source can provide a temporary cover at no added provider fee. Access, source quality and a subject match are required. A missing cover never blocks saving. Existing poster images, personal photos and original attribution remain separate. See [Home](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) and [social covers](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers).
+In development build 83, an eligible recipe or cafe can keep one small cover from the original post on this iPhone at no added provider fee. It stays available offline while the item and its import receipt remain saved, until replaced or hidden. Automatic covers are excluded from sync, backups, posts and collages. Access, source quality and a subject match are required. A missing cover never blocks saving. Existing poster images, personal photos and original attribution remain separate. See [Home](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) and [social covers](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers).
 
 This development preview supersedes the December library and setup-first Home descriptions below. Release settings, production contracts and TestFlight are unchanged. Hardware acceptance and live sharing remain separate checks.
 

@@ -92,6 +92,23 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
     private func write(_ value: HomeRecipeWorkspace, scope: LocalAccountScope) throws {
         try FileManager.default.createDirectory(at: directory(scope), withIntermediateDirectories: true)
         try JSONEncoder().encode(value).write(to: file(scope), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #if DEBUG
+        // Never perform cleanup against a failed write or another account's
+        // workspace. This covers remote replacements as well as local edits.
+        if scope == self.scope, workspace.recipes != value.recipes || workspace.collection?.covers != value.collection?.covers {
+            let active = Set(value.recipes.lazy.filter { !$0.isArchived }.map(\.id))
+            let files = PrivateCoverFiles(root: directory(scope))
+            for recipe in workspace.recipes where !recipe.isArchived {
+                let key = recipe.id.uuidString
+                let replaced = workspace.collection?.covers[key]?.current == nil &&
+                    value.collection?.covers[key]?.current != nil
+                guard replaced || !active.contains(recipe.id) else { continue }
+                if self === HomeRecipeWorkspaceStore.shared {
+                    SocialPosterGallery.shared.forget(.recipe(recipe.id), owner: scope)
+                } else { files.retirePoster(for: .recipe(recipe.id)) }
+            }
+        }
+        #endif
     }
 
     /// Copy and verify before removing guest data. Existing account records win

@@ -4,12 +4,17 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Private covers in development build 83
+
+- An eligible cafe or recipe can keep one [private cover](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) from the original post on this iPhone. It survives offline relaunches until replaced, hidden or removed with the import receipt. Mugshot excludes it from sync, backups, posts and collages.
+- Automatic covers no longer expire when Mugshot goes into the background. An eligible save from build 82 can recover a cover when opened if its source still offers a usable image. For older saves, choose **Check for a post cover**, select the image and tap **Done**.
+- Dismissing the remaining stops in a multi-cafe post keeps the source ineligible for an automatic photo.
+
 ## 2027-01-01 — Saved recipes and Home, development preview
 
 - Open Recipes above Cafes and Lists. Keep one drink in Next up, browse by ingredient, organize private collections, or start a drink with just a name.
 - Add → Home opens the shared Capture, Sip and Review screens. Log a usual with new photos and ratings, repeat a particular cup, or choose a suggested change. A new attempt leaves earlier cups intact.
 - Syrups and foams have **Save batch**, private notes, yield and a photo. A batch belongs to the ingredient and never creates a drink post.
-- An eligible, single-subject social save can show a temporary cover from the original post. The [cover rules](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) apply separately from personal photos.
 - The [sync candidate](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) protects recipe history when an older client writes. It remains unapplied.
 - A recipe stays private until the owner previews and approves directions for a specific audience. The [Home preview](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) keeps the existing distribution and backend gates.
 

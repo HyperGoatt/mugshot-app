@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import Testing
+import UIKit
 @testable import testMugshot
 
 @MainActor
@@ -37,6 +38,76 @@ struct SocialCenterTests {
     private var san: SocialMapPlace {
         .init(id: "cafe-s", name: "SAN", address: "Calle 1, Roma Norte, Mexico City",
               latitude: 19.4, longitude: -99.1, coffeeCategory: true)
+    }
+
+    @Test func savedCoversRestoreFromDiskWithoutFetchingOrCrossingAccounts() async throws {
+        defer { clean() }
+        let (inbox, store, data) = try fixture()
+        var cafe = SocialCafe(name: san.name)
+        cafe.choose(san)
+        var post = SocialTicket(owner: "guest", source: "https://www.instagram.com/reel/Example",
+                                findings: .init(cafes: [cafe]))
+        var recipe = SocialTicket(owner: "guest", source: source,
+                                  findings: SocialReader.read(source: source, caption: SocialEvidenceTests.spice))
+        post.confirm(.selection)
+        recipe.confirm(.selection)
+        let center = SocialImportCenter(inbox: inbox, store: store, data: data)
+        center.activate(.guest)
+        await center.finishCurrentWork()
+        let files = PrivateCoverFiles(root: store.directory(.guest))
+        let gallery = SocialPosterGallery(center: center, store: store, data: data, fetchPreview: { _ in
+            Issue.record("Reopening a cover must not contact the post provider")
+            throw URLError(.notConnectedToInternet)
+        }, rank: { samples, _ in [samples[.creator], samples[.preview]].compactMap { $0 } })
+        func jpeg(_ color: UIColor) throws -> Data {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 300)).image { ctx in
+                color.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 240, height: 300))
+            }
+            return try #require(image.jpegData(compressionQuality: 0.75))
+        }
+        let first = try jpeg(.blue), chosen = try jpeg(.orange)
+        for input in [post, recipe] {
+            let samples = try #require(gallery.collect(for: input))
+            samples.offer(first, at: .creator)
+            samples.offer(chosen, at: .preview)
+            try center.submit(input)
+            await center.finishCurrentWork()
+            let ticket = try #require(center.tickets.first { $0.id == input.id })
+            let origin = try #require(SocialPosterOrigin(ticket: ticket, owner: .guest))
+            let key = origin.target
+            gallery.filed(ticket, owner: .guest)
+            for _ in 0..<100 where gallery.isLoading(key) { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(files.poster(key, ticket: ticket.id) == first)
+            let second = try #require(gallery.choices(key, owner: .guest).last)
+            #expect(gallery.promote(ObjectIdentifier(second), for: key, owner: .guest))
+            gallery.clear()
+            gallery.request(key, owner: .guest)
+            for _ in 0..<100 where gallery.isLoading(key) { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(gallery.choices(key, owner: .guest).count == 1)
+            #expect(files.poster(key, ticket: ticket.id) == chosen)
+            #expect(gallery.choices(key, owner: .user(UUID())).isEmpty)
+            if case .cafe(let id) = key {
+                data.setCafeState(cafeId: id, isFavorite: false, wantToTry: false)
+                #expect(gallery.choices(key, owner: .guest).isEmpty)
+            }
+            gallery.clear()
+            gallery.removeSource(ticket, owner: .guest)
+            #expect(files.receipt(for: key) == nil)
+            #expect(files.poster(key, ticket: ticket.id) == nil)
+            if case .recipe = key {
+                let manual = SocialPosterGallery(center: center, store: store, data: data,
+                    fetchPreview: { _ in chosen }, rank: { samples, _ in Array(samples.values) })
+                manual.request(key, owner: .guest, explicit: true)
+                for _ in 0..<100 where manual.isLoading(key) { try await Task.sleep(for: .milliseconds(20)) }
+                let preview = try #require(manual.choices(key, owner: .guest).first)
+                #expect(manual.displayedCover(key, owner: .guest) == nil)
+                #expect(files.receipt(for: key) == nil)
+                #expect(manual.promote(ObjectIdentifier(preview), for: key, owner: .guest))
+                #expect(manual.displayedCover(key, owner: .guest) != nil)
+                #expect(files.poster(key, ticket: ticket.id) == chosen)
+            }
+        }
     }
 
     @Test func automaticSavesOnlyExactMatchesAndKeepsTheQuestion() async throws {
