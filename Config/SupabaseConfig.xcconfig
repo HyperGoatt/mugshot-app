@@ -26,3 +26,6 @@ MUGSHOT_PILOT_LINKS = $(MUGSHOT_PILOT_$(CONFIGURATION)_LINKS)
 
 // Public merchant inputs for the local development pilot.
 MUGSHOT_QUERY_DATA = $(MUGSHOT_QUERY_$(CONFIGURATION)_DATA)
+
+// Local development data may never ship in a release.
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = $(inherited) CafeBranches.local.sqlite

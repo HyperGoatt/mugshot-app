@@ -95,20 +95,15 @@ struct CafeDetailsTests {
         #expect(CafePlaceTarget(cafe: restored) == nil)
     }
 
-    @Test func expansionPreservesReaderPositionOnce() {
+    @Test func weeklyHoursAndReviewsUseTheirFullHeightAndShrinkOnReturn() {
         var layout = CafePlaceLayout()
-        #expect(layout.expand(preview: 600, pageOffset: 140) == nil)
-        layout.contentHeight = 280
-        #expect(layout.height(preview: 600) == 280)
-        layout.contentHeight = 642
-        #expect(layout.height(preview: 600) == 642)
-        #expect(!layout.offersExpansion(preview: 600))
-        layout.contentHeight = 2000
-        #expect(layout.height(preview: 600) == 600)
-        layout.offset = 216
-        #expect(layout.expand(preview: 600, pageOffset: 140) == 356)
-        #expect(layout.height(preview: 600) == 2000)
-        #expect(layout.expand(preview: 600, pageOffset: 140) == nil)
+        #expect(layout.height(preview: 710) == 710)
+        layout.contentHeight = 982
+        #expect(layout.height(preview: 710) == 982)
+        layout.contentHeight = 2600
+        #expect(layout.height(preview: 710) == 2600)
+        layout.contentHeight = 545
+        #expect(layout.height(preview: 710) == 545)
         #expect(CafePlacePhase.failed.verifiedID == nil)
         #expect(!CafePlacePhase.unmatched.needsCard)
         #expect(CafePlacePhase.verified("expected").needsCard)
@@ -119,6 +114,6 @@ struct CafeDetailsTests {
         #expect(CafePlaces.configuration.content.contains(.reviews()))
         #expect(CafePlaces.configuration.content.contains(.openNowStatus()))
         #expect(CafePlaces.configuration.content.contains(.media()))
-        #expect(!CafePlaces.configuration.content.contains(.openingHours()))
+        #expect(CafePlaces.configuration.content.contains(.openingHours()))
     }
 }

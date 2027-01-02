@@ -40,7 +40,7 @@ enum MapDiscoveryScope: String, CaseIterable, Identifiable {
 
     var explanation: String {
         switch self {
-        case .all: return "Nearby, friend, and community cafes together"
+        case .all: return "Search this area for cafes and coffee shops. See them together with your pins."
         case .forYou: return "Nearby cafes ranked with your saves, friends, and Mugshots"
         case .favorites: return "Only cafes you marked as favorites"
         case .wantToTry: return "Only cafes you saved to try later"
@@ -104,6 +104,57 @@ enum MapDiscoveryEligibility {
     }
 }
 
+#if DEBUG
+/// A live camera-only QA sheet. No fixture pins or simulated device location.
+struct DebugCafeArea: View {
+    let region: MKCoordinateRegion
+    @ObservedObject var dataManager: DataManager
+    @StateObject private var coordinator = TabCoordinator(selectedTab: .map)
+    @StateObject private var location = LocationManager(locationManager: PassiveLocation())
+    @Environment(\.dismiss) private var dismiss
+
+    private final class PassiveLocation: MugshotLocationManaging {
+        weak var delegate: (any CLLocationManagerDelegate)?
+        var desiredAccuracy: CLLocationAccuracy = 0
+        var distanceFilter: CLLocationDistance = 0
+        let authorizationStatus = CLAuthorizationStatus.notDetermined
+        func requestWhenInUseAuthorization() {}
+        func requestLocation() {}
+        func startUpdatingLocation() {}
+        func stopUpdatingLocation() {}
+    }
+
+    static let requested = parse(ProcessInfo.processInfo.arguments)
+
+    static func parse(_ arguments: [String]) -> MKCoordinateRegion? {
+        let prefix = "--debug-cafe-area="
+        let inputs = arguments.filter { $0.hasPrefix(prefix) }
+        guard inputs.count == 1 else { return nil }
+        let parts = inputs[0].dropFirst(prefix.count).split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == 3, let lat = Double(parts[0]), let lon = Double(parts[1]),
+              let span = Double(parts[2]), (-90...90).contains(lat), (-180...180).contains(lon),
+              (0.001...1).contains(span), abs(lat) + span / 2 <= 90 else { return nil }
+        return .init(center: .init(latitude: lat, longitude: lon),
+                     span: .init(latitudeDelta: span, longitudeDelta: span))
+    }
+
+    var body: some View {
+        NavigationStack {
+            MapTabView(dataManager: dataManager, locationManager: location, dockHeight: 0,
+                       hidesUserLocation: true, debugArea: region)
+                .environmentObject(coordinator)
+                .environment(\.isMugshotTabActive, true)
+                .navigationTitle("Cafe map")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .tint(.mugshotSageText)
+    }
+}
+#endif
+
 struct MapTabView: View {
     @ObservedObject var dataManager: DataManager
     @ObservedObject var locationManager: LocationManager
@@ -123,6 +174,8 @@ struct MapTabView: View {
     @EnvironmentObject private var tabCoordinator: TabCoordinator
     @StateObject private var searchService = MapSearchService()
     @StateObject private var appleCafeDiscovery = AppleCafeDiscoveryService()
+    @StateObject private var areaSearch = MapAreaCafeSearch()
+    @State private var areaRefresh = 0
     
     @State private var region: MKCoordinateRegion?
     @State private var selectedCafe: Cafe?
@@ -140,7 +193,19 @@ struct MapTabView: View {
     @State private var remoteMapPins: [RemoteMapPin] = []
     @State private var remoteMapPinUserId: UUID?
     @State private var activeMapLoadID: UUID?
+    #if DEBUG
+    var debugArea: MKCoordinateRegion? = nil
+    @State private var previewScope: MapDiscoveryScope = .all
+    @AppStorage("MugshotMap.discoveryScope.v1") private var storedScope: MapDiscoveryScope = .visited
+    private var discoveryScope: MapDiscoveryScope {
+        get { debugArea == nil ? storedScope : previewScope }
+        nonmutating set {
+            if debugArea == nil { storedScope = newValue } else { previewScope = newValue }
+        }
+    }
+    #else
     @AppStorage("MugshotMap.discoveryScope.v1") private var discoveryScope: MapDiscoveryScope = .visited
+    #endif
     @State private var discoveryRadiusMiles = 10.0
     @State private var discoveryMapCafes: [Cafe] = []
     @State private var discoveryCafesByID: [UUID: DiscoveryCafe] = [:]
@@ -170,6 +235,9 @@ struct MapTabView: View {
         if let region {
             return region
         }
+        #if DEBUG
+        if let debugArea { return debugArea }
+        #endif
         if MugshotLaunchEnvironment.isUITesting {
             return uiTestingRegion
         }
@@ -180,6 +248,23 @@ struct MapTabView: View {
         )
     }
     
+    private var areaRequest: MapAreaCafeSearch.Request? {
+        guard tabIsActive, !showsSavedMap, discoveryScope == .all,
+              !isSearchActive, searchText.remoteTrimmedNonEmpty == nil,
+              !MugshotLaunchEnvironment.isUITesting else { return nil }
+        return .init(region: effectiveRegion, refresh: areaRefresh)
+    }
+
+    private var scopeSelection: Binding<MapDiscoveryScope> {
+        Binding(get: { discoveryScope }, set: { chosen in
+            if chosen == .all {
+                searchText = ""
+                areaRefresh += 1
+            }
+            discoveryScope = chosen
+        })
+    }
+
     var body: some View {
         mapBody
     }
@@ -221,7 +306,7 @@ struct MapTabView: View {
                     clusterSelection = MapClusterSelection(cafes: cafes)
                 },
                 onUserRegionChange: { updatedRegion in
-                    guard !showsSavedMap, discoveryScope == .forYou || discoveryScope == .all else { return }
+                    guard !showsSavedMap, discoveryScope == .forYou else { return }
                     hasPendingAreaSearch = appleCafeDiscovery.shouldSearch(updatedRegion)
                 }
             )
@@ -308,6 +393,11 @@ struct MapTabView: View {
                                 isSearchFieldFocused = true
                             }
                         )
+                        #if DEBUG
+                        .opacity(debugArea == nil ? 1 : 0)
+                        .disabled(debugArea != nil)
+                        .accessibilityHidden(debugArea != nil)
+                        #endif
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.trailing, 16)
 
@@ -369,9 +459,19 @@ struct MapTabView: View {
         .task(id: "\(authModel.authenticatedUser?.id.uuidString ?? "signed-out")-\(dataManager.journalRevision)-\(discoveryScope.rawValue)-\(discoveryRadiusMiles)-\(tabIsActive)-\(showsSavedMap)") {
             await loadRemoteMapPins()
         }
+        .task(id: areaRequest) {
+            guard !Task.isCancelled else { return }
+            guard let request = areaRequest else {
+                areaSearch.clear()
+                return
+            }
+            // Pin the initial camera before adding search results so they
+            // cannot recursively change the fallback bounds for this query.
+            if region == nil, request.canSearch { region = request.region }
+            await areaSearch.search(request)
+        }
         .task(id: "apple-cafes-\(tabIsActive)-\(showsSavedMap)-\(discoveryScope.rawValue)-\(authModel.authenticatedUser?.id.uuidString ?? "guest")") {
-            guard !showsSavedMap, DiscoveryFeatureFlags.isEnabled(.mapDiscovery) else { return }
-            guard discoveryScope == .forYou || discoveryScope == .all else { return }
+            guard !showsSavedMap, discoveryScope == .forYou, DiscoveryFeatureFlags.isEnabled(.mapDiscovery) else { return }
             await refreshAppleCafeDiscovery()
         }
         .task(id: selectedRecommendationID) {
@@ -492,7 +592,7 @@ struct MapTabView: View {
                 SavedMapBanner(selection: selection, count: savedMapCafes.count, back: {
                     tabCoordinator.selectedTab = .saved
                 }, clear: clearSavedMap)
-            } else if showLocationMessage || remoteStateError != nil || showsAreaAction {
+            } else if showLocationMessage || remoteStateError != nil || showsAreaAction || showsAreaNotice {
                 // Leave search and location fixed if a third action or a long
                 // error needs to scroll. A lone notice uses its own height.
                 ViewThatFits(in: .vertical) {
@@ -513,11 +613,46 @@ struct MapTabView: View {
     private var showsAreaAction: Bool {
         hasPendingAreaSearch
             && DiscoveryFeatureFlags.isEnabled(.mapDiscovery)
-            && (discoveryScope == .forYou || discoveryScope == .all)
+            && discoveryScope == .forYou
+    }
+
+    private var showsAreaNotice: Bool {
+        discoveryScope == .all && areaSearch.status != .idle && areaSearch.status != .ready
+    }
+
+    private var areaNotice: some View {
+        HStack(spacing: 8) {
+            switch areaSearch.status {
+            case .searching:
+                ProgressView().controlSize(.small)
+                Text("Finding cafes in this area…")
+            case .zoomIn:
+                Label("Zoom in to find cafes", systemImage: "plus.magnifyingglass")
+            case .empty:
+                Text("No cafes found here. Try moving the map.")
+            case .partial, .failed:
+                Text(areaSearch.status == .partial ? "Some cafes couldn’t load." : "Couldn’t load cafes in this area.")
+                Button("Retry") { areaRefresh += 1 }
+                    .foregroundStyle(Color.mugshotSageText)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("map.area.retry")
+            case .idle, .ready:
+                EmptyView()
+            }
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(Color.espressoBrown)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 
     private var mapNotices: some View {
         VStack(spacing: 0) {
+            if showsAreaNotice { areaNotice }
+
             if showLocationMessage {
                 LocationBanner()
                     .padding(.horizontal, 16)
@@ -653,7 +788,7 @@ struct MapTabView: View {
                     .accessibilityIdentifier("map.search.cancel")
                 } else {
                     MapDiscoveryScopeMenu(
-                        selection: $discoveryScope,
+                        selection: scopeSelection,
                         isAuthenticated: authModel.authenticatedUser != nil,
                         showsPills: showsPills,
                         savedCategory: savedSelection?.category,
@@ -669,7 +804,7 @@ struct MapTabView: View {
 
             if showsPills {
                 MapDiscoveryScopePills(
-                    selection: $discoveryScope,
+                    selection: scopeSelection,
                     isAuthenticated: authModel.authenticatedUser != nil,
                     reduceMotion: reduceMotion
                 )
@@ -768,7 +903,7 @@ struct MapTabView: View {
 
     @MainActor
     private func refreshAppleCafeDiscovery() async {
-        guard tabIsActive, !showsSavedMap else { return }
+        guard tabIsActive, !showsSavedMap, discoveryScope == .forYou else { return }
         if MugshotLaunchEnvironment.isUITesting {
             appleCafeDiscovery.refreshLocalState(knownCafes: dataManager.appData.cafes)
             appleCafeDiscovery.markRegionAsSearched(effectiveRegion)
@@ -781,7 +916,7 @@ struct MapTabView: View {
             knownCafes: dataManager.appData.cafes,
             limit: 100
         )
-        guard !Task.isCancelled, tabIsActive, !showsSavedMap else { return }
+        guard !Task.isCancelled, tabIsActive, !showsSavedMap, discoveryScope == .forYou else { return }
         hasPendingAreaSearch = false
         rebuildForYouRecommendations()
         await refreshDiscoveryEnrichment()
@@ -789,7 +924,7 @@ struct MapTabView: View {
 
     @MainActor
     private func rebuildForYouRecommendations() {
-        guard !showsSavedMap else { return }
+        guard !showsSavedMap, discoveryScope == .forYou else { return }
         let sourceCandidates = currentForYouCandidates()
 
         var evidenceByCandidateID = forYouEvidence(for: sourceCandidates)
@@ -1232,6 +1367,14 @@ struct MapTabView: View {
     }
 
     private func initializeLocationIfNeeded() {
+        #if DEBUG
+        if let debugArea {
+            if region == nil { region = debugArea }
+            hasInitializedLocation = true
+            shouldCenterOnNextLocationUpdate = false
+            return
+        }
+        #endif
         if MugshotLaunchEnvironment.isUITesting {
             region = uiTestingRegion
             hasInitializedLocation = true
@@ -1271,9 +1414,8 @@ struct MapTabView: View {
     }
     
     private var cafesWithLocations: [Cafe] {
-        // Signed-in maps are deliberately private journal maps. Their source
-        // of truth is the current user's completed Supabase logs plus active
-        // saved-cafe states, never the public feed or stale local cache.
+        // All overlays public results without persisting them. User pins
+        // retain their personal identity, score and saved state.
         let source: [Cafe]
         if authModel.authenticatedUser == nil {
             let localEligibleCafes = dataManager.appData.cafes.filter {
@@ -1281,7 +1423,7 @@ struct MapTabView: View {
             }
             switch discoveryScope {
             case .all:
-                source = localEligibleCafes + appleCafeDiscovery.candidates.map(\.cafe) + discoveryMapCafes
+                return MapAreaCafeSearch.merged(localEligibleCafes + discoveryMapCafes + areaSearch.cafes)
             case .forYou:
                 source = forYouRecommendations.map(\.cafe)
             case .favorites:
@@ -1296,9 +1438,7 @@ struct MapTabView: View {
         } else {
             switch discoveryScope {
             case .all:
-                source = personalMapPins.map(\.localCafe)
-                    + appleCafeDiscovery.candidates.map(\.cafe)
-                    + discoveryMapCafes
+                return MapAreaCafeSearch.merged(personalMapPins.map(\.localCafe) + discoveryMapCafes + areaSearch.cafes)
             case .forYou:
                 source = forYouRecommendations.map(\.cafe)
             case .favorites:
@@ -1478,6 +1618,7 @@ struct MapTabView: View {
     private func loadRemoteMapPins() async {
         guard !showsSavedMap, tabIsActive else { return }
         #if DEBUG
+        guard debugArea == nil else { return }
         // The local library journey owns its fixture. Never mix remote pins
         // with its saved places. Offline and retry scenarios use the real loader.
         if MugshotLaunchEnvironment.isUITesting,

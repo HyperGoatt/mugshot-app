@@ -17,7 +17,8 @@ struct MugshotRootView: View {
     @State private var profileSetupGate: ProfileSetupGate = .checking
 #if DEBUG
     @State private var liveTour = false
-    @State private var pendingLiveCafe = ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe")
+    @State private var pendingLiveCafe = DebugCafeArea.requested != nil
+        || ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe")
     @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
 #endif
     
@@ -25,11 +26,16 @@ struct MugshotRootView: View {
         #if DEBUG
         rootScene
             .sheet(isPresented: $liveTour) {
-                let args = ProcessInfo.processInfo.arguments
-                let index = args.first(where: { $0.hasPrefix("--cafe-stop=") })
-                    .flatMap { Int($0.dropFirst("--cafe-stop=".count)) } ?? 0
-                CafePlaceTour(dataManager: dataManager, initial: index)
-                    .environmentObject(authModel)
+                if let region = DebugCafeArea.requested {
+                    DebugCafeArea(region: region, dataManager: dataManager)
+                        .environmentObject(authModel)
+                } else {
+                    let args = ProcessInfo.processInfo.arguments
+                    let index = args.first(where: { $0.hasPrefix("--cafe-stop=") })
+                        .flatMap { Int($0.dropFirst("--cafe-stop=".count)) } ?? 0
+                    CafePlaceTour(dataManager: dataManager, initial: index)
+                        .environmentObject(authModel)
+                }
             }
         #else
         contentScene
@@ -51,7 +57,7 @@ struct MugshotRootView: View {
     // A single live development check. Never seed the catalog or change saved
     // data to present the sheet. Normal launches do not instantiate Places.
     private func presentLiveCafeIfRequested() {
-        guard pendingLiveCafe, CafePlaces.enabled else { return }
+        guard pendingLiveCafe, DebugCafeArea.requested != nil || CafePlaces.enabled else { return }
         pendingLiveCafe = false
         liveTour = true
     }

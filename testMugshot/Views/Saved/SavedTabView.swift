@@ -580,9 +580,6 @@ struct CafeDetailView: View {
     @State private var selectedDetent: PresentationDetent
     @State private var requestedPlace: CafePlaceTarget?
     @State private var openedDetails: Bool
-    @State private var pageScroll = ScrollPosition(edge: .top)
-    @State private var pageOffset: CGFloat = 0
-    @State private var restorePosition: CGFloat?
     @State private var rating: VisibleCafeRating?
     @State private var visitScope: String?
     @State private var visitRequest = UUID()
@@ -685,7 +682,6 @@ struct CafeDetailView: View {
             .onChange(of: CafePlaceTarget(cafe: currentCafe), initial: true) { _, target in
                 if let target, requestedPlace?.sameListing(as: target) == true { return }
                 requestedPlace = target
-                restorePosition = nil
             }
             .onChange(of: selectedDetent) { _, value in
                 if value != .height(258) { openedDetails = true }
@@ -844,7 +840,7 @@ struct CafeDetailView: View {
                         .foregroundStyle(Color.roastBrown)
                 }
                 Button {
-                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .medium }
+                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .large }
                 } label: {
                     Label("More details", systemImage: "chevron.up")
                         .font(.subheadline.weight(.semibold))
@@ -896,8 +892,7 @@ struct CafeDetailView: View {
 
                 let scope = CafePlaceScope(cafe: currentCafe, target: requestedPlace,
                                            viewer: authModel.authenticatedUser?.id)
-                CafePlacePanel(cafe: currentCafe, scope: scope, pageOffset: $pageOffset,
-                               restorePosition: $restorePosition) { detailHero }
+                CafePlacePanel(cafe: currentCafe, scope: scope) { detailHero }
                     .id(scope)
 
                 VStack(alignment: .leading, spacing: 20) {
@@ -932,16 +927,6 @@ struct CafeDetailView: View {
             .frame(maxWidth: 620, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(.bottom, 28)
-        }
-        .scrollPosition($pageScroll)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, position in
-            pageOffset = position
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { before, after in
-            if let restorePosition, after > before {
-                pageScroll.scrollTo(y: restorePosition)
-                self.restorePosition = nil
-            }
         }
         .scrollDismissesKeyboard(.interactively)
     }

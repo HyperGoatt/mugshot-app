@@ -22,6 +22,7 @@ Ignored:
 - `Config/SupabaseConfig.local.xcconfig`
 - `Config/Places.local.xcconfig`
 - `Config/CafePilot.local.xcconfig`
+- `testMugshot/CafeBranches.local.sqlite`
 
 ## Setup
 
@@ -100,7 +101,7 @@ files, build products and logs private. Never use a server credential in
 the app. Remove the local keys and rebuild for native-only behavior.
 Revoke a key in Cloud to stop its use by existing builds.
 
-## Automatic cafe matching in development build 80
+## Automatic cafe matching in development build 81
 
 Automatic Text Search requires **Debug** and **`co.mugshot.app.dev`**.
 Keep the existing UI Kit key unchanged. To enable the optional lookup,
@@ -114,7 +115,8 @@ development identifier. The app target expands these local settings into
 | `Config/Places.local.xcconfig` | `MUGSHOT_SEARCH_Debug_KEY` | `MUGSHOT_PLACES_SEARCH_KEY` |
 | `Config/CafePilot.local.xcconfig` | `MUGSHOT_QUERY_Debug_DATA` | `MUGSHOT_QUERY_DATA` |
 
-Set the query data to a single line of Base64 encoding a UTF-8 JSON array.
+The curated list is optional. Set its query data to a single line of
+Base64 encoding a UTF-8 JSON array.
 Each object supplies a public `name`, full branch `address` including any
 suite, city and state, and optional `appleID` and `title` for on-device
 matching. Only a unique normalized name or title and branch address can
@@ -131,6 +133,47 @@ no further page can open an Essentials details component. Otherwise,
 the viewer can use the picker. A successful server response, including
 a null match, takes precedence over automatic lookup. See
 [listing selection and corrections](REAL_DATA_FLOW_STATUS.md).
+
+## Optional US business index
+
+When the curated list has no query, the configured Debug app can read
+`testMugshot/CafeBranches.local.sqlite`. The local build 81 input is
+about 25.69 MB and contains 245,790 distinct US business records from
+[Overture Places 2026-12-16.0](https://docs.overturemaps.org/blog/2026/12/16/release-notes/).
+They include cafes, coffee shops, bakeries, tea shops and businesses
+with coffee-related names. The index contains no Google matches. It
+does not add pins to Map. Missing or unreadable data leaves manual
+selection available.
+
+Use Python with `pyarrow` installed and local Parquet files from
+`theme=places/type=place` in that release. The [offline importer](../scripts/cafe_place_matching/import_overture.py)
+reads only local files. Substitute the paths to the inputs and notices.
+Choose a new output path because the importer refuses to overwrite an
+existing database.
+
+```sh
+python3 scripts/cafe_place_matching/import_overture.py /path/to/places/*.parquet \
+  --country US --notices /path/to/notices.json \
+  --output testMugshot/CafeBranches.local.sqlite
+```
+
+Add `--state SC` for a South Carolina subset. The importer checks each
+source for a supported license. It accepts a single usable address and
+valid coordinates for businesses marked open or missing a status.
+It rejects known closures. Google supplies current hours when available.
+Keep source files and inputs outside Git. The generated database is
+ignored. Release configuration excludes the resource.
+
+Supply a UTF-8 JSON array of objects with `title` and `body` strings.
+Include the release, providers by license and a description of filtering,
+normalization and indexing. Review the [Overture attribution table](https://docs.overturemaps.org/attribution/#places)
+for each release. Include the complete [CDLA Permissive 2.0 text](https://raw.githubusercontent.com/Community-Data-License-Agreements/Releases/main/CDLA-Permissive-2.0.txt),
+[Apache 2.0 text](https://www.apache.org/licenses/LICENSE-2.0.txt)
+and [Foursquare OS Places notice](https://opensource.foursquare.com/places-notice-txt/).
+Preserve the Foursquare copyright and identify [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
+sources. The importer checks the two license texts and attribution
+markers. Review the complete notices in **Settings → Cafe data licenses**
+when the local resource is present.
 
 ## Reviewed snapshot and field trip
 
@@ -151,12 +194,20 @@ Neither opening the list nor viewing a stop creates a visit or saved cafe.
 The screen uses normal cafe actions, so an explicit save or sip is real.
 Automated tests and Release do not present this tour on launch.
 
+To check the live area search in Debug, launch with
+`--debug-cafe-area=32.65593,-79.94078,0.0042`. The values give the latitude,
+longitude and span in degrees for a Folly Beach map. This view starts
+on All with the user location hidden. Its filter does not replace the
+normal Map preference. Apple returns the area pins. Open full details
+to try a match at a place outside the curated list.
+
 ## Requests and release checks
 
 The standard [Place Details view](https://developers.google.com/maps/documentation/places/ios-sdk/place-details-ui-kit)
 is billed per [component instantiation](https://developers.google.com/maps/documentation/places/ios-sdk/places-ui-kit-overview).
-The compact preview skips the component. Expanding reviews resizes the
-same instance. A retry or reopening the cafe can create another billable
+Area searches and compact previews skip the component. Overview and
+Reviews use the same Essentials instance, including the address and
+opening hours. A retry or reopening the cafe can create another billable
 load. Submitting a manual search creates a separate Essentials Place
 Search component. Choosing a result can then load a details component.
 No Pro component or separate photo request is used. Count automatic
@@ -169,5 +220,6 @@ and hosted unit tests skip automatic Google loads.
 
 Before release, review Google's [attribution and privacy requirements](https://developers.google.com/maps/documentation/places/ios-sdk/policies),
 the public privacy policy, App Store disclosures and SDK notices under
-About Mugshot. Check both storefront accuracy and inline review behavior
+About Mugshot. Confirm the local SQLite file is absent from the Release
+bundle. Check storefront accuracy, weekly hours and the Reviews tab
 when upgrading the SDK.

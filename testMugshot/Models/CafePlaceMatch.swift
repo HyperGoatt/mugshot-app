@@ -56,7 +56,7 @@ struct CafeLookupDirectory {
         return "\(match.name), \(match.address)"
     }
 
-    private static func components(_ value: String) -> [String] {
+    static func components(_ value: String) -> [String] {
         let aliases = ["street":"st", "avenue":"ave", "road":"rd", "boulevard":"blvd",
                        "drive":"dr", "lane":"ln", "place":"pl", "highway":"hwy",
                        "north":"n", "south":"s", "west":"w", "east":"e",

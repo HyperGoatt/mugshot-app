@@ -4,6 +4,22 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Area search and cafe details, development build 81
+
+- In Map, **All** searches the visible area for cafes and coffee shops
+  through Apple Maps. New unrated places use mint pins. Moving the map
+  can refresh the search. Partial results stay usable during a retry.
+- In full Cafe Details, one Places UI Kit Essentials card requests hours
+  and the address in **Overview**, with reviews in a separate tab.
+  **More details** opens the large sheet, which fits the provider
+  content when switching tabs or opening weekly hours.
+- The [local Debug index](LOCAL_CONFIG_SETUP.md) expands automatic matching
+  beyond the curated list. It contains 245,790 US business records from
+  Overture Places. Each search still needs a unique eligible storefront.
+  The app includes the data notices in Settings when the index is present.
+- The review service remains undeployed. No TestFlight or production
+  activation accompanies this change.
+
 ## 2027-01-01 — Cafe matching pilot, development build 80
 
 - On opening full Cafe Details, look up eligible public storefronts by
@@ -16,6 +32,9 @@ last_verified: 2027-01-01
 - Limit automatic search to a [configured Debug development app](LOCAL_CONFIG_SETUP.md)
   with a separate iOS key. No migration deployment, production activation
   or TestFlight distribution.
+- Installed development 0.5.3 (80) from `685fc2d` over 78 on the iPhone 16 Pro.
+  All 59 backed-up files matched before launch. Coava in Portland returned
+  a single ID and the live card confirmed that ID. TestFlight stayed at 9.
 
 ## 2027-01-01 — Reviewed cafe locations, development build 79
 

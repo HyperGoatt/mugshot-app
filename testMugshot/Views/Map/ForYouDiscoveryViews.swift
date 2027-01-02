@@ -85,7 +85,7 @@ struct MapDiscoveryScopePills: View {
     private func pill(_ scope: MapDiscoveryScope) -> some View {
         let active = scope == selection
         return Button {
-            guard !active else { return }
+            guard !active || scope == .all else { return }
             scope.select(in: $selection)
         } label: {
             HStack(spacing: 6) {

@@ -6,11 +6,20 @@ last_verified: 2027-01-01
 
 ## Cafe matching development preview — 2027-01-01
 
-Development candidate 80 can show a Google listing for a cafe with no
-Mugshot visits. Opening full Cafe Details can search for an independently
-documented storefront, including an eligible Cafe field trip stop. The
-compact map preview skips this search. Coverage depends on the public
-listings supplied to the [Debug pilot](LOCAL_CONFIG_SETUP.md).
+In development candidate 81, tap **All** on Map to search the visible
+area for cafes and coffee shops, including places with no Mugshot visits.
+The map combines Apple results with existing pins. New unrated places
+use mint pins. Pan to another area or tap **All** again to refresh.
+Zoom in if the region is too large. Apple can return a subset of nearby
+businesses. The map opened from Saved keeps its own results.
+
+Tap **More details** to open the large sheet. Cafe Details can find an
+independent listing beyond the
+original 87 search inputs. The [Debug index](LOCAL_CONFIG_SETUP.md)
+contains 245,790 US businesses, including cafes, bakeries and tea shops.
+This is a count of possible inputs. Coverage depends on local address
+and name agreement, source freshness and whether Google returns a single
+candidate. Area searches and compact previews skip the Google lookup.
 
 Google can return a single result for the wrong branch. Check the
 Google listing name and use **Wrong location?** to hide a listing.
@@ -21,16 +30,31 @@ A local correction does not change the shared catalog, past visits or
 other viewers' listings. The Apple map, save and sip actions remain
 available without Google. See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
 
-The signed development package contains 87 public search inputs, including
-six Cafe field trip stops with no preset Google IDs. It also has a separate
+During build 81 Simulator checks, **All** found five pins in a Folly Beach
+map view. Switching to **Visited** cleared them. Returning to **All** brought
+them back. All five loaded live cards during testing, including Center
+Street Coffee and Dead Low. Neither appeared in the original 87 inputs.
+Dead Low showed all seven days of hours in **Overview** and a separate
+**Reviews** tab. This sample does not establish coverage elsewhere.
+
+Device acceptance for build 81 and production configuration remain open.
+The review migration remains local. There is no TestFlight handoff.
+
+### Earlier build 80
+
+The signed development package contained 87 public search inputs, including
+six Cafe field trip stops with no preset Google IDs. It also had a separate
 snapshot of 44 reviewed links. These counts can overlap. During Simulator
 checks all six stops returned one candidate each and loaded the requested
 Google ID. This does not establish accuracy for the full catalog. The
 Simulator also showed a different branch after a manual choice, kept
 a flagged listing hidden across a relaunch and restored one after Undo.
 
-The review migration remains local. Live acceptance on the phone and
-production configuration remain open. There is no TestFlight handoff.
+Build 80 from `685fc2d` replaced development 78 on the iPhone 16 Pro.
+The app and shared group retained all 59 files checked against the backup.
+Coava Coffee Roasters in Portland returned one live candidate. The SDK
+loaded the requested ID and the app stayed running after the console
+disconnected. TestFlight remained on build 9.
 
 ### Earlier build 79
 
@@ -48,10 +72,11 @@ Installation and live review of its new matches were still open.
 
 Cafe Details uses the common screen in Saved, Map, Feed and Journal.
 The native cafe header, Apple Maps and bottom actions work without Google.
-When configured, a Places UI Kit listing can supply its current
-opening status, price, photos and inline reviews. The seven-day schedule
-is available through the external listing. Unmatched or unavailable data
-leaves the cafe, native photos and journal accessible.
+A matched Places UI Kit Essentials card can show photos, price and
+opening status. **Overview** includes the address and weekly hours where
+available. **Reviews** opens within that same card. When the card is
+unavailable, the cafe, native photos and journal stay accessible.
+Eligible locations also have an external hours and reviews link.
 
 The Mugshot cafe score averages shared ratings visible to the current
 viewer. Separate sections show personal sips, friends and public posts.

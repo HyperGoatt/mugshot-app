@@ -18,12 +18,12 @@ struct CafePlaceMatchTests {
         CafeLookupDirectory(Data(json.utf8).base64EncodedString())
     }
 
-    @Test func likelyMatchesKeepReviewsInlineAndShowTheProviderName() {
+    @Test func likelyMatchesShowHoursAndReviewsWithTheProviderName() {
         #expect(!CafeTextSearch.isConfigured)
         #expect(CafePlaces.matchConfiguration.content == CafePlaces.configuration.content.union([.name()]))
         #expect(CafePlaces.matchConfiguration.content.contains(.reviews()))
-        #expect(!CafePlaces.matchConfiguration.content.contains(.address()))
-        #expect(!CafePlaces.matchConfiguration.content.contains(.openingHours()))
+        #expect(CafePlaces.matchConfiguration.content.contains(.address()))
+        #expect(CafePlaces.matchConfiguration.content.contains(.openingHours()))
     }
 
     @Test func onlyAnIndependentExactBranchSuppliesQueryText() {

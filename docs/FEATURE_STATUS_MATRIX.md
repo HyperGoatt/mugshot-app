@@ -8,17 +8,17 @@ last_verified: 2027-01-01
 
 | Area | Implemented | Still to establish |
 | --- | --- | --- |
-| Cafe information | Shared native header, Apple Maps, save menu, actions, themed Places UI Kit Essentials, manual branch selection, external hours link and native fallback | Production key and release privacy review |
-| Development matching | [Build 80 pilot](LOCAL_CONFIG_SETUP.md) searches for independently documented public storefronts in full details. A single result can appear as a likely match. Each viewer can hide an incorrect listing and keep a replacement on device. | Coverage and wrong-branch checks on the phone |
+| Cafe information | Native header, Apple Maps and actions. One Places UI Kit Essentials card offers Overview with hours and a separate Reviews tab. Native controls remain available without a card. Eligible locations retain an external link. | Check tab behavior on device, production key and release privacy |
+| Development matching | [Build 81](LOCAL_CONFIG_SETUP.md) can match a public storefront locally against the US Overture index. A single Google result can appear as a likely match. Each viewer can hide a listing and keep a replacement on device. | Coverage and wrong-branch checks beyond the original pilot |
 | Location review | Account-bound lookup, private suggestions, individual reports and offline classification. Pilot corrections stay separate from shared review. | Migration deployment, authenticated acceptance and ongoing branch review |
 | Cafe activity | Caller-visible cafe average, personal history and distinct friend and public sip groups | Account-backed acceptance across different audiences on device |
 
-## Saved and Map — development preview, 2026-12-30
+## Saved and Map — development preview, 2027-01-01
 
 | Area | Implemented | Still to establish |
 | --- | --- | --- |
 | Saved | Recipe entry, individual cafe cards and a Map shortcut for the current results | Owner review of density, filters and return to Saved |
-| Map | Ordered Saved cards and pins, missing location count, discovery filters and shared cafe details | Owner review with real saved places and location settings |
+| Map | All combines visible-area Apple searches with existing pins. Unrated discoveries use mint. The Saved map retains its ordered cards, pins and missing location count. | Owner review of coverage, panning, retries and saved locations |
 
 ## Log a sip and share — development preview, 2026-12-30
 

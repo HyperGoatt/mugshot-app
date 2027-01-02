@@ -14,7 +14,8 @@ enum CafePlaces {
     }()
 
     static let configuration = PlaceDetailsConfiguration(
-        content: [.media(), .rating(), .type(), .price(), .accessibleEntranceIcon(), .openNowStatus(), .reviews()],
+        content: [.media(), .rating(), .type(), .price(), .accessibleEntranceIcon(),
+                  .openNowStatus(), .address(), .openingHours(), .reviews()],
         preferTruncation: false,
         theme: theme
     )
@@ -27,7 +28,7 @@ enum CafePlaces {
                                          preferTruncation: false, theme: style)
     }()
 
-    // Adding openingHours moves reviews behind an Overview tab in SDK 11.4.1.
+    // The SDK owns Overview (including weekly hours) and Reviews in one card.
     // Keep attribution, authors, image credits and Maps actions in the SDK.
     static var theme: PlacesMaterialTheme {
         var theme = PlacesMaterialTheme()
@@ -75,7 +76,7 @@ struct CafePlacesNotice: View {
             Divider()
             Text("Google Maps").font(.headline)
             if CafeTextSearch.isConfigured {
-                Text("Mugshot can send a public business name and address to Google to find a likely match. Google receives the place ID for photos, opening status and reviews, plus searches you submit. Your notes, location and journal stay out of those requests.")
+                Text("Mugshot compares public listings on this device. It can send a matching business name and address to Google to find a likely match. Google receives the place ID for photos, opening status and reviews, plus searches you submit. Your notes, location and journal stay out of those requests.")
                 Text("When signed in, Mugshot checks for a shared match using your account and location IDs. This device remembers local choices and hides flagged listings for you. Only reports or suggestions you submit go to shared review.")
             } else {
                 Text("Mugshot sends a matched place ID to Google for photos, opening status and reviews. If you search, Google receives what you type. Your private notes, friends and journal stay out of those requests.")
@@ -114,34 +115,18 @@ enum CafePlacePhase: Equatable {
 
 struct CafePlaceLayout: Equatable {
     var contentHeight: CGFloat = 0
-    var offset = 0
-    var expanded = false
-
-    func offersExpansion(preview: CGFloat) -> Bool {
-        // Avoid removing a button taller than the newly revealed content.
-        !expanded && contentHeight > preview + 96
-    }
-
     func height(preview: CGFloat) -> CGFloat {
-        if contentHeight <= 0 { return preview }
-        return offersExpansion(preview: preview) ? preview : max(120, contentHeight)
-    }
-
-    mutating func expand(preview: CGFloat, pageOffset: CGFloat) -> CGFloat? {
-        guard offersExpansion(preview: preview) else { return nil }
-        expanded = true
-        return max(0, pageOffset) + CGFloat(max(0, offset))
+        guard contentHeight.isFinite, contentHeight > 0 else { return preview }
+        return max(120, contentHeight)
     }
 }
 
 /// The host only sizes the official view. It never copies Google's review
-/// strings, selects individual photos or creates a second view to expand.
+/// strings, selects individual photos or creates a second view to switch tabs.
 private struct CafePlacesView<Fallback: View, Controls: View>: View {
     let target: CafePlaceTarget
     let googleID: String?
     let showMatch: Bool
-    @Binding var pageOffset: CGFloat
-    @Binding var restorePosition: CGFloat?
     @ViewBuilder let fallback: () -> Fallback
     @ViewBuilder let controls: (CafePlacePhase) -> Controls
     @State private var phase = CafePlacePhase.loading
@@ -169,7 +154,8 @@ private struct CafePlacesView<Fallback: View, Controls: View>: View {
                 }
             }
             if !showMatch || phase.verifiedID == nil { controls(phase) }
-            if let url = target.listingURL(verifiedID: phase == .unmatched ? nil : googleID) {
+            if phase.verifiedID == nil,
+               let url = target.listingURL(verifiedID: phase == .unmatched ? nil : googleID) {
                 Link(destination: url) {
                     HStack {
                         Label("Hours and reviews", systemImage: "clock")
@@ -197,18 +183,16 @@ private struct CafePlacesView<Fallback: View, Controls: View>: View {
             guard request == attempt, phase == .loading else { return }
             phase = result
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") {
+            if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") || DebugCafeArea.requested != nil {
                 FileHandle.standardError.write(Data("Live cafe detail verified: \(result.verifiedID != nil)\n".utf8))
             }
             #endif
         }
         .id(request)
-        .onScrollGeometryChange(for: [Int].self) { geometry in
-            [Int(ceil(geometry.contentSize.height + geometry.contentInsets.top
-                 + geometry.contentInsets.bottom)), Int(geometry.contentOffset.y)]
-        } action: { _, values in
-            layout.contentHeight = CGFloat(values[0])
-            layout.offset = values[1]
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            ceil(geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom)
+        } action: { _, height in
+            layout.contentHeight = height
         }
         .frame(height: ready ? layout.height(preview: preview) : preview)
         .opacity(ready ? 1 : 0)
@@ -222,17 +206,6 @@ private struct CafePlacesView<Fallback: View, Controls: View>: View {
         .task(id: request) {
             do { try await Task.sleep(for: .seconds(14)) } catch { return }
             if phase == .loading, request == attempt { phase = .failed }
-        }
-        if ready && layout.offersExpansion(preview: preview) {
-            Button {
-                restorePosition = layout.expand(preview: preview, pageOffset: pageOffset)
-            } label: {
-                Label("Keep reading", systemImage: "chevron.down")
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(Color.mugshotMint.opacity(0.34), in: Capsule())
-            }
-            .accessibilityHint("Expands Google reviews on this page")
-            .padding(.horizontal, 18)
         }
     }
 }
@@ -287,8 +260,6 @@ struct CafePlaceScope: Hashable {
 struct CafePlacePanel<Fallback: View>: View {
     let cafe: Cafe
     let scope: CafePlaceScope
-    @Binding var pageOffset: CGFloat
-    @Binding var restorePosition: CGFloat?
     @ViewBuilder let fallback: () -> Fallback
 
     @State private var link: CafePlaceLink?
@@ -337,8 +308,7 @@ struct CafePlacePanel<Fallback: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             if let target {
                 CafePlacesView(target: target, googleID: link?.googleID,
-                               showMatch: memory != nil && !canSubmit, pageOffset: $pageOffset,
-                               restorePosition: $restorePosition, fallback: fallback) { phase in
+                               showMatch: memory != nil && !canSubmit, fallback: fallback) { phase in
                     controls(phase)
                 }
                 .id(link?.googleID)
@@ -365,7 +335,6 @@ struct CafePlacePanel<Fallback: View>: View {
                 lastHidden = nil
                 rememberChoice = memory != nil && !canSubmit
                 link = .selection(id)
-                restorePosition = nil
                 sent = nil
                 failed = nil
             }
@@ -381,7 +350,6 @@ struct CafePlacePanel<Fallback: View>: View {
                 if change.isReport {
                     memory?.hide(change.googleID)
                     link = .missing
-                    restorePosition = nil
                 }
                 sending = change
             }
@@ -414,7 +382,6 @@ struct CafePlacePanel<Fallback: View>: View {
                             restoreHidden = memory.hide(id)
                             locallyHidden = true
                             self.link = .missing
-                            restorePosition = nil
                             choosing = true
                         } label: {
                             Label("Wrong location?", systemImage: "flag")
@@ -538,7 +505,18 @@ struct CafePlacePanel<Fallback: View>: View {
             link = pilot
             return
         }
-        guard let memory, let query = CafeLookupDirectory.current.query(for: cafe) else {
+        guard let memory else {
+            link = .missing
+            return
+        }
+        var publicQuery = CafeLookupDirectory.current.query(for: cafe)
+        #if DEBUG
+        if publicQuery == nil {
+            publicQuery = await CafeBranchIndex.shared.query(for: cafe)
+            guard !Task.isCancelled, link == nil else { return }
+        }
+        #endif
+        guard let query = publicQuery else {
             link = .missing
             return
         }
@@ -555,7 +533,7 @@ struct CafePlacePanel<Fallback: View>: View {
                 link = .missing
             }
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") {
+            if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") || DebugCafeArea.requested != nil {
                 FileHandle.standardError.write(Data("Cafe Text Search single result: \(id != nil)\n".utf8))
             }
             #endif
