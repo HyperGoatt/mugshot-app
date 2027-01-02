@@ -177,9 +177,6 @@ extension HomeRecipeWorkspaceStore {
                 throw HomeRecipeWorkspaceError.unavailableReference
             }
             state.attempts[index].recipe = reference
-            if state.library.pin?.attempt == sip.id {
-                state.library.pin = .init(recipe: draft.id)
-            }
         }
         return draft.id
     }

@@ -15,6 +15,8 @@ struct RecipeCollection: Equatable, Codable, Sendable {
     struct Setup: Equatable, Codable, Sendable {
         var coffee: CoffeeBagSnapshot?
         var equipment: [EquipmentSnapshot] = []
+        var targets: HomeRecipeTargets?
+        var technique: String?
     }
     struct Favorite: Equatable, Codable, Sendable {
         var recipe: UUID?
@@ -25,6 +27,27 @@ struct RecipeCollection: Equatable, Codable, Sendable {
     var setups: [String: Setup] = [:]
     var pin: Favorite?
     var pendingDefaults: [UUID] = []
+    var nextUp: UUID?
+    // Set only on the sync boundary so the server can distinguish deliberate
+    // removals from older writers that never decoded the new fields.
+    var supportsRecipeActivity: Bool?
+
+    // Absent on older private libraries. Preserve the existing wire format.
+    private var favoriteIDs: Set<UUID>?
+    private var recipeFolders: [RecipeFolder]?
+    private var componentHistory: [HomeBatch]?
+    var favorites: Set<UUID> {
+        get { favoriteIDs ?? [] }
+        set { favoriteIDs = newValue }
+    }
+    var folders: [RecipeFolder] {
+        get { recipeFolders ?? [] }
+        set { recipeFolders = newValue }
+    }
+    var batches: [HomeBatch] {
+        get { componentHistory ?? [] }
+        set { componentHistory = newValue }
+    }
 
     func merging(_ local: RecipeCollection) -> Self {
         var result = self
@@ -32,6 +55,19 @@ struct RecipeCollection: Equatable, Codable, Sendable {
         result.covers.merge(local.covers) { saved, _ in saved }
         result.setups.merge(local.setups) { saved, _ in saved }
         if result.pin == nil { result.pin = local.pin }
+        if result.nextUp == nil { result.nextUp = local.nextUp }
+        if !local.favorites.isEmpty { result.favorites.formUnion(local.favorites) }
+        for folder in local.folders {
+            if let i = result.folders.firstIndex(where: { $0.id == folder.id }) {
+                let known = Set(result.folders[i].members)
+                result.folders[i].members += folder.members.filter { !known.contains($0) }
+            } else { result.folders.append(folder) }
+        }
+        for batch in local.batches {
+            if let index = result.batches.firstIndex(where: { $0.id == batch.id }) {
+                if result.batches[index].savedAt == nil { result.batches[index] = batch }
+            } else { result.batches.append(batch) }
+        }
         result.pendingDefaults += local.pendingDefaults.filter { !result.pendingDefaults.contains($0) }
         return result
     }
@@ -75,7 +111,7 @@ extension HomeRecipeWorkspace {
     func record(_ id: UUID) -> HomeRecipeRecord? { recipes.first { $0.id == id } }
 
     var libraryItems: [HomeRecipeRecord] {
-        recipes.filter { !$0.isArchived }.sorted {
+        recipes.filter { !$0.isArchived && $0.isPostEdition != true }.sorted {
             ($0.original?.createdAt ?? .distantPast, $0.id.uuidString) > ($1.original?.createdAt ?? .distantPast, $1.id.uuidString)
         }
     }
@@ -115,15 +151,16 @@ extension HomeRecipeWorkspace {
         return value
     }
 
-    /// A repeat is a new sip. Current recipe and method choices win over history.
-    /// With no recipe, only the setup and drink name carry forward.
+    /// Repeat this particular cup, even after a later recipe edit. Retain the
+    /// old reference, never bring a rating, a batch selection or media forward.
     func repeatDrink(_ previous: HomeAttemptRecord) -> HomeAttemptRecord {
-        if let reference = previous.recipe, let recipe = record(reference.recipeID),
-           !recipe.isArchived, let current = recipe.current {
-            return .fresh(from: recipe, setup: setup(for: current.content))
-        }
-        let saved = previous.preparation ?? previous.targets
-        return HomeAttemptRecord(name: previous.name, preparation: saved.map(setup(for:)))
+        let ref = previous.recipe.flatMap { version($0) == nil ? nil : $0 }
+        var copy = previous
+        copy.preparation = previous.preparation ?? previous.targets ?? ref.flatMap { version($0)?.content }
+        let setup = setup(for: copy.preparation == nil ? .namedCup(previous.name) : copy.recipeCandidate)
+        return HomeAttemptRecord(name: previous.name, recipe: ref,
+                                 targets: previous.targets ?? ref.flatMap { version($0)?.content },
+                                 preparation: setup)
     }
 
     var homeShortcuts: [HomeAttemptRecord] {
@@ -164,7 +201,7 @@ struct RecipeIngredientIndex {
                 versions[.init(recipeID: recipe.id, versionID: version.id)] = version.content
             }
         }
-        for recipe in state.recipes where !recipe.isArchived {
+        for recipe in state.recipes where !recipe.isArchived && recipe.isPostEdition != true {
             guard let start = recipe.reference else { continue }
             var pending = [(start, "")]
             var visited = Set<HomeRecipeReference>()
@@ -242,6 +279,7 @@ extension SipDraft {
         attempt.targets = baseline
         attempt.preparation = content
         attempt.actuals = homeAttemptActuals
+        attempt.componentBatches = componentBatches
         attempt.rating = resolvedOverallScore > 0 ? resolvedOverallScore : nil
         attempt.manualRating = manualOverallScoreForPersistence
         attempt.ratingCriteria = ratingCriteria
@@ -256,12 +294,15 @@ extension SipDraft {
         }
         attempt.makeAgain = homeMakeAgain
         attempt.photoNames = photos
+        attempt.coverPhoto = photos.indices.contains(posterPhotoIndex) ? photos[posterPhotoIndex] : photos.first
         return attempt
     }
 
     mutating func restrictHomeAudience() {
         if rawNoteVisibility.breadth > visibility.breadth { rawNoteVisibility = visibility }
+        if approvedRecipe?.postAudience != visibility { approvedRecipe = nil }
         if visibility == .private {
+            approvedRecipe = nil
             taggedCompanions = []
             companions = []
         }
@@ -280,6 +321,11 @@ extension SipDraft {
         publication.keepRecipeChanges = nil
         publication.recipeGuideStarted = nil
         publication.recipeGuideStep = nil
+        publication.recipeGuideDuration = nil
+        publication.componentBatches = nil
+        publication.recipeCup = nil
+        publication.homeAttemptActuals = .init()
+        publication.isHomeLibraryPost = true
         publication.brewDetails = .empty
         publication.homeCoffeeBagID = nil
         publication.equipment = ""

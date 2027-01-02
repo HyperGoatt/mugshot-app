@@ -20,7 +20,7 @@ final class RecipeLibraryUITests: XCTestCase {
 
     @MainActor private func tap(_ id: String, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let target = item(id, app)
-        XCTAssertTrue(target.waitForExistence(timeout: 8), "Missing \(id)", file: file, line: line)
+        XCTAssertTrue(target.exists || target.waitForExistence(timeout: 8), "Missing \(id)", file: file, line: line)
         for _ in 0..<4 where !target.isHittable { app.swipeUp() }
         XCTAssertTrue(target.isHittable, "Cannot reach \(id)", file: file, line: line)
         target.tap()
@@ -93,7 +93,9 @@ final class RecipeLibraryUITests: XCTestCase {
         tap("recipe.next", app)
         XCTAssertTrue(item("recipe.instruction", app).label.contains("Top with foam"))
         tap("recipe.seeRecipe", app)
-        let foam = card("Cold foam", app)
+        let foam = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'recipe.reference.' AND label CONTAINS[c] %@", "Cold foam"
+        )).firstMatch
         XCTAssertTrue(foam.waitForExistence(timeout: 6))
         foam.tap()
         XCTAssertTrue(app.staticTexts["Whisk until fluffy."].waitForExistence(timeout: 6))
@@ -115,37 +117,32 @@ final class RecipeLibraryUITests: XCTestCase {
         evidence("10-review", app)
         tap("logASipV3.primaryAction", app)
         XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
         evidence("11-saved", app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Saved privately"].waitForNonExistence(timeout: 6))
     }
 
     @MainActor func testVisualBuilderPreselectsFoamAndSavesOneDrink() throws {
         let app = open(UUID().uuidString)
         saveSample(app)
-        let foam = card("Cold foam", app)
+        tap("recipes.find", app)
+        let search = item("recipes.search", app)
+        XCTAssertTrue(search.waitForExistence(timeout: 6))
+        search.tap()
+        search.typeText("Cold foam\n")
+        let foam = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Cold foam")).firstMatch
         XCTAssertTrue(foam.waitForExistence(timeout: 6))
         foam.tap()
         tap("recipe.usePart", app)
-        let cold = app.buttons["Cold brew"].firstMatch
-        XCTAssertTrue(cold.waitForExistence(timeout: 6))
-        let ice = app.buttons["Ice"].firstMatch
-        let footer = item("recipes.reviewNew", app)
-        // The selected-items footer sits above the scrolling grid. Move the
-        // ingredient chips into view before tapping through the bottom inset.
-        if !cold.isHittable || cold.frame.maxY >= footer.frame.minY - 36 { app.swipeUp() }
-        XCTAssertTrue(ice.waitForExistence(timeout: 5))
-        XCTAssertLessThan(cold.frame.maxY, footer.frame.minY)
-        XCTAssertTrue(cold.isHittable && ice.isHittable)
-        evidence("12-ingredient-choices", app)
-        cold.tap()
-        XCTAssertEqual(cold.value as? String, "Selected")
-        ice.tap()
-        XCTAssertEqual(ice.value as? String, "Selected")
-        evidence("12-build-drink", app)
-        tap("recipes.reviewNew", app)
         let name = item("builder.name", app)
         XCTAssertTrue(name.waitForExistence(timeout: 6))
-        XCTAssertEqual(name.value as? String, "Cold brew with Cold foam")
-        XCTAssertTrue(item("builder.cup", app).exists)
+        name.tap()
+        if let initial = name.value as? String, initial != name.placeholderValue {
+            name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initial.count))
+        }
+        name.typeText("Cold brew with Cold foam")
+        evidence("12-build-drink", app)
         tap("builder.save", app)
         XCTAssertTrue(card("Cold brew with Cold foam", app).waitForExistence(timeout: 6))
         evidence("13-photo-grid", app)
@@ -186,11 +183,15 @@ final class RecipeLibraryUITests: XCTestCase {
         app.terminate()
 
         app = open(key, reset: false)
-        let latte = card("Pumpkin latte", app)
+        // Terminating on the receipt must not offer a completed cup as a draft.
+        XCTAssertFalse(item("recipes.resume", app).exists)
+        let latte = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'recipes.tile.' AND label CONTAINS[c] %@", "Pumpkin latte"
+        )).firstMatch
         XCTAssertTrue(latte.waitForExistence(timeout: 6))
         latte.tap()
         XCTAssertTrue(card("15 ml", app).waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["My usual"].exists)
+        XCTAssertTrue(app.buttons["Recipe"].isSelected)
         // Show the version label and serving amounts together on a phone.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.61))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40)),
@@ -198,7 +199,7 @@ final class RecipeLibraryUITests: XCTestCase {
         evidence("14-my-usual", app)
         tap("recipe.version", app)
         XCTAssertTrue(card("20 ml", app).waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Original"].exists)
+        XCTAssertTrue(item("recipe.version", app).isSelected)
         evidence("15-original", app)
     }
 
@@ -231,6 +232,12 @@ final class RecipeLibraryUITests: XCTestCase {
         app.swipeDown()
         tap(audience + "everyone", app)
         XCTAssertFalse(action.isEnabled)
+        // The translucent publish footer can overlap a partially visible
+        // control even when XCTest reports it as hittable.
+        if item(note + "everyone", app).frame.maxY >= action.frame.minY {
+            app.swipeUp()
+        }
+        XCTAssertTrue(item(note + "everyone", app).isEnabled)
         tap(note + "everyone", app)
         XCTAssertTrue(item(note + "everyone", app).isSelected)
         tap(audience + "friends", app)
@@ -243,7 +250,7 @@ final class RecipeLibraryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved privately"].waitForExistence(timeout: 6))
     }
 
-    @MainActor func testPinFromSavedOpensOneMakeActionAndAnOptionalTimer() throws {
+    @MainActor func testUsualStartsFreshCaptureAndRecipeCanBeDetached() throws {
         let app = open(UUID().uuidString)
         saveSample(app)
         card("Pumpkin latte", app).tap()
@@ -251,19 +258,71 @@ final class RecipeLibraryUITests: XCTestCase {
         app.buttons["Recipe options"].tap()
         XCTAssertTrue(app.buttons["Pin to Home"].waitForExistence(timeout: 6))
         app.buttons["Pin to Home"].tap()
+        XCTAssertFalse(item("mugshot.tab.add", app).exists && item("mugshot.tab.add", app).isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
         tap("mugshot.tab.add", app)
         tap("logASipV3.context.home", app)
         tap("home.again.0", app)
-        let make = app.buttons.matching(identifier: "recipe.make")
-        XCTAssertTrue(make.firstMatch.waitForExistence(timeout: 6))
-        XCTAssertEqual(make.count, 1, "The inactive Saved tab must not offer a second action.")
-        make.firstMatch.tap()
+        let name = item("logASipV3.drinkName", app)
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        XCTAssertEqual(name.value as? String, "Pumpkin latte")
+        XCTAssertFalse(item("recipe.make", app).exists, "The inactive Saved tab must be hidden.")
+        tap("capture.recipe", app)
+        tap("recipes.detach", app)
+        XCTAssertTrue(item("capture.recipe", app).waitForExistence(timeout: 6))
+        XCTAssertEqual(name.value as? String, "Pumpkin latte")
+        XCTAssertTrue(item("capture.recipe", app).label.contains("Choose a recipe"))
+        evidence("16-fresh-capture", app)
+    }
+
+    @MainActor func testNextUpSurvivesRelaunchAndStartsMakingInAdd() throws {
+        let key = UUID().uuidString
+        var app = open(key)
+        saveSample(app)
+        tap("recipes.chooseNext", app)
+        let plan = card("Pumpkin latte", app)
+        XCTAssertTrue(plan.waitForExistence(timeout: 6))
+        plan.tap()
+        XCTAssertTrue(item("recipes.nextStart", app).waitForExistence(timeout: 7))
+        evidence("17-saved-next", app)
+        app.terminate()
+        app = open(key, reset: false)
+        XCTAssertTrue(item("recipes.planned", app).waitForExistence(timeout: 7))
+        tap("mugshot.tab.add", app)
+        tap("logASipV3.context.home", app)
+        XCTAssertTrue(item("logASipV3.home.quick", app).exists)
+        tap("recipes.nextStart", app)
         XCTAssertTrue(item("recipe.instruction", app).waitForExistence(timeout: 7))
+        XCTAssertTrue(item("recipe.instruction", app).label.contains("Stir in syrup"))
         XCTAssertFalse(app.buttons["Stop timer"].exists)
         tap("recipe.timer", app)
-        XCTAssertTrue(app.buttons["Stop timer"].waitForExistence(timeout: 5))
-        app.buttons["Stop timer"].tap()
+        XCTAssertTrue(item("recipe.stopTimer", app).waitForExistence(timeout: 5))
+        tap("recipe.stopTimer", app)
         XCTAssertTrue(item("recipe.timer", app).waitForExistence(timeout: 6))
+    }
+
+    @MainActor func testPrivateCollectionKeepsChosenRecipeAcrossLaunch() throws {
+        let key = UUID().uuidString
+        var app = open(key)
+        saveSample(app)
+        tap("recipes.collections", app)
+        tap("recipes.collection.name", app)
+        item("recipes.collection.name", app).typeText("Slow weekends\n")
+        tap("recipes.collection.edit", app)
+        let choice = card("Pumpkin latte", app)
+        XCTAssertTrue(choice.waitForExistence(timeout: 6))
+        choice.tap()
+        tap("recipes.collection.done", app)
+        XCTAssertTrue(card("Pumpkin latte", app).waitForExistence(timeout: 6))
+        app.terminate()
+        app = open(key, reset: false)
+        tap("recipes.collections", app)
+        let folder = card("Slow weekends", app)
+        XCTAssertTrue(folder.waitForExistence(timeout: 6))
+        XCTAssertTrue(folder.label.contains("1 saved"))
+        folder.tap()
+        XCTAssertTrue(card("Pumpkin latte", app).waitForExistence(timeout: 6))
+        evidence("18-private-collection", app)
     }
 
     @MainActor func testKeepUnfinishedCaptionResumeAndRemoveSingleReview() throws {

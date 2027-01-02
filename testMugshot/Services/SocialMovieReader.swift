@@ -569,6 +569,12 @@ enum SocialMovieReader {
             do {
                 let (image, decodedTime) = try await frames.image(at: time)
                 result.framesDecoded += 1
+                // Only when the foreground host wants a private preview. Reuse
+                // existing decodes without changing OCR or enhanced inputs.
+                if let capture = SocialPosterSamples.active,
+                   index == 0 || index == times.count * 3 / 4 || index == times.count - 1 {
+                    capture.offer(image, at: .frame(index))
+                }
                 let actual = decodedTime.seconds
                 let position = Int(actual.isFinite && actual >= 0 && actual <= seconds ? actual : second)
                 let prior = result.evidence.count
@@ -625,7 +631,7 @@ enum SocialMovieReader {
 
     /// Render into a fresh bitmap. No movie metadata, GPS, file name or
     /// original attachment goes into this transient, bounded JPEG.
-    private static func jpeg(_ image: CGImage) -> Data? {
+    fileprivate static func jpeg(_ image: CGImage) -> Data? {
         let scale = min(1, 768 / Double(max(image.width, image.height)))
         let width = max(1, Int(Double(image.width) * scale))
         let height = max(1, Int(Double(image.height) * scale))
@@ -835,6 +841,37 @@ extension SocialTicket {
             else { findings.incomplete = true }
         }
         needsLookup = !findings.cafes.isEmpty
+    }
+}
+#endif
+
+#if DEBUG
+/// A foreground reader can borrow at most four small, redrawn images during its
+/// own read. Never part of a ticket, assistant payload, analytics or sync.
+final class SocialPosterSamples: @unchecked Sendable {
+    enum Slot: Hashable, Sendable { case creator, preview, frame(Int), slide(Int) }
+    @TaskLocal static var active: SocialPosterSamples?
+    private let lock = NSLock()
+    private var samples = [Slot: Data]()
+
+    func offer(_ image: CGImage, at slot: Slot) {
+        if let jpeg = autoreleasepool(invoking: { SocialMovieReader.jpeg(image) }) { offer(jpeg, at: slot) }
+    }
+
+    func offer(_ data: Data, at slot: Slot) {
+        guard !data.isEmpty, data.count <= 196_608 else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard samples.count < 4, !samples.values.contains(data) else { return }
+        samples[slot] = data
+    }
+
+    func drain() -> [Slot: Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        let values = samples
+        samples.removeAll()
+        return values
     }
 }
 #endif

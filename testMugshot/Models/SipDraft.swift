@@ -395,7 +395,11 @@ struct SipDraft: Identifiable, Codable, Equatable {
     var homeMakeAgain: HomeMakeAgain?
     /// These are private draft fields, never part of BrewDetails or an attachment.
     var recipeCup: HomeRecipeContent?
+    var isHomeLibraryPost: Bool?
+    var approvedRecipe: RecipePostApproval?
     var recipeGuideStep: Int?
+    var recipeGuideDuration: Double?
+    var componentBatches: [UUID: UUID]?
     var keepRecipeChanges: Bool?
     var repeatReminder: String?
     var recipeGuideStarted: Date?
@@ -484,7 +488,7 @@ struct SipDraft: Identifiable, Codable, Equatable {
 
     var isLibraryHome: Bool {
         guard context == .home || context == .recipe else { return false }
-        return recipeCup != nil || (RoadmapFeatureFlags.libraryEnabled && launchContext.homeAttemptID == nil)
+        return isHomeLibraryPost == true || recipeCup != nil || (RoadmapFeatureFlags.libraryEnabled && launchContext.homeAttemptID == nil)
     }
 
     var includesRecipeBlueprint: Bool {
@@ -869,8 +873,12 @@ struct SipDraft: Identifiable, Codable, Equatable {
         context = normalizedContext
         if currentContext == .home {
             recipeCup = nil
+            isHomeLibraryPost = nil
+            approvedRecipe = nil
             recipeGuideStep = nil
             recipeGuideStarted = nil
+            recipeGuideDuration = nil
+            componentBatches = nil
             keepRecipeChanges = nil
             repeatReminder = nil
             homeNextTimeNote = ""

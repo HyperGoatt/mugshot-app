@@ -106,6 +106,7 @@ struct HomePreparationStep: Identifiable, Codable, Equatable, Sendable {
     var waterGrams: Double?
     var waterMode: HomeWaterTargetMode = .cumulative
     var isHidden: Bool?
+    var ingredientIDs: [UUID]?
 }
 
 enum HomeCustomFieldKind: String, Codable, CaseIterable, Sendable {
@@ -504,6 +505,9 @@ struct HomeRecipeRecord: Identifiable, Codable, Equatable, Sendable {
     var versions: [HomeRecipeVersion]
     var isPinned = false
     var isArchived = false
+    var isPostEdition: Bool?
+    var editionForDraft: UUID?
+    var editionAudience: String?
     var favoriteAttemptID: UUID?
     var nextTimeNote = ""
     var lastUsedAt: Date?
@@ -563,7 +567,9 @@ struct HomeAttemptRecord: Identifiable, Codable, Equatable, Sendable {
     var makeAgain: HomeMakeAgain?
     var batchID: UUID?
     var batchSourceAttemptID: UUID?
+    var componentBatches: [UUID: UUID]?
     var photoNames: [String] = []
+    var coverPhoto: String?
     var savedAt: Date?
     var publicationDraftID: UUID?
     var publicationStatus: HomePublicationStatus?
@@ -604,7 +610,7 @@ extension HomeAttemptRecord {
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, name, recipe, targets, preparation, actuals, rating,
              manualRating, ratingCriteria, sensorySnapshot, reaction, caption, privateNote,
-             nextTimeNote, makeAgain, batchID, batchSourceAttemptID, photoNames,
+             nextTimeNote, makeAgain, batchID, batchSourceAttemptID, componentBatches, photoNames, coverPhoto,
              savedAt, publicationDraftID, publicationStatus
     }
 
@@ -628,6 +634,8 @@ extension HomeAttemptRecord {
         makeAgain = try values.decodeIfPresent(HomeMakeAgain.self, forKey: .makeAgain)
         batchID = try values.decodeIfPresent(UUID.self, forKey: .batchID)
         batchSourceAttemptID = try values.decodeIfPresent(UUID.self, forKey: .batchSourceAttemptID)
+        componentBatches = try values.decodeIfPresent([UUID: UUID].self, forKey: .componentBatches)
+        coverPhoto = try values.decodeIfPresent(String.self, forKey: .coverPhoto)
         photoNames = try values.decodeIfPresent([String].self, forKey: .photoNames) ?? []
         savedAt = try values.decodeIfPresent(Date.self, forKey: .savedAt)
         publicationDraftID = try values.decodeIfPresent(UUID.self, forKey: .publicationDraftID)

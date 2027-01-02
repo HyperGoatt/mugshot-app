@@ -35,7 +35,7 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
     }
 
     @MainActor
-    func testCentralAddHomeOpensSetupFirstInsideComposer() throws {
+    func testCentralAddHomeOffersImmediateCaptureInsideComposer() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--ui-testing-reset", "--ui-testing-reduce-motion"]
         app.launch()
@@ -47,13 +47,17 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
         XCTAssertTrue(homeContext.waitForExistence(timeout: 3))
         homeContext.tap()
 
-        XCTAssertTrue(app.staticTexts["What are you making?"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("home.recipes", in: app).exists)
+        let quick = element("logASipV3.home.quick", in: app)
+        XCTAssertTrue(quick.waitForExistence(timeout: 5))
+        XCTAssertTrue(quick.isHittable)
+        XCTAssertTrue(quick.label.contains("Log a drink I made"))
         XCTAssertTrue(element("home.newDrink", in: app).exists)
-        XCTAssertTrue(element("logASipV3.home.quick", in: app).exists)
         XCTAssertFalse(app.navigationBars["What did you make?"].exists)
         XCTAssertFalse(app.staticTexts["Home is under construction"].exists)
-        attachScreenshot(named: "01-central-add-home-setup-first", app: app)
+        attachScreenshot(named: "01-central-add-home", app: app)
+        quick.tap()
+        XCTAssertTrue(element(Identifier.drinkName, in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("capture.recipe", in: app).exists)
     }
 
     @MainActor

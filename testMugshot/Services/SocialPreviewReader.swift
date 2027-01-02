@@ -38,6 +38,9 @@ enum SocialPreviewReader {
         if let image = metadata.imageProvider,
            let bytes = await SocialShareInput.image(image, until: ProcessInfo.processInfo.systemUptime + 4),
            let text = try? await RecipeSourceLoader.text(in: bytes) {
+            if let capture = SocialPosterSamples.active, let bitmap = try? RecipeSourceLoader.thumbnail(bytes, size: 768) {
+                capture.offer(bitmap, at: .preview)
+            }
             evidence.append(.init(kind: .slide, position: 1, text: text))
         }
         try Task.checkCancellation()

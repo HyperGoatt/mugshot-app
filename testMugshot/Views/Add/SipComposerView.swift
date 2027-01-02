@@ -2903,6 +2903,21 @@ struct LogVisitView: View {
     }
 
     private func persistDraft() {
+        // A completed private receipt is not resumable work. Publishing and
+        // recovery drafts keep their independent retry lifecycle.
+        if draft.isLibraryHome, draft.visibility == .private,
+           draft.launchContext.homeAttemptID == draft.id {
+            // SwiftUI can observe the committed attempt before the transition
+            // from Review has finished. Use the durable cup as the authority.
+            let store = HomeRecipeWorkspaceStore.shared
+            if store.scope == localAccountScope,
+               store.workspace.attempts.contains(where: {
+                   $0.id == draft.id && $0.savedAt != nil && $0.publicationDraftID == nil
+               }) {
+                SipDraftStore.shared.remove(draft, in: localAccountScope)
+                return
+            }
+        }
         guard didRestoreDraft, draft.hasDraftWorthyUserContent || !photoImages.isEmpty else { return }
         if let userID = authModel.authenticatedUser?.id,
            draft.ownerUserID == nil {
@@ -3413,7 +3428,11 @@ struct LogVisitView: View {
                         photoImages = []
                     }
                 } else {
-                    guard storedPending.canResume(
+                    let sameHomeAudience = !draft.isLibraryHome ||
+                        (draft.visibility == storedPending.visibility &&
+                         (storedPending.homeRecipeAttachments ?? []) ==
+                            draft.permittedAttachments(in: HomeRecipeWorkspaceStore.shared.workspace))
+                    guard sameHomeAudience, storedPending.canResume(
                         with: draft,
                         authenticatedUserID: authenticatedUser.id
                     ) else {
@@ -3454,7 +3473,9 @@ struct LogVisitView: View {
                             || draft.launchContext.homeRecipeAttachmentMode == .fullDetails)
                         ? draft.recipePublication
                         : nil,
-                    homeRecipeAttachments: draft.isLibraryHome ? [] : draft.launchContext.homeRecipeAttachments,
+                    homeRecipeAttachments: draft.isLibraryHome
+                        ? draft.permittedAttachments(in: HomeRecipeWorkspaceStore.shared.workspace)
+                        : draft.launchContext.homeRecipeAttachments,
                     homeAttemptID: draft.launchContext.homeAttemptID,
                     taggedCompanions: draft.taggedCompanions,
                     linkedOrderIntent: draft.linkedOrderIntent,
@@ -4516,7 +4537,7 @@ struct LogVisitView: View {
     }
 
     private var submissionBrewDetails: BrewDetails {
-        if draft.recipeCup != nil { return .empty }
+        if draft.isLibraryHome { return .empty }
         var details = draft.brewDetails
         details.orderNotes = draft.orderNotes.remoteTrimmedNonEmpty
         details.tags = draft.tags.isEmpty ? nil : draft.tags

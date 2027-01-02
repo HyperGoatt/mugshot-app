@@ -11,15 +11,33 @@ protocol HomeRecipeWorkspaceTransport {
 }
 
 extension HomeRecipeWorkspace {
-    /// Legacy clients omit both fields on their next save. Only send them to a
-    /// server that can retain the library during an older app's write.
+    /// A first cup may have a chosen photo or step links before the owner
+    /// creates any collection metadata. Keep those writes off the legacy RPC.
     var requiresLibrarySync: Bool {
-        collection != nil || attempts.contains { $0.caption != nil }
+        if collection != nil { return true }
+        func hasLinks(_ content: HomeRecipeContent?) -> Bool {
+            content?.steps.contains { $0.ingredientIDs != nil } == true
+        }
+        func hasActivity(_ cup: HomeAttemptRecord) -> Bool {
+            cup.caption != nil || cup.coverPhoto != nil || cup.componentBatches != nil ||
+                hasLinks(cup.targets) || hasLinks(cup.preparation)
+        }
+        if attempts.contains(where: { hasActivity($0) }) ||
+            attemptDrafts.contains(where: { hasActivity($0) }) ||
+            attemptConflicts?.contains(where: { hasActivity($0) }) == true { return true }
+        if sessions.contains(where: { hasActivity($0.attempt) }) ||
+            preparationConflicts?.contains(where: { hasActivity($0.attempt) }) == true { return true }
+        if recipeDrafts.contains(where: { hasLinks($0.content) }) ||
+            retainedVersions?.contains(where: { hasLinks($0.version.content) }) == true { return true }
+        return recipes.contains { recipe in
+            recipe.isPostEdition == true || recipe.versions.contains { hasLinks($0.content) }
+        }
     }
 
     var documentForSync: Self {
         var result = self
         if requiresLibrarySync, collection == nil { result.collection = RecipeCollection() }
+        result.collection?.supportsRecipeActivity = true
         return result
     }
 }

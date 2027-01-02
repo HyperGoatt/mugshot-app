@@ -4,6 +4,20 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## Saved recipes and Home — 2027-01-01 development preview
+
+The owner workspace keeps optional collection membership, favorite IDs, Next up, private component history and method preferences. A cup references an exact recipe version and can select an exact ingredient batch. Saving a new matching sip clears Next up once. Retrying the same sip does not consume a later selection. A finished batch is immutable and never creates a visit, sip, rating, publication or inventory event. Batch images follow private Home media reference tracking. Existing guest adoption and reconciliation keep owner boundaries.
+
+The Home composer keeps recipe preparation and timers in its private draft. For an explicitly approved recipe it writes a separate private, immutable copy of just the displayed directions. Draft and audience identify the approval. The post worker can attach this copy after finalization via the existing recipe permissions RPC. Review changes invalidate stale grants. A failed access check leaves the copy private. Post visibility alone grants no recipe access. The app does not send equipment, linked formulas, batch identifiers, next-time reminders, personal monitors or source thumbnails in those directions.
+
+### Private recipe and cafe covers
+
+Development social imports can show a temporary poster for a completed single-subject save. The app checks the active account, receipt and original post or exact Maps branch. A standalone homemade ingredient must be the sole subject and have its own save. A drink’s linked ingredients never inherit its cover. Link-only, incomplete, excluded and ambiguous saves stay out. The app can check an eligible original preview through Link Presentation on opening the item again. Older saves require a manual check first. There is no new paid or backend service.
+
+The app ranks available post stills and sampled frames on device. Faces, dense text, packaging, low quality and weak subject matches can leave a cover empty. Previews are memory-only for up to three minutes and clear on backgrounding, account change or memory pressure. They never become post photos, synced media, branded shares or public cafe images. A temporary preference can expire. Original library photos and owner choices take priority. Chosen recipe photos use existing private Home media. Chosen cafe photos, draft photos, local hide choices and eligible receipt IDs stay in the protected account directory on this device.
+
+The [library writer](HOME_RECIPES_IMPLEMENTATION.md#storage-and-rollout-boundaries) and [mixed-version protection](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) are candidates only. A new library write carries a private collection marker so older clients cannot clear unrecognized fields by omission. No production migration or rollout is included.
+
 ## Cafe Details — 2027-01-01
 
 ### Which places appear on Map

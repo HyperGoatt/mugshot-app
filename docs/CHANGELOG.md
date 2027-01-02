@@ -4,6 +4,15 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Saved recipes and Home, development preview
+
+- Open Recipes above Cafes and Lists. Keep one drink in Next up, browse by ingredient, organize private collections, or start a drink with just a name.
+- Add → Home opens the shared Capture, Sip and Review screens. Log a usual with new photos and ratings, repeat a particular cup, or choose a suggested change. A new attempt leaves earlier cups intact.
+- Syrups and foams have **Save batch**, private notes, yield and a photo. A batch belongs to the ingredient and never creates a drink post.
+- An eligible, single-subject social save can show a temporary cover from the original post. The [cover rules](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) apply separately from personal photos.
+- The [sync candidate](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) protects recipe history when an older client writes. It remains unapplied.
+- A recipe stays private until the owner previews and approves directions for a specific audience. The [Home preview](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) keeps the existing distribution and backend gates.
+
 ## 2027-01-01 — Area search and cafe details, development build 81
 
 - In Map, **All** searches the visible area for cafes and coffee shops

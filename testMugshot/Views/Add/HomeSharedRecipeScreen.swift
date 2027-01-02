@@ -15,6 +15,11 @@ struct HomeSharedRecipeScreen: View {
     @State private var launch: HomeSharedMakeLaunch?
     @State private var linked: HomeLinkedRecipeSheet?
     @State private var savedRecipeID: UUID?
+    @State private var temporaryGuide = false
+    @State private var finishedGuide = false
+    @State private var guideStep = 0
+    @State private var guideStarted: Date?
+    @State private var guideDuration: Double?
 
     var body: some View {
         NavigationStack {
@@ -82,6 +87,22 @@ struct HomeSharedRecipeScreen: View {
             .sheet(item: $linked) { reference in
                 HomeSharedRecipeScreen(versionID: reference.reference.versionID, ownerID: ownerID, onShare: onShare)
             }
+            .fullScreenCover(isPresented: $temporaryGuide, onDismiss: {
+                guard finishedGuide, let content else { return }
+                finishedGuide = false
+                start(content, guided: false)
+            }) {
+                if let content, let ownerID, store.scope == .user(ownerID) {
+                    VStack {
+                        Button("Back to recipe") { temporaryGuide = false }.frame(minHeight: 44)
+                        RecipeGuide(store: store, recipeID: nil, cup: .constant(content), step: $guideStep,
+                                    started: $guideStarted, duration: $guideDuration, batches: .constant(nil), readOnly: true) {
+                            finishedGuide = true
+                            temporaryGuide = false
+                        }
+                    }.background(Color.creamWhite.ignoresSafeArea())
+                }
+            }
             .fullScreenCover(item: $launch) { item in
                 HomeRecipeExperienceView(ownerID: ownerID, initialAttempt: item.attempt, initialSessionID: item.sessionID, onShare: onShare)
             }
@@ -124,6 +145,7 @@ struct HomeSharedRecipeScreen: View {
     }
     private func saveReference(_ recipe: RemoteVisitRecipeProjection) {
         error = nil
+        guard let ownerID, store.scope == .user(ownerID), recipe.recipeVersionID == versionID else { return }
         do {
             try store.mutate { workspace in
                 var references = workspace.savedReferences ?? []
@@ -131,12 +153,31 @@ struct HomeSharedRecipeScreen: View {
                 references.append(HomeSavedRecipeReference(recipeID: recipe.recipeIdentityID, versionID: versionID, name: recipe.recipeName))
                 workspace.savedReferences = references
             }
+            Task { if store.scope == .user(ownerID) { await store.synchronize() } }
             MugshotAnalytics.shared.capture(.homeRecipe(.referenceSaved, hasRecipe: true, durationSeconds: 0))
         } catch { self.error = error.localizedDescription }
     }
     private func start(_ content: HomeRecipeContent, guided: Bool, owned: HomeRecipeRecord? = nil) {
         guard let ownerID, store.scope == .user(ownerID) else { return }
         error = nil
+        if RoadmapFeatureFlags.libraryEnabled, content.template != .component {
+            if guided && !canKeepInstructions && owned == nil {
+                // A live, read-only guide. Protected directions never enter an autosaved draft.
+                temporaryGuide = true
+                return
+            }
+            var cup = owned?.current?.content ?? (canKeepInstructions ? content : .namedCup(content.name))
+            if owned == nil {
+                cup.ingredients = cup.ingredients.map { var row = $0; row.recipe = nil; return row }
+                if !canKeepInstructions {
+                    cup.creatorCredit = projection?.owner?.personLabel ?? ""
+                    cup.sourceReuseAllowed = false
+                }
+            }
+            let use = RecipeUse(content: cup, reference: owned?.reference, action: guided ? .make : .capture)
+            onShare(use.draft(ownerID: ownerID))
+            return
+        }
         var attempt = HomeAttemptRecord.fresh(from: owned)
         if owned == nil {
             attempt.name = content.name
@@ -253,14 +294,16 @@ struct HomeSharedRecipeActions: View {
                 Label("Follow the original here. Only your result goes into your journal.", systemImage: "lock.fill")
                     .font(.subheadline).foregroundStyle(Color.roastBrown)
             }
-            if content.isActionable {
+            if content.isActionable && content.template != .component {
                 Button("Make this", systemImage: "play.fill", action: make)
                     .buttonStyle(PrimaryButtonStyle())
             }
-            Button("Log a make", systemImage: "plus", action: log)
+            if content.template != .component {
+                Button("Log a sip", systemImage: "plus", action: log)
+            }
         }
         Section {
-            Button(isSaved ? "Saved in your library" : "Save to my library",
+            Button(isSaved ? "Saved in Recipes" : "Save recipe",
                    systemImage: isSaved ? "bookmark.fill" : "bookmark", action: save)
                 .disabled(isSaved || !signedIn)
             if canKeepInstructions {

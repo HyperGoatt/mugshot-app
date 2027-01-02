@@ -1,10 +1,18 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Saving a cafe or recipe from a social post
+
+## Private recipe and cafe covers
+
+Development social imports can show a temporary poster for a completed single-subject save. The app checks the active account, receipt and original post or exact Maps branch. A standalone homemade ingredient must be the sole subject and have its own save. A drink’s linked ingredients never inherit its cover. Link-only, incomplete, excluded and ambiguous saves stay out. The app can check an eligible original preview through Link Presentation on opening the item again. Older saves require a manual check first. There is no new paid or backend service.
+
+The app ranks available post stills and sampled frames on device. Faces, dense text, packaging, low quality and weak subject matches can leave a cover empty. Previews are memory-only for up to three minutes and clear on backgrounding, account change or memory pressure. They never become post photos, synced media, branded shares or public cafe images. A temporary preference can expire. Original library photos and owner choices take priority. Chosen recipe photos use existing private Home media. Chosen cafe photos, draft photos, local hide choices and eligible receipt IDs stay in the protected account directory on this device.
+
+Verify with a one-recipe save, a single cafe with a confirmed branch, a multi-stop post, a linked syrup, a standalone syrup, an inaccessible preview, and a switch of accounts. Check that a personal cover survives loss of connectivity. A successful reader test alone does not verify a live preview.
 
 **Development only. The access pilot is open.** The owner reported link-only
 results from TikTok and Instagram on build 33. No native payload was

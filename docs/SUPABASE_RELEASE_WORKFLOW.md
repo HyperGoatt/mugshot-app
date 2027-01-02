@@ -251,6 +251,22 @@ access, storage bucket, background worker or new public library route.
   grant to halt new inference. The local share reader remains available.
   See [source gates and data flow](SOCIAL_IMPORT_PILOT.md).
 
+## Home recipe activity compatibility
+
+The [activity migration](../supabase/migrations/20270102030901_home_recipe_activity_compatibility.sql)
+follows the December library writer. Both are unapplied. The local
+[contract](../supabase/tests/home_recipe_activity_compatibility.sql) runs
+with `node qa/pglite/check-home-recipes.mjs` and passed on in-memory
+PGlite 0.3.14. The existing readiness RPC checks for the library writer
+and cannot attest to the new migration. Verify older v1 and v2 saves
+against a document written by a current client. Check folders, favorites,
+Next up, batch references, selected photos, protected directions and step
+links. A current writer must still be able to clear optional values.
+Repeat on an isolated hosted project with account changes, conflicting
+writes and private photos before any distribution change. Deployment
+requires separate authorization and a reviewed plan. Keep all other
+migration holds in place.
+
 ## Home recipe library compatibility — candidate, 2026-12-21
 
 [Migration 20261221215809](../supabase/migrations/20261221215809_home_recipe_library_compatibility.sql)

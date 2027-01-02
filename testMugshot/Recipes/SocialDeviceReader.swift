@@ -91,7 +91,11 @@ actor SocialDeviceReader {
             let timer = SocialReadInterval(.cover)
             defer { timer.finish() }
             guard let data = try? await http.cover(post), !Task.isCancelled else { return nil }
-            return try? autoreleasepool { try SocialPostHTTP.slideText(data) }
+            return try? autoreleasepool {
+                try SocialPostHTTP.slideText(data) { image, _ in
+                    SocialPosterSamples.active?.offer(image, at: .creator)
+                }
+            }
         }
         searchVenue = { try await SocialMapLookup.search($0) }
         searchMixedUse = { try await SocialMapLookup.searchMixedUse($0) }
@@ -1190,6 +1194,9 @@ actor SocialDeviceReader {
                     guard let data = try result?.get() else { throw RecipeImportError.unavailable }
                     let text = try autoreleasepool {
                         try SocialPostHTTP.slideText(data) { image, text in
+                            if index == 0 || index == pages.count - 1 {
+                                SocialPosterSamples.active?.offer(image, at: .slide(index))
+                            }
                             if capture?.includeImages == true {
                                 samples.consider(image, text: text, position: index + 1,
                                                  progress: Double(index) / Double(pages.count))
