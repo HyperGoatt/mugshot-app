@@ -101,7 +101,7 @@ files, build products and logs private. Never use a server credential in
 the app. Remove the local keys and rebuild for native-only behavior.
 Revoke a key in Cloud to stop its use by existing builds.
 
-## Automatic cafe matching in development build 81
+## Automatic cafe matching in development
 
 Automatic Text Search requires **Debug** and **`co.mugshot.app.dev`**.
 Keep the existing UI Kit key unchanged. To enable the optional lookup,
@@ -126,17 +126,23 @@ independent public business sources for the name and address. Omit Google
 IDs, private pins, coordinates, journal content and visit history.
 Base64 provides no secrecy.
 
-For eligible listings, opening full details can send the independent
-name and address in a Text Search POST. The field mask is
-`places.id,nextPageToken` and the page size is two. A single ID with
-no further page can open an Essentials details component. Otherwise,
-the viewer can use the picker. A successful server response, including
-a null match, takes precedence over automatic lookup. See
-[listing selection and corrections](REAL_DATA_FLOW_STATUS.md).
+An Apple Maps ID and a unique match to a public point in the US index are
+required even for a curated query. The directory can supply the first
+query only. Without a matching point, the viewer can use the picker.
 
-## Optional US business index
+Full details can issue up to three Text Search (New) requests. Each
+uses the field mask `places.id,nextPageToken`. First, send the public name
+and address with a page size of two. Only one ID with no additional page
+can trigger the two parallel checks. Search for cafes in a 150 m square
+and for the business by name, city and state with a 200 m location bias.
+Both use the index point and check only the first 20 results. The same
+ID must appear in both. No request uses the Nearby Search endpoint.
+A successful server response, including a null match, takes precedence
+over automatic lookup. See [listing selection and corrections](REAL_DATA_FLOW_STATUS.md).
 
-When the curated list has no query, the configured Debug app can read
+## US business index for automatic matching
+
+For automatic matching in Debug, include
 `testMugshot/CafeBranches.local.sqlite`. The local build 81 input is
 about 25.69 MB and contains 245,790 distinct US business records from
 [Overture Places 2026-12-16.0](https://docs.overturemaps.org/blog/2026/12/16/release-notes/).

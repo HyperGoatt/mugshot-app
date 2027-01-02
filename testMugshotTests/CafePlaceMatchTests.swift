@@ -106,6 +106,81 @@ struct CafePlaceMatchTests {
         #expect(key.reusable == .selection("new"))
     }
 
+    private func setStoredAutomaticVersion(_ version: Int?, in storage: UserDefaults, suite: String) throws {
+        let keys = storage.persistentDomain(forName: suite)?.keys.filter { $0.hasPrefix("cafe.place.v1.") } ?? []
+        #expect(keys.count == 1)
+        let key = try #require(keys.first)
+        let data = try #require(storage.data(forKey: key))
+        var record = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        record["automaticVersion"] = version
+        storage.set(try JSONSerialization.data(withJSONObject: record), forKey: key)
+    }
+
+    @Test func onlyCurrentAutomaticMatchesCanBeReusedEvenAfterUndo() throws {
+        for version in [nil, Int.max] {
+            let suite = UUID().uuidString
+            let storage = try #require(UserDefaults(suiteName: suite))
+            defer { storage.removePersistentDomain(forName: suite) }
+            let key = try #require(CafePlaceMemory(cafe: cafe, viewer: nil, defaults: storage))
+            let start = Date(timeIntervalSinceReferenceDate: 1_000)
+            let rechecked = start.addingTimeInterval(10 * 86400)
+            key.remember(.automatic("candidate"), now: start)
+            try setStoredAutomaticVersion(version, in: storage, suite: suite)
+            #expect(key.reusable(at: rechecked) == nil)
+            let undo = try #require(key.hide("candidate"))
+            #expect(key.reusable(at: rechecked) == .missing)
+            #expect(undo())
+            #expect(key.reusable(at: rechecked) == nil)
+
+            key.remember(.automatic("candidate"), now: rechecked)
+            #expect(key.reusable(at: rechecked.addingTimeInterval(29 * 86400)) == .automatic("candidate"))
+            #expect(key.reusable(at: rechecked.addingTimeInterval(30 * 86400)) == nil)
+        }
+    }
+
+    @Test func unversionedSelectionsAndFlagsSurviveAutomaticMatchChanges() throws {
+        let suite = UUID().uuidString
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        let key = try #require(CafePlaceMemory(cafe: cafe, viewer: nil, defaults: storage))
+        key.hide("rejected")
+        key.remember(.selection("chosen"))
+        try setStoredAutomaticVersion(nil, in: storage, suite: suite)
+
+        let reopened = try #require(CafePlaceMemory(cafe: cafe, viewer: nil, defaults: storage))
+        reopened.remember(.automatic("late"))
+        #expect(reopened.reusable == .selection("chosen"))
+        #expect(reopened.isHidden("rejected"))
+        let undo = try #require(reopened.hide("chosen"))
+        #expect(reopened.reusable == .missing)
+        #expect(undo())
+        #expect(reopened.reusable == .selection("chosen"))
+        #expect(reopened.isHidden("rejected"))
+    }
+
+    @Test func lateDetailsCannotOverwriteAnotherSheetsCorrection() throws {
+        let suite = UUID().uuidString
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        let key = try #require(CafePlaceMemory(cafe: cafe, viewer: nil, defaults: storage))
+        let oldPick = key.pendingChoice(.selection("older"))
+        let oldAutomatic = key.pendingChoice(.automatic("candidate"))
+        key.remember(.selection("newer"))
+        #expect(oldPick() == .selection("newer"))
+        #expect(oldAutomatic() == .selection("newer"))
+        #expect(key.reusable == .selection("newer"))
+
+        let pending = key.pendingChoice(.selection("other"))
+        key.hide("newer")
+        #expect(pending() == .missing)
+        #expect(key.reusable == .missing)
+        let corrected = key.pendingChoice(.selection("replacement"))
+        #expect(key.reusable == .missing)
+        #expect(corrected() == .selection("replacement"))
+        #expect(key.reusable == .selection("replacement"))
+        #expect(key.isHidden("newer"))
+    }
+
     @Test func redisplayDoesNotRenewAnAutomaticMatch() throws {
         let suite = UUID().uuidString
         let storage = try #require(UserDefaults(suiteName: suite))

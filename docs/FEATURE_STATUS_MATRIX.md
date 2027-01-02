@@ -9,7 +9,7 @@ last_verified: 2027-01-01
 | Area | Implemented | Still to establish |
 | --- | --- | --- |
 | Cafe information | Native header, Apple Maps and actions. One Places UI Kit Essentials card offers Overview with hours and a separate Reviews tab. Native controls remain available without a card. Eligible locations retain an external link. | Check tab behavior on device, production key and release privacy |
-| Development matching | [Build 81](LOCAL_CONFIG_SETUP.md) can match a public storefront locally against the US Overture index. A single Google result can appear as a likely match. Each viewer can hide a listing and keep a replacement on device. | Coverage and wrong-branch checks beyond the original pilot |
+| Development matching | [Configured Debug builds](LOCAL_CONFIG_SETUP.md) check a unique Apple-to-Overture storefront, then require agreement across three IDs-only Google searches. Viewers can hide a listing or choose a replacement. | Live end-to-end testing of the new rule and broader wrong-branch checks |
 | Location review | Account-bound lookup, private suggestions, individual reports and offline classification. Pilot corrections stay separate from shared review. | Migration deployment, authenticated acceptance and ongoing branch review |
 | Cafe activity | Caller-visible cafe average, personal history and distinct friend and public sip groups | Account-backed acceptance across different audiences on device |
 
