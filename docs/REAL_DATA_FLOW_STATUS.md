@@ -38,39 +38,50 @@ viewer or storefront resets the active card, search and submission.
 When signed out or when the review function is undeployed, the
 [development pilot](LOCAL_CONFIG_SETUP.md) checks the viewer’s local
 choice or rejection, then the reviewed snapshot. With neither available,
-it looks for an independent query in the curated directory first. If
-that has no query, Debug can check the bundled Overture Places index.
+a new automatic search requires an Apple Maps ID and one matching
+storefront in the bundled Overture Places index. A catalog ID or a
+curated address alone is insufficient.
 
-The read-only index contains public business names, street addresses,
+The read-only US index contains public business names, street addresses,
 cities, regions, countries, storefront coordinates and license notices.
-It has no Google IDs or user data. The app checks candidates within
-180 meters of the storefront on the device. A normalized business name,
+It has no Google IDs or user data. The app compares the Apple pin on
+device with records within 180 meters. A distinctive normalized name,
 numbered street and city must agree, as must the state when supplied.
-The name comparison tolerates certain omitted category suffixes.
-A source may supply a missing suite if the remaining evidence selects
-one unique branch. A conflicting suite prevents a match.
-Only one distinct query may survive. Missing or ambiguous candidates
-leave the picker available. The app makes no request to Overture.
+Matching tolerates certain omitted category suffixes. A unique public
+record can supply a missing suite. Conflicting suites block a match.
+Without an exact match, a single branch within 60 meters can qualify
+with a matching state and limited spelling variants such as a possessive,
+a Coffee Company suffix or Parkway versus Pkwy. The app makes no
+request to Overture.
 
-Opening full details can send the independent business name and address
-to Google Text Search. Raw Apple Maps fields, coordinates, personal pins,
-account IDs, friends, notes and journal entries stay out of that request.
-The compact map preview skips it.
+Full details can send Google the business name and address from the
+public index or a matching curated entry. Text Search must return one
+ID and no next page. The app then sends two more IDs-only Text Searches
+using the public index point. One searches for cafes in a 150 m square.
+The other searches by business name, city and state with a 200 m bias.
+Google can return results outside the bias radius. Neither search follows
+a page token. The original ID must appear on both first pages. Neither
+check can replace it with another listing. Raw Apple Maps fields,
+device location, account IDs, friends, notes and journal entries stay
+out of these requests.
 
-Concurrent requests for the same text share one lookup. The app uses
-an ephemeral session without cookies, redirects or a URL cache. It
-requests up to two IDs and a next-page token. Exactly one usable ID
-and no next-page token permit a likely match in Places UI Kit Essentials.
-Missing or ambiguous results leave manual search available. The app
-checks that the SDK returned the requested ID. This check cannot prove
-that the ID belongs to the right storefront.
+Identical concurrent searches share a lookup only when their public
+records and queries agree. The ephemeral session disables cookies,
+redirects and URL caching. Cancellation of the last caller stops
+outstanding checks. Missing or ambiguous results leave manual search
+available. Errors allow retry. The Essentials component must return
+the requested ID. Agreement cannot prove storefront identity or
+current operating status.
 
 ### What a choice or report changes
 
 **Find on Google** sends the typed query to the Place Search component
 when the viewer submits it. In the development pilot, the device can
 reuse an ID for that viewer and storefront. Automatic choices expire
-after 30 days. Manual picks and hidden IDs have no expiry. Signed-out
+30 days after first acceptance. Opening a saved suggestion does not
+extend it. Automatic IDs saved before these checks are ignored until
+checked again. A delayed card cannot replace a newer correction or
+flag. Manual picks and hidden IDs have no expiry. Signed-out
 viewers share one guest profile on the device. Flagging an incorrect pilot
 listing keeps it hidden across openings. The viewer can undo the most
 recent local flag from the picker before leaving that detail, or pick a
@@ -93,7 +104,7 @@ The [private review tables](SUPABASE_RELEASE_WORKFLOW.md) store identifiers,
 decisions, timestamps and submitting account references. They never store
 Google response text, photos, phones or coordinates. A failed component
 leaves native content and retry available. [Debug configuration](LOCAL_CONFIG_SETUP.md)
-includes a live check that logs whether search returned a single candidate
+includes a live check that logs whether the automatic checks passed
 and whether the SDK returned the requested ID. It logs neither ID.
 
 ### Activity and cafe score

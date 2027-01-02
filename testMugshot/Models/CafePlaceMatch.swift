@@ -80,10 +80,15 @@ struct CafeLookupDirectory {
 /// rejection outlives candidate expiry and wins over a late network response.
 @MainActor
 struct CafePlaceMemory {
+    // Keep the storage key stable so a new matching rule cannot erase
+    // the viewer's manual selections or hidden IDs.
+    private static let currentAutomaticVersion = 2
+
     private struct Record: Codable, Equatable {
         var hidden = Set<String>()
         var selected: String?
         var automatic: String?
+        var automaticVersion: Int?
         var validUntil: Date?
         var fingerprint: String?
     }
@@ -124,11 +129,22 @@ struct CafePlaceMemory {
         if entry.fingerprint == fingerprint {
             if let selected = entry.selected, !entry.hidden.contains(selected),
                CafePlaceTarget.placeID(selected) != nil { return .selection(selected) }
-            if let automatic = entry.automatic, let expiration = entry.validUntil,
+            if entry.automaticVersion == Self.currentAutomaticVersion,
+               let automatic = entry.automatic, let expiration = entry.validUntil,
                expiration > now, entry.hidden.isEmpty,
                CafePlaceTarget.placeID(automatic) != nil { return .automatic(automatic) }
         }
         return entry.hidden.isEmpty ? nil : .missing
+    }
+
+    /// Capture the viewer's choice when loading starts. Only the displayed
+    /// card that confirms its ID can commit, and a newer correction wins.
+    func pendingChoice(_ link: CafePlaceLink) -> @MainActor () -> CafePlaceLink {
+        let before = record
+        return {
+            if self.record == before { self.remember(link) }
+            return self.reusable ?? .missing
+        }
     }
 
     func remember(_ link: CafePlaceLink, now: Date = Date()) {
@@ -139,13 +155,16 @@ struct CafePlaceMemory {
         case .selection:
             entry.selected = id
             entry.automatic = nil
+            entry.automaticVersion = nil
             entry.validUntil = nil
         case .automatic:
             guard entry.hidden.isEmpty, entry.selected == nil || entry.fingerprint != fingerprint else { return }
-            if entry.automatic == id, entry.fingerprint == fingerprint,
+            if entry.automaticVersion == Self.currentAutomaticVersion,
+               entry.automatic == id, entry.fingerprint == fingerprint,
                let deadline = entry.validUntil, deadline > now { return }
             entry.selected = nil
             entry.automatic = id
+            entry.automaticVersion = Self.currentAutomaticVersion
             entry.validUntil = now.addingTimeInterval(30 * 86400)
         default: return
         }
@@ -162,6 +181,7 @@ struct CafePlaceMemory {
         entry.hidden.insert(id)
         if entry.selected == id { entry.selected = nil }
         entry.automatic = nil
+        entry.automaticVersion = nil
         entry.validUntil = nil
         record = entry
         return { [entry] in

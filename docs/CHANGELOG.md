@@ -4,6 +4,19 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Stronger automatic cafe matches in development
+
+- Full Cafe Details now requires an Apple storefront matched to one
+  independent US listing before automatic Google search. Nearby matches
+  can tolerate a small set of name and street spelling differences.
+- A single address result must also appear in the cafe area search and
+  the business name search. All three use IDs-only Text Search. Missing
+  evidence leaves **Find on Google** available.
+- Skip automatic IDs from the earlier rule. Preserve manual choices,
+  hidden IDs, reviewed links and the 30-day limit for new suggestions.
+  See [data flow](REAL_DATA_FLOW_STATUS.md) and [Debug setup](LOCAL_CONFIG_SETUP.md).
+- Development source only. No production activation or distribution.
+
 ## 2027-01-01 — Area search and cafe details, development build 81
 
 - In Map, **All** searches the visible area for cafes and coffee shops

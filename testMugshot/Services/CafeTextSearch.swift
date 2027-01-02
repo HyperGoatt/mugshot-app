@@ -1,7 +1,37 @@
 import Foundation
 
-/// A single ID is a preview candidate only. The caller owns the public query
-/// and must keep the result scoped to the detail that requested it.
+#if DEBUG
+/// The independent index supplies all fields, including the coordinates.
+/// An Apple pin may select this record locally but cannot populate it.
+struct CafeStorefront: Hashable, Sendable {
+    let name: String
+    let street: String
+    let city: String
+    let region: String
+    let country: String
+    let latitude: Double
+    let longitude: Double
+
+    var text: String { [name, street, city, region, country].joined(separator: ", ") }
+    var nameQuery: String { [name, city, region].joined(separator: ", ") }
+
+    // A 150 m square, with no wrapping at the poles or antimeridian.
+    fileprivate var deltaLatitude: Double { 75 / 111_320.0 }
+    fileprivate var deltaLongitude: Double { deltaLatitude / cos(latitude * .pi / 180) }
+
+    var isValid: Bool {
+        country == "US" && region.utf8.count == 2 && region.utf8.allSatisfy { (65...90).contains($0) }
+            && street.first?.isNumber == true && text.utf8.count <= 1024
+            && [name, street, city].allSatisfy {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && $0.rangeOfCharacter(from: .controlCharacters) == nil
+            }
+            && abs(latitude) + deltaLatitude < 90 && abs(longitude) + deltaLongitude < 180
+    }
+}
+#endif
+
+/// A corroborated ID remains a preview scoped to the requesting detail.
 actor CafeTextSearch {
     static let shared = CafeTextSearch()
 
@@ -73,56 +103,105 @@ actor CafeTextSearch {
         var waiters: [UUID: CheckedContinuation<String?, Error>]
     }
 
-    private var flights: [String: Flight] = [:]
+    private struct Lookup: Hashable, Sendable {
+        let storefront: CafeStorefront
+        let text: String
+    }
+
+    private var flights: [Lookup: Flight] = [:]
     var pendingCount: Int { flights.values.reduce(0) { $0 + $1.waiters.count } }
 
-    func match(_ query: String) async throws -> String? {
+    func match(_ storefront: CafeStorefront, primaryQuery: String? = nil) async throws -> String? {
         try Task.checkCancellation()
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let credentials, !text.isEmpty, text.utf8.count <= 1024,
+        let text = (primaryQuery ?? storefront.text).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let credentials, storefront.isValid, !text.isEmpty, text.utf8.count <= 1024,
               text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        let lookup = Lookup(storefront: storefront, text: text)
         let waiter = UUID()
         let value: String? = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                if flights[text] != nil {
-                    flights[text]?.waiters[waiter] = continuation
+                if flights[lookup] != nil {
+                    flights[lookup]?.waiters[waiter] = continuation
                     return
                 }
                 let task = Task { [transport] in
                     do {
                         try Task.checkCancellation()
-                        let request = try Self.request(text, credentials)
-                        let (data, status) = try await transport(request)
-                        let id = try Self.candidate(data, status: status)
-                        finish(text, token: waiter, result: .success(id))
+                        let id = try await Self.verify(lookup, credentials, transport)
+                        finish(lookup, token: waiter, result: .success(id))
                     } catch {
-                        finish(text, token: waiter, result: .failure(error))
+                        finish(lookup, token: waiter, result: .failure(error))
                     }
                 }
-                flights[text] = Flight(token: waiter, task: task, waiters: [waiter: continuation])
+                flights[lookup] = Flight(token: waiter, task: task, waiters: [waiter: continuation])
             }
         } onCancel: {
-            Task { await self.cancel(text, waiter: waiter) }
+            Task { await self.cancel(lookup, waiter: waiter) }
         }
         try Task.checkCancellation()
         return value
     }
 
-    private func cancel(_ text: String, waiter: UUID) {
-        guard let continuation = flights[text]?.waiters.removeValue(forKey: waiter) else { return }
-        if flights[text]?.waiters.isEmpty == true {
-            flights.removeValue(forKey: text)?.task.cancel()
+    private func cancel(_ lookup: Lookup, waiter: UUID) {
+        guard let continuation = flights[lookup]?.waiters.removeValue(forKey: waiter) else { return }
+        if flights[lookup]?.waiters.isEmpty == true {
+            flights.removeValue(forKey: lookup)?.task.cancel()
         }
         continuation.resume(throwing: CancellationError())
     }
 
-    private func finish(_ text: String, token: UUID, result: Result<String?, Error>) {
-        // A cancelled network task can finish after a new lookup for the same text.
-        guard flights[text]?.token == token, let flight = flights.removeValue(forKey: text) else { return }
+    private func finish(_ lookup: Lookup, token: UUID, result: Result<String?, Error>) {
+        // A cancelled network task can finish after a new lookup for the same storefront.
+        guard flights[lookup]?.token == token, let flight = flights.removeValue(forKey: lookup) else { return }
         for waiter in flight.waiters.values { waiter.resume(with: result) }
     }
 
-    private static func request(_ text: String, _ credentials: (bundle: String, key: String)) throws -> URLRequest {
+    private typealias Credentials = (bundle: String, key: String)
+
+    private static func verify(_ lookup: Lookup, _ credentials: Credentials,
+                               _ transport: Transport) async throws -> String? {
+        let primary = try await search(.address, lookup, credentials, transport)
+        guard primary.count == 1, let id = primary.first else { return nil }
+
+        // Only corroborate the original ID. Never choose a substitute from a
+        // broader result set, follow a page token or call Nearby Search.
+        try Task.checkCancellation()
+        async let area = search(.area, lookup, credentials, transport)
+        async let name = search(.name, lookup, credentials, transport)
+        let (localIDs, namedIDs) = try await (area, name)
+        try Task.checkCancellation()
+        return localIDs.contains(id) && namedIDs.contains(id) ? id : nil
+    }
+
+    private enum Search: Sendable {
+        case address, area, name
+
+        var pageSize: Int { self == .address ? 2 : 20 }
+
+        func body(_ lookup: Lookup) -> [String: Any] {
+            let store = lookup.storefront
+            switch self {
+            case .address:
+                return ["textQuery": lookup.text, "pageSize": pageSize]
+            case .area:
+                let dy = store.deltaLatitude, dx = store.deltaLongitude
+                return ["textQuery": "cafes", "pageSize": pageSize, "regionCode": "US",
+                        "locationRestriction": ["rectangle": [
+                            "low": ["latitude": store.latitude - dy, "longitude": store.longitude - dx],
+                            "high": ["latitude": store.latitude + dy, "longitude": store.longitude + dx]
+                        ]]]
+            case .name:
+                let center = ["latitude": store.latitude, "longitude": store.longitude]
+                let circle: [String: Any] = ["center": center, "radius": 200.0]
+                return ["textQuery": store.nameQuery, "pageSize": pageSize, "regionCode": "US",
+                        "locationBias": ["circle": circle]]
+            }
+        }
+    }
+
+    private static func search(_ kind: Search, _ lookup: Lookup, _ credentials: Credentials,
+                               _ transport: Transport) async throws -> [String] {
+        try Task.checkCancellation()
         let url = URL(string: "https://places.googleapis.com/v1/places:searchText")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.httpMethod = "POST"
@@ -130,26 +209,33 @@ actor CafeTextSearch {
         request.setValue("places.id,nextPageToken", forHTTPHeaderField: "X-Goog-FieldMask")
         request.setValue(credentials.bundle, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
         request.setValue(credentials.key, forHTTPHeaderField: "X-Goog-Api-Key")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["textQuery": text, "pageSize": 2])
-        return request
-    }
-
-    private static func candidate(_ data: Data, status: Int) throws -> String? {
+        request.httpBody = try JSONSerialization.data(withJSONObject: kind.body(lookup))
+        let (data, status) = try await transport(request)
+        try Task.checkCancellation()
         guard status == 200 else { throw URLError(.badServerResponse) }
         guard data.count <= 64 * 1024,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).isSubset(of: ["places", "nextPageToken"]) else {
             throw URLError(.cannotParseResponse)
         }
-        guard object["nextPageToken"] == nil, let places = object["places"] else { return nil }
-        guard let results = places as? [[String: Any]] else { throw URLError(.cannotParseResponse) }
-        guard results.count == 1 else { return nil }
-        guard results[0].count == 1, let raw = results[0]["id"] as? String,
-              let id = CafePlaceTarget.placeID(raw) else { throw URLError(.cannotParseResponse) }
-        return id
+        if let token = object["nextPageToken"] {
+            guard let token = token as? String, !token.isEmpty else { throw URLError(.cannotParseResponse) }
+            if kind == .address { return [] }
+        }
+        guard let places = object["places"] else { return [] }
+        guard let results = places as? [[String: Any]], results.count <= kind.pageSize else {
+            throw URLError(.cannotParseResponse)
+        }
+        if kind == .address && results.count != 1 { return [] }
+        let ids = try results.map { result in
+            guard result.count == 1, let raw = result["id"] as? String,
+                  let id = CafePlaceTarget.placeID(raw) else { throw URLError(.cannotParseResponse) }
+            return id
+        }
+        guard Set(ids).count == ids.count else { throw URLError(.cannotParseResponse) }
+        return ids
     }
     #else
     private init() {}
-    func match(_ query: String) async throws -> String? { nil }
     #endif
 }

@@ -28,14 +28,15 @@ checks the active account for the [review functions](../supabase/migrations/2027
 manual selection. [CafePlacePilot](../testMugshot/Models/CafePlacePilot.swift)
 contains the Debug-only trip and reviewed snapshot.
 [CafePlaceMatch](../testMugshot/Models/CafePlaceMatch.swift) owns the
-curated inputs and viewer choices. The Debug fallback
-[CafeBranchIndex](../testMugshot/Services/CafeBranchIndex.swift) reads
-nearby businesses and notices from the optional local SQLite file.
+curated inputs, per-viewer choices and automatic ID version and expiry.
+[CafeBranchIndex](../testMugshot/Services/CafeBranchIndex.swift) checks
+the Apple pin against nearby branches in a local SQLite file. Only a
+unique public storefront can start a new automatic search in Debug.
 The [offline importer](../scripts/cafe_place_matching/import_overture.py)
 builds it from Overture Places. [Settings](../testMugshot/Views/Profile/SettingsView.swift)
 displays the licenses when the resource is present.
 [CafeTextSearch](../testMugshot/Services/CafeTextSearch.swift)
-handles the IDs-only request and validates the response. See
+requires the same ID across address, area and business name searches. See
 [local configuration](LOCAL_CONFIG_SETUP.md) for the two iOS keys and
 [data ownership](REAL_DATA_FLOW_STATUS.md) for per-viewer choices.
 The [ID lookup](../scripts/cafe_place_matching/lookup.py) and

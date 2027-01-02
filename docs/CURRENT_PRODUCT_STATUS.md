@@ -6,7 +6,7 @@ last_verified: 2027-01-01
 
 ## Cafe matching development preview — 2027-01-01
 
-In development candidate 81, tap **All** on Map to search the visible
+In the development preview, tap **All** on Map to search the visible
 area for cafes and coffee shops, including places with no Mugshot visits.
 The map combines Apple results with existing pins. New unrated places
 use mint pins. Pan to another area or tap **All** again to refresh.
@@ -18,10 +18,18 @@ independent listing beyond the
 original 87 search inputs. The [Debug index](LOCAL_CONFIG_SETUP.md)
 contains 245,790 US businesses, including cafes, bakeries and tea shops.
 This is a count of possible inputs. Coverage depends on local address
-and name agreement, source freshness and whether Google returns a single
-candidate. Area searches and compact previews skip the Google lookup.
+and name agreement, source freshness and Google search results.
+Area searches and compact previews skip the Google lookup.
 
-Google can return a single result for the wrong branch. Check the
+The development change after build 81 requires an Apple Maps ID and
+one matching public storefront before a new automatic search. The same
+Google ID must be the only result for the full address and also appear
+in both the nearby cafe and business name results. Some places that
+previously showed a card may now require **Find on Google**. Earlier
+automatic IDs must pass the new checks before reuse. A manual pick or
+a reviewed link can still supply a listing.
+
+Even three searches can agree on the wrong branch. Check the
 Google listing name and use **Wrong location?** to hide a listing.
 Choose a replacement or tap **Undo** in the picker. Without a match,
 **Find on Google** opens the picker.
@@ -30,6 +38,17 @@ A local correction does not change the shared catalog, past visits or
 other viewers' listings. The Apple map, save and sip actions remain
 available without Google. See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
 
+In a local test of 100 US locations, live Apple area search and the
+local index identified 31 target storefronts. Replaying previously
+recorded Google IDs gave 28 single results. The checks withheld one
+wrong business and one closed cafe. All 26 remaining suggestions
+agreed with prior review, including three additional spelling matches.
+These locations helped evaluate the approach. This regression check
+cannot establish nationwide accuracy. Live end-to-end testing
+of the new rule is still open.
+
+### Earlier build 81
+
 During build 81 Simulator checks, **All** found five pins in a Folly Beach
 map view. Switching to **Visited** cleared them. Returning to **All** brought
 them back. All five loaded live cards during testing, including Center
@@ -37,8 +56,11 @@ Street Coffee and Dead Low. Neither appeared in the original 87 inputs.
 Dead Low showed all seven days of hours in **Overview** and a separate
 **Reviews** tab. This sample does not establish coverage elsewhere.
 
-Device acceptance for build 81 and production configuration remain open.
-The review migration remains local. There is no TestFlight handoff.
+Build 81 from `da6552a` launched on the iPhone 16 Pro after replacing
+development build 80. All 59 files checked before launch matched
+the backup. That install predates the extra checks. Owner acceptance
+and production configuration remain open. The review migration remains
+local. There is no TestFlight handoff.
 
 ### Earlier build 80
 

@@ -56,10 +56,11 @@ Inspect private reports and current suggestions as a privileged reviewer.
 Neither action automatically confirms a link. Account deletion cascades
 through reports and suggestions. A deployment does not publish a batch.
 
-The [build 81 pilot](LOCAL_CONFIG_SETUP.md) requires no new Supabase
-contract. The Overture index stays on device. Apple area searches do
-not create catalog rows. Automatic matches, local flags and picker corrections
-stay outside the review tables. When the lookup function is available,
+The [development pilot](LOCAL_CONFIG_SETUP.md) requires no new Supabase
+contract. The index stays on device. Google receives the selected
+public business fields and search area for the [automatic checks](REAL_DATA_FLOW_STATUS.md).
+Apple area searches do not create catalog rows. Automatic matches,
+local flags and picker corrections stay outside the review tables. When the lookup function is available,
 its result takes precedence. A successful null reply can represent a
 suppressed link and must prevent automatic fallback. Only a missing
 function permits the signed-in pilot to substitute a local lookup.

@@ -76,7 +76,7 @@ struct CafePlacesNotice: View {
             Divider()
             Text("Google Maps").font(.headline)
             if CafeTextSearch.isConfigured {
-                Text("Mugshot compares public listings on this device. It can send a matching business name and address to Google to find a likely match. Google receives the place ID for photos, opening status and reviews, plus searches you submit. Your notes, location and journal stay out of those requests.")
+                Text("Mugshot compares listings on this device. To check a match, it can send Google a business name, address and map area from a public directory. Google also receives the place ID for photos, hours and reviews, plus searches you submit. Mugshot keeps your device location, notes and journal out of these requests.")
                 Text("When signed in, Mugshot checks for a shared match using your account and location IDs. This device remembers local choices and hides flagged listings for you. Only reports or suggestions you submit go to shared review.")
             } else {
                 Text("Mugshot sends a matched place ID to Google for photos, opening status and reviews. If you search, Google receives what you type. Your private notes, friends and journal stay out of those requests.")
@@ -127,6 +127,7 @@ private struct CafePlacesView<Fallback: View, Controls: View>: View {
     let target: CafePlaceTarget
     let googleID: String?
     let showMatch: Bool
+    let acceptID: @MainActor (String) -> Bool
     @ViewBuilder let fallback: () -> Fallback
     @ViewBuilder let controls: (CafePlacePhase) -> Controls
     @State private var phase = CafePlacePhase.loading
@@ -181,6 +182,10 @@ private struct CafePlacesView<Fallback: View, Controls: View>: View {
         let ready = phase.verifiedID != nil
         CafePlaceCard(googleID: googleID, showMatch: showMatch) { result in
             guard request == attempt, phase == .loading else { return }
+            if let id = result.verifiedID, !acceptID(id) {
+                phase = .unmatched
+                return
+            }
             phase = result
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") || DebugCafeArea.requested != nil {
@@ -271,7 +276,7 @@ struct CafePlacePanel<Fallback: View>: View {
     @State private var failed: CafePlaceSubmission?
     @State private var sent: CafePlaceSubmission?
     @State private var locallyHidden = false
-    @State private var rememberChoice = false
+    @State private var pendingChoice: (@MainActor () -> CafePlaceLink)?
     @State private var lastHidden: CafePlaceLink?
     @State private var restoreHidden: (() -> Bool)?
 
@@ -308,7 +313,7 @@ struct CafePlacePanel<Fallback: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             if let target {
                 CafePlacesView(target: target, googleID: link?.googleID,
-                               showMatch: memory != nil && !canSubmit, fallback: fallback) { phase in
+                               showMatch: memory != nil && !canSubmit, acceptID: acceptID, fallback: fallback) { phase in
                     controls(phase)
                 }
                 .id(link?.googleID)
@@ -326,18 +331,7 @@ struct CafePlacePanel<Fallback: View>: View {
         }
         .sheet(isPresented: $choosing) {
             CafePlacePicker(hidden: locallyHidden, onUndo: restoreHidden == nil ? nil : undoHide,
-                            isHidden: { memory?.isHidden($0) == true }) { id in
-                guard let id = CafePlaceTarget.placeID(id) else { return }
-                guard memory?.isHidden(id) != true else { return }
-                choosing = false
-                locallyHidden = false
-                restoreHidden = nil
-                lastHidden = nil
-                rememberChoice = memory != nil && !canSubmit
-                link = .selection(id)
-                sent = nil
-                failed = nil
-            }
+                            isHidden: { memory?.isHidden($0) == true }, onSelection: choosePlace)
         }
         .confirmationDialog(
             confirmation?.isReport == true ? "Wrong Google location?" : "Suggest this location?",
@@ -389,13 +383,6 @@ struct CafePlacePanel<Fallback: View>: View {
                         }
                         .accessibilityHint("Hides this listing on this device and opens the location picker.")
                         .accessibilityIdentifier("cafe.detail.place.wrong")
-                    }
-                    .onAppear {
-                        if case .automatic = link { memory.remember(link) }
-                        if rememberChoice, link.isSelection {
-                            memory.remember(link)
-                            rememberChoice = false
-                        }
                     }
                 } else if link.isSelection && (canSubmit || memory == nil) {
                     Text("Your selection is only shown on this screen.")
@@ -462,6 +449,35 @@ struct CafePlacePanel<Fallback: View>: View {
         .padding(.horizontal, 18)
     }
 
+    private func choosePlace(_ value: String) {
+        guard let id = CafePlaceTarget.placeID(value), memory?.isHidden(id) != true else { return }
+        choosing = false
+        locallyHidden = false
+        restoreHidden = nil
+        lastHidden = nil
+        let choice = CafePlaceLink.selection(id)
+        pendingChoice = nil
+        if !canSubmit, let memory {
+            pendingChoice = memory.pendingChoice(choice)
+        }
+        link = choice
+        sent = nil
+        failed = nil
+    }
+
+    // The SDK can finish after a flag or a different choice in another sheet.
+    private func acceptID(_ id: String) -> Bool {
+        guard let link, link.googleID == id else { return false }
+        guard let memory, !canSubmit else { return true }
+        let current = pendingChoice?() ?? memory.reusable ?? link
+        pendingChoice = nil
+        if current != link {
+            locallyHidden = current == .missing
+            self.link = current
+        }
+        return current.googleID == id
+    }
+
     private func lookup() async {
         guard link == nil, scope.target != nil || scope.key != nil,
               CafePlaces.enabled else { return }
@@ -496,53 +512,53 @@ struct CafePlacePanel<Fallback: View>: View {
 
     private func localLookup(pilot: CafePlaceLink?) async {
         guard !Task.isCancelled, link == nil else { return }
-        if let saved = memory?.reusable {
+        // A correction in another sheet wins, including while a request fails.
+        func restoreChoice() -> Bool {
+            guard let saved = memory?.reusable else { return false }
             locallyHidden = saved == .missing
             link = saved
-            return
+            return true
         }
+        guard !restoreChoice() else { return }
         if let pilot {
             link = pilot
             return
         }
+        #if DEBUG
         guard let memory else {
             link = .missing
             return
         }
-        var publicQuery = CafeLookupDirectory.current.query(for: cafe)
-        #if DEBUG
-        if publicQuery == nil {
-            publicQuery = await CafeBranchIndex.shared.query(for: cafe)
-            guard !Task.isCancelled, link == nil else { return }
-        }
-        #endif
-        guard let query = publicQuery else {
+        // A curated address can refine the first search, never replace the
+        // independent public point required by both corroborating searches.
+        let storefront = await CafeBranchIndex.shared.storefront(for: cafe)
+        guard !Task.isCancelled, link == nil, !restoreChoice() else { return }
+        guard let storefront else {
             link = .missing
             return
         }
         do {
-            let id = try await CafeTextSearch.shared.match(query)
-            guard !Task.isCancelled, link == nil else { return }
-            // A flag or a manual correction from another sheet wins a race.
-            if let saved = memory.reusable {
-                locallyHidden = saved == .missing
-                link = saved
-            } else if let id, !memory.isHidden(id) {
+            let query = CafeLookupDirectory.current.query(for: cafe)
+            let id = try await CafeTextSearch.shared.match(storefront, primaryQuery: query)
+            guard !Task.isCancelled, link == nil, !restoreChoice() else { return }
+            if let id, !memory.isHidden(id) {
+                pendingChoice = memory.pendingChoice(.automatic(id))
                 link = .automatic(id)
             } else {
                 link = .missing
             }
-            #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe") || DebugCafeArea.requested != nil {
-                FileHandle.standardError.write(Data("Cafe Text Search single result: \(id != nil)\n".utf8))
+                FileHandle.standardError.write(Data("Cafe Text Search checks passed: \(id != nil)\n".utf8))
             }
-            #endif
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, link == nil else { return }
+            guard !Task.isCancelled, link == nil, !restoreChoice() else { return }
             link = .unavailable
         }
+        #else
+        link = .missing
+        #endif
     }
 
     private func submit(_ change: CafePlaceSubmission) async {
