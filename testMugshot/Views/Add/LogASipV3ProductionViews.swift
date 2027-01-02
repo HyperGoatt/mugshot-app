@@ -3,6 +3,15 @@ import UIKit
 
 // MARK: - Production flow
 
+/// Build the selected screen in its own SwiftUI body. A Binding<SipDraft>
+/// carries a large value. Copying it through each nested branch of the
+/// phase switch exhausted the iPhone main stack when opening Home.
+private struct HomePhaseScreen<Screen: View>: View {
+    @ViewBuilder let render: () -> Screen
+
+    var body: Screen { render() }
+}
+
 /// The production presentation for Log a Sip V3.
 ///
 /// Persistence, media acquisition, cafe search, friend lookup, and publication
@@ -340,135 +349,149 @@ struct LogASipV3ProductionView: View {
     }
 
     @ViewBuilder
-    private var homeSurface: some View {
+    var homeSurface: some View {
         switch draft.homeWorkbenchPhase {
         case .workbench:
-            if let cup = draft.recipeCup {
-                makingView(cup)
-            } else if usesLibrary && !advancedBrew && !draft.brewDetails.hasStructuredData &&
-                        draft.brewMethod.isEmpty && draft.launchContext.sourceRecipeIdentityID == nil {
-                RecipeHomeStart(draft: $draft, store: homeStore, resumeCount: resumeDraftCount,
-                                onResumeDraft: onResumeDraft, onResumeSession: resumeHomeSession,
-                                onAdvanced: { advancedBrew = true }, onCompose: openHomeDraft,
-                                onUse: startRecipe)
-                    .disabled(isRecoveryLocked)
-            } else {
-                HomeSipV3SetupView(
-                    draft: $draft,
-                    isRecoveryLocked: isRecoveryLocked,
-                    onStartMaking: startHomePreparation,
-                    onSkipGuidance: {
-                        draft.homeSipPath = .guided
-                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
-                        moveHome(to: .capture)
-                    },
-                    onQuickLog: {
-                        draft.homeSipPath = .quick
-                        draft.homeAttemptActuals = HomeAttemptActuals()
-                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
-                        moveHome(to: .quickCapture)
-                    },
-                    onResumeSession: resumeHomeSession
-                )
+            HomePhaseScreen {
+                if let cup = draft.recipeCup {
+                    makingView(cup)
+                } else if usesLibrary && !advancedBrew && !draft.brewDetails.hasStructuredData &&
+                            draft.brewMethod.isEmpty && draft.launchContext.sourceRecipeIdentityID == nil {
+                    RecipeHomeStart(draft: $draft, store: homeStore, resumeCount: resumeDraftCount,
+                                    onResumeDraft: onResumeDraft, onResumeSession: resumeHomeSession,
+                                    onAdvanced: { advancedBrew = true }, onCompose: openHomeDraft,
+                                    onUse: startRecipe)
+                        .disabled(isRecoveryLocked)
+                } else {
+                    HomeSipV3SetupView(
+                        draft: $draft,
+                        isRecoveryLocked: isRecoveryLocked,
+                        onStartMaking: startHomePreparation,
+                        onSkipGuidance: {
+                            draft.homeSipPath = .guided
+                            MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
+                            moveHome(to: .capture)
+                        },
+                        onQuickLog: {
+                            draft.homeSipPath = .quick
+                            draft.homeAttemptActuals = HomeAttemptActuals()
+                            MugshotAnalytics.shared.capture(.homeWorkbench(action: .quickChosen))
+                            moveHome(to: .quickCapture)
+                        },
+                        onResumeSession: resumeHomeSession
+                    )
+                }
             }
         case .brew:
-            if let cup = draft.recipeCup {
-                makingView(cup)
-            } else {
-                LogASipV3HomeBrewSurface(
-                    draft: $draft,
-                    content: homeContentFromDraft(),
-                    session: activeHomeSession,
-                    isRecoveryLocked: isRecoveryLocked,
-                    onSessionChange: persistHomeSession,
-                    onSkipGuidance: {
-                        MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
-                    },
-                    onSaveDraft: onCancel,
-                    onContinue: completeHomePreparation
-                )
+            HomePhaseScreen {
+                if let cup = draft.recipeCup {
+                    makingView(cup)
+                } else {
+                    LogASipV3HomeBrewSurface(
+                        draft: $draft,
+                        content: homeContentFromDraft(),
+                        session: activeHomeSession,
+                        isRecoveryLocked: isRecoveryLocked,
+                        onSessionChange: persistHomeSession,
+                        onSkipGuidance: {
+                            MugshotAnalytics.shared.capture(.homeWorkbench(action: .preparationSkipped))
+                        },
+                        onSaveDraft: onCancel,
+                        onContinue: completeHomePreparation
+                    )
+                }
             }
         case .actuals:
-            LogASipV3HomeActualsSurface(
-                draft: $draft,
-                isRecoveryLocked: isRecoveryLocked,
-                onContinue: {
-                    moveHome(to: .capture)
-                }
-            )
-        case .quickCapture, .capture:
-            if usesLibrary {
-                LogASipV3SetupSurface(
-                    draft: $draft, photoImages: $photoImages, resumeDraftCount: resumeDraftCount,
-                    isRecoveryLocked: isRecoveryLocked, onResumeDraft: onResumeDraft,
-                    onAddPhoto: onAddPhoto, onRemovePhoto: onRemovePhoto,
-                    onOrganizePhotos: onOrganizePhotos, onChooseCafe: onChooseCafe,
-                    onContinue: { moveHome(to: .sip) }
+            HomePhaseScreen {
+                LogASipV3HomeActualsSurface(
+                    draft: $draft,
+                    isRecoveryLocked: isRecoveryLocked,
+                    onContinue: {
+                        moveHome(to: .capture)
+                    }
                 )
-            } else {
-                LogASipV3HomeCaptureSurface(
+            }
+        case .quickCapture, .capture:
+            HomePhaseScreen {
+                if usesLibrary {
+                    LogASipV3SetupSurface(
+                        draft: $draft, photoImages: $photoImages, resumeDraftCount: resumeDraftCount,
+                        isRecoveryLocked: isRecoveryLocked, onResumeDraft: onResumeDraft,
+                        onAddPhoto: onAddPhoto, onRemovePhoto: onRemovePhoto,
+                        onOrganizePhotos: onOrganizePhotos, onChooseCafe: onChooseCafe,
+                        onContinue: { moveHome(to: .sip) }
+                    )
+                } else {
+                    LogASipV3HomeCaptureSurface(
+                        draft: $draft,
+                        photoImages: $photoImages,
+                        isRecoveryLocked: isRecoveryLocked,
+                        onAddPhoto: onAddPhoto,
+                        onRemovePhoto: onRemovePhoto,
+                        onOrganizePhotos: onOrganizePhotos,
+                        onContinue: { moveHome(to: .sip) }
+                    )
+                }
+            }
+        case .sip:
+            HomePhaseScreen {
+                LogASipV3SipSurface(
+                    draft: $draft,
+                    coverImage: selectedCoverImage,
+                    coachIndex: $sipCoachIndex,
+                    flavorAdded: flavorAdded,
+                    isRecoveryLocked: isRecoveryLocked,
+                    canUseLastSetup: canUseLastSipSetup,
+                    isHomeFlow: true,
+                    onEditSetup: { moveHome(to: .capture) },
+                    onExploreFlavors: { presentedSheet = .flavors },
+                    onAddCriterion: { presentedSheet = .addCriterion(.sip) },
+                    onUseLastSetup: onUseLastSipSetup,
+                    onContinue: {
+                        if usesLibrary { moveHome(to: .publish) }
+                        else { saveHomeAttempt() }
+                    }
+                )
+            }
+        case .recipe, .saved:
+            HomePhaseScreen {
+                if draft.isLibraryHome, let id = draft.launchContext.homeAttemptID,
+                   homeStore.scope == .forUserID(draft.ownerUserID) {
+                    RecipeMemoryView(store: homeStore, owner: homeStore.scope, id: id,
+                                     justSaved: true, saveError: homeSaveError, onClose: onPrivateHomeSaved) { next in
+                        guard draft.ownerUserID == next.ownerUserID, homeStore.scope == .forUserID(next.ownerUserID) else { return }
+                        if next.id != draft.id { SipDraftStore.shared.remove(draft, in: homeStore.scope) }
+                        homeSaveError = nil
+                        openHomeDraft(next)
+                    }.id(id)
+                } else {
+                    LogASipV3HomeSavedSurface(
+                        draft: $draft, coverImage: selectedCoverImage, store: homeStore, saveError: homeSaveError,
+                        onShare: beginHomeShare, onDone: onPrivateHomeSaved, onMakeAgain: startHomeRepeat
+                    )
+                }
+            }
+        case .publish:
+            HomePhaseScreen {
+                LogASipV3PublishSurface(
                     draft: $draft,
                     photoImages: $photoImages,
+                    isSaving: isSaving || isSavingHomeAttempt,
+                    checkingAudience: checkingAudience,
+                    publicationConfirmed: publicationConfirmed,
+                    cafeVisit: nil,
                     isRecoveryLocked: isRecoveryLocked,
+                    statusMessage: homeSaveError ?? statusMessage,
                     onAddPhoto: onAddPhoto,
                     onRemovePhoto: onRemovePhoto,
                     onOrganizePhotos: onOrganizePhotos,
-                    onContinue: { moveHome(to: .sip) }
+                    onChooseCafe: onChooseCafe,
+                    onTagPeople: onTagPeople,
+                    onRepairProtectedSave: onRepairProtectedSave,
+                    onDiscardProtectedSave: onDiscardProtectedSave,
+                    onPublish: confirmHomeReview
                 )
             }
-        case .sip:
-            LogASipV3SipSurface(
-                draft: $draft,
-                coverImage: selectedCoverImage,
-                coachIndex: $sipCoachIndex,
-                flavorAdded: flavorAdded,
-                isRecoveryLocked: isRecoveryLocked,
-                canUseLastSetup: canUseLastSipSetup,
-                isHomeFlow: true,
-                onEditSetup: { moveHome(to: .capture) },
-                onExploreFlavors: { presentedSheet = .flavors },
-                onAddCriterion: { presentedSheet = .addCriterion(.sip) },
-                onUseLastSetup: onUseLastSipSetup,
-                onContinue: {
-                    if usesLibrary { moveHome(to: .publish) }
-                    else { saveHomeAttempt() }
-                }
-            )
-        case .recipe, .saved:
-            if draft.isLibraryHome, let id = draft.launchContext.homeAttemptID,
-               homeStore.scope == .forUserID(draft.ownerUserID) {
-                RecipeMemoryView(store: homeStore, owner: homeStore.scope, id: id,
-                                 justSaved: true, saveError: homeSaveError, onClose: onPrivateHomeSaved) { next in
-                    guard draft.ownerUserID == next.ownerUserID, homeStore.scope == .forUserID(next.ownerUserID) else { return }
-                    if next.id != draft.id { SipDraftStore.shared.remove(draft, in: homeStore.scope) }
-                    homeSaveError = nil
-                    openHomeDraft(next)
-                }.id(id)
-            } else {
-                LogASipV3HomeSavedSurface(
-                    draft: $draft, coverImage: selectedCoverImage, store: homeStore, saveError: homeSaveError,
-                    onShare: beginHomeShare, onDone: onPrivateHomeSaved, onMakeAgain: startHomeRepeat
-                )
-            }
-        case .publish:
-            LogASipV3PublishSurface(
-                draft: $draft,
-                photoImages: $photoImages,
-                isSaving: isSaving || isSavingHomeAttempt,
-                checkingAudience: checkingAudience,
-                publicationConfirmed: publicationConfirmed,
-                cafeVisit: nil,
-                isRecoveryLocked: isRecoveryLocked,
-                statusMessage: homeSaveError ?? statusMessage,
-                onAddPhoto: onAddPhoto,
-                onRemovePhoto: onRemovePhoto,
-                onOrganizePhotos: onOrganizePhotos,
-                onChooseCafe: onChooseCafe,
-                onTagPeople: onTagPeople,
-                onRepairProtectedSave: onRepairProtectedSave,
-                onDiscardProtectedSave: onDiscardProtectedSave,
-                onPublish: confirmHomeReview
-            )
         }
     }
 

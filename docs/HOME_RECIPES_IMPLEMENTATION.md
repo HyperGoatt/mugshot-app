@@ -17,6 +17,8 @@ establish physical or TestFlight acceptance for this preview.
 
 ## Saved recipes and Home in Add
 
+Development build 84 defers each Home phase to its own SwiftUI view. Build 83 nested the screens carrying the sip draft in a single conditional value. Five iPhone crash reports identified a main-thread stack overflow while constructing that value. The same entry path passed in the Simulator, so a regression test also checks the size of the selection independently of available stack space. Keep the phase identity, transition and draft bindings on the existing composer.
+
 Saved still contains Imports, Recipes, Cafes and Lists. The Recipes row shows the most recently collected item and its private cover, including a newly saved syrup or foam. The library keeps a single optional Next up drink visible in Saved and in Add → Home. A newer save gets a short credited row above the plan. A separate list of recent photos omits both featured items. Removing a plan leaves the recipe in Saved and preserves the usual. Components stay available through the library, collections and ingredient search. They cannot become Next up.
 
 Add keeps the native Log a Sip title, context choice and recovery controls. **Log a drink I made** opens Capture without a recipe. The usual opens a fresh Capture with prior preparation and a new rating, note and photo set. If there is no pin, a recent drink can be logged again. Next up starts preparation from the previous cup or current recipe. A specific suggested adjustment takes effect only through its labeled action. Long-standing brewing tools, method defaults, stored sessions, drafts, import review and conflict recovery remain reachable.

@@ -61,6 +61,34 @@ final class LogASipV3CentralHomeUITests: XCTestCase {
     }
 
     @MainActor
+    func testReenterHomeThenReturnFromCaptureWithTransitions() {
+        let app = XCUIApplication()
+        let key = UUID().uuidString
+        app.launchArguments = ["--ui-testing", "--ui-testing-reset",
+                               "--ui-testing-recipe-library=" + key, "--ui-testing-recipe-inbox=" + key]
+        app.launch()
+
+        func tap(_ button: XCUIElement) {
+            XCTAssertTrue(button.waitForExistence(timeout: 8))
+            button.tap()
+        }
+
+        tap(app.buttons["Add"])
+        let quick = element("logASipV3.home.quick", in: app)
+        tap(element(Identifier.homeContext, in: app))
+        XCTAssertTrue(quick.waitForExistence(timeout: 6))
+        tap(element("logASipV3.context.cafe", in: app))
+        XCTAssertTrue(element(Identifier.cafeSelector, in: app).waitForExistence(timeout: 6))
+        tap(element(Identifier.homeContext, in: app))
+        tap(quick)
+        XCTAssertTrue(element(Identifier.drinkName, in: app).waitForExistence(timeout: 6))
+        tap(app.buttons["Previous step"])
+        XCTAssertTrue(quick.waitForExistence(timeout: 6))
+        XCTAssertTrue(quick.isHittable)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
     func testNameOnlyHomeSipReviewsBeforePrivateSave() throws {
         let app = XCUIApplication()
         app.launchArguments = [

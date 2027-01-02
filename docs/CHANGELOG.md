@@ -4,6 +4,11 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Home entry crash in development build 84
+
+- Fixed a stack overflow on iPhone when choosing **Add → Log a Sip → Home**. The composer now builds the selected [Home step](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) in its own view. The screens, navigation and draft format are unchanged.
+- Added a regression check for the size of the Home selection and a Simulator journey that switches between Home and Cafe, starts a quick log and returns to Home.
+
 ## 2027-01-01 — Private covers in development build 83
 
 - An eligible cafe or recipe can keep one [private cover](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) from the original post on this iPhone. It survives offline relaunches until replaced, hidden or removed with the import receipt. Mugshot excludes it from sync, backups, posts and collages.
