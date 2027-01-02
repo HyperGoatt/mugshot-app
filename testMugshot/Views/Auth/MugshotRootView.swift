@@ -16,11 +16,35 @@ struct MugshotRootView: View {
     @State private var startsCreatingAccount = true
     @State private var profileSetupGate: ProfileSetupGate = .checking
 #if DEBUG
+    @State private var liveTour = false
+    @State private var pendingLiveCafe = DebugCafeArea.requested != nil
+        || ProcessInfo.processInfo.arguments.contains("--debug-open-live-cafe")
     @State private var showsStandaloneMugsyStudio = ProcessInfo.processInfo.arguments.contains("--debug-open-mugsy-reminder-studio")
 #endif
     
     @ViewBuilder var body: some View {
-        #if DEBUG && targetEnvironment(simulator)
+        #if DEBUG
+        rootScene
+            .sheet(isPresented: $liveTour) {
+                if let region = DebugCafeArea.requested {
+                    DebugCafeArea(region: region, dataManager: dataManager)
+                        .environmentObject(authModel)
+                } else {
+                    let args = ProcessInfo.processInfo.arguments
+                    let index = args.first(where: { $0.hasPrefix("--cafe-stop=") })
+                        .flatMap { Int($0.dropFirst("--cafe-stop=".count)) } ?? 0
+                    CafePlaceTour(dataManager: dataManager, initial: index)
+                        .environmentObject(authModel)
+                }
+            }
+        #else
+        contentScene
+        #endif
+    }
+
+    #if DEBUG
+    @ViewBuilder private var rootScene: some View {
+        #if targetEnvironment(simulator)
         if MugshotLaunchEnvironment.isUITesting,
            ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-import") {
             SocialSheetPreview(recipe: ProcessInfo.processInfo.arguments.contains("--ui-testing-sheet-recipe"))
@@ -29,6 +53,15 @@ struct MugshotRootView: View {
         contentScene
         #endif
     }
+
+    // A single live development check. Never seed the catalog or change saved
+    // data to present the sheet. Normal launches do not instantiate Places.
+    private func presentLiveCafeIfRequested() {
+        guard pendingLiveCafe, DebugCafeArea.requested != nil || CafePlaces.enabled else { return }
+        pendingLiveCafe = false
+        liveTour = true
+    }
+    #endif
 
     private var contentScene: some View {
         Group {
@@ -116,6 +149,9 @@ struct MugshotRootView: View {
             }
             startAnalyticsAfterRecovery()
             await processPendingAuthCallbacks()
+            #if DEBUG
+            presentLiveCafeIfRequested()
+            #endif
         }
         .onOpenURL { url in
             _ = friendInviteRouter.enqueue(url: url)

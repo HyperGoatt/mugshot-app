@@ -10,7 +10,7 @@ final class CafeService {
     private let client: SupabaseClient
 
     private let cafeColumns = """
-    id, name, address, city, latitude, longitude, apple_place_id, apple_maps_place_id, website_url, identity_key
+    id, name, address, city, latitude, longitude, apple_place_id, apple_maps_place_id, google_place_id, website_url, identity_key
     """
 
     private let legacyCafeColumns = """

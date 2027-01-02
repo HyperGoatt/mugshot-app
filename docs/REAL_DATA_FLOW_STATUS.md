@@ -1,8 +1,117 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe Details — 2027-01-01
+
+### Which places appear on Map
+
+On the main Map, **All** asks Apple for cafe points of interest and for
+coffee shops in the visible region. Selecting All clears typed search
+text and refreshes the area. An active text search, a different filter
+or the map opened from Saved suspends this area lookup. Broad regions
+show a zoom prompt. The app waits for the camera to settle, limits request
+frequency and discards outdated responses. An incomplete search can
+still show results and offer a retry.
+
+The app keeps area results in memory and merges them with existing
+pins. Matching known places retain their visit identity and ratings.
+An unrated discovery uses a mint pin. Panning and showing these pins
+do not write a cafe, create a visit or send a Google request. Neither
+Google nor the Overture index supplies the area pins. Apple search
+results can omit businesses.
+
+### How the app selects a listing
+
+For a signed-in viewer, full Cafe Details can send the catalog UUID or
+Apple ID, or both, to Mugshot. A verified response supplies the Google
+ID. A successful null response can mean the viewer already reported
+the listing. It suppresses automatic matches, including stored choices
+and the reviewed Debug snapshot. A network, account or permission error
+prevents automatic fallback. Manual search remains available. A local
+rejection hides the same ID even if the server later returns it.
+A legacy Google ID alone cannot authorize inline details. Changing the
+viewer or storefront resets the active card, search and submission.
+
+When signed out or when the review function is undeployed, the
+[development pilot](LOCAL_CONFIG_SETUP.md) checks the viewer’s local
+choice or rejection, then the reviewed snapshot. With neither available,
+it looks for an independent query in the curated directory first. If
+that has no query, Debug can check the bundled Overture Places index.
+
+The read-only index contains public business names, street addresses,
+cities, regions, countries, storefront coordinates and license notices.
+It has no Google IDs or user data. The app checks candidates within
+180 meters of the storefront on the device. A normalized business name,
+numbered street and city must agree, as must the state when supplied.
+The name comparison tolerates certain omitted category suffixes.
+A source may supply a missing suite if the remaining evidence selects
+one unique branch. A conflicting suite prevents a match.
+Only one distinct query may survive. Missing or ambiguous candidates
+leave the picker available. The app makes no request to Overture.
+
+Opening full details can send the independent business name and address
+to Google Text Search. Raw Apple Maps fields, coordinates, personal pins,
+account IDs, friends, notes and journal entries stay out of that request.
+The compact map preview skips it.
+
+Concurrent requests for the same text share one lookup. The app uses
+an ephemeral session without cookies, redirects or a URL cache. It
+requests up to two IDs and a next-page token. Exactly one usable ID
+and no next-page token permit a likely match in Places UI Kit Essentials.
+Missing or ambiguous results leave manual search available. The app
+checks that the SDK returned the requested ID. This check cannot prove
+that the ID belongs to the right storefront.
+
+### What a choice or report changes
+
+**Find on Google** sends the typed query to the Place Search component
+when the viewer submits it. In the development pilot, the device can
+reuse an ID for that viewer and storefront. Automatic choices expire
+after 30 days. Manual picks and hidden IDs have no expiry. Signed-out
+viewers share one guest profile on the device. Flagging an incorrect pilot
+listing keeps it hidden across openings. The viewer can undo the most
+recent local flag from the picker before leaving that detail, or pick a
+different location. These flags and proposed corrections stay on the
+device. They never approve a shared link or reassign visits.
+
+Reporting a server-verified link uses the account-bound review function
+when available. After a successful server lookup, manual choices stay
+on screen only unless the viewer submits a suggestion for review.
+Shared review receives provider or catalog IDs under the
+active account. A tap on the external listing link can send the cafe
+name and address plus the current eligible place ID to Google Maps.
+
+The matched Essentials component shows Google attribution, photos and
+opening status where available. It requests the address and opening
+hours in Overview and reviews in a separate tab. Switching tabs does
+not issue a new Text Search. Google content
+stays outside Mugshot storage, analytics, the Apple map and the cafe score.
+The [private review tables](SUPABASE_RELEASE_WORKFLOW.md) store identifiers,
+decisions, timestamps and submitting account references. They never store
+Google response text, photos, phones or coordinates. A failed component
+leaves native content and retry available. [Debug configuration](LOCAL_CONFIG_SETUP.md)
+includes a live check that logs whether search returned a single candidate
+and whether the SDK returned the requested ID. It logs neither ID.
+
+### Activity and cafe score
+
+For an authenticated viewer, the app queries equivalent storefronts
+through the existing catalog access policies. Personal history deduplicates
+local and remote sip IDs. Up to 200 recent visible sips populate the
+activity sections. Confirmed friends are paged separately. Other people’s
+friends-only rows never enter the public group.
+
+The independent cafe score pages through all eligible shared posts
+using the viewer’s session. It counts standalone or primary cafe visits
+once. The caller-filtered V2 projection supplies the cafe score. An
+explicitly hidden or absent score contributes nothing. For an older
+session without a reflection, only an authorized matching public Cafe
+Pulse rating can contribute. The app drops incomplete results and
+discards responses on viewer or cafe changes. The score is never saved
+as a personal rating. No new server contract is required.
 
 ## Friends Feed, independent ratings and Journal search — 2026-12-31
 

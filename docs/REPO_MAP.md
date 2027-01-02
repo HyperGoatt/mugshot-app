@@ -1,10 +1,46 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Repository map
+
+## Map and Cafe Details
+
+[MapTabView](../testMugshot/Views/Map/MapTabView.swift) owns the visible
+region, filters, pin presentation and the Debug area preview.
+[MapAreaCafeSearch](../testMugshot/Services/MapAreaCafeSearch.swift)
+coordinates Apple cafe and coffee shop searches, merges results and
+discards stale responses. The Saved map uses its own selection.
+
+The [shared detail sheet](../testMugshot/Views/Saved/SavedTabView.swift)
+owns navigation, private notes and loading. Native controls live in
+[CafeDetailComponents](../testMugshot/Views/Saved/CafeDetailComponents.swift)
+and [CafeVisitSections](../testMugshot/Views/Saved/CafeVisitSections.swift).
+[CafePlaceTarget](../testMugshot/Models/CafePlaceTarget.swift) checks the
+storefront for [CafePlacesView](../testMugshot/Views/Saved/CafePlacesView.swift).
+[CafeRatingService](../testMugshot/Services/Supabase/CafeRatingService.swift)
+computes the viewer-specific score independently of the recent sip list.
+[CafePlaceLinkService](../testMugshot/Services/Supabase/CafePlaceLinkService.swift)
+checks the active account for the [review functions](../supabase/migrations/20270101184233_cafe_place_links.sql).
+[CafePlacePicker](../testMugshot/Views/Saved/CafePlacePicker.swift) owns
+manual selection. [CafePlacePilot](../testMugshot/Models/CafePlacePilot.swift)
+contains the Debug-only trip and reviewed snapshot.
+[CafePlaceMatch](../testMugshot/Models/CafePlaceMatch.swift) owns the
+curated inputs and viewer choices. The Debug fallback
+[CafeBranchIndex](../testMugshot/Services/CafeBranchIndex.swift) reads
+nearby businesses and notices from the optional local SQLite file.
+The [offline importer](../scripts/cafe_place_matching/import_overture.py)
+builds it from Overture Places. [Settings](../testMugshot/Views/Profile/SettingsView.swift)
+displays the licenses when the resource is present.
+[CafeTextSearch](../testMugshot/Services/CafeTextSearch.swift)
+handles the IDs-only request and validates the response. See
+[local configuration](LOCAL_CONFIG_SETUP.md) for the two iOS keys and
+[data ownership](REAL_DATA_FLOW_STATUS.md) for per-viewer choices.
+The [ID lookup](../scripts/cafe_place_matching/lookup.py) and
+[batch classifier](../scripts/cafe_place_matching/matching.py) run outside
+the app. See [review operations](SUPABASE_RELEASE_WORKFLOW.md).
 
 ## Task sources and fresh baselines
 

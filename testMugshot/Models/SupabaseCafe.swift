@@ -15,6 +15,7 @@ struct SupabaseCafeSummary: Identifiable, Codable, Equatable {
     let longitude: Double?
     let applePlaceId: String?
     let appleMapsPlaceID: String?
+    let googlePlaceID: String?
     let websiteURL: String?
     let identityKey: String?
 
@@ -27,6 +28,7 @@ struct SupabaseCafeSummary: Identifiable, Codable, Equatable {
         case longitude
         case applePlaceId = "apple_place_id"
         case appleMapsPlaceID = "apple_maps_place_id"
+        case googlePlaceID = "google_place_id"
         case websiteURL = "website_url"
         case identityKey = "identity_key"
     }
@@ -40,6 +42,7 @@ struct SupabaseCafeSummary: Identifiable, Codable, Equatable {
         longitude: Double?,
         applePlaceId: String?,
         appleMapsPlaceID: String? = nil,
+        googlePlaceID: String? = nil,
         websiteURL: String?,
         identityKey: String? = nil
     ) {
@@ -51,6 +54,7 @@ struct SupabaseCafeSummary: Identifiable, Codable, Equatable {
         self.longitude = longitude
         self.applePlaceId = applePlaceId
         self.appleMapsPlaceID = appleMapsPlaceID
+        self.googlePlaceID = googlePlaceID
         self.websiteURL = websiteURL
         self.identityKey = identityKey
     }
@@ -83,6 +87,7 @@ struct SupabaseCafeSummary: Identifiable, Codable, Equatable {
             averageRating: averageRating,
             visitCount: visitCount,
             appleMapsPlaceID: appleMapsPlaceID,
+            googlePlaceID: googlePlaceID,
             mapItemURL: applePlaceId,
             websiteURL: websiteURL,
             remoteCafeId: id

@@ -1,8 +1,101 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## Cafe matching development preview — 2027-01-01
+
+In development candidate 81, tap **All** on Map to search the visible
+area for cafes and coffee shops, including places with no Mugshot visits.
+The map combines Apple results with existing pins. New unrated places
+use mint pins. Pan to another area or tap **All** again to refresh.
+Zoom in if the region is too large. Apple can return a subset of nearby
+businesses. The map opened from Saved keeps its own results.
+
+Tap **More details** to open the large sheet. Cafe Details can find an
+independent listing beyond the
+original 87 search inputs. The [Debug index](LOCAL_CONFIG_SETUP.md)
+contains 245,790 US businesses, including cafes, bakeries and tea shops.
+This is a count of possible inputs. Coverage depends on local address
+and name agreement, source freshness and whether Google returns a single
+candidate. Area searches and compact previews skip the Google lookup.
+
+Google can return a single result for the wrong branch. Check the
+Google listing name and use **Wrong location?** to hide a listing.
+Choose a replacement or tap **Undo** in the picker. Without a match,
+**Find on Google** opens the picker.
+Flagging a pilot result keeps that ID hidden for this viewer on the device.
+A local correction does not change the shared catalog, past visits or
+other viewers' listings. The Apple map, save and sip actions remain
+available without Google. See [matching and privacy](REAL_DATA_FLOW_STATUS.md).
+
+During build 81 Simulator checks, **All** found five pins in a Folly Beach
+map view. Switching to **Visited** cleared them. Returning to **All** brought
+them back. All five loaded live cards during testing, including Center
+Street Coffee and Dead Low. Neither appeared in the original 87 inputs.
+Dead Low showed all seven days of hours in **Overview** and a separate
+**Reviews** tab. This sample does not establish coverage elsewhere.
+
+Device acceptance for build 81 and production configuration remain open.
+The review migration remains local. There is no TestFlight handoff.
+
+### Earlier build 80
+
+The signed development package contained 87 public search inputs, including
+six Cafe field trip stops with no preset Google IDs. It also had a separate
+snapshot of 44 reviewed links. These counts can overlap. During Simulator
+checks all six stops returned one candidate each and loaded the requested
+Google ID. This does not establish accuracy for the full catalog. The
+Simulator also showed a different branch after a manual choice, kept
+a flagged listing hidden across a relaunch and restored one after Undo.
+
+Build 80 from `685fc2d` replaced development 78 on the iPhone 16 Pro.
+The app and shared group retained all 59 files checked against the backup.
+Coava Coffee Roasters in Portland returned one live candidate. The SDK
+loaded the requested ID and the app stayed running after the console
+disconnected. TestFlight remained on build 9.
+
+### Earlier build 79
+
+Build 79 looked up reviewed matches by catalog or Apple ID. Search
+choices lasted for the current screen. The review migration passed
+focused local database tests. With shared review unavailable, the
+signed Debug build used a short-lived snapshot of 52 reviewed Apple
+and Google pairs from 121 rows plus four new storefronts. The count
+reflects public website review and MapKit checks. Google has not
+independently validated the full batch. Source links and catalog data
+remain outside Git. The signed build passed local package checks.
+Installation and live review of its new matches were still open.
+
+## Cafe Details development preview — 2027-01-01
+
+Cafe Details uses the common screen in Saved, Map, Feed and Journal.
+The native cafe header, Apple Maps and bottom actions work without Google.
+A matched Places UI Kit Essentials card can show photos, price and
+opening status. **Overview** includes the address and weekly hours where
+available. **Reviews** opens within that same card. When the card is
+unavailable, the cafe, native photos and journal stay accessible.
+Eligible locations also have an external hours and reviews link.
+
+The Mugshot cafe score averages shared ratings visible to the current
+viewer. Separate sections show personal sips, friends and public posts.
+See [data ownership](REAL_DATA_FLOW_STATUS.md) and [local setup](LOCAL_CONFIG_SETUP.md).
+
+### Earlier build 78
+
+Development build 78 used a restricted Places UI Kit key in the Mugshot
+Google Cloud project. In the app on an iOS 26.3 Simulator, the known Google
+place ID for Storyville Coffee showed its photo collage, current hours
+status and inline reviews. A coordinate query at the same address returned
+a different ID without the fields needed to verify it. Apple-only listings
+in build 78 kept the external link and skipped the automatic query.
+
+On the development iPhone 16 Pro, build 78 replaced 76. All 58 backed-up
+app and shared files matched before launch. The SDK returned the requested
+place ID on the device. The screenshots and review expansion check came
+from the Simulator. TestFlight build 9 was unchanged. Broader matching,
+owner review on the phone and release configuration remain open.
 
 ## Five-tab development build — 2026-12-31
 

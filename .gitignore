@@ -11,3 +11,6 @@ tmp/pdfs/
 # publishable values, but it should stay local per project/developer.
 Config/SupabaseConfig.local.xcconfig
 testMugshot/Configuration/SupabaseConfig.local.xcconfig
+Config/Places.local.xcconfig
+Config/CafePilot.local.xcconfig
+testMugshot/CafeBranches.local.sqlite

@@ -47,6 +47,14 @@
 	<string>$(MUGSHOT_APP_STORE_URL)</string>
 	<key>MUGSHOT_META_APP_ID</key>
 	<string>$(MUGSHOT_META_APP_ID)</string>
+	<key>MUGSHOT_PILOT_LINKS</key>
+	<string>$(MUGSHOT_PILOT_LINKS)</string>
+	<key>MUGSHOT_PLACES_SEARCH_KEY</key>
+	<string>$(MUGSHOT_PLACES_SEARCH_KEY)</string>
+	<key>MUGSHOT_QUERY_DATA</key>
+	<string>$(MUGSHOT_QUERY_DATA)</string>
+	<key>MUGSHOT_PLACES_UI_KEY</key>
+	<string>$(MUGSHOT_PLACES_UI_KEY)</string>
 	<key>MUGSHOT_POSTHOG_HOST</key>
 	<string>$(MUGSHOT_POSTHOG_HOST)</string>
 	<key>MUGSHOT_POSTHOG_PROJECT_TOKEN</key>

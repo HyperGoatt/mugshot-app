@@ -1,8 +1,82 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
+
+## 2027-01-01 — Area search and cafe details, development build 81
+
+- In Map, **All** searches the visible area for cafes and coffee shops
+  through Apple Maps. New unrated places use mint pins. Moving the map
+  can refresh the search. Partial results stay usable during a retry.
+- In full Cafe Details, one Places UI Kit Essentials card requests hours
+  and the address in **Overview**, with reviews in a separate tab.
+  **More details** opens the large sheet, which fits the provider
+  content when switching tabs or opening weekly hours.
+- The [local Debug index](LOCAL_CONFIG_SETUP.md) expands automatic matching
+  beyond the curated list. It contains 245,790 US business records from
+  Overture Places. Each search still needs a unique eligible storefront.
+  The app includes the data notices in Settings when the index is present.
+- The review service remains undeployed. No TestFlight or production
+  activation accompanies this change.
+
+## 2027-01-01 — Cafe matching pilot, development build 80
+
+- On opening full Cafe Details, look up eligible public storefronts by
+  independently sourced name and address. Show a single likely result in
+  Places UI Kit Essentials. Offer the location picker when uncertain.
+- Remember choices and hide flagged listings for that viewer on this
+  device. Undo an accidental flag in the picker. A local correction
+  never changes another person's cafe.
+  A server decision, including a withheld match, takes precedence.
+- Limit automatic search to a [configured Debug development app](LOCAL_CONFIG_SETUP.md)
+  with a separate iOS key. No migration deployment, production activation
+  or TestFlight distribution.
+- Installed development 0.5.3 (80) from `685fc2d` over 78 on the iPhone 16 Pro.
+  All 59 backed-up files matched before launch. Coava in Portland returned
+  a single ID and the live card confirmed that ID. TestFlight stayed at 9.
+
+## 2027-01-01 — Reviewed cafe locations, development build 79
+
+- Separate Google matches from cafe identity. Keep manual pins private,
+  preserve existing visits and require a reviewed link for automatic details.
+- Add a free IDs-only lookup tool and a batch classifier. Hold competing
+  branch IDs and duplicate listings for human review.
+- Add explicit location search, screen-only choices and an account-bound
+  review inbox. Reports hide a verified listing for the reporting viewer.
+  The [database change](SUPABASE_RELEASE_WORKFLOW.md) is local.
+- Offer a Debug field trip to real Apple storefronts with no seeded visits.
+  Support short-lived reviewed links in a locally configured Debug build.
+  The local audit identified 52 pairs across 121 catalog rows. No
+  production key, TestFlight upload or migration deployment.
+
+## 2027-01-01 — Live Cafe Details in development build 78
+
+- Use a development-only key in the Mugshot Cloud project for Places UI
+  Kit Essentials. No production key, additional Places lookup or Pro use.
+- Open a known public listing on demand in Debug without seeding a visit.
+  The app showed real Storyville Coffee photos, current opening status
+  and inline Google reviews on the Simulator.
+- Avoid unverified coordinate queries. Apple-only cafes retain the map,
+  native actions and external listing link.
+- Installed development 0.5.3 (78) over 76 on the owner's iPhone 16 Pro.
+  All 58 backed-up app and shared files matched before first launch.
+  The in-app callback verified the requested Google ID on the phone.
+  The separate TestFlight installation remained on build 9.
+
+## 2027-01-01 — Cafe Details development preview
+
+- Open a cafe from Map, Saved, Feed or Journal to see the address, Apple
+  map, directions, saving options and Log a Sip. A compact Map preview
+  waits for expansion before starting a Google request.
+- Use the standard Places UI Kit for a matched listing when configured.
+  Keep the closing time, photos and reviews together. The full listing
+  opens separately. A missing match or key leaves the native screen usable.
+- Separate shared cafe ratings from the personal reflection, sip scores
+  and Google rating. Put personal history, friends and public sips into
+  distinct groups. Keep private notes out of listing requests and sharing.
+- This draft continues the development stack. No backend migration, app
+  version change, physical installation or TestFlight handoff.
 
 ## 2026-12-31 — Review a repeat share in development build 77
 

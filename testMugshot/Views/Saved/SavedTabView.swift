@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import MapKit
 import UIKit
 
 /// Retained temporarily as a compile-safe reference while the production
@@ -546,12 +547,6 @@ struct CafeCard: View {
     }
 }
 
-private struct CommunityDrinkCount: Identifiable {
-    let name: String
-    let count: Int
-    var id: String { name }
-}
-
 struct CafeDetailView: View {
     let cafe: Cafe
     @ObservedObject var dataManager: DataManager
@@ -583,8 +578,14 @@ struct CafeDetailView: View {
     @State private var isLoadingCafeExperienceSummary = false
     @State private var cafeExperienceSummaryError: String?
     @State private var selectedDetent: PresentationDetent
+    @State private var requestedPlace: CafePlaceTarget?
+    @State private var openedDetails: Bool
+    @State private var rating: VisibleCafeRating?
+    @State private var visitScope: String?
+    @State private var visitRequest = UUID()
+    @State private var summaryRequest = UUID()
+    @State private var refresh = 0
     @State private var showListMembership = false
-    @State private var showReportUnavailable = false
     @State private var privateNoteDraft: String
     @State private var isSavingPrivateNote = false
     @State private var privateNoteStatus: String?
@@ -612,6 +613,8 @@ struct CafeDetailView: View {
         self.onLogVisitRequested = onLogVisitRequested
         self.onAuthenticationRequired = onAuthenticationRequired
         _selectedDetent = State(initialValue: initialDetent)
+        _requestedPlace = State(initialValue: CafePlaceTarget(cafe: cafe))
+        _openedDetails = State(initialValue: initialDetent != .height(258))
         _privateNoteDraft = State(initialValue: cafe.discoveryNote ?? "")
     }
 
@@ -627,18 +630,33 @@ struct CafeDetailView: View {
         return currentCafe.remoteCafeId
     }
 
-    private var shouldShowRemoteVisits: Bool {
-        signedInRemoteCafeId != nil
+    private var viewerID: UUID? {
+        #if DEBUG
+        if MugshotLaunchEnvironment.isUITesting && !MugshotLaunchEnvironment.isUITestingSignedOut {
+            return authModel.authenticatedUser?.id ?? dataManager.appData.currentUser?.id
+        }
+        #endif
+        return authModel.authenticatedUser?.id
     }
 
-    var visits: [Visit] {
-        dataManager.getVisitsForCafe(currentCafe.id)
+    private var visits: [Visit] {
+        guard let viewerID else { return [] }
+        return dataManager.getVisitsForCafe(currentCafe.id).filter { $0.userId == viewerID && $0.context == .cafe }
     }
-    
+
+    private var visibleVisits: [RemoteVisitSummary] {
+        visitScope == remoteVisitTaskID && viewerID != nil ? remoteVisits : []
+    }
+
+    private var personalHistory: CafeVisitHistory {
+        CafeVisitHistory(local: visits, remote: visibleVisits, viewerID: viewerID)
+    }
+
+    private var compact: Bool { selectedDetent == .height(258) }
+
     // Get hero image from most recent visit, or nil if no visits/photos
     var heroImagePath: String? {
-        if shouldShowRemoteVisits,
-           let remotePosterURL = CafePhotoSelection.mostRecentRemotePosterURL(in: remoteVisits) {
+        if let remotePosterURL = CafePhotoSelection.mostRecentRemotePosterURL(in: visibleVisits) {
             return remotePosterURL
         }
 
@@ -647,61 +665,61 @@ struct CafeDetailView: View {
     
     var body: some View {
         NavigationStack {
-            Group {
-                if selectedDetent == .height(258) {
-                    compactDetail
-                } else if selectedDetent == .medium {
-                    mediumDetail
-                } else {
-                    expandedDetail
+            VStack(spacing: 0) {
+                ZStack {
+                    // Preserve the same Places view through detent and bookmark changes.
+                    // Map pin previews never start a Places query on their own.
+                    if openedDetails {
+                        expandedDetail
+                            .opacity(compact ? 0 : 1)
+                            .accessibilityHidden(compact)
+                            .allowsHitTesting(!compact)
+                    }
+                    if compact { compactDetail }
                 }
+                actionBar
+            }
+            .onChange(of: CafePlaceTarget(cafe: currentCafe), initial: true) { _, target in
+                if let target, requestedPlace?.sameListing(as: target) == true { return }
+                requestedPlace = target
+            }
+            .onChange(of: selectedDetent) { _, value in
+                if value != .height(258) { openedDetails = true }
             }
             .background(Color.creamWhite)
             .tint(.mugshotSageText)
-            .navigationTitle("Cafe details")
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if editingNote {
-                    saveNoteButton
-                        .padding(.horizontal, 16)
-                        .background(Color.foamWhite)
-                        .overlay(alignment: .top) { Divider() }
-                } else if !isSavingPrivateNote, submittedNote == privateNoteDraft, let privateNoteStatus {
-                    HStack(spacing: 10) {
-                        Text(privateNoteStatus)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.espressoBrown)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button {
-                            self.privateNoteStatus = nil
-                        } label: {
-                            Image(systemName: "xmark")
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss note status")
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                    .background(Color.foamWhite)
-                    .overlay(alignment: .top) { Divider() }
-                }
-            }
+            .navigationTitle(compact ? "Cafe details" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                MugshotToolbarAction(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
+                MugshotToolbarAction(placement: .navigationBarLeading) {
+                    Button { dismiss() } label: {
+                        Label("Done", systemImage: "chevron.down")
                     }
                     .accessibilityLabel("Close cafe card")
                 }
+                if !compact {
+                    MugshotToolbarAction(placement: .navigationBarTrailing) {
+                        ShareLink(item: shareText) {
+                            Image(systemName: "square.and.arrow.up")
+                        }.accessibilityLabel("Share cafe")
+                    }
+                    MugshotToolbarAction(placement: .navigationBarTrailing) {
+                        Button(action: toggleFavorite) {
+                            Image(systemName: currentCafe.isFavorite ? "heart.fill" : "heart")
+                        }
+                        .disabled(isSyncingCafeState)
+                        .accessibilityLabel(currentCafe.isFavorite ? "Favorited" : "Favorite")
+                        .accessibilityAddTraits(currentCafe.isFavorite ? .isSelected : [])
+                    }
+                    MugshotToolbarAction(placement: .navigationBarTrailing) {
+                        Button(action: presentListMembership) {
+                            Label("Lists", systemImage: "rectangle.stack")
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showLogVisit, onDismiss: {
-                Task {
-                    await loadRemoteVisits()
-                    await loadCafeExperienceSummary()
-                }
+                refresh += 1
             }) {
                 LogVisitView(dataManager: dataManager, preselectedCafe: currentCafe)
             }
@@ -711,11 +729,6 @@ struct CafeDetailView: View {
                     dataManager: dataManager,
                     onAuthenticationRequired: onAuthenticationRequired
                 )
-            }
-            .alert("Reporting is coming soon", isPresented: $showReportUnavailable) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Mugshot does not yet send cafe data reports. No report was submitted.")
             }
             .navigationDestination(
                 isPresented: Binding(
@@ -732,8 +745,13 @@ struct CafeDetailView: View {
                         onAuthenticationRequired: onAuthenticationRequired,
                         onCafeRequested: { _ in selectedRemoteVisit = nil }
                     )
-                    .onDisappear { Task { await loadRemoteVisits() } }
+                    .onDisappear { refresh += 1 }
                 }
+            }
+            .onChange(of: authModel.authenticatedUser?.id) { _, _ in
+                selectedRemoteVisit = nil
+                privateNoteDraft = ""
+                dismiss()
             }
             .task(id: remoteVisitTaskID) {
                 await loadRemoteVisits()
@@ -746,6 +764,43 @@ struct CafeDetailView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.creamWhite)
         .accessibilityIdentifier("cafe.detail.sheet")
+    }
+
+    @ViewBuilder
+    private var actionBar: some View {
+        if editingNote {
+            saveNoteButton
+                .padding(.horizontal, 16)
+                .background(Color.foamWhite)
+                .overlay(alignment: .top) { Divider() }
+        } else if !isSavingPrivateNote, submittedNote == privateNoteDraft, let privateNoteStatus {
+            HStack(spacing: 10) {
+                Text(privateNoteStatus)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.espressoBrown)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    self.privateNoteStatus = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss note status")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color.foamWhite)
+            .overlay(alignment: .top) { Divider() }
+        } else if !compact {
+            CafeDetailDock(
+                cafe: currentCafe, saving: isSyncingCafeState,
+                directions: { openInMaps(directions: true) }, save: toggleWantToTry,
+                lists: presentListMembership, log: logSip
+            )
+        }
     }
 
     private var compactDetail: some View {
@@ -785,7 +840,7 @@ struct CafeDetailView: View {
                         .foregroundStyle(Color.roastBrown)
                 }
                 Button {
-                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .medium }
+                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .large }
                 } label: {
                     Label("More details", systemImage: "chevron.up")
                         .font(.subheadline.weight(.semibold))
@@ -821,105 +876,57 @@ struct CafeDetailView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var mediumDetail: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Group {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 10) {
-                            detailIdentityImage(size: 96)
-                            Text(currentCafe.consumerDisplayName)
-                                .mugshotDisplay(size: 24)
-                                .foregroundColor(.espressoBrown)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let compactMetadataLine {
-                                Text(compactMetadataLine)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color.roastBrown)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    } else {
-                        HStack(alignment: .top, spacing: 12) {
-                            detailIdentityImage(size: 78)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(currentCafe.consumerDisplayName)
-                                    .mugshotDisplay(size: 24)
-                                    .foregroundColor(.espressoBrown)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if let metadataLine {
-                                    Text(metadataLine)
-                                        .font(.subheadline)
-                                        .foregroundStyle(Color.roastBrown)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                detailPrimaryAction
-                detailUtilitiesSection
-                #if DEBUG
-                SocialCafeAttribution(cafe: currentCafe, owner: .forUserID(authModel.authenticatedUser?.id))
-                #endif
-                privateDiscoveryNoteSection
-                personalRelationshipSection
-
-                Button {
-                    withAnimation(reduceMotion ? nil : DesignSystem.Motion.base) { selectedDetent = .large }
-                } label: {
-                    Label("See full cafe details", systemImage: "chevron.up")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.mugshotSageText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-    }
-
     private var expandedDetail: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if heroImagePath != nil && !dynamicTypeSize.isAccessibilitySize {
-                    detailHero
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
+                    CafeDetailHeader(cafe: currentCafe) { openInMaps() }
+                    if visitScope == remoteVisitTaskID, let rating {
+                        CafeScoreBanner(rating: rating)
+                    }
+                    if let cafeStateError {
+                        Text(cafeStateError).font(.footnote).foregroundStyle(Color.roastBrown)
+                    }
                 }
+                .padding(.horizontal, 18)
+
+                let scope = CafePlaceScope(cafe: currentCafe, target: requestedPlace,
+                                           viewer: authModel.authenticatedUser?.id)
+                CafePlacePanel(cafe: currentCafe, scope: scope) { detailHero }
+                    .id(scope)
 
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack(alignment: .top, spacing: 12) {
-                        if heroImagePath == nil && !dynamicTypeSize.isAccessibilitySize {
-                            detailIdentityImage(size: 78)
-                        }
-                        cafeSummarySection
-                    }
-                    detailPrimaryAction
-                    detailUtilitiesSection
+                    contactActions
                     #if DEBUG
                     SocialCafeAttribution(cafe: currentCafe, owner: .forUserID(authModel.authenticatedUser?.id))
                     #endif
+                    if discoveryReason != nil || !discoveryEvidence.isEmpty { whyThisFitsSection }
+                    if personalSipCount > 0 || mapPinScore != nil || cafeExperienceSummary != nil ||
+                        presentedCafeExperienceError != nil || isPresentingCafeExperienceLoading {
+                        personalRelationshipSection
+                    } else if visibleVisits.isEmpty && !isLoadingRemoteVisits && remoteVisitError == nil {
+                        firstMugshotPrompt
+                    }
+                    if isLoadingRemoteVisits && visibleVisits.isEmpty && visits.isEmpty {
+                        ProgressView("Loading cafe visits").font(.subheadline)
+                    }
+                    if let remoteVisitError {
+                        VStack(alignment: .leading) {
+                            Text(remoteVisitError).font(.subheadline).foregroundStyle(Color.roastBrown)
+                            Button("Try again") { refresh += 1 }.frame(minHeight: 44)
+                        }
+                    }
+                    CafeVisitSections(local: visits, remote: visibleVisits, viewerID: viewerID,
+                                      friendIDs: friendUserIDs, dataManager: dataManager) {
+                        selectedRemoteVisit = $0
+                    }
                     privateDiscoveryNoteSection
-                    personalRelationshipSection
-
-                    if discoveryReason != nil || !discoveryEvidence.isEmpty {
-                        whyThisFitsSection
-                    }
-
-                    recentVisitsSection
-
-                    if shouldShowRemoteVisits && !communityRemoteVisits.isEmpty {
-                        communityHighlightsSection
-                    }
-
-                    secondaryActionsSection
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 20)
-                .padding(.bottom, 36)
+                .padding(.horizontal, 18)
             }
+            .frame(maxWidth: 620, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -930,7 +937,7 @@ struct CafeDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Rectangle()
                     .fill(Color.sandBeige)
-                    .frame(height: 198)
+                    .frame(height: 214)
                     .overlay {
                         if CafePhotoSelection.isRemotePhotoReference(imagePath) {
                             RemotePhotoImageView(urlString: imagePath, placeholderSystemName: "photo", contentMode: .fill)
@@ -938,7 +945,8 @@ struct CafeDetailView: View {
                             PhotoImageView(photoPath: imagePath, contentMode: .fill)
                         }
                     }
-                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .padding(.horizontal, 18)
                 Text(heroPhotoProvenance)
                     .font(.caption)
                     .foregroundStyle(Color.roastBrown)
@@ -978,15 +986,8 @@ struct CafeDetailView: View {
             origin: .library,
             isFavorite: currentCafe.isFavorite,
             wantToTry: currentCafe.wantToTry,
-            hasVisited: max(currentCafe.visitCount, visits.count) > 0 || !remoteVisits.isEmpty
+            hasVisited: max(currentCafe.visitCount, visits.count) > 0 || !visibleVisits.isEmpty
         )
-    }
-
-    private var metadataLine: String? {
-        [currentCafe.consumerPlaceCategory, currentCafe.address.remoteTrimmedNonEmpty]
-            .compactMap { $0 }
-            .joined(separator: " · ")
-            .remoteTrimmedNonEmpty
     }
 
     private var compactMetadataLine: String? {
@@ -1014,7 +1015,7 @@ struct CafeDetailView: View {
     private var remoteVisitTaskID: String {
         [
             authModel.authenticatedUser?.id.uuidString ?? "signed-out",
-            currentCafe.remoteCafeId?.uuidString ?? "local"
+            currentCafe.remoteCafeId?.uuidString ?? "local", currentCafe.id.uuidString, String(refresh)
         ].joined(separator: "-")
     }
 
@@ -1034,27 +1035,6 @@ struct CafeDetailView: View {
         }
 #endif
         return cafeExperienceSummaryError
-    }
-
-    private var cafeSummarySection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(currentCafe.name)
-                .mugshotDisplay(size: 27)
-                .foregroundStyle(Color.espressoBrown)
-                .accessibilityAddTraits(.isHeader)
-            if !currentCafe.address.isEmpty {
-                Text(currentCafe.address)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.roastBrown)
-            }
-            if let category = currentCafe.consumerPlaceCategory {
-                Text(category)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.mugshotSageText)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var detailStatsSection: some View {
@@ -1104,21 +1084,23 @@ struct CafeDetailView: View {
         }
     }
 
+    private func logSip() {
+        if let onLogVisitRequested {
+            onLogVisitRequested(currentCafe)
+            return
+        }
+        guard authModel.authenticatedUser != nil else {
+            onAuthenticationRequired?(
+                "Keep this sip in your journal",
+                "Sign in to log this cafe. You can still favorite it or save it to try while browsing as a guest."
+            )
+            return
+        }
+        showLogVisit = true
+    }
+
     private var detailPrimaryAction: some View {
-        Button {
-            if let onLogVisitRequested {
-                onLogVisitRequested(currentCafe)
-                return
-            }
-            guard authModel.authenticatedUser != nil else {
-                onAuthenticationRequired?(
-                    "Keep this sip in your journal",
-                    "Sign in to log this cafe. You can still favorite it or save it to try while browsing as a guest."
-                )
-                return
-            }
-            showLogVisit = true
-        } label: {
+        Button(action: logSip) {
             Label("Log a Sip", systemImage: "plus.circle.fill")
                 .font(.headline)
                 .frame(maxWidth: .infinity)
@@ -1155,18 +1137,11 @@ struct CafeDetailView: View {
         .modifier(CardStyle())
     }
 
-    private var ownRemoteVisits: [RemoteVisitSummary] {
-        guard let userID = authModel.authenticatedUser?.id else { return [] }
-        return remoteVisits.filter { $0.visit.userId == userID }
-    }
-
-    private var communityRemoteVisits: [RemoteVisitSummary] {
-        guard let userID = authModel.authenticatedUser?.id else { return remoteVisits }
-        return remoteVisits.filter { $0.visit.userId != userID }
-    }
+    private var ownRemoteVisits: [RemoteVisitSummary] { personalHistory.remote }
 
     private var personalSipCount: Int {
-        max(visits.count, ownRemoteVisits.count)
+        let history = personalHistory
+        return history.local.count + history.remote.count
     }
 
     private var cafeAverageDisplayValue: String {
@@ -1185,13 +1160,11 @@ struct CafeDetailView: View {
     }
 
     private var personalAverageRating: Double? {
-        let remoteScores = ownRemoteVisits.map(\.visit.overallScore).filter { $0 > 0 }
-        if !remoteScores.isEmpty {
-            return remoteScores.reduce(0, +) / Double(remoteScores.count)
-        }
-        let localScores = visits.map(\.overallScore).filter { $0 > 0 }
-        guard !localScores.isEmpty else { return nil }
-        return localScores.reduce(0, +) / Double(localScores.count)
+        let history = personalHistory
+        let scores = (history.remote.map { SipCardRatings(summary: $0).sip } +
+                      history.local.map { SipCardRatings(visit: $0).sip }).filter { $0 > 0 }
+        guard !scores.isEmpty else { return nil }
+        return scores.reduce(0, +) / Double(scores.count)
     }
 
     private var personalRelationshipSubtitle: String {
@@ -1206,7 +1179,7 @@ struct CafeDetailView: View {
 
     private var personalHistoryLine: String {
         let remoteDate = ownRemoteVisits.map(\.visit.createdAtDate).max()
-        let localDate = visits.map(\.createdAt).max()
+        let localDate = personalHistory.local.map(\.createdAt).max()
         let lastDate = [remoteDate, localDate].compactMap { $0 }.max()
         let count = personalSipCount
         let visitText = "\(count) \(count == 1 ? "sip" : "sips")"
@@ -1218,7 +1191,7 @@ struct CafeDetailView: View {
 
     private var favoriteDrinkEvidence: String? {
         let names = ownRemoteVisits.map(\.visit.drinkDisplayName)
-            + visits.map(\.journalDrinkName)
+            + personalHistory.local.map(\.journalDrinkName)
         guard !names.isEmpty else { return nil }
         let counts = Dictionary(grouping: names, by: { $0 }).mapValues(\.count)
         guard let favorite = counts.max(by: { lhs, rhs in
@@ -1243,54 +1216,6 @@ struct CafeDetailView: View {
         .foregroundStyle(Color.roastBrown)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-    }
-
-    private var detailUtilitiesSection: some View {
-        let columns = Array(
-            repeating: GridItem(.flexible(), spacing: 8),
-            count: dynamicTypeSize.isAccessibilitySize ? 1 : (dynamicTypeSize >= .xLarge ? 2 : 4)
-        )
-
-        return VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: columns, spacing: 10) {
-                detailActionButton(
-                    title: currentCafe.isFavorite ? "Favorited" : "Favorite",
-                    systemImage: currentCafe.isFavorite ? "heart.fill" : "heart",
-                    isSelected: currentCafe.isFavorite,
-                    action: toggleFavorite
-                )
-                .disabled(isSyncingCafeState)
-
-                detailActionButton(
-                    title: "Want to Try",
-                    systemImage: currentCafe.wantToTry ? "bookmark.fill" : "bookmark",
-                    isSelected: currentCafe.wantToTry,
-                    action: toggleWantToTry
-                )
-                .disabled(isSyncingCafeState)
-
-                detailActionButton(
-                    title: "Lists",
-                    systemImage: "rectangle.stack.fill",
-                    action: presentListMembership
-                )
-
-                detailActionButton(
-                    title: "Directions",
-                    systemImage: "location.north.fill",
-                    action: openInMaps
-                )
-                .disabled(currentCafe.location == nil)
-            }
-
-            if let cafeStateError {
-                Text(cafeStateError)
-                    .font(.footnote)
-                    .foregroundStyle(Color.roastBrown)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 
     private var saveNoteButton: some View {
@@ -1364,41 +1289,6 @@ struct CafeDetailView: View {
         }
     }
 
-    private var communityHighlightsSection: some View {
-        let friendVisits = Set(communityRemoteVisits.filter { friendUserIDs.contains($0.visit.userId) }.map(\.visit.userId)).count
-
-        let evidence = switch friendVisits {
-        case 0: "From visible community Mugshots"
-        case 1: "1 friend has shared visible Mugshots here"
-        default: "\(friendVisits) friends have shared visible Mugshots here"
-        }
-
-        return VStack(alignment: .leading, spacing: 10) {
-            MugshotSectionTitle(
-                title: friendVisits == 0 ? "Community at this cafe" : "Friends at this cafe",
-                subtitle: evidence
-            )
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(communityDrinkCounts.prefix(5)) { drink in
-                        MugshotTagChip(title: "\(drink.name) · \(drink.count)")
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var communityDrinkCounts: [CommunityDrinkCount] {
-        var counts: [String: Int] = [:]
-        for visit in communityRemoteVisits {
-            counts[visit.visit.drinkDisplayName, default: 0] += 1
-        }
-        return counts
-            .map { CommunityDrinkCount(name: $0.key, count: $0.value) }
-            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
-    }
-
     private func detailStat(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
@@ -1410,55 +1300,6 @@ struct CafeDetailView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func detailActionButton(
-        title: String,
-        systemImage: String,
-        isSelected: Bool? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        let highlight = isSelected == true
-        let stacked = dynamicTypeSize < .xLarge
-        let layout = stacked
-            ? AnyLayout(VStackLayout(spacing: 7))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return Button(action: action) {
-            layout {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.medium))
-                    .frame(minWidth: 22)
-                Text(title)
-                    .font(stacked ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            }
-            .foregroundStyle(highlight ? Color.mugshotSageText : Color.espressoBrown)
-            .padding(.horizontal, stacked ? 0 : 8)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: stacked ? 64 : 52)
-            .background(highlight ? Color.mugshotMint.opacity(0.48) : Color.foamWhite,
-                        in: RoundedRectangle(cornerRadius: DesignSystem.Radius.control))
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.control)
-                    .stroke(highlight ? Color.mugshotMint : Color.mugshotLine, lineWidth: 1)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(isSelected == false ? "Not selected" : "")
-        .accessibilityAddTraits(highlight ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private var recentVisitsSection: some View {
-        if shouldShowRemoteVisits {
-            remoteRecentVisitsSection
-        } else if !visits.isEmpty {
-            localRecentVisitsSection
-        } else {
-            firstMugshotPrompt
-        }
     }
 
     private var firstMugshotPrompt: some View {
@@ -1476,122 +1317,32 @@ struct CafeDetailView: View {
         .background(Color.sandBeige.opacity(0.42), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var localRecentVisitsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Recent sips")
-                .font(.headline)
-                .foregroundColor(.espressoBrown)
-                .padding(.top, 8)
-
-            ForEach(visits.prefix(5)) { visit in
-                VisitRow(visit: visit, dataManager: dataManager)
-            }
-        }
-        .padding(.top, 8)
+    private var shareText: String {
+        [currentCafe.consumerDisplayName, currentCafe.address.remoteTrimmedNonEmpty]
+            .compactMap { $0 }.joined(separator: " — ")
     }
 
-    private var remoteRecentVisitsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    @ViewBuilder
+    private var contactActions: some View {
+        let phone = applePhoneNumber?.remoteTrimmedNonEmpty
+        let site = currentCafe.websiteURL.flatMap { URL(string: $0) }
+        let validSite = ["http", "https"].contains(site?.scheme?.lowercased() ?? "") && site?.host != nil
+        if phone != nil || validSite {
             HStack {
-                Text("Recent sips")
-                    .font(.headline)
-                    .foregroundColor(.espressoBrown)
-
+                if let phone {
+                    Button { openPhone(number: phone) } label: {
+                        Label("Call", systemImage: "phone")
+                    }
+                }
                 Spacer()
-            }
-            .padding(.top, 8)
-
-            if isLoadingRemoteVisits && remoteVisits.isEmpty && visits.isEmpty {
-                MugshotLoadingState(layout: .journal, count: 2, label: "Loading cafe visits")
-            } else if let remoteVisitError {
-                Text(remoteVisitError)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.roastBrown)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if remoteVisits.isEmpty && !isLoadingRemoteVisits {
-                if !visits.isEmpty {
-                    ForEach(visits.prefix(5)) { visit in
-                        VisitRow(visit: visit, dataManager: dataManager)
-                    }
-                } else {
-                    firstMugshotPrompt
-                }
-            } else {
-                ForEach(remoteVisits.prefix(5)) { visit in
-                    RemoteCafeVisitRow(visit: visit) {
-                        selectedRemoteVisit = visit
-                    }
+                if validSite, let site {
+                    Link(destination: site) { Label("Website", systemImage: "safari") }
                 }
             }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .overlay(alignment: .top) { Divider() }
         }
-        .padding(.top, 8)
-    }
-
-    private var secondaryActionsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let applePhoneNumber = applePhoneNumber?.remoteTrimmedNonEmpty {
-                Button {
-                    openPhone(number: applePhoneNumber)
-                } label: {
-                    secondaryActionRow(applePhoneNumber, systemImage: "phone.fill")
-                }
-                .buttonStyle(.plain)
-            }
-
-            if let websiteURL = currentCafe.websiteURL?.remoteTrimmedNonEmpty {
-                Button {
-                    openWebsite(urlString: websiteURL)
-                } label: {
-                    secondaryActionRow("Website", systemImage: "safari")
-                }
-                .buttonStyle(.plain)
-            }
-
-            ShareLink(
-                item: [currentCafe.consumerDisplayName, currentCafe.address.remoteTrimmedNonEmpty]
-                    .compactMap { $0 }
-                    .joined(separator: " — ")
-            ) {
-                secondaryActionRow("Share cafe", systemImage: "square.and.arrow.up")
-            }
-
-            if let address = currentCafe.address.remoteTrimmedNonEmpty {
-                Button {
-                    UIPasteboard.general.string = address
-                } label: {
-                    secondaryActionRow("Copy address", systemImage: "doc.on.doc")
-                }
-                .buttonStyle(.plain)
-            }
-
-            Button {
-                showReportUnavailable = true
-            } label: {
-                secondaryActionRow("Report a data issue", systemImage: "exclamationmark.bubble")
-            }
-            .buttonStyle(.plain)
-        }
-        .background(Color.foamWhite, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.mugshotLine))
-    }
-
-    private func secondaryActionRow(_ title: String, systemImage: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.mugshotSageText)
-                .frame(width: 28)
-            Text(title)
-                .font(.body)
-                .foregroundColor(.espressoBrown)
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.tertiaryText)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 52)
-        .contentShape(Rectangle())
     }
 
     private func presentListMembership() {
@@ -1605,24 +1356,12 @@ struct CafeDetailView: View {
         showListMembership = true
     }
     
-    private func openInMaps() {
-        guard let location = currentCafe.location else { return }
-        
-        // Use mapItemURL if available, otherwise construct Maps URL from coordinates
-        if let mapURLString = currentCafe.mapItemURL, let url = URL(string: mapURLString) {
-            UIApplication.shared.open(url)
-        } else {
-            // Fallback: open Maps with coordinates
-            let urlString = "https://maps.apple.com/?ll=\(location.latitude),\(location.longitude)&q=\(currentCafe.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")"
-            if let url = URL(string: urlString) {
-                UIApplication.shared.open(url)
-            }
-        }
-    }
-    
-    private func openWebsite(urlString: String) {
-        guard let url = URL(string: urlString) else { return }
-        UIApplication.shared.open(url)
+    private func openInMaps(directions: Bool = false) {
+        guard let point = currentCafe.location, CLLocationCoordinate2DIsValid(point) else { return }
+        let listing = MKMapItem(placemark: MKPlacemark(coordinate: point))
+        listing.name = currentCafe.consumerDisplayName
+        listing.openInMaps(launchOptions: directions
+            ? [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking] : nil)
     }
 
     private func openPhone(number: String) {
@@ -1695,57 +1434,65 @@ struct CafeDetailView: View {
 
     @MainActor
     private func loadRemoteVisits() async {
-        guard let remoteCafeId = signedInRemoteCafeId,
-              let userId = authModel.authenticatedUser?.id else {
-            remoteVisits = []
-            friendUserIDs = []
-            remoteVisitError = nil
-            isLoadingRemoteVisits = false
-            return
-        }
+        let request = UUID()
+        visitRequest = request
+        let scope = remoteVisitTaskID
+        let selected = currentCafe
+        let primaryID = signedInRemoteCafeId
+        visitScope = nil
+        remoteVisits = []
+        friendUserIDs = []
+        rating = nil
+        remoteVisitError = nil
+        isLoadingRemoteVisits = false
+        guard let userID = authModel.authenticatedUser?.id,
+              primaryID != nil || (selected.appleMapsPlaceID != nil && selected.location != nil) else { return }
 
         isLoadingRemoteVisits = true
-        remoteVisitError = nil
-
+        defer { if visitRequest == request { isLoadingRemoteVisits = false } }
         do {
             let client = try SupabaseClientProvider.shared.client()
-            let service = VisitService(client: client)
-            let equivalentCafes = try await CafeService(client: client)
-                .fetchEquivalentCafes(to: currentCafe)
-            let stitchedCafeIDs = Set(equivalentCafes.map(\.id)).union([remoteCafeId])
-            async let visitsRequest = service.fetchVisibleCafeVisits(
-                cafeIds: stitchedCafeIDs,
-                currentUserId: userId,
-                limit: 200
-            )
-            async let friendsRequest = SocialDiscoveryService(client: client).connections(kind: "friends")
-            let (visits, friends) = try await (visitsRequest, friendsRequest)
-            remoteVisits = visits
-            friendUserIDs = Set(friends.map(\.userID))
-            dataManager.upsertRemoteCafe(
-                SupabaseCafeSummary(
-                    id: remoteCafeId,
-                    name: currentCafe.name,
-                    address: currentCafe.address.remoteTrimmedNonEmpty,
-                    city: nil,
-                    latitude: currentCafe.location?.latitude,
-                    longitude: currentCafe.location?.longitude,
-                    applePlaceId: currentCafe.mapItemURL,
-                    websiteURL: currentCafe.websiteURL
-                ),
-                averageRating: visits.isEmpty ? nil : RemoteCafeVisitStats.calculate(from: visits).averageScore,
-                visitCount: visits.isEmpty ? nil : visits.count
-            )
+            let equivalents = try await CafeService(client: client).fetchEquivalentCafes(to: selected)
+            guard !Task.isCancelled, request == visitRequest, scope == remoteVisitTaskID else { return }
+            var ids = Set(equivalents.map(\.id))
+            if let primaryID { ids.insert(primaryID) }
+            guard !ids.isEmpty else { return }
+            let cafeIDs = ids
+            visitScope = scope
+            async let score = try? CafeRatingService(client: client)
+                .fetchVisibleRating(cafeIDs: cafeIDs, viewerID: userID)
+            async let friends = try? SocialDiscoveryService(client: client).linkedOrderFriends(viewerID: userID)
+            do {
+                let rows = try await VisitService(client: client).fetchVisibleCafeVisits(
+                    cafeIds: cafeIDs, currentUserId: userID, limit: 200
+                )
+                let connections = await friends
+                guard !Task.isCancelled, request == visitRequest, scope == remoteVisitTaskID else { return }
+                friendUserIDs = Set((connections ?? []).map(\.userID))
+                remoteVisits = rows.filter { row in
+                    guard let id = row.visit.cafeId, cafeIDs.contains(id) else { return false }
+                    return row.visit.userId == userID || row.visit.visibility == "everyone" ||
+                        (row.visit.visibility == "friends" && friendUserIDs.contains(row.visit.userId))
+                }
+            } catch {
+                guard !Task.isCancelled, request == visitRequest, scope == remoteVisitTaskID else { return }
+                remoteVisitError = MugshotUserFacingError.message(for: error, context: .loading)
+            }
             isLoadingRemoteVisits = false
+            let value = await score
+            guard !Task.isCancelled, request == visitRequest, scope == remoteVisitTaskID else { return }
+            rating = value
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, request == visitRequest, scope == remoteVisitTaskID else { return }
             remoteVisitError = MugshotUserFacingError.message(for: error, context: .loading)
-            isLoadingRemoteVisits = false
         }
     }
 
     @MainActor
     private func loadCafeExperienceSummary() async {
+        let scope = remoteVisitTaskID
+        let request = UUID()
+        summaryRequest = request
         guard let remoteCafeID = signedInRemoteCafeId else {
             cafeExperienceSummary = nil
             cafeExperienceSummaryError = nil
@@ -1765,11 +1512,11 @@ struct CafeDetailView: View {
                 cafeID: remoteCafeID,
                 scope: .personal
             )
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, request == summaryRequest, scope == remoteVisitTaskID else { return }
             cafeExperienceSummary = summary
             isLoadingCafeExperienceSummary = false
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, request == summaryRequest, scope == remoteVisitTaskID else { return }
             cafeExperienceSummaryError = "Cafe relationship could not refresh."
             isLoadingCafeExperienceSummary = false
         }
@@ -1893,7 +1640,7 @@ struct RemoteCafeVisitRow: View {
                 date: visit.visit.createdAtDate,
                 author: "@\(visit.authorUsername)",
                 caption: visit.visit.caption.remoteTrimmedNonEmpty,
-                score: visit.visit.overallScore
+                score: SipCardRatings(summary: visit).sip
             ) {
                 RemotePhotoImageView(
                     urlString: visit.visit.posterPhotoURL,
@@ -1964,7 +1711,7 @@ struct VisitRow: View {
         Button {
             showVisitDetail = true
         } label: {
-            CafeSipSummary(drink: visit.journalDrinkName, date: visit.date, score: visit.overallScore) {
+            CafeSipSummary(drink: visit.journalDrinkName, date: visit.date, score: SipCardRatings(visit: visit).sip) {
                 PhotoThumbnailView(photoPath: visit.posterImagePath, size: 68)
             }
         }

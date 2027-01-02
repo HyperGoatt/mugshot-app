@@ -1,6 +1,15 @@
 {
-  "originHash" : "28c8327fd507c65388c35f2c236650856ebb8a0535e64f595985a94fe211a3ba",
+  "originHash" : "2b1ac15ed816462ac216a773323690498d2ebec4bb569a33f0414a92ce897e3a",
   "pins" : [
+    {
+      "identity" : "ios-places-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/googlemaps/ios-places-sdk.git",
+      "state" : {
+        "revision" : "6b262913ab32cb6d319074c54c2a060c9ba300ef",
+        "version" : "11.4.1"
+      }
+    },
     {
       "identity" : "posthog-ios",
       "kind" : "remoteSourceControl",
