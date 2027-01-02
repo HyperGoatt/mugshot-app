@@ -2,14 +2,12 @@ import SwiftUI
 
 struct RecipeLibraryRow: View {
     @ObservedObject private var store = HomeRecipeWorkspaceStore.shared
-    @ObservedObject private var inbox = RecipeInboxCoordinator.shared
     let owner: LocalAccountScope
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let recent = store.scope == owner ? store.workspace.libraryItems.first(where: { !$0.isComponent }) : nil
-        let pending = inbox.pending.filter { $0.owner == owner.defaultsComponent }.count
+        let recent = store.scope == owner ? store.workspace.libraryItems.first : nil
         Button(action: open) {
             HStack(spacing: 12) {
                 if !textSize.isAccessibilitySize {
@@ -26,7 +24,7 @@ struct RecipeLibraryRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Recipes").mugshotDisplay(size: 21)
-                    Text(pending > 0 ? "\(pending) to review" : (recent?.displayName ?? "Save a drink or make your own"))
+                    Text(recent?.displayName ?? "Save a drink or make your own")
                         .font(.subheadline).foregroundStyle(Color.roastBrown)
                         .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -52,109 +50,71 @@ struct RecipeLibraryView: View {
     let owner: LocalAccountScope
     let origin: String
     var initialRoute: RecipeShelfRoute?
+    var initialBrowse: RecipeBrowseRoute?
     let onClose: () -> Void
     let onCompose: (SipDraft) -> Void
     let onUse: (RecipeUse) -> Void
 
     @ObservedObject private var store = HomeRecipeWorkspaceStore.shared
     @ObservedObject private var inbox = RecipeInboxCoordinator.shared
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var path: [RecipeShelfRoute] = []
     @Environment(\.isMugshotTabActive) private var tabIsActive
+    @State private var path = NavigationPath()
     @State private var opened = false
-    @State private var section = "Drinks"
-    @State private var query = ""
-    @State private var index = RecipeIngredientIndex(HomeRecipeWorkspace())
     @State private var review: RecipeImport?
     @State private var conflict: RecipeImport?
     @State private var editing: HomeRecipeEditorDraft?
     @State private var problem: String?
     @State private var showArchived = false
     @State private var showingSetup = false
+    @State private var recentDraft: SipDraft?
+    @State private var reviewDepth: Int?
     #if DEBUG
     @State private var showingPostImports = false
     #endif
-    @State private var saved: UUID?
 
     private var collection: HomeRecipeWorkspace { store.workspace }
     private var entries: [RecipeInboxEntry] { inbox.pending.filter { $0.owner == owner.defaultsComponent } }
-    private var recipes: [HomeRecipeRecord] {
-        let needle = query.recipeTrim
-        return collection.libraryItems.filter { item in
-            if needle.isEmpty { return item.isComponent == (section == "Components") }
-            return item.current?.content.searchText.localizedStandardContains(needle) == true || index.matches(needle, in: item.id)
-        }
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Recipes").mugshotDisplay(size: 32)
-                        .accessibilityAddTraits(.isHeader)
-                    #if DEBUG
-                    if RoadmapFeatureFlags.shareEnabled {
-                        SocialImportsRow(owner: owner, includeLinks: false) { showingPostImports = true }
-                    }
-                    #endif
-                    if !entries.isEmpty || inbox.issue != nil { reviewRow }
-                    ForEach(collection.library.pendingDefaults, id: \.self) { id in
-                        if let sip = collection.attempts.first(where: { $0.id == id }) {
-                            RecipeDefaultRetry(store: store, attempt: sip)
-                        }
-                    }
-                    search
-                    if query.recipeTrim.isEmpty {
-                        MugshotSegmentedControl(options: ["Drinks", "Components"], selection: $section, title: { $0 },
-                                                stacksAtAccessibilitySizes: true)
-                    }
-                    results
-                    if let error = store.errorMessage {
-                        Text(error).font(.footnote)
-                        if store.hasRemoteConflict {
-                            Button("Review sync conflict") {
-                                if store.canResolveRemoteConflict { showArchived = true }
-                                else { Task { await store.refreshRemoteConflict() } }
-                            }
-                        } else { Button("Retry sync") { Task { await store.synchronize() } } }
-                    }
-                    if !collection.recipeDrafts.isEmpty || collection.recipes.contains(where: { $0.isArchived }) ||
-                        !(collection.savedReferences ?? []).isEmpty {
-                        Button("Drafts, saved links & archive") { showArchived = true }.frame(minHeight: 44)
-                    }
-                }
-                .frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
-                .padding(.horizontal, 20).padding(.bottom, 36)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(Color.creamWhite.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .navigationDestination(for: RecipeShelfRoute.self) { route in destination(route) }
+            root
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: RecipeShelfRoute.self) { destination($0) }
+                .navigationDestination(for: RecipeBrowseRoute.self) { browser($0) }
         }
         .tint(.mugshotSageText).foregroundStyle(Color.espressoBrown)
         .preferredColorScheme(.light)
         .accessibilityElement(children: tabIsActive ? .contain : .ignore)
         .accessibilityHidden(!tabIsActive)
-        .sheet(item: $review) { item in reviewSheet(item) }
+        // Keep the glass dock on the library. Pushed recipes and editors own
+        // the bottom action area, including after a return from the composer.
+        .mugshotBottomNavHidden(tabIsActive && !path.isEmpty)
+        .sheet(item: $review, onDismiss: closeAddSheet) { item in reviewSheet(item) }
         .onChange(of: entries.isEmpty) { _, empty in
-            if empty && path.last == .review { path.removeLast() }
+            if empty && path.count == reviewDepth && !path.isEmpty { path.removeLast() }
+        }
+        .onChange(of: path.count) { previous, count in
+            if let depth = reviewDepth, count < depth { reviewDepth = nil }
+            if previous > 0 && count == 0 && origin == "Home" { onClose() }
         }
         .sheet(item: $editing) { item in
             NavigationStack {
-                HomeRecipeEditorView(store: store, draft: item) { id in
-                    editing = nil
-                    saved = id
-                    if let latest = collection.record(id)?.reference { path = [.detail(latest)] }
+                if [.drink, .component, .custom].contains(item.content.template) {
+                    RecipeBuilderView(store: store, editing: item, onUse: { use in
+                        editing = nil
+                        if owner == store.scope { onUse(use) }
+                    }, onSaved: finishEdit)
+                } else {
+                    HomeRecipeEditorView(store: store, draft: item) { id in finishEdit(id) }
                 }
             }
         }
         #if DEBUG
-        .sheet(isPresented: $showingPostImports) {
+        .sheet(isPresented: $showingPostImports, onDismiss: closeAddSheet) {
             SocialImportsView(owner: owner, openRecipe: { id in
-                guard let ref = collection.record(id)?.reference else { return }
+                guard store.scope == owner, let ref = collection.record(id)?.reference else { return }
                 showingPostImports = false
-                path.append(.detail(ref))
+                route(.detail(ref))
             })
         }
         #endif
@@ -163,7 +123,7 @@ struct RecipeLibraryView: View {
             HomeRecipeExperienceView(ownerID: owner.userID, initialCollection: "Recipes",
                                      onExit: { showArchived = false }) { draft in
                 showArchived = false
-                onCompose(draft)
+                if store.scope == owner { onCompose(draft) }
             }
         }
         .onAppear {
@@ -171,124 +131,183 @@ struct RecipeLibraryView: View {
             opened = true
             store.activate(owner)
             inbox.activate(owner)
-            if let initialRoute { path = [initialRoute] }
+            if let initialRoute { route(initialRoute) }
+            else if let initialBrowse { explore(initialBrowse) }
         }
-        .onChange(of: store.scope) { _, scope in if scope != owner { onClose() } }
-        .task(id: collection.recipes) {
-            let snapshot = collection
-            let next = await Task.detached(priority: .userInitiated) { RecipeIngredientIndex(snapshot) }.value
-            if !Task.isCancelled, store.scope == owner { index = next }
-        }
+        .onChange(of: store.scope) { _, scope in if scope != owner { recentDraft = nil; onClose() } }
         .alert("Couldn’t finish", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            Button(action: onClose) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left")
-                    Text(origin)
-                }
-            }
-                .accessibilityIdentifier("recipes.back")
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                #if DEBUG
-                if RoadmapFeatureFlags.shareEnabled {
-                    Button("Import a post", systemImage: "link") { showingPostImports = true }
-                }
-                #endif
-                Button("Save a recipe", systemImage: "square.and.arrow.down") { review = RecipeImport() }
-                Button("New drink", systemImage: "cup.and.saucer") { path.append(.create(component: false)) }
-                    .accessibilityIdentifier("recipes.newDrink")
-                Button("New component", systemImage: "drop") { path.append(.create(component: true)) }
-                Divider()
-                Button("My usual setup", systemImage: "slider.horizontal.3") { showingSetup = true }
-                Button("Brew recipe", systemImage: "timer") { editing = .init(content: .starting(.preparation)) }
-                Button("Drafts, saved links & archive", systemImage: "archivebox") { showArchived = true }
-            } label: { Image(systemName: "plus").font(.headline) }
-                .accessibilityLabel("Add a recipe").accessibilityIdentifier("recipes.add")
-        }
-    }
-
-    private var search: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            RecipeSearchField(text: $query, prompt: "Search recipes")
-            NavigationLink(value: RecipeShelfRoute.ingredients) {
-                Label("Ingredients", systemImage: "leaf")
-                    .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 48)
-                    .background(Color.mugshotMint.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
-            }.buttonStyle(.plain).accessibilityLabel("Explore by ingredient").accessibilityIdentifier("recipes.ingredients")
-        }
-    }
-
-    @ViewBuilder private var results: some View {
-        let items = recipes
-        if items.isEmpty {
-            VStack(spacing: 14) {
-                Image("MugsyPoseGuide").resizable().scaledToFit().frame(height: 142).accessibilityHidden(true)
-                if !query.isEmpty {
-                    Text("No recipes found").font(.title3.bold())
-                    Button("Clear search") { query = "" }
-                } else {
-                    Text(section == "Drinks" ? "Your first drink" : "Make something to mix in")
-                        .font(.system(.title2, design: .serif, weight: .bold))
-                    Text(section == "Drinks" ? "Save a recipe you found or start with your own." :
-                            "Save syrups and foams here to use in any drink.").multilineTextAlignment(.center)
-                    Button("Save a recipe you found") { review = RecipeImport() }
-                        .buttonStyle(RecipeActionStyle()).accessibilityIdentifier("recipes.import")
-                    Button(section == "Drinks" ? "New drink" : "New component") {
-                        path.append(.create(component: section == "Components"))
-                    }.buttonStyle(RecipeActionStyle(primary: false))
-                }
-            }.frame(maxWidth: .infinity).padding(.top, 10)
-        } else if items.count == 1, section == "Drinks", query.recipeTrim.isEmpty, let item = items.first {
-            tile(item, wide: true)
-            let parts = item.current?.content.ingredients.compactMap(\.recipe) ?? []
-            if !parts.isEmpty {
-                HStack {
-                    Text("Also in Components").font(.headline)
-                    Spacer()
-                    Button("See all") { section = "Components" }.frame(minHeight: 44)
-                }
-                RecipeGrid {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { _, ref in
-                        if let part = collection.version(ref) {
-                            NavigationLink(value: RecipeShelfRoute.detail(ref)) {
-                                RecipeTile(store: store, id: ref.recipeID, name: part.content.name)
-                            }.buttonStyle(.plain)
+    private var root: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if store.scope == owner {
+                    if let draft = recentDraft, draft.ownerUserID == owner.userID {
+                        RecipeContinueRow(name: draft.drinkName, hint: draft.recipeGuideStep.map { "Step \($0 + 1)" } ?? "Continue your sip") {
+                            resume(draft.id)
                         }
                     }
+                    ForEach(collection.library.pendingDefaults, id: \.self) { id in
+                        if let sip = collection.attempts.first(where: { $0.id == id }) {
+                            RecipeDefaultRetry(store: store, attempt: sip)
+                        }
+                    }
+                    RecipeFrontView(store: store, owner: owner, fromAdd: false, route: route, explore: explore, onUse: onUse)
+                    #if DEBUG
+                    if RoadmapFeatureFlags.shareEnabled {
+                        SocialImportsRow(owner: owner, includeLinks: false) { showingPostImports = true }
+                    }
+                    #endif
+                    if !entries.isEmpty || inbox.issue != nil { reviewRow }
+                    HStack {
+                        Button("Save a recipe you found", systemImage: "square.and.arrow.down") { review = RecipeImport() }
+                            .accessibilityIdentifier("recipes.import")
+                        #if DEBUG
+                        if RoadmapFeatureFlags.shareEnabled {
+                            Spacer()
+                            Button("Imports", systemImage: "link") { showingPostImports = true }
+                        }
+                        #endif
+                        Spacer()
+                        Menu {
+                            Button("New component", systemImage: "drop") { route(.create(component: true)) }
+                            Button("My usual setup", systemImage: "slider.horizontal.3") { showingSetup = true }
+                            Button("Brew recipe", systemImage: "timer") { editing = .init(content: .starting(.preparation)) }
+                            Button("Drafts, saved links & archive", systemImage: "archivebox") { showArchived = true }
+                        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                        .accessibilityLabel("More recipe options")
+                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    recovery
                 }
             }
-        } else {
-            RecipeGrid { ForEach(items) { item in tile(item) } }
+            .frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
+            .padding(.horizontal, 18).padding(.bottom, 36)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .background(Color.creamWhite.ignoresSafeArea())
+        .task(id: tabIsActive) {
+            guard tabIsActive, origin != "Home" else { return }
+            let scope = owner
+            let completed = Set(store.workspace.attempts.compactMap { attempt in
+                attempt.savedAt != nil && attempt.publicationDraftID == nil ? attempt.id : nil
+            })
+            let candidate = await Task.detached(priority: .utility) {
+                SipDraftStore.shared.allDrafts(in: scope)
+                    .filter {
+                        $0.ownerUserID == scope.userID && $0.isLibraryHome && $0.hasMeaningfulContent &&
+                            !($0.visibility == .private && completed.contains($0.id))
+                    }
+                    .max { $0.updatedAt < $1.updatedAt }
+            }.value
+            guard !Task.isCancelled, owner == store.scope else { return }
+            recentDraft = candidate
         }
     }
 
-    @ViewBuilder private func tile(_ item: HomeRecipeRecord, wide: Bool = false, ingredient: String? = nil) -> some View {
-        if let ref = item.reference, let content = item.current?.content {
-            let via = index.via(ingredient ?? query, in: item.id)
-            let today = item.lastUsedAt.map(Calendar.current.isDateInToday) == true
-            let recent = (saved ?? inbox.lastSaved) == item.id && item.lastUsedAt == nil
-            let caption = via.map { "Via \($0)" } ?? (today ? "Made today" : recent ? "Just saved" :
-                (content.creatorCredit.recipeTrim.isEmpty ? (content.sourceURL.isEmpty ? "My recipe" : "Saved recipe") : content.creatorCredit))
-            Button {
-                if origin == "Home" && !item.isComponent {
-                    onUse(RecipeUse(content: collection.setup(for: content), reference: ref, action: .setup, reminder: item.nextTimeNote))
-                } else {
-                    path.append(.detail(ref))
+    private func resume(_ id: UUID) {
+        guard store.scope == owner, let draft = SipDraftStore.shared.allDrafts(in: owner).first(where: { $0.id == id }),
+              draft.ownerUserID == owner.userID, draft.isLibraryHome else {
+            recentDraft = nil
+            return
+        }
+        onCompose(draft)
+    }
+
+    private var header: some View {
+        HStack(spacing: 9) {
+            Button(action: onClose) { circle("chevron.left") }
+                .accessibilityLabel("Back to \(origin)").accessibilityIdentifier("recipes.back")
+            Text("Saved recipes").mugshotDisplay(size: 32)
+                .minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button { explore(.search(.all, expanded: false)) } label: { circle("magnifyingglass") }
+                .accessibilityLabel("Search and filter recipes").accessibilityIdentifier("recipes.find")
+            Button { route(.create(component: false)) } label: { circle("plus") }
+                .accessibilityLabel("New recipe").accessibilityIdentifier("recipes.add")
+        }
+        .buttonStyle(.plain).frame(maxWidth: 720).padding(.horizontal, 18)
+        .padding(.vertical, 10).frame(maxWidth: .infinity)
+        .background(Color.creamWhite.opacity(0.95))
+    }
+
+    private func circle(_ icon: String) -> some View {
+        Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(Color.espressoBrown)
+            .frame(width: 44, height: 44).background(Color.foamWhite, in: Circle())
+            .shadow(color: Color.espressoBrown.opacity(0.08), radius: 6, y: 3)
+    }
+
+    @ViewBuilder private var recovery: some View {
+        if let error = store.errorMessage {
+            Text(error).font(.footnote)
+            if store.hasRemoteConflict {
+                Button("Review sync conflict") {
+                    if store.canResolveRemoteConflict { showArchived = true }
+                    else { Task { await store.refreshRemoteConflict() } }
                 }
-            } label: {
-                RecipeTile(store: store, id: item.id, name: content.name, caption: caption,
-                           highlighted: via != nil || today || recent, ratio: wide ? 1.72 : 1.15)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("recipes.tile.\(item.id)")
+            } else { Button("Retry sync") { Task { await store.synchronize() } } }
+        }
+        if !collection.recipeDrafts.isEmpty || collection.recipes.contains(where: { $0.isArchived && $0.isPostEdition != true }) ||
+            !(collection.savedReferences ?? []).isEmpty {
+            Button("Drafts, saved links & archive") { showArchived = true }.frame(minHeight: 44)
+        }
+    }
+
+    private func finishEdit(_ id: UUID) {
+        editing = nil
+        guard owner == store.scope, let latest = collection.record(id)?.reference else { return }
+        path = NavigationPath([RecipeShelfRoute.detail(latest)])
+    }
+
+    private func closeAddSheet() {
+        if origin == "Home", path.isEmpty { onClose() }
+    }
+
+    private func route(_ destination: RecipeShelfRoute) {
+        guard store.scope == owner else { return }
+        path.append(destination)
+        if destination == .review { reviewDepth = path.count }
+    }
+
+    private func explore(_ destination: RecipeBrowseRoute) {
+        guard store.scope == owner else { return }
+        switch destination {
+        case .imports:
+            #if DEBUG
+            if RoadmapFeatureFlags.shareEnabled { showingPostImports = true; return }
+            #endif
+            review = RecipeImport()
+        case .pending:
+            if let single = entries.first, entries.count == 1 { review = single.draft }
+            else { route(.review) }
+        default: path.append(destination)
+        }
+    }
+
+    private func open(_ item: HomeRecipeRecord) {
+        guard store.scope == owner, let current = collection.record(item.id), !current.isArchived, current.isPostEdition != true,
+              let ref = current.reference else { return }
+        route(.detail(ref))
+    }
+
+    @ViewBuilder private func browser(_ destination: RecipeBrowseRoute) -> some View {
+        switch destination {
+        case .all:
+            RecipeShelfBrowser(store: store, owner: owner, allRecipes: true, explore: explore,
+                               ingredients: { route(.ingredients) }, share: onCompose,
+                               create: { route(.create(component: false)) }, open: open)
+        case .search(let filter, let expanded):
+            RecipeShelfBrowser(store: store, owner: owner, ingredients: { route(.ingredients) },
+                               share: onCompose, open: open, filter: filter, expanded: expanded)
+        case .collections:
+            RecipeCollectionsView(store: store, owner: owner, explore: explore)
+        case .folder(let id):
+            RecipeFolderView(store: store, owner: owner, folderID: id, open: open)
+        case .chooseNext:
+            RecipeNextPicker(store: store, owner: owner)
+        case .imports, .pending:
+            EmptyView()
         }
     }
 
@@ -296,7 +315,7 @@ struct RecipeLibraryView: View {
         Button {
             if entries.count == 1 { review = entries[0].draft }
             else if entries.isEmpty { inbox.refresh() }
-            else { path.append(.review) }
+            else { route(.review) }
         } label: {
             HStack {
                 Image(systemName: "tray")
@@ -310,38 +329,16 @@ struct RecipeLibraryView: View {
         }.buttonStyle(.plain).accessibilityIdentifier("recipes.pending")
     }
 
-    @ViewBuilder private func destination(_ route: RecipeShelfRoute) -> some View {
-        switch route {
-        case .detail(let ref, let serving):
-            RecipeDrinkView(store: store, reference: ref, serving: serving, onEdit: { editing = $0 }, onUse: onUse)
+    @ViewBuilder private func destination(_ value: RecipeShelfRoute) -> some View {
+        switch value {
+        case .detail(let reference, let serving):
+            RecipeDrinkView(store: store, reference: reference, serving: serving, onEdit: { editing = $0 }, onUse: onUse)
         case .create(let component, let part):
-            RecipeBuilderView(store: store, asComponent: component, including: part, onUse: onUse) { id in
-                saved = id
-                path = []
-                section = component ? "Components" : "Drinks"
-                query = ""
-            }
+            RecipeBuilderView(store: store, asComponent: component, including: part, onUse: onUse) { _ in path = NavigationPath() }
         case .ingredients:
-            List {
-                if index.ingredients.isEmpty {
-                    Text("Ingredients appear here as you save recipes.")
-                }
-                ForEach(index.ingredients, id: \.self) { ingredient in
-                    NavigationLink(value: RecipeShelfRoute.ingredient(ingredient)) {
-                        Label(ingredient.capitalized, systemImage: "leaf")
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden).background(Color.creamWhite)
-            .navigationTitle("Explore by ingredient")
+            RecipeInspirationView(store: store, owner: owner, open: open)
         case .ingredient(let ingredient):
-            ScrollView {
-                RecipeGrid {
-                    ForEach(collection.libraryItems.filter { index.uses(ingredient, in: $0.id) }) { item in
-                        tile(item, ingredient: ingredient)
-                    }
-                }.padding(20)
-            }.background(Color.creamWhite).navigationTitle(ingredient.capitalized)
+            RecipeShelfBrowser(store: store, owner: owner, share: onCompose, open: open, query: ingredient)
         case .review:
             List {
                 ForEach(entries) { entry in
@@ -378,7 +375,7 @@ struct RecipeLibraryView: View {
                 throw RecipeImportError.duplicate
             }
             try inbox.complete(draft, confirmed: confirmed, owner: owner)
-            if confirmed { didSave(draft) }
+            if confirmed { path = NavigationPath() }
         }, onClose: { review = nil }, onDiscard: discard)
         .confirmationDialog("This recipe is already saved", isPresented: Binding(get: { conflict != nil },
             set: { if !$0 { conflict = nil } }), titleVisibility: .visible, presenting: conflict) { duplicate in
@@ -388,13 +385,13 @@ struct RecipeLibraryView: View {
                     if let row = entries.first(where: { $0.id == duplicate.id }) {
                         do { try inbox.discard(row) } catch { problem = error.localizedDescription }
                     }
-                    path = [.detail(prior)]
+                    path = NavigationPath([RecipeShelfRoute.detail(prior)])
                 }
                 Button("Add missing components") {
                     do {
                         try inbox.complete(duplicate, confirmed: true, owner: owner, updating: prior)
                         review = nil
-                        didSave(duplicate)
+                        path = NavigationPath()
                     } catch { problem = error.localizedDescription }
                 }
             }
@@ -402,12 +399,5 @@ struct RecipeLibraryView: View {
         } message: { _ in
             Text("Keep your amounts and steps. You can add any new homemade parts from this post.")
         }
-    }
-
-    private func didSave(_ draft: RecipeImport) {
-        saved = inbox.lastSaved
-        query = ""
-        section = draft.asComponent ? "Components" : "Drinks"
-        path = []
     }
 }

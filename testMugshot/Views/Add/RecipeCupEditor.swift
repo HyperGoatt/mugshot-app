@@ -1,76 +1,214 @@
 import SwiftUI
 
-/// A local edit until the person explicitly chooses to use this cup.
+/// Edits are local to this make. A second, explicit decision is required to
+/// remember any equipment, coffee or preparation settings for another day.
 struct RecipeCupEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cup: HomeRecipeContent
     @State private var extra = ""
     @State private var library = HomeLibrarySnapshot.empty
+    @State private var remember = false
+    @State private var forget = false
+    @State private var problem: String?
+    @State private var profile: [String: RecipeCollection.Setup] = [:]
+    @State private var prior: [String: RecipeCollection.Setup] = [:]
+    @ObservedObject var store: HomeRecipeWorkspaceStore
     let owner: LocalAccountScope
+    let recipeID: UUID?
+    let advanced: Bool
+    let showName: Bool
     let apply: (HomeRecipeContent) -> Void
+    private var isBatch: Bool { cup.template == .component }
+    private var key: String { cup.method.rawValue }
 
-    init(cup: HomeRecipeContent, owner: LocalAccountScope, apply: @escaping (HomeRecipeContent) -> Void) {
+    init(cup: HomeRecipeContent, owner: LocalAccountScope, store: HomeRecipeWorkspaceStore,
+         recipeID: UUID? = nil, advanced: Bool = false, apply: @escaping (HomeRecipeContent) -> Void) {
         _cup = State(initialValue: cup)
+        self.store = store
         self.owner = owner
+        self.recipeID = recipeID
+        self.advanced = advanced
+        self.showName = !advanced || cup.name.recipeTrim.isEmpty
         self.apply = apply
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Drink name", text: $cup.name)
-                } footer: {
-                    Text("Changes are just for this cup. You can keep a new amount when you log the sip.")
-                }
-                Section("Ingredients") {
-                    ForEach($cup.ingredients) { $item in
-                        VStack(alignment: .leading, spacing: 8) {
-                            if item.recipe != nil { Text(item.name).font(.headline) }
-                            else { TextField("Ingredient", text: $item.name, axis: .vertical) }
-                            HStack {
-                                TextField("Amount", value: $item.amount, format: .number)
-                                    .keyboardType(.decimalPad)
-                                    .accessibilityLabel("Amount of \(item.name)")
-                                    .accessibilityIdentifier("cup.amount.\(item.id)")
-                                Divider()
-                                TextField("Unit", text: $item.unit)
-                                    .textInputAutocapitalization(.never)
-                                    .accessibilityLabel("Unit for \(item.name)")
-                            }.foregroundStyle(Color.roastBrown)
-                        }
-                    }.onDelete { cup.ingredients.remove(atOffsets: $0) }
-                    HStack {
-                        TextField("Add an ingredient", text: $extra).onSubmit(add)
-                        Button("Add", action: add).disabled(extra.recipeTrim.isEmpty)
+                if showName {
+                    Section {
+                        TextField(isBatch ? "Batch name" : "Drink name", text: $cup.name)
+                    } footer: {
+                        Text(isBatch ? "Changes are just for this batch." : "Changes are just for this cup. Your recipe stays as it was.")
                     }
                 }
-                Section("Method") {
-                    Picker("Made with", selection: $cup.method) {
+                if !advanced { ingredients }
+                Section {
+                    Picker("Made with", selection: Binding(get: { cup.method }, set: switchMethod)) {
                         ForEach(HomeBrewMethod.allCases) { method in Text(method.title).tag(method) }
                     }
+                    if cup.method == .other { TextField("Method name", text: $cup.customMethodName) }
+                    if let saved = prior[key] {
+                        if forget {
+                            Button("Undo forget") { forget = false }
+                        } else {
+                            Button("Use my setup") { recall(saved) }
+                            Button("Forget setup", role: .destructive) { forget = true; remember = false }
+                        }
+                    }
+                } header: { Text("Method") }
+                if advanced {
+                    fields
+                    RecipeEquipmentFields(coffee: $cup.coffee, equipment: $cup.equipment, library: library)
+                    Section {
+                        Toggle(prior[key] == nil ? "Remember this setup" : "Update my setup", isOn: $remember)
+                            .onChange(of: remember) { _, value in if value { forget = false } }
+                            .accessibilityIdentifier("recipe.remember")
+                    } footer: {
+                        Text("Save these settings privately for \(cup.methodDisplayName.lowercased()). Recipes and past sips stay the same.")
+                    }
+                } else {
+                    Section {
+                        NavigationLink("Equipment and brewing") {
+                            Form {
+                                fields
+                                RecipeEquipmentFields(coffee: $cup.coffee, equipment: $cup.equipment, library: library)
+                            }.homeRecipePage().navigationTitle("Prep details").navigationBarTitleDisplayMode(.inline)
+                        }
+                    }
                 }
-                RecipeEquipmentFields(coffee: $cup.coffee, equipment: $cup.equipment, library: library)
+                if let problem { Text(problem).foregroundStyle(Color.roastBrown) }
             }
-            .scrollContentBackground(.hidden).background(Color.creamWhite)
+            .homeRecipePage()
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Adjust this cup").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(advanced ? "Prep details" : (isBatch ? "Adjust batch" : "Adjust this cup"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        add()
-                        cup.name = cup.name.recipeTrim
-                        apply(cup)
-                        dismiss()
-                    }
-                    .disabled(cup.name.recipeTrim.isEmpty || cup.ingredients.contains {
-                        $0.name.recipeTrim.isEmpty || ($0.amount ?? 1) <= 0
-                    })
+                    Button(advanced ? "Apply" : "Done", action: finish)
+                        .disabled(!valid).accessibilityIdentifier("recipe.adjust.done")
                 }
             }
-            .onAppear { library = HomeLibraryStore.shared.load(in: owner) }
+            .onAppear {
+                guard owner == store.scope else { dismiss(); return }
+                library = HomeLibraryStore.shared.load(in: owner)
+                prior = store.workspace.library.setups
+            }
         }.tint(.mugshotSageText)
+    }
+
+    private var valid: Bool {
+        !cup.name.recipeTrim.isEmpty && cup.name.recipeTrim.count <= 120 && cup.targets.isValid &&
+        cup.ingredients.allSatisfy { !$0.name.recipeTrim.isEmpty && ($0.amount.map { $0.isFinite && $0 > 0 } ?? true) }
+    }
+
+    private var ingredients: some View {
+        Section("Ingredients") {
+            ForEach($cup.ingredients) { $item in
+                VStack(alignment: .leading, spacing: 8) {
+                    if item.recipe != nil { Text(item.name).font(.headline) }
+                    else { TextField("Ingredient", text: $item.name, axis: .vertical) }
+                    HStack {
+                        TextField("Amount", value: $item.amount, format: .number)
+                            .keyboardType(.decimalPad)
+                            .accessibilityLabel("Amount of \(item.name)")
+                            .accessibilityIdentifier("cup.amount.\(item.id)")
+                        Divider()
+                        TextField("Unit", text: $item.unit)
+                            .textInputAutocapitalization(.never)
+                            .accessibilityLabel("Unit for \(item.name)")
+                    }.foregroundStyle(Color.roastBrown)
+                }
+            }.onDelete { cup.ingredients.remove(atOffsets: $0) }
+            HStack {
+                TextField("Add an ingredient", text: $extra).onSubmit(add)
+                Button("Add", action: add).disabled(extra.recipeTrim.isEmpty)
+            }
+            if !choices.isEmpty {
+                Menu("Add syrup, foam or another ingredient", systemImage: "plus") {
+                    ForEach(choices) { option in
+                        Button(option.displayName) {
+                            cup.ingredients.append(.init(name: option.displayName, unit: "ml", recipe: option.reference))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var choices: [HomeRecipeRecord] {
+        store.workspace.libraryItems.filter { part in
+            guard part.isComponent, let ref = part.reference, ref.recipeID != recipeID,
+                  !cup.ingredients.contains(where: { $0.recipe?.recipeID == part.id }) else { return false }
+            guard let recipeID else { return true }
+            var candidate = cup
+            candidate.ingredients.append(.init(name: part.displayName, recipe: ref))
+            return !store.workspace.wouldCreateCycle(recipeID: recipeID, content: candidate)
+        }
+    }
+
+    private var fields: some View {
+        Section("Preparation") {
+            if cup.method != .other {
+                HomeConfiguredTargetsEditor(content: $cup)
+            }
+            TextField("Technique", text: technique, axis: .vertical).lineLimit(2...6)
+        }
+    }
+
+    private var technique: Binding<String> {
+        Binding(get: { cup.fields.first { $0.stableKey == "personal-technique" }?.value ?? "" },
+                set: { text in
+                    if let i = cup.fields.firstIndex(where: { $0.stableKey == "personal-technique" }) {
+                        if text.isEmpty { cup.fields.remove(at: i) } else { cup.fields[i].value = text }
+                    } else if !text.isEmpty {
+                        cup.fields.append(.init(label: "Technique", value: text, stableKey: "personal-technique"))
+                    }
+                })
+    }
+
+    private var current: RecipeCollection.Setup {
+        var result = RecipeCollection.Setup(coffee: cup.coffee, equipment: cup.equipment)
+        result.targets = cup.targets
+        result.technique = technique.wrappedValue.remoteTrimmedNonEmpty
+        return result
+    }
+
+    private func switchMethod(_ method: HomeBrewMethod) {
+        guard method != cup.method else { return }
+        profile[key] = current
+        cup.method = method
+        cup.metricConfiguration = nil
+        remember = false
+        forget = false
+        recall(profile[key] ?? prior[key] ?? .init())
+    }
+
+    private func recall(_ value: RecipeCollection.Setup) {
+        cup.coffee = value.coffee
+        cup.equipment = value.equipment
+        cup.targets = value.targets ?? .init(calculation: .output)
+        technique.wrappedValue = value.technique ?? ""
+    }
+
+    private func finish() {
+        guard owner == store.scope else { dismiss(); return }
+        add()
+        guard valid else { problem = "Check the ingredient names and amounts."; return }
+        cup.name = cup.name.recipeTrim
+        cup.equipment.removeAll { $0.displayName.recipeTrim.isEmpty }
+        if remember || forget {
+            do {
+                try store.mutate { state in
+                    guard state.library.setups[key] == prior[key] else { throw HomeRecipeWorkspaceError.conflict }
+                    state.library.setups[key] = forget ? nil : current
+                }
+                Task { await store.synchronize() }
+            } catch { problem = error.localizedDescription; return }
+        }
+        apply(cup)
+        dismiss()
     }
 
     private func add() {

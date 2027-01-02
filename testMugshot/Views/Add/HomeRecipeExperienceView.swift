@@ -214,7 +214,7 @@ struct HomeRecipeExperienceView: View {
                 } else { path.append(.preparation(initialSessionID)) }
             }
             if !openedInitial, let initialRecipeID,
-               let recipe = store.workspace.recipes.first(where: { $0.id == initialRecipeID && !$0.isArchived }) {
+               let recipe = store.workspace.recipes.first(where: { $0.id == initialRecipeID && !$0.isArchived && $0.isPostEdition != true }) {
                 openedInitial = true
                 startLog(recipe)
             }
@@ -406,7 +406,7 @@ struct HomeRecipeExperienceView: View {
         }
         Section("Your recipes") {
             let visible = store.workspace.recipes.filter {
-                !$0.isArchived
+                !$0.isArchived && $0.isPostEdition != true
                     && (filter == nil || $0.current.map { recipeMatchesFilter($0.content, filter: filter) } == true)
                     && (query.isEmpty || $0.current?.content.searchText.contains(query.lowercased()) == true)
                     && (selectedTag.isEmpty || $0.current?.content.tags.contains(where: { $0.caseInsensitiveCompare(selectedTag) == .orderedSame }) == true)
@@ -442,7 +442,7 @@ struct HomeRecipeExperienceView: View {
             }
             Button("New recipe", systemImage: "plus") { editorSheet = .create }
         }
-        let archived = store.workspace.recipes.filter(\.isArchived)
+        let archived = store.workspace.recipes.filter { $0.isArchived && $0.isPostEdition != true }
         if !archived.isEmpty {
             Section("Archived recipes") {
                 ForEach(archived) { recipe in
@@ -456,7 +456,7 @@ struct HomeRecipeExperienceView: View {
                             Button("Restore") {
                                 perform {
                                     try store.mutate { state in
-                                        guard let index = state.recipes.firstIndex(where: { $0.id == recipe.id }) else { return }
+                                        guard let index = state.recipes.firstIndex(where: { $0.id == recipe.id && $0.isPostEdition != true }) else { return }
                                         state.recipes[index].isArchived = false
                                     }
                                 }
@@ -470,7 +470,7 @@ struct HomeRecipeExperienceView: View {
     }
 
     private var availableTags: [String] {
-        Array(Set(store.workspace.recipes.filter { !$0.isArchived }.flatMap { $0.current?.content.tags ?? [] }))
+        Array(Set(store.workspace.recipes.filter { !$0.isArchived && $0.isPostEdition != true }.flatMap { $0.current?.content.tags ?? [] }))
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
@@ -792,7 +792,7 @@ struct HomeQuickLogScreen: View {
                 }
             } else {
                 let matches = store.workspace.recipes.filter {
-                    !$0.isArchived && (query.isEmpty || $0.current?.content.searchText.contains(query.lowercased()) == true)
+                    !$0.isArchived && $0.isPostEdition != true && (query.isEmpty || $0.current?.content.searchText.contains(query.lowercased()) == true)
                 }.prefix(6)
                 if !query.isEmpty && matches.isEmpty {
                     Text("No matching recipes").font(.subheadline).foregroundStyle(Color.roastBrown)

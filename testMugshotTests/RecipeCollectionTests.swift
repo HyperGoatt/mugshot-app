@@ -169,7 +169,7 @@ extension RecipeCollectionTests {
         try store.saveAttempt(oneTime)
         #expect(store.workspace.record(id)?.versions.count == 1)
         #expect(store.workspace.library.pendingDefaults.isEmpty)
-        #expect(store.workspace.repeatDrink(oneTime).preparation?.ingredients[index].amount == 20)
+        #expect(store.workspace.repeatDrink(oneTime).preparation?.ingredients[index].amount == 15)
         var kept = HomeAttemptRecord.fresh(from: recipe, setup: cup)
         kept.rating = 8
         #expect(throws: HomeRecipeWorkspaceError.self) { try store.saveAttempt(kept, keepPortions: true) }
@@ -195,7 +195,9 @@ extension RecipeCollectionTests {
         #expect(restored.workspace.attempts.first?.preparation == cup)
         try restored.saveAttempt(.fresh(from: recipe))
         let repeatUse = RecipeUse.repeatSip(try #require(restored.workspace.attempts.last), in: restored.workspace)
-        #expect(repeatUse.content.ingredients[index].amount == 15)
+        #expect(repeatUse.content.ingredients[index].amount == 20)
+        let adjusted = RecipeUse.repeatSip(kept, in: restored.workspace)
+        #expect(adjusted.content.ingredients[index].amount == 15)
         #expect(restored.workspace.record(id)?.versions.count == 2)
     }
 
@@ -405,6 +407,28 @@ extension RecipeCollectionTests {
         #expect(restored.nextTimeNote == saved.nextTimeNote && restored.privateNote == saved.privateNote)
     }
 
+    @Test func firstCupWithPhotoOrBatchRequiresWriterEvenWithoutCollection() {
+        var state = HomeRecipeWorkspace()
+        var sip = HomeAttemptRecord(name: "Oat latte")
+        sip.coverPhoto = "cover.jpg"
+        state.attempts = [sip]
+        #expect(state.documentForSync.collection?.supportsRecipeActivity == true)
+        sip.coverPhoto = nil
+        sip.componentBatches = [UUID(): UUID()]
+        state.attempts = [sip]
+        #expect(state.documentForSync.collection?.supportsRecipeActivity == true)
+        #expect(state.collection == nil)
+    }
+
+    @Test func firstLinkedStepInDraftRequiresWriter() {
+        var state = HomeRecipeWorkspace()
+        var editor = HomeRecipeEditorDraft()
+        editor.content.steps = [HomePreparationStep(instruction: "Add milk", ingredientIDs: [UUID()])]
+        state.recipeDrafts = [editor]
+        #expect(state.documentForSync.collection?.supportsRecipeActivity == true)
+        #expect(state.collection == nil)
+    }
+
     @Test func oldWriterOnlyUsedForLegacyFields() throws {
         var state = HomeRecipeWorkspace()
         #expect(!state.requiresLibrarySync)
@@ -412,7 +436,8 @@ extension RecipeCollectionTests {
         sip.caption = "A quiet morning"
         state.attempts = [sip]
         #expect(state.requiresLibrarySync)
-        #expect(state.documentForSync.collection != nil)
+        #expect(state.documentForSync.collection?.supportsRecipeActivity == true)
+        #expect(state.collection?.supportsRecipeActivity == nil)
         state.attempts.removeAll()
         state.library.pin = .init(attempt: sip.id)
         state.library.pin = nil
@@ -458,7 +483,7 @@ extension RecipeCollectionTests {
         let saved = HomeRecipeWorkspaceStore(root: root)
         saved.activate(.guest)
         #expect(try saved.saveDrink(from: tea.id, owner: .guest) == id)
-        #expect(saved.workspace.library.pin?.recipe == id)
+        #expect(saved.workspace.library.pin?.attempt == tea.id)
         #expect(saved.workspace.attempts.count == 1)
         #expect(saved.workspace.recipes.count == 1)
         let record = try #require(saved.workspace.record(id))

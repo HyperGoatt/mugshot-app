@@ -39,7 +39,9 @@ const migration = await readFile(new URL('../../supabase/migrations/202609152127
 await db.exec(migration);
 await db.exec(await readFile(new URL('../../supabase/migrations/20260916020417_home_recipe_http_conflicts.sql', import.meta.url), 'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/20261221215809_home_recipe_library_compatibility.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../../supabase/migrations/20270102030901_home_recipe_activity_compatibility.sql', import.meta.url), 'utf8'));
 await db.exec(await readFile(new URL('../../supabase/tests/home_recipe_library_compatibility.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../../supabase/tests/home_recipe_activity_compatibility.sql', import.meta.url), 'utf8'));
 const projected = (await db.query('select private.home_recipe_public_content_v1($1) content', [{
   name: 'Safe recipe', privateNote: 'private', targets: { dose: 18, privateNote: 'private' },
   ingredients: [{ name: 'Syrup', recipe: { recipeID: randomUUID(), versionID: randomUUID(), instructions: 'private' }, privatePhotoPath: 'private' }],

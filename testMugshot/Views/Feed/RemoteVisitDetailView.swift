@@ -157,6 +157,8 @@ struct RemoteVisitDetailView: View {
     @State private var homeRecipeRoute: HomeLinkedRecipeSheet?
     @State private var homePublicationDraft: SipDraft?
     @State private var showsHomeRecipeAttachments = false
+    @State private var recipePreview: HomeSavedRecipeReference?
+    @State private var previewOwner: LinkRefreshID?
     @FocusState private var isCommentFocused: Bool
 
     private struct LinkRefreshID: Equatable {
@@ -254,8 +256,25 @@ struct RemoteVisitDetailView: View {
                     initialJournalSide: initialJournalSide,
                     fromFeed: fromFeed,
                     links: currentUserId.map { SipPostLinks(visit: detail.summary, viewerID: $0, dataManager: dataManager) },
-                    profileVisibility: profileHideAction
+                    profileVisibility: profileHideAction,
+                    sharedRecipe: previewOwner == LinkRefreshID(viewer: currentUserId, visit: visitId) ? recipePreview : nil,
+                    onOpenRecipe: { recipe in
+                        homeRecipeRoute = .init(reference: .init(recipeID: recipe.recipeID, versionID: recipe.versionID))
+                    }
                 )
+                .task(id: LinkRefreshID(viewer: currentUserId, visit: visitId)) {
+                    recipePreview = nil
+                    previewOwner = nil
+                    guard RoadmapFeatureFlags.libraryEnabled, currentUserId != nil,
+                          detail.id == visitId, detail.summary.visit.journalContext == .home,
+                          !MugshotLaunchEnvironment.isUITesting,
+                          let client = try? SupabaseClientProvider.shared.client() else { return }
+                    let target = LinkRefreshID(viewer: currentUserId, visit: visitId)
+                    let recipes = try? await HomeRecipeWorkspaceService(client: client).postRecipes(visitID: visitId)
+                    guard !Task.isCancelled else { return }
+                    previewOwner = target
+                    recipePreview = recipes?.first
+                }
                 .task(id: LinkRefreshID(viewer: currentUserId, visit: visitId)) {
                     guard let currentUserId, detail.id == visitId,
                           LinkedOrderEligibility.isShareable(detail.summary.visit) else { return }

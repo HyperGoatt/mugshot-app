@@ -14,6 +14,7 @@ struct SavedCafeComfortableCard: View {
     let onShowMap: () -> Void
     var fullWidthActions = false
 
+    @State private var showingCover = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var visits: [Visit] { dataManager.getVisitsForCafe(cafe.id).filter { $0.context == .cafe } }
@@ -44,6 +45,10 @@ struct SavedCafeComfortableCard: View {
         }
         .padding(10)
         .sipReviewCard(radius: 20)
+        .sheet(isPresented: $showingCover) {
+            PrivateCoverPicker(cafe: cafe, photo: CafePhotoSelection.mostRecentLocalPosterPath(
+                in: dataManager.getVisitsForCafe(cafe.id)) ?? communityImageURL)
+        }
     }
 
     private var photo: some View {
@@ -127,7 +132,7 @@ struct SavedCafeComfortableCard: View {
                 onLogSip: onLogSip,
                 onLists: onLists,
                 onShowMap: onShowMap,
-                showsLabel: stacked
+                onCover: { showingCover = true }, showsLabel: stacked
             )
         }
     }
@@ -222,6 +227,7 @@ struct SavedCafeComfortableCard: View {
 }
 
 struct SavedCafeCompactRow: View {
+    @State private var showingCover = false
     let cafe: Cafe
     @ObservedObject var dataManager: DataManager
     let communityImageURL: String?
@@ -277,10 +283,14 @@ struct SavedCafeCompactRow: View {
                 action: onWantToTry
             )
             .accessibilityIdentifier("saved.cafe.wantToTry.\(cafe.id.uuidString)")
-            cafeOverflowMenu(cafe: cafe, onLogSip: onLogSip, onLists: onLists, onShowMap: onShowMap)
+            cafeOverflowMenu(cafe: cafe, onLogSip: onLogSip, onLists: onLists, onShowMap: onShowMap, onCover: { showingCover = true })
         }
         .padding(8)
         .sipReviewCard(radius: 17)
+        .sheet(isPresented: $showingCover) {
+            PrivateCoverPicker(cafe: cafe, photo: CafePhotoSelection.mostRecentLocalPosterPath(
+                in: dataManager.getVisitsForCafe(cafe.id)) ?? communityImageURL)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("saved.cafe.row.\(cafe.id.uuidString)")
     }
@@ -347,7 +357,8 @@ struct SavedCafeImage: View {
     }
 
     var body: some View {
-        Group {
+        PrivateCoverFace(store: .shared, target: .cafe(cafe.id),
+                         hasPhoto: imagePath != nil || resolvedCommunityImageURL != nil) {
             if let imagePath {
                 PhotoImageView(photoPath: imagePath)
                     .environment(\.mugshotImageSizeReporter, nil)
@@ -357,20 +368,20 @@ struct SavedCafeImage: View {
                     placeholderSystemName: "photo",
                     contentMode: .fill
                 )
-            } else {
-                MugsyPhotoPlaceholderView(
-                    scene: scene,
-                    style: size >= 90 ? .card : .thumbnail,
-                    photoDescription: "No cafe photo yet"
-                )
             }
+        } empty: {
+            MugsyPhotoPlaceholderView(
+                scene: scene,
+                style: size >= 90 ? .card : .thumbnail,
+                photoDescription: "No cafe photo yet"
+            )
         }
         .frame(width: size, height: height ?? size)
         .background(Color.sandBeige.opacity(0.72))
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: size >= 90 ? 16 : 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: size >= 90 ? 16 : 12).stroke(Color.mugshotLine))
-        .accessibilityLabel(imagePath == nil && resolvedCommunityImageURL == nil ? "No cafe photo yet" : "Cafe photo")
+        .accessibilityLabel("Cafe cover")
     }
 }
 
@@ -410,11 +421,15 @@ private func cafeOverflowMenu(
     onLogSip: @escaping () -> Void,
     onLists: @escaping () -> Void,
     onShowMap: @escaping () -> Void,
+    onCover: @escaping () -> Void,
     showsLabel: Bool = false
 ) -> some View {
     Menu {
         Button(action: onLogSip) {
             Label("Log a Sip", systemImage: "plus.circle")
+        }
+        Button(action: onCover) {
+            Label("Cover photo", systemImage: "photo")
         }
         Button(action: onLists) {
             Label("Lists", systemImage: "rectangle.stack")

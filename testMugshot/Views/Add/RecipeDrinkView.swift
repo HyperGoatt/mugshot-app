@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 
 struct RecipeDrinkView: View {
     @ObservedObject var store: HomeRecipeWorkspaceStore
@@ -7,91 +6,66 @@ struct RecipeDrinkView: View {
     let serving: String?
     let onEdit: (HomeRecipeEditorDraft) -> Void
     let onUse: (RecipeUse) -> Void
-    @State private var original = false
+    var initialBatch: BatchDrinkChoice?
+    @Environment(\.isMugshotTabActive) private var tabIsActive
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var owner: LocalAccountScope?
+    @State private var selected: HomeRecipeReference?
+    @State private var basis = Basis.recipe
+    @State private var adjustment: HomeRecipeContent?
+    @State private var batchIDs: [UUID: UUID]?
+    @State private var scale = 1
+    @State private var sheet: Sheet?
+    @State private var batch: HomeBatch?
+    @State private var batchStartedFromShown = false
+    @State private var pendingDrink: BatchDrinkChoice?
+    @State private var drink: BatchDrinkChoice?
+    @State private var pendingUse: RecipeUse?
+    @State private var issue: String?
+    @State private var archiveConfirm = false
     #if DEBUG
     @State private var correction: HomeRecipeEditorDraft?
     #endif
-    @State private var adjustment: HomeRecipeContent?
-    @State private var changing = false
-    private struct SelectedCover: Identifiable {
-        let id = UUID()
-        let bytes: Data
+
+    private enum Basis: String {
+        case recipe = "Recipe", original = "Original", usual = "My usual", last = "Last cup", favorite = "Favorite cup"
     }
-    @State private var pendingCover: SelectedCover?
-    @State private var picture: PhotosPickerItem?
-    @State private var coverPicker = false
-    @State private var errorText: String?
-    @State private var archiveConfirm = false
-    @Environment(\.isMugshotTabActive) private var tabIsActive
-    @State private var owner: LocalAccountScope?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var textSize
+    private enum Sheet: String, Identifiable {
+        case photo, adjust, advanced, history, batches, collection
+        var id: String { rawValue }
+    }
 
     private var recipe: HomeRecipeRecord? { store.workspace.record(reference.recipeID) }
-    private var shown: HomeRecipeReference {
-        if original, let first = recipe?.original { return .init(recipeID: reference.recipeID, versionID: first.id) }
-        return reference
-    }
+    private var shown: HomeRecipeReference { selected ?? reference }
     private var isPart: Bool { recipe?.isComponent == true }
     private var pinned: Bool { store.workspace.library.pin?.recipe == reference.recipeID }
-    private var hasReplacement: Bool { store.workspace.library.covers[reference.recipeID.uuidString]?.personal != nil }
+    private var favorite: Bool { store.workspace.library.favorites.contains(reference.recipeID) }
+    private var nextUp: Bool { store.workspace.library.nextUp == reference.recipeID }
+    private var cups: [HomeAttemptRecord] { store.workspace.cups(for: reference.recipeID) }
+    private var planned: HomeBatch? { store.workspace.batchDraft(for: reference.recipeID) }
+    private var usual: HomeAttemptRecord? {
+        guard let id = store.workspace.library.pin?.attempt else { return nil }
+        return cups.first { $0.id == id }
+    }
+    private var best: HomeAttemptRecord? { cups.first { $0.id == recipe?.favoriteAttemptID } }
+    private var adjustable: Binding<HomeRecipeContent> {
+        Binding(get: { cup }, set: { result in
+            adjustment = result
+            batchIDs = RecipeGuideLogic.checked(batchIDs, in: result, workspace: store.workspace)
+        })
+    }
+    private var cup: HomeRecipeContent {
+        if let adjustment { return adjustment }
+        if isPart, let planned, planned.recipe == shown { return planned.content }
+        guard let base = store.workspace.version(shown)?.content else { return .init() }
+        return store.workspace.setup(for: base)
+    }
 
     var body: some View {
         Group {
-            if let record = recipe, let version = store.workspace.version(shown) {
-                let cup = adjustment ?? store.workspace.setup(for: version.content)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        artwork(cup)
-                        Text(cup.name).mugshotDisplay(size: 32)
-                            .accessibilityAddTraits(.isHeader)
-                        if record.versions.count > 1 { versionPicker(record) }
-                        #if DEBUG
-                        if let correction, record.reference == shown, adjustment == nil,
-                           correction.baseVersionID == shown.versionID, owner == store.scope {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("We found the measurements in the original post. Review them before saving a new version.")
-                                    .font(.callout).foregroundStyle(Color.roastBrown)
-                                Button("Review corrected recipe", systemImage: "text.badge.checkmark") {
-                                    onEdit(correction)
-                                }
-                                .buttonStyle(RecipeActionStyle(primary: false))
-                                .accessibilityIdentifier("recipe.reviewCorrection")
-                            }
-                        }
-                        #endif
-                        if let serving, !serving.isEmpty {
-                            Text("Use \(serving) in the drink").font(.headline).foregroundStyle(Color.mugshotSageText)
-                        }
-                        if !cup.yieldDescription.isEmpty { Text("Makes \(cup.yieldDescription)") }
-                        if !record.nextTimeNote.recipeTrim.isEmpty && !isPart {
-                            Label(record.nextTimeNote, systemImage: "bookmark").font(.subheadline)
-                                .foregroundStyle(Color.roastBrown)
-                        }
-                        RecipeIngredients(store: store, cup: cup, adjust: isPart ? nil : { changing = true })
-                        RecipeDirections(cup: cup)
-                        let options = cup.fields.filter { $0.stableKey?.hasPrefix("creator-variation-") == true && $0.isVisible }
-                        if !options.isEmpty {
-                            Text("Variations").font(.headline)
-                            ForEach(options) { option in Text(option.value) }
-                        }
-                        if !cup.notes.recipeTrim.isEmpty {
-                            Text("My notes").font(.headline)
-                            Text(cup.notes)
-                        }
-                        usedIn
-                        if tabIsActive && textSize.isAccessibilitySize { actions(cup, recipe: record) }
-                    }
-                    .frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20).padding(.bottom, 24)
-                }
-                .safeAreaInset(edge: .bottom) {
-                    if tabIsActive && !textSize.isAccessibilitySize { actions(cup, recipe: record) }
-                }
-                .toolbar { toolbar(record: record, content: version.content) }
-                .sheet(isPresented: $changing) {
-                    RecipeCupEditor(cup: cup, owner: store.scope) { adjustment = $0 }
-                }
+            if let record = recipe, let version = store.workspace.version(shown), owner == nil || owner == store.scope {
+                page(record, version: version)
             } else {
                 ContentUnavailableView("Recipe unavailable", systemImage: "book.closed")
             }
@@ -99,7 +73,40 @@ struct RecipeDrinkView: View {
         .accessibilityHidden(!tabIsActive)
         .navigationBarTitleDisplayMode(.inline)
         .background(Color.creamWhite.ignoresSafeArea())
-        .onAppear { if owner == nil { owner = store.scope } }
+        .foregroundStyle(Color.espressoBrown).tint(.mugshotSageText)
+        .onAppear {
+            if owner == nil {
+                owner = store.scope
+                if let initialBatch, initialBatch.drink == reference {
+                    batchIDs = RecipeGuideLogic.checked([initialBatch.component: initialBatch.batchID],
+                                                        in: cup, workspace: store.workspace)
+                }
+            }
+        }
+        .onChange(of: store.scope) { _, scope in if scope != owner { dismiss() } }
+        .sheet(item: $sheet, onDismiss: followUp) { detailSheet($0) }
+        .fullScreenCover(item: $batch, onDismiss: {
+            // The guide can outlive edits on the detail screen. Return to the
+            // durable draft or a clean recipe, never an old pre-guide selection.
+            if batchStartedFromShown { adjustment = nil }
+            batchStartedFromShown = false
+            followUp()
+        }) { draft in
+            if let owner, owner == store.scope {
+                RecipeBatchFlow(store: store, owner: owner, draft: draft) { pendingDrink = $0 }
+            }
+        }
+        .navigationDestination(item: $drink) { choice in
+            RecipeDrinkView(store: store, reference: choice.drink, serving: nil,
+                            onEdit: onEdit, onUse: onUse, initialBatch: choice)
+        }
+        .alert("Couldn’t change this recipe", isPresented: Binding(get: { issue != nil },
+            set: { if !$0 { issue = nil } })) {
+            Button("OK") { issue = nil }
+        } message: { Text(issue ?? "") }
+        .confirmationDialog("Move to archive?", isPresented: $archiveConfirm, titleVisibility: .visible) {
+            Button("Archive recipe", role: .destructive) { archive() }
+        } message: { Text("Past sips and drinks using this recipe will stay intact.") }
         #if DEBUG
         .task(id: shown) {
             correction = nil
@@ -114,104 +121,311 @@ struct RecipeDrinkView: View {
             correction = proposed
         }
         #endif
-        .photosPicker(isPresented: $coverPicker, selection: $picture, matching: .images)
-        .task(id: picture) {
-            guard let picture else { return }
-            await prepareCover(picture)
-        }
-        .sheet(item: $pendingCover) { cover in
-            ScrollView {
-                VStack(spacing: 16) {
-                    Text("Use this cover?").mugshotDisplay(size: 28)
-                    if let image = UIImage(data: cover.bytes) {
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
-                            .accessibilityLabel("New cover for " + (recipe?.displayName ?? "this recipe"))
-                    }
-                    Text("Only you see this cover. You can restore the original anytime.")
-                        .foregroundStyle(Color.roastBrown).multilineTextAlignment(.center)
-                    Button("Use this cover") {
-                        pendingCover = nil
-                        Task { await updateCover(cover.bytes) }
-                    }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("recipe.cover.confirm")
-                    Button("Cancel") { pendingCover = nil }.frame(minHeight: 44)
-                }.padding(20)
-            }.background(Color.creamWhite.ignoresSafeArea()).presentationDragIndicator(.visible)
-        }
-        .alert("Couldn’t change this recipe", isPresented: Binding(get: { errorText != nil },
-            set: { if !$0 { errorText = nil } })) {
-            Button("OK") { errorText = nil }
-        } message: { Text(errorText ?? "") }
-        .confirmationDialog("Move to archive?", isPresented: $archiveConfirm, titleVisibility: .visible) {
-            Button("Archive recipe", role: .destructive) { archive() }
-        } message: { Text("Past sips and drinks using this recipe will stay intact.") }
     }
 
-    @ViewBuilder private func versionPicker(_ record: HomeRecipeRecord) -> some View {
-        let current = record.reference == shown
-        let label = current ? "My usual" : record.original?.id == shown.versionID ? "Original" : "As used in this drink"
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-        layout {
-            Text(label).font(.subheadline.bold())
-            Spacer()
-            if original || record.original?.id != reference.versionID {
-                Button(original ? (record.reference == reference ? "My usual" : "Back to this version") : "See original") {
-                    original.toggle()
-                    adjustment = nil
-                }.accessibilityIdentifier("recipe.version").frame(minHeight: 44)
-            } else if let latest = record.reference, latest != shown {
-                NavigationLink("My usual", value: RecipeShelfRoute.detail(latest)).frame(minHeight: 44)
+    @ViewBuilder private func detailSheet(_ mode: Sheet) -> some View {
+        if let owner, owner == store.scope {
+            switch mode {
+            case .photo:
+                PrivateCoverPicker(store: store, recipeID: reference.recipeID)
+            case .adjust, .advanced:
+                RecipeCupEditor(cup: cup, owner: owner, store: store, recipeID: reference.recipeID,
+                                advanced: mode == .advanced) { result in
+                    guard owner == store.scope else { return }
+                    adjustable.wrappedValue = result
+                }
+            case .history:
+                RecipeCupHistory(store: store, recipeID: reference.recipeID) { pendingUse = $0 }
+            case .batches:
+                RecipeBatchHistory(store: store, recipeID: reference.recipeID) { pendingDrink = $0 }
+            case .collection:
+                RecipeFolderPicker(store: store, owner: owner, recipe: reference.recipeID)
             }
-        }.font(.subheadline.weight(.medium))
+        }
     }
 
-    private func artwork(_ cup: HomeRecipeContent) -> some View {
-        RecipeArtwork(store: store, id: reference.recipeID, name: cup.name, ratio: 1.82, radius: 20)
+    private func followUp() {
+        guard owner == store.scope else { return }
+        if let pendingUse {
+            self.pendingUse = nil
+            onUse(pendingUse)
+        } else if let pendingDrink {
+            self.pendingDrink = nil
+            drink = pendingDrink
+        }
+    }
+
+    private func page(_ record: HomeRecipeRecord, version: HomeRecipeVersion) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: -24) {
+                artwork(record)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(cup.name).mugshotDisplay(size: 32)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    source(cup)
+                    if let serving, !serving.isEmpty {
+                        Text("Use \(serving) in the drink").font(.headline).foregroundStyle(Color.mugshotSageText)
+                    }
+                    if isPart { batches }
+                    else if let last = cups.first { lastCup(last) }
+                    else if let note = record.nextTimeNote.remoteTrimmedNonEmpty {
+                        Label(note, systemImage: "bookmark").font(.subheadline)
+                    }
+                    #if DEBUG
+                    if let correction, record.reference == shown, adjustment == nil,
+                       correction.baseVersionID == shown.versionID, owner == store.scope {
+                        Text("We found the measurements in the original post. Review them before saving a new version.")
+                            .font(.callout).foregroundStyle(Color.roastBrown)
+                        Button("Review corrected recipe", systemImage: "text.badge.checkmark") { onEdit(correction) }
+                            .buttonStyle(RecipePrimaryStyle(filled: false))
+                            .accessibilityIdentifier("recipe.reviewCorrection")
+                    }
+                    #endif
+                    if !cup.notes.recipeTrim.isEmpty { Text(cup.notes).font(.callout).foregroundStyle(Color.roastBrown) }
+                    ingredients(record)
+                    prep
+                    RecipeDirections(cup: cup, jump: { begin(.make, step: $0) })
+                    additional(record, version: version)
+                    if tabIsActive && type.isAccessibilitySize { actions }
+                }
+                .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.creamWhite, in: RoundedRectangle(cornerRadius: 26))
+            }.frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar { toolbar(record: record, version: version) }
+        .safeAreaInset(edge: .bottom) {
+            if tabIsActive && !type.isAccessibilitySize {
+                actions.padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.ultraThinMaterial).background(Color.creamWhite.opacity(0.85))
+            }
+        }
+    }
+
+    private func artwork(_ record: HomeRecipeRecord) -> some View {
+        let hasPhoto = store.workspace.library.covers[record.id.uuidString]?.current != nil
+        return RecipeArtwork(store: store, id: record.id, name: cup.name, ratio: 1.3, radius: 0)
             .overlay(alignment: .bottomTrailing) {
-                Menu {
-                    Button("Choose a photo", systemImage: "photo") { coverPicker = true }
-                    if hasReplacement {
-                        Button("Restore original", systemImage: "arrow.uturn.backward") { Task { await updateCover(nil) } }
-                    }
-                } label: {
-                    Image(systemName: "photo").frame(width: 44, height: 44)
-                        .imageScale(.medium).font(.system(size: 18, weight: .medium))
-                        .background(Color.creamWhite, in: Circle()).foregroundStyle(Color.espressoBrown)
-                }.padding(10).accessibilityLabel("Change recipe cover")
+                Button { sheet = .photo } label: {
+                    Label(hasPhoto ? "Cover" : "Add cover", systemImage: "camera")
+                        .font(.subheadline.bold()).padding(.horizontal, 14).frame(minHeight: 44)
+                        .background(Color.creamWhite.opacity(0.94), in: Capsule())
+                }.accessibilityLabel("Change recipe cover").accessibilityIdentifier("recipe.cover")
+                    .padding(.bottom, 36).padding(.trailing, 14)
             }
     }
 
-    @ToolbarContentBuilder private func toolbar(record: HomeRecipeRecord, content: HomeRecipeContent) -> some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            if let url = URL(string: content.sourceURL), url.scheme == "https", let host = url.host, url.user == nil {
-                let credit = content.creatorCredit.recipeTrim.isEmpty ? host : content.creatorCredit
-                Link(destination: url) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "link")
-                        Text(credit)
-                    }.font(.caption).lineLimit(1).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Original recipe from \(credit)")
-            } else if !content.creatorCredit.isEmpty {
-                Text(content.creatorCredit).font(.caption).lineLimit(1)
+    private func source(_ value: HomeRecipeContent) -> some View {
+        let minutes = value.shelfMinutes.map { "\(HomeRecipeContent.number($0)) min" }
+        let yield = value.yieldDescription.remoteTrimmedNonEmpty ??
+            (isPart ? nil : "\(HomeRecipeContent.number(value.servings)) \(value.servings == 1 ? "drink" : "drinks")")
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if let url = URL(string: value.sourceURL), url.scheme == "https", url.host != nil, url.user == nil {
+                Link(value.shelfCredit, destination: url)
+                    .accessibilityLabel("Original recipe from \(value.shelfCredit)")
+            } else { Text(value.shelfCredit) }
+            if let minutes { Text("· \(minutes)") }
+            if let yield { Text("· \(yield)") }
+        }.font(.subheadline.bold()).foregroundStyle(Color.mugshotSageText)
+    }
+
+    private var batches: some View {
+        let items = store.workspace.batches(for: reference.recipeID)
+        return VStack(alignment: .leading, spacing: 12) {
+            if let draft = planned {
+                Button {
+                    guard owner == store.scope else { return }
+                    if draft.recipe == shown { begin(draft.logging == true ? .capture : .make) }
+                    else { batch = draft }
+                } label: {
+                    let same = draft.recipe == shown
+                    Label(same ? (draft.logging == true ? "Finish logging this batch" : "Resume making") :
+                            "Resume earlier batch · \(draft.content.name)", systemImage: "play.circle")
+                        .frame(minHeight: 44)
+                }.accessibilityIdentifier("recipe.batch.resume")
+            }
+            if let last = items.first {
+                Button { sheet = .batches } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("My batches · \(items.count)").font(.headline)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        RecipeBatchRow(store: store, batch: last)
+                    }.padding(14).cardStyle()
+                }.buttonStyle(.plain).accessibilityIdentifier("recipe.batches")
             }
         }
-        ToolbarItem(placement: .primaryAction) {
+    }
+
+    private func lastCup(_ last: HomeAttemptRecord) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { sheet = .history } label: {
+                HStack(spacing: 10) {
+                    RecipeArtwork(store: store, id: reference.recipeID, name: last.name,
+                                  personalPhoto: last.coverPhoto ?? last.photoNames.first, ratio: 0.93, radius: 12).frame(width: 46)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Last time · \(last.cupDate)").font(.subheadline.bold())
+                        Text(last.cupDescription).font(.caption).foregroundStyle(Color.roastBrown)
+                    }
+                    Spacer(minLength: 0)
+                    Text(last.cupRating).font(.subheadline.bold()).foregroundStyle(Color.mugshotSageText)
+                    Image(systemName: "chevron.right").font(.caption)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("recipe.last")
+            if let note = last.nextTimeNote.remoteTrimmedNonEmpty ?? recipe?.nextTimeNote.remoteTrimmedNonEmpty {
+                Label(note, systemImage: "bookmark").font(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            if let suggestion = last.suggestionLabel, let value = last.suggestedCup {
+                Divider()
+                let applied = basis == .last && cup == value
+                Button {
+                    select(.last, from: last)
+                    if !applied { adjustment = value }
+                } label: {
+                    Label(applied ? "Use last cup instead" : suggestion, systemImage: applied ? "arrow.uturn.backward" : "arrow.right")
+                        .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                }.foregroundStyle(Color.mugshotSageText).accessibilityIdentifier("recipe.try")
+            }
+        }
+        .padding(14).cardStyle(radius: 18)
+    }
+
+    @ViewBuilder private func ingredients(_ record: HomeRecipeRecord) -> some View {
+        HStack {
+            Text("Ingredients").mugshotDisplay(size: 26)
+            Spacer()
+            if !isPart && cup.method != .pourOver && !cup.ingredients.isEmpty {
+                Button {
+                    adjustable.wrappedValue = cup.scaled(by: scale == 1 ? 2 : 0.5)
+                    scale = scale == 1 ? 2 : 1
+                } label: {
+                    Label("× \(scale)", systemImage: "person.2").font(.subheadline.bold()).frame(minHeight: 44)
+                }.accessibilityLabel("Recipe multiplier \(scale)").accessibilityIdentifier("recipe.scale")
+            }
+        }
+        if record.versions.count > 1 || !cups.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(.recipe) { select(.recipe) }
+                    if record.original?.id != reference.versionID {
+                        chip(.original) { select(.original) }.accessibilityIdentifier("recipe.version")
+                    }
+                    if let usual { chip(.usual) { select(.usual, from: usual) } }
+                    if let last = cups.first { chip(.last) { select(.last, from: last) } }
+                    if let best, best.id != cups.first?.id { chip(.favorite) { select(.favorite, from: best) } }
+                }
+            }
+            if reference.versionID != record.current?.id, let latest = record.reference {
+                NavigationLink("See current recipe", value: RecipeShelfRoute.detail(latest)).frame(minHeight: 44)
+            }
+        }
+        if !cup.ingredients.isEmpty {
+            RecipePortionRows(store: store, cup: adjustable, batches: $batchIDs, allowBatches: !isPart)
+                .id("\(basis.rawValue)-\(scale)")
+            Text(isPart ? "Adjustments are just for this batch." : "Adjustments are just for this cup.")
+                .font(.subheadline).foregroundStyle(Color.roastBrown)
+        }
+        Button("Add or swap ingredients", systemImage: "plus") { sheet = .adjust }
+            .font(.subheadline.bold()).frame(minHeight: 44).accessibilityIdentifier("recipe.adjust")
+    }
+
+    private func chip(_ value: Basis, action: @escaping () -> Void) -> some View {
+        Button(value.rawValue, action: action)
+            .font(.subheadline.bold()).foregroundStyle(Color.espressoBrown)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(basis == value ? Color.mugshotMint : Color.foamWhite, in: Capsule())
+            .overlay(Capsule().stroke(Color.mugshotLine))
+            .accessibilityAddTraits(basis == value ? [.isSelected] : [])
+    }
+
+    private var prep: some View {
+        var names = cup.equipment.map(\.displayName)
+        if let coffee = cup.coffee?.displayName { names.insert(coffee, at: 0) }
+        if names.isEmpty && cup.method != .other { names.append(cup.methodDisplayName) }
+        return Button { sheet = .advanced } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Prep details").font(.headline)
+                    Text(names.isEmpty ? "Add a method or equipment" : names.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(Color.roastBrown)
+                }
+                Spacer()
+                Image(systemName: "slider.horizontal.3")
+            }.frame(minHeight: 52).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("recipe.prep")
+    }
+
+    @ViewBuilder private func additional(_ record: HomeRecipeRecord, version: HomeRecipeVersion) -> some View {
+        if cup.visibleSteps.isEmpty && record.reference == shown { Button("Add steps") { edit(version) }.frame(minHeight: 44) }
+        let variations = cup.fields.filter { $0.stableKey?.hasPrefix("creator-variation-") == true && $0.isVisible }
+        if !variations.isEmpty {
+            Text("Variations").font(.headline)
+            ForEach(variations) { field in Text(field.value) }
+        }
+        if isPart {
+            usedIn
+            NavigationLink(value: RecipeShelfRoute.create(component: false, using: shown)) {
+                Text("Use in a drink")
+            }.buttonStyle(RecipePrimaryStyle(filled: false)).accessibilityIdentifier("recipe.usePart")
+        }
+        if cups.count > 1 {
+            Button("All \(cups.count) cups · Compare", systemImage: "clock.arrow.circlepath") { sheet = .history }
+                .font(.headline).frame(minHeight: 44)
+        }
+        if record.reference == shown {
+            option("Edit recipe", "Keep your original and past sips", "pencil") { edit(version) }
+        }
+        if !record.isArchived {
+            option("Add to a collection", "Only you", "folder") { sheet = .collection }
+            if !isPart {
+                option(nextUp ? "Remove from Next up" : "Set as Next up", "Keep in sight in Add", "bookmark", toggleNext)
+                    .accessibilityIdentifier("recipe.nextUp")
+            }
+        }
+    }
+
+    private func option(_ title: String, _ hint: String, _ image: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.subheadline.bold())
+                    Text(hint).font(.footnote).foregroundStyle(Color.roastBrown)
+                }
+                Spacer()
+                Image(systemName: image)
+            }.frame(minHeight: 48).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    @ToolbarContentBuilder private func toolbar(record: HomeRecipeRecord, version: HomeRecipeVersion) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if !record.isArchived {
+                Button {
+                    change { owner in try store.toggleFavorite(record.id, owner: owner) }
+                } label: { Image(systemName: favorite ? "heart.fill" : "heart") }
+                    .accessibilityLabel(favorite ? "Remove favorite" : "Favorite")
+                    .accessibilityIdentifier("recipe.favorite")
+            }
             Menu {
-                if !isPart && !record.isArchived {
-                    Button(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin") {
-                        do {
-                            try store.setHomePin(recipe: reference.recipeID)
-                            Task { await store.synchronize() }
-                        } catch { errorText = error.localizedDescription }
-                    }
-                }
                 if record.reference == shown {
-                    Button("Edit recipe", systemImage: "pencil") {
-                        onEdit(.init(recipeID: reference.recipeID, baseVersionID: shown.versionID, content: content))
+                    Button("Edit recipe", systemImage: "pencil") { edit(version) }
+                }
+                if !record.isArchived {
+                    Button("Add to a collection", systemImage: "folder") { sheet = .collection }
+                    if !isPart {
+                        Button(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin") {
+                            change { _ in try store.setHomePin(recipe: reference.recipeID) }
+                        }
+                        Button(nextUp ? "Remove from Next up" : "Set as Next up", systemImage: "bookmark", action: toggleNext)
                     }
                 }
+                Button(isPart ? "My batches" : "My history", systemImage: "clock") { sheet = isPart ? .batches : .history }
                 if !record.isArchived {
                     Button("Archive recipe", systemImage: "archivebox", role: .destructive) { archiveConfirm = true }
                 }
@@ -219,33 +433,38 @@ struct RecipeDrinkView: View {
         }
     }
 
-    private func actions(_ cup: HomeRecipeContent, recipe: HomeRecipeRecord) -> some View {
-        VStack(spacing: 4) {
-            if isPart {
-                NavigationLink(value: RecipeShelfRoute.create(component: false, using: shown)) {
-                    Text("Use in a drink")
-                }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("recipe.usePart")
-            } else {
-                if !cup.visibleSteps.isEmpty {
-                    Button("Make this") {
-                        onUse(.init(content: cup, reference: shown, action: .make, reminder: recipe.nextTimeNote))
-                    }.buttonStyle(RecipeActionStyle()).accessibilityIdentifier("recipe.make")
-                }
-                Button("I made it") {
-                    onUse(.init(content: cup, reference: shown, action: .capture, reminder: recipe.nextTimeNote))
-                }
-                .buttonStyle(RecipeActionStyle(primary: cup.visibleSteps.isEmpty))
-                .accessibilityIdentifier("recipe.made")
+    private var makeLabel: String {
+        if isPart { return planned?.recipe == shown ? "Resume making" : "Make this" }
+        switch basis {
+        case .original: return "Make original"
+        case .usual: return "Make my usual"
+        case .favorite: return "Make favorite"
+        case .last:
+            if let last = cups.first, let label = last.suggestionLabel, last.suggestedCup == cup {
+                return "Make with " + label.replacingOccurrences(of: "Try ", with: "").replacingOccurrences(of: " today", with: "")
             }
+            return "Repeat last cup"
+        case .recipe: return cups.isEmpty ? "Make this" : "Make recipe"
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
-        .background(Color.creamWhite).overlay(alignment: .top) { Divider() }
+    }
+
+    private var actions: some View {
+        let layout = type >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            if !cup.visibleSteps.isEmpty {
+                Button(makeLabel) { begin(.make) }.buttonStyle(RecipePrimaryStyle())
+                    .accessibilityIdentifier("recipe.make")
+            }
+            Button(isPart ? "Log batch" : "Log this sip") { begin(.capture) }
+                .buttonStyle(RecipePrimaryStyle(filled: cup.visibleSteps.isEmpty))
+                .accessibilityIdentifier(isPart ? "recipe.batch" : "recipe.made")
+        }.frame(maxWidth: 720)
     }
 
     @ViewBuilder private var usedIn: some View {
         let parents = store.workspace.drinksUsing(shown)
         if !parents.isEmpty {
-            Text("Used in").font(.headline).padding(.top, 6)
+            Text("Used in").mugshotDisplay(size: 24)
             RecipeGrid {
                 ForEach(parents) { drink in
                     if let ref = drink.reference {
@@ -258,6 +477,62 @@ struct RecipeDrinkView: View {
         }
     }
 
+    private func select(_ value: Basis, from attempt: HomeAttemptRecord? = nil) {
+        scale = 1
+        basis = value
+        batchIDs = nil
+        if let attempt {
+            let repeatCup = store.workspace.repeatDrink(attempt)
+            selected = repeatCup.recipe
+            adjustment = repeatCup.preparation
+        } else {
+            selected = value == .original ? recipe?.original.map {
+                HomeRecipeReference(recipeID: reference.recipeID, versionID: $0.id)
+            } : nil
+            adjustment = nil
+        }
+    }
+
+    private func begin(_ action: RecipeUse.Action, step: Int? = nil) {
+        guard owner == store.scope, store.workspace.version(shown) != nil else { return }
+        if isPart {
+            guard let draft = RecipeGuideLogic.batchDraft(planned, for: shown, content: cup,
+                                                           step: step, logging: action == .capture) else {
+                issue = "A batch from another recipe version is paused. Resume and finish that batch before starting this one. Your changes here will stay in place."
+                return
+            }
+            batchStartedFromShown = true
+            batch = draft
+        } else {
+            let valid = RecipeGuideLogic.checked(batchIDs, in: cup, workspace: store.workspace)
+            guard valid == batchIDs else {
+                batchIDs = valid
+                issue = "That batch is no longer available for these ingredients. Check your selection and try again."
+                return
+            }
+            let note = cups.first?.nextTimeNote.remoteTrimmedNonEmpty ?? recipe?.nextTimeNote ?? ""
+            onUse(.init(content: cup, reference: shown, action: action, reminder: note,
+                        startStep: step ?? 0, componentBatches: valid))
+        }
+    }
+
+    private func edit(_ version: HomeRecipeVersion) {
+        guard owner == store.scope else { return }
+        onEdit(.init(recipeID: reference.recipeID, baseVersionID: version.id, content: version.content))
+    }
+
+    private func toggleNext() {
+        change { owner in try store.setNextUp(nextUp ? nil : reference.recipeID, owner: owner) }
+    }
+
+    private func change(_ operation: (LocalAccountScope) throws -> Void) {
+        guard let owner, owner == store.scope else { return }
+        do {
+            try operation(owner)
+            Task { await store.synchronize() }
+        } catch { issue = error.localizedDescription }
+    }
+
     private func archive() {
         guard owner == store.scope else { return }
         do {
@@ -267,99 +542,10 @@ struct RecipeDrinkView: View {
                 }
                 state.recipes[idx].isArchived = true
                 if state.library.pin?.recipe == reference.recipeID { state.library.pin = nil }
+                if state.library.nextUp == reference.recipeID { state.library.nextUp = nil }
             }
             Task { await store.synchronize() }
             dismiss()
-        } catch { errorText = error.localizedDescription }
-    }
-
-    private func prepareCover(_ item: PhotosPickerItem) async {
-        guard let owner, owner == store.scope else { return }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                throw HomeRecipeWorkspaceError.invalid("Choose another photo.")
-            }
-            let bytes = try await RecipeSourceLoader.cover(data)
-            try Task.checkCancellation()
-            guard owner == store.scope, item == picture else { return }
-            pendingCover = SelectedCover(bytes: bytes)
-        } catch is CancellationError { return }
-        catch { errorText = error.localizedDescription }
-        if item == picture { picture = nil }
-    }
-
-    private func updateCover(_ bytes: Data?) async {
-        guard let owner, owner == store.scope else { return }
-        do {
-            try await store.replaceCover(bytes, for: reference.recipeID, owner: owner)
-            await store.synchronize()
-        } catch is CancellationError { return }
-        catch { errorText = error.localizedDescription }
-    }
-}
-
-struct RecipeIngredients: View {
-    @ObservedObject var store: HomeRecipeWorkspaceStore
-    let cup: HomeRecipeContent
-    var adjust: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        let linked = cup.ingredients.filter { $0.recipe != nil }
-        let ordinary = cup.ingredients.filter { $0.recipe == nil }
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-        if !cup.ingredients.isEmpty || adjust != nil {
-            layout {
-                Text(cup.template == .component ? "Ingredients" : "In this drink").font(.headline)
-                Spacer(minLength: 0)
-                if let adjust {
-                    Button(action: adjust) {
-                        Text("Adjust this cup").font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }.accessibilityIdentifier("recipe.adjust")
-                }
-            }
-        }
-        if !linked.isEmpty {
-            RecipeGrid {
-                ForEach(linked) { row in
-                    if let ref = row.recipe, let part = store.workspace.version(ref) {
-                        NavigationLink(value: RecipeShelfRoute.detail(ref, serving: row.recipeAmount)) {
-                            RecipeTile(store: store, id: ref.recipeID, name: part.content.name,
-                                       caption: row.recipeAmount, highlighted: true, ratio: 1.64, navigates: true)
-                        }.buttonStyle(.plain)
-                    } else {
-                        Text(row.name + " " + row.recipeAmount)
-                    }
-                }
-            }
-        }
-        if !ordinary.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(ordinary) { row in
-                    layout {
-                        Text(row.name)
-                        Spacer(minLength: 0)
-                        Text(row.recipeAmount).foregroundStyle(Color.roastBrown)
-                    }.padding(.vertical, 10).accessibilityElement(children: .combine)
-                    Divider()
-                }
-            }
-        }
-    }
-}
-
-struct RecipeDirections: View {
-    let cup: HomeRecipeContent
-    var body: some View {
-        if !cup.visibleSteps.isEmpty {
-            Text("Steps").font(.headline).padding(.top, 6)
-            ForEach(Array(cup.visibleSteps.enumerated()), id: \.element.id) { i, step in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(i + 1)").bold().foregroundStyle(Color.mugshotSageText)
-                    Text(step.instruction).fixedSize(horizontal: false, vertical: true)
-                }.accessibilityElement(children: .combine)
-            }
-        }
+        } catch { issue = error.localizedDescription }
     }
 }

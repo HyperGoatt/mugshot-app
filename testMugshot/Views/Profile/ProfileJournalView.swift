@@ -97,14 +97,20 @@ struct JournalTabView: View {
     }
 
     private var recentPrivateHomeAttempts: [HomeAttemptRecord] {
-        guard homeStore.scope == localAccountScope, selectedFilter == .all || selectedFilter == .home else { return [] }
+        guard homeStore.scope == localAccountScope, selectedFilter != .cafe else { return [] }
+        if selectedFilter == .recipes && !RoadmapFeatureFlags.libraryEnabled { return [] }
         return Array(homeStore.workspace.attempts
-            .filter { $0.publicationStatus != .published && ($0.publicationStatus != nil || $0.publicationDraftID == nil) }
-            .sorted { $0.createdAt > $1.createdAt }.prefix(3))
+            .filter { $0.savedAt != nil && $0.publicationStatus != .published &&
+                (selectedFilter != .recipes || $0.recipe != nil) }
+            .sorted { $0.createdAt > $1.createdAt }.prefix(selectedFilter == .all ? 3 : 7))
     }
 
     var body: some View {
-        if let selectedHomeAttemptID {
+        if let selectedHomeAttemptID, RoadmapFeatureFlags.libraryEnabled {
+            RecipeMemoryView(store: homeStore, owner: localAccountScope, id: selectedHomeAttemptID,
+                             onClose: { self.selectedHomeAttemptID = nil }, onCompose: onComposeDraft)
+                .id(selectedHomeAttemptID).padding(.bottom, 91)
+        } else if let selectedHomeAttemptID {
             // Home owns a navigation stack. Pushing it into Journal’s stack
             // immediately popped both the make and the Home screen.
             HomeRecipeExperienceView(
@@ -687,8 +693,8 @@ struct JournalTabView: View {
 
     private func workspaceLink(_ filter: JournalFilter) -> some View {
         journalShortcut(
-            title: filter == .home ? "Open Home" : "Recipe library",
-            subtitle: filter == .home ? "My makes, recipes and ingredients" : "Your recipes and saved versions",
+            title: filter == .home ? "Home history" : "Saved recipes",
+            subtitle: filter == .home ? "All your homemade drinks" : "Find a drink or make it again",
             systemImage: filter == .home ? "house" : "book.pages"
         ) {
             workspace = filter
@@ -703,7 +709,7 @@ struct JournalTabView: View {
         return Button { selectedHomeAttemptID = attempt.id } label: {
             VStack(alignment: .leading, spacing: 8) {
                 metadata {
-                    Label("Private Home make", systemImage: "lock.fill")
+                    Label("Home · Private", systemImage: "lock.fill")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.mugshotSageText)
                     if textSize < .xxLarge { Spacer(minLength: 0) }
@@ -712,7 +718,10 @@ struct JournalTabView: View {
                         .foregroundStyle(Color.roastBrown)
                 }
                 HStack(spacing: 12) {
-                    if !textSize.isAccessibilitySize {
+                    if let name = attempt.coverPhoto ?? attempt.photoNames.first, let image = homeStore.photo(name) {
+                        Image(uiImage: image).resizable().scaledToFill().frame(width: 62, height: 62)
+                            .clipShape(RoundedRectangle(cornerRadius: 14)).accessibilityHidden(true)
+                    } else if !textSize.isAccessibilitySize {
                         Image(systemName: attempt.preparation?.template.symbol ?? "mug")
                             .font(.title2)
                             .foregroundStyle(Color.mugshotSageText)

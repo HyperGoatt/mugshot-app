@@ -4,6 +4,30 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Quick ingredients for drinks in development build 85
+
+- From a saved syrup, foam or other homemade ingredient, choose **Use in a drink**. Tap **Oat latte** to add 6 oz of oat milk and 2 oz of espresso together, or pick a milk and a base separately.
+- Change the milk, switch between espresso, matcha and hojicha, or edit the amounts in place. The original recipe and the amount of syrup in the drink stay intact. [See the recipe builder](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add).
+
+## 2027-01-01 — Home entry crash in development build 84
+
+- Fixed a stack overflow on iPhone when choosing **Add → Log a Sip → Home**. The composer now builds the selected [Home step](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) in its own view. The screens, navigation and draft format are unchanged.
+- Added a regression check for the size of the Home selection and a Simulator journey that switches between Home and Cafe, starts a quick log and returns to Home.
+
+## 2027-01-01 — Private covers in development build 83
+
+- An eligible cafe or recipe can keep one [private cover](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) from the original post on this iPhone. It survives offline relaunches until replaced, hidden or removed with the import receipt. Mugshot excludes it from sync, backups, posts and collages.
+- Automatic covers no longer expire when Mugshot goes into the background. An eligible save from build 82 can recover a cover when opened if its source still offers a usable image. For older saves, choose **Check for a post cover**, select the image and tap **Done**.
+- Dismissing the remaining stops in a multi-cafe post keeps the source ineligible for an automatic photo.
+
+## 2027-01-01 — Saved recipes and Home, development preview
+
+- Open Recipes above Cafes and Lists. Keep one drink in Next up, browse by ingredient, organize private collections, or start a drink with just a name.
+- Add → Home opens the shared Capture, Sip and Review screens. Log a usual with new photos and ratings, repeat a particular cup, or choose a suggested change. A new attempt leaves earlier cups intact.
+- Syrups and foams have **Save batch**, private notes, yield and a photo. A batch belongs to the ingredient and never creates a drink post.
+- The [sync candidate](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) protects recipe history when an older client writes. It remains unapplied.
+- A recipe stays private until the owner previews and approves directions for a specific audience. The [Home preview](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) keeps the existing distribution and backend gates.
+
 ## 2027-01-01 — Area search and cafe details, development build 81
 
 - In Map, **All** searches the visible area for cafes and coffee shops

@@ -972,6 +972,8 @@ struct SipDetailScreen: View {
     var fromFeed = false
     var links: SipPostLinks? = nil
     var profileVisibility: SipPostProfileVisibility? = nil
+    var sharedRecipe: HomeSavedRecipeReference?
+    var onOpenRecipe: ((HomeSavedRecipeReference) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isJournalExpanded = true
@@ -1157,6 +1159,21 @@ struct SipDetailScreen: View {
                     .padding(.top, 18)
             }
 
+            if let sharedRecipe, let onOpenRecipe {
+                Button { onOpenRecipe(sharedRecipe) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "book").foregroundStyle(Color.mugshotSageText)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Shared recipe").font(.footnote).foregroundStyle(Color.roastBrown)
+                            Text(sharedRecipe.name).font(.headline).foregroundStyle(Color.espressoBrown)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Color.mugshotSageText)
+                    }
+                    .multilineTextAlignment(.leading).padding().sipFlowCard()
+                }
+                .buttonStyle(.plain).padding(.horizontal, 18).padding(.top, 16)
+            }
             if let recipe = presentation.content.recipe {
                 SipDetailRecipeSection(
                     model: recipe,

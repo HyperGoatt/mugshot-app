@@ -6,6 +6,8 @@ struct RecipeUse {
     var reference: HomeRecipeReference?
     var action: Action
     var reminder = ""
+    var startStep = 0
+    var componentBatches: [UUID: UUID]?
 
     func draft(ownerID: UUID?, id: UUID = UUID()) -> SipDraft {
         var launch = SipComposerLaunchContext(source: .brewAgain)
@@ -26,7 +28,8 @@ struct RecipeUse {
         value.v3Step = .setup
         value.rawNoteVisibility = .private
         value.repeatReminder = reminder
-        value.recipeGuideStep = action == .make ? 0 : nil
+        value.recipeGuideStep = action == .make ? startStep : nil
+        value.componentBatches = componentBatches
         return value
     }
 }
@@ -54,9 +57,13 @@ extension SipDraft {
         next.homeAttemptActuals = HomeAttemptActuals()
         next.recipePublication = .privateOriginal
         next.recipeCup = choice.recipeCup
+        next.approvedRecipe = nil
+        next.isHomeLibraryPost = nil
         next.repeatReminder = choice.repeatReminder
         next.recipeGuideStep = choice.recipeGuideStep
         next.recipeGuideStarted = nil
+        next.recipeGuideDuration = nil
+        next.componentBatches = choice.componentBatches
         next.keepRecipeChanges = nil
         next.homeSipPath = choice.homeSipPath
         next.homeWorkbenchPhase = choice.homeWorkbenchPhase
@@ -117,16 +124,14 @@ struct RecipeArtwork: View {
         Color.sandBeige
             .aspectRatio(ratio, contentMode: .fit)
             .overlay {
-                if let cached, cached.key == key {
-                    // Keep the top of the drink in a wide crop without changing
-                    // the grid's size while the private photo is being read.
-                    GeometryReader { frame in
-                        let top = ratio >= 1.64 && cached.image.size.width >= cached.image.size.height * 0.85
-                        Image(uiImage: cached.image).resizable().scaledToFill()
-                            .frame(width: frame.size.width, height: frame.size.height, alignment: top ? .top : .center)
+                if let id, personalPhoto == nil {
+                    PrivateCoverFace(store: store, target: .recipe(id), hasPhoto: file != nil) {
+                        sourcePhoto(key)
+                    } empty: {
+                        Image(pose).resizable().scaledToFit()
                     }
                 } else {
-                    Image(pose).resizable().scaledToFit()
+                    sourcePhoto(key)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -141,6 +146,19 @@ struct RecipeArtwork: View {
                 guard !Task.isCancelled, let result else { return }
                 cached = Loaded(key: key, image: UIImage(cgImage: result))
             }
+    }
+    @ViewBuilder private func sourcePhoto(_ key: String) -> some View {
+        if let cached, cached.key == key {
+            // Keep the top of the drink in a wide crop without changing
+            // the grid's size while the private photo is being read.
+            GeometryReader { frame in
+                let top = ratio >= 1.64 && cached.image.size.width >= cached.image.size.height * 0.85
+                Image(uiImage: cached.image).resizable().scaledToFill()
+                    .frame(width: frame.size.width, height: frame.size.height, alignment: top ? .top : .center)
+            }
+        } else {
+            Image(pose).resizable().scaledToFit()
+        }
     }
 }
 
@@ -273,17 +291,17 @@ struct RecipePinControl: View {
     @State private var problem: String?
     private var pinned: Bool {
         let pin = store.workspace.library.pin
-        return pin?.attempt == attempt.id || (attempt.recipe != nil && pin?.recipe == attempt.recipe?.recipeID)
+        return pin?.attempt == attempt.id
     }
     var body: some View {
         Button {
             do {
-                if let id = attempt.recipe?.recipeID { try store.setHomePin(recipe: id) }
-                else { try store.setHomePin(attempt: attempt.id) }
+                guard store.workspace.attempts.contains(where: { $0.id == attempt.id }) else { return }
+                try store.setHomePin(attempt: attempt.id)
                 Task { await store.synchronize() }
             } catch { problem = error.localizedDescription }
         } label: {
-            Label(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin")
+            Label(pinned ? "Remove as my usual" : "Keep as my usual", systemImage: pinned ? "pin.slash" : "pin")
                 .frame(minHeight: 44).font(.body.weight(.medium))
         }.accessibilityIdentifier("recipe.pin")
         if let problem { Text(problem).font(.footnote) }

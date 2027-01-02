@@ -3,6 +3,17 @@ import Testing
 @testable import testMugshot
 
 struct LogASipV3DomainTests {
+    @MainActor @Test func homePhaseSelectionKeepsLargeDraftViewsOffTheStack() {
+        // The simulator can open a screen that overflows the iPhone main
+        // stack. Measure the router's value without constructing a screen.
+        func stride<Screen>(of key: KeyPath<LogASipV3ProductionView, Screen>) -> Int {
+            MemoryLayout<Screen>.stride
+        }
+        let bytes = stride(of: \LogASipV3ProductionView.homeSurface)
+        // Allow space for a render closure and route discriminators.
+        #expect(bytes <= 128)
+    }
+
     @Test func productionReflectionKeepsBroadCriteriaAndEightCoachPromptsPerCoreSurface() {
         #expect(LogASipV3CriterionSuggestion.sip.count >= 20)
         #expect(LogASipV3CriterionSuggestion.cafe.count >= 20)

@@ -990,11 +990,15 @@ struct SocialTicket: Identifiable, Codable, Equatable, Sendable {
     }
 
     mutating func clearUnfinished() {
+        // Clearing the other stops in a roundup must not turn the retained
+        // receipt into evidence that the post showed just one subject.
+        let partial = findings.incomplete || !findings.isEmpty || !excluded.isEmpty || media != nil || unavailable
         clearSenderChecks()
         checkCaptionOnOpen = nil
         sharedReadSession = nil
         readOnDevice = nil
         findings = .init(credit: findings.credit)
+        findings.incomplete = partial
         media = nil
         requestAnalysis = nil
         needsLookup = false

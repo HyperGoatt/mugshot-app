@@ -4,6 +4,18 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## Saved recipes and Home development preview — 2027-01-01
+
+The approved E experience uses **Saved → Recipes**, above Cafes and Lists, and **Add → Home**. Someone with a finished drink can go directly to photos and a name. The same three-step composer handles a usual, an adjusted recipe or a drink from scratch. Make Again is independent of the sip score. Journal and recipe history retain actual preparations. A homemade ingredient ends with a private batch receipt.
+
+In development build 85, a drink with a linked homemade ingredient offers optional [quick ingredients](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add). **Oat latte** adds milk and espresso in one tap. Individual milk, espresso, matcha and hojicha choices create ordinary editable rows. Manual entry remains available.
+
+Development build 84 addresses a stack overflow when opening Home from Log a Sip on iPhone. Each Home step renders separately in the same composer. Existing recipes, drafts and saved covers need no migration for this fix.
+
+Starting in development build 83, an eligible recipe or cafe can keep one small cover from the original post on this iPhone at no added provider fee. It stays available offline while the item and its import receipt remain saved, until replaced or hidden. Automatic covers are excluded from sync, backups, posts and collages. Access, source quality and a subject match are required. A missing cover never blocks saving. Existing poster images, personal photos and original attribution remain separate. See [Home](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) and [social covers](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers).
+
+This development preview supersedes the December library and setup-first Home descriptions below. Release settings, production contracts and TestFlight are unchanged. Hardware acceptance and live sharing remain separate checks.
+
 ## Cafe matching development preview — 2027-01-01
 
 In development candidate 81, tap **All** on Map to search the visible
@@ -460,6 +472,8 @@ activation remain open.
 Normal Maps and website entry remain.
 
 ## Recipe library and daily Home logging — 2026-12-21
+
+> Earlier behavior. For the current development preview, see [Saved recipes and Home](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add).
 
 The [native development preview](HOME_RECIPES_IMPLEMENTATION.md) adds
 Saved → Recipes, ingredient exploration and a visual drink builder. The

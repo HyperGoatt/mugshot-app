@@ -92,6 +92,23 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
     private func write(_ value: HomeRecipeWorkspace, scope: LocalAccountScope) throws {
         try FileManager.default.createDirectory(at: directory(scope), withIntermediateDirectories: true)
         try JSONEncoder().encode(value).write(to: file(scope), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #if DEBUG
+        // Never perform cleanup against a failed write or another account's
+        // workspace. This covers remote replacements as well as local edits.
+        if scope == self.scope, workspace.recipes != value.recipes || workspace.collection?.covers != value.collection?.covers {
+            let active = Set(value.recipes.lazy.filter { !$0.isArchived }.map(\.id))
+            let files = PrivateCoverFiles(root: directory(scope))
+            for recipe in workspace.recipes where !recipe.isArchived {
+                let key = recipe.id.uuidString
+                let replaced = workspace.collection?.covers[key]?.current == nil &&
+                    value.collection?.covers[key]?.current != nil
+                guard replaced || !active.contains(recipe.id) else { continue }
+                if self === HomeRecipeWorkspaceStore.shared {
+                    SocialPosterGallery.shared.forget(.recipe(recipe.id), owner: scope)
+                } else { files.retirePoster(for: .recipe(recipe.id)) }
+            }
+        }
+        #endif
     }
 
     /// Copy and verify before removing guest data. Existing account records win
@@ -105,10 +122,12 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
         if let guestCollection = guest.collection {
             account.collection = account.library.merging(guestCollection)
         }
-        account.recipes += guest.recipes.filter { item in !account.recipes.contains { $0.id == item.id } }
+        let newRecipes = guest.recipes.filter { item in !account.recipes.contains { $0.id == item.id } }
+        let newDrafts = guest.recipeDrafts.filter { item in !account.recipeDrafts.contains { $0.id == item.id } }
+        account.recipes += newRecipes
         account.attempts += guest.attempts.filter { item in !account.attempts.contains { $0.id == item.id } }
         account.sessions += guest.sessions.filter { item in !account.sessions.contains { $0.id == item.id } }
-        account.recipeDrafts += guest.recipeDrafts.filter { item in !account.recipeDrafts.contains { $0.id == item.id } }
+        account.recipeDrafts += newDrafts
         account.attemptDrafts += guest.attemptDrafts.filter { item in !account.attemptDrafts.contains { $0.id == item.id } }
         account.retainedVersions = (account.retainedVersions ?? []) + (guest.retainedVersions ?? []).filter { item in
             !(account.retainedVersions ?? []).contains { $0.reference == item.reference }
@@ -128,6 +147,11 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
             if !FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.copyItem(at: source, to: destination) }
             guard try Data(contentsOf: source) == Data(contentsOf: destination) else { throw HomeRecipeWorkspaceError.corruptData }
         }
+        try PrivateCoverFiles(root: directory(target)).adoptGuestRecipes(
+            from: .init(root: directory(.guest)),
+            recipeIDs: newRecipes.map(\.id),
+            draftIDs: newDrafts.map(\.id)
+        )
         account.pendingOperationID = UUID()
         try write(account, scope: target)
         guard try JSONDecoder().decode(HomeRecipeWorkspace.self, from: Data(contentsOf: file(target))) == account else {
@@ -245,6 +269,10 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
                 }
                 return
             }
+            try state.validateBatchSelection(for: attempt)
+            if let recipeID = attempt.recipe?.recipeID, state.library.nextUp == recipeID {
+                state.library.nextUp = nil
+            }
             var saved = attempt
             saved.savedAt = .now
             if let reference = attempt.recipe, let index = state.recipes.firstIndex(where: { $0.id == reference.recipeID }) {
@@ -344,6 +372,7 @@ final class HomeRecipeWorkspaceStore: ObservableObject {
 
     func discardRecipeDraft(id: UUID) throws {
         try mutate { $0.recipeDrafts.removeAll { $0.id == id } }
+        PrivateCoverFiles(root: directory(scope)).removeDraftPhoto(id)
     }
 
     func setPublicationDraft(_ draftID: UUID, for attemptID: UUID) throws {

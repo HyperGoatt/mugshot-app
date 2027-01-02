@@ -931,8 +931,16 @@ struct CafeDetailView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    @ViewBuilder
     private var detailHero: some View {
+        PrivateCoverFace(store: .shared, target: .cafe(currentCafe.id), hasPhoto: heroImagePath != nil, wide: true) {
+            visitHero
+        } empty: {
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var visitHero: some View {
         if let imagePath = heroImagePath {
             VStack(alignment: .leading, spacing: 6) {
                 Rectangle()
@@ -955,29 +963,21 @@ struct CafeDetailView: View {
         }
     }
 
-    @ViewBuilder
     private func detailIdentityImage(size: CGFloat) -> some View {
-        if let imagePath = heroImagePath {
-            Group {
+        PrivateCoverFace(store: .shared, target: .cafe(currentCafe.id), hasPhoto: heroImagePath != nil) {
+            if let imagePath = heroImagePath {
                 if CafePhotoSelection.isRemotePhotoReference(imagePath) {
                     RemotePhotoImageView(urlString: imagePath, placeholderSystemName: "photo", contentMode: .fill)
                 } else {
                     PhotoImageView(photoPath: imagePath, contentMode: .fill)
                 }
             }
-            .frame(width: size, height: size)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        } else {
-            MugsyPhotoPlaceholderView(
-                scene: detailPhotoScene,
-                style: .identity,
-                photoDescription: "No cafe photo yet"
-            )
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .accessibilityLabel("No cafe photo yet")
+        } empty: {
+            MugsyPhotoPlaceholderView(scene: detailPhotoScene, style: .identity, photoDescription: "No cafe photo yet")
         }
+        .frame(width: size, height: size)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var detailPhotoScene: MugsyScene {

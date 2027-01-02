@@ -115,6 +115,7 @@ final class SocialImportCenter: ObservableObject {
         }
         interrupted.removeAll()
         if next != owner {
+            if self === SocialImportCenter.shared { SocialPosterGallery.shared.clear() }
             if owner?.userID != nil, SocialTicket.analysisPilot { jobs.cancelTransfer(nil) }
             pollDelay = 2
             preference = .init()
@@ -190,6 +191,11 @@ final class SocialImportCenter: ObservableObject {
         if accepted.id == ticket.id, !accepted.readyIDs(automatic: false).isEmpty {
             let writer = SocialDelivery(inbox: inbox, recipes: store, data: data)
             accepted = try writer.apply(accepted, owner: owner, automatic: false)
+            if self === SocialImportCenter.shared {
+                if let index = tickets.firstIndex(where: { $0.id == accepted.id }) { tickets[index] = accepted }
+                else { tickets.append(accepted) }
+                SocialPosterGallery.shared.filed(accepted, owner: owner)
+            }
             if owner.userID != nil, !ticket.findings.recipes.isEmpty {
                 Task { if self.owner == owner && store.scope == owner { await store.synchronize() } }
             }
@@ -200,6 +206,9 @@ final class SocialImportCenter: ObservableObject {
     func discard(_ ticket: SocialTicket) throws {
         guard let inbox, let owner, owner.defaultsComponent == ticket.owner else { throw RecipeImportError.changedAccount }
         try inbox.discardSocial(ticket)
+        if self === SocialImportCenter.shared {
+            SocialPosterGallery.shared.removeSource(ticket, owner: owner)
+        }
         if let version = ticket.assistVersion, let user = owner.userID, ticket.awaitingAssist, let job = ticket.assistJob {
             jobs.cancelTransfer(job)
             Task { [jobs] in
@@ -217,6 +226,7 @@ final class SocialImportCenter: ObservableObject {
 
     private func publish(_ report: RecipeInbox.SocialReport) {
         tickets = report.tickets
+        if self === SocialImportCenter.shared { SocialPosterGallery.shared.reconcile(tickets) }
         if let owner {
             let acknowledged = Set(tickets.filter { $0.needsSync.isEmpty }.flatMap { $0.completed.keys })
             data.acknowledgeSocialCafes(acknowledged, owner: owner)
@@ -255,6 +265,8 @@ final class SocialImportCenter: ObservableObject {
                 guard current() else { return }
                 guard !ticket.isFinished, ticket.action != .linkOnly || ticket.awaitingAssist, interrupted[ticket.id] != ticket.revision else { continue }
                 let id = ticket.id
+                let samples = self === SocialImportCenter.shared && ticket.media != nil
+                    ? SocialPosterGallery.shared.collect(for: ticket) : nil
                 processing.insert(id)
                 defer {
                     if generation == key {
@@ -269,7 +281,7 @@ final class SocialImportCenter: ObservableObject {
                 }
                 do {
                     if ticket.checkingConfirmedRecipe {
-                        let checked = try await optionalRead { try await readPost(ticket, inbox, 25, progress) }
+                        let checked = try await optionalRead { try await SocialPosterSamples.$active.withValue(samples, operation: { try await self.readPost(ticket, inbox, 25, progress) }) }
                         guard current() else { return }
                         if let checked { ticket = checked.ticket }
                         else { ticket.finishConfirmedVideo(nil) }
@@ -279,7 +291,7 @@ final class SocialImportCenter: ObservableObject {
                         var bindingPause = false
                         if ticket.readOnDevice == true {
                             do {
-                                guard let verified = try await readPost(ticket, inbox, 40, progress) else {
+                                guard let verified = try await SocialPosterSamples.$active.withValue(samples, operation: { try await self.readPost(ticket, inbox, 40, progress) }) else {
                                     throw RecipeImportError.unavailable
                                 }
                                 ticket = verified.ticket
@@ -299,11 +311,11 @@ final class SocialImportCenter: ObservableObject {
                                     ticket.interruptRead(error)
                                 }
                             }
-                        } else if let verified = try await optionalRead({ try await readPost(ticket, inbox, 40, nil) }) {
+                        } else if let verified = try await optionalRead({ try await SocialPosterSamples.$active.withValue(samples, operation: { try await self.readPost(ticket, inbox, 40, nil) }) }) {
                             ticket = verified.ticket
                         } else {
                             guard current() else { return }
-                            let result = try await optionalRead { try await readPreview(link) }
+                            let result = try await optionalRead { try await SocialPosterSamples.$active.withValue(samples, operation: { try await self.readPreview(link) }) }
                             guard current() else { return }
                             ticket.finishPreview(result)
                         }
@@ -347,7 +359,7 @@ final class SocialImportCenter: ObservableObject {
                                 guard current() else { return }
                             }
                             let input = try inbox.socialMovie(ticket)
-                            let reading = try await readMovie(input, eligible)
+                            let reading = try await SocialPosterSamples.$active.withValue(samples, operation: { try await self.readMovie(input, eligible) })
                             guard current() else { return }
                             var suggestions: SocialFindings?
                             if eligible, let user = owner.userID {
@@ -410,6 +422,7 @@ final class SocialImportCenter: ObservableObject {
                         let hadRecipes = !ticket.findings.recipes.isEmpty
                         let prior = ticket.savedItems
                         ticket = try writer.apply(ticket, owner: owner, automatic: true)
+                        if self === SocialImportCenter.shared { SocialPosterGallery.shared.filed(ticket, owner: owner) }
                         announce(ticket, since: prior)
                         saveRecipes = saveRecipes || hadRecipes
                     }

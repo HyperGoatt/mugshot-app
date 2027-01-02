@@ -169,8 +169,12 @@ struct SocialImportsView: View {
                 catch { issue = "The post has changed. Please try again."; center.refresh() }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Everything already saved to Recipes and Want to Try stays there.")
+        } message: { item in
+            if item.isFinished {
+                Text("Removing this post also removes its automatic cover. You’ll keep your saved recipes, cafes and any photos you chose.")
+            } else {
+                Text("Everything already saved to Recipes and Want to Try stays there.")
+            }
         }
     }
 
@@ -207,6 +211,8 @@ struct SocialImportsView: View {
                 if let controls = URL(string: "https://platform.openai.com/docs/guides/your-data") {
                     Link("OpenAI data controls", destination: controls).font(.footnote.weight(.semibold))
                 }
+                Text("With either option, an automatic cover stays on this iPhone until you replace it, hide it or remove the post from Imports. Automatic covers don’t sync or appear in backups, posts or collages.")
+                    .font(.footnote).foregroundStyle(Color.roastBrown)
                 if center.changingPreference {
                     ProgressView("Updating your choice…")
                 } else {
@@ -266,7 +272,7 @@ struct SocialImportsView: View {
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.mugshotLine))
             if let issue { Text(issue).font(.callout).accessibilityIdentifier("social.pasteIssue") }
             if center.tickets.isEmpty {
-                Label("Only you can see these imports.", systemImage: "lock").font(.footnote)
+                Label("Only you can see these imports. Mugshot may keep a small cover on this iPhone for a saved cafe or recipe.", systemImage: "lock").font(.footnote)
                     .foregroundStyle(Color.roastBrown)
             }
         }

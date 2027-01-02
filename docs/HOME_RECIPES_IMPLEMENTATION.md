@@ -1,7 +1,7 @@
 ---
 document_type: living
 status: current
-last_verified: 2026-12-27
+last_verified: 2027-01-01
 ---
 
 # Native Home and Recipes implementation
@@ -11,10 +11,64 @@ last_verified: 2026-12-27
 The photo library is a development preview. Debug enables it by default.
 Distribution keeps the existing [Home Sip V3](HOME_SIP_V3_AMENDMENT_2026-09-18.md)
 setup and quick log. The baseline Home server contract was deployed through
-`20260916020417_home_recipe_http_conflicts.sql`. The additional library
-migration in this branch has only been exercised on disposable databases.
+`20260916020417_home_recipe_http_conflicts.sql`. The library and [mixed-version migrations](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) are local candidates only.
 An older device installation, an app launch or a Simulator pass does not
 establish physical or TestFlight acceptance for this preview.
+
+## Saved recipes and Home in Add
+
+Development build 84 defers each Home phase to its own SwiftUI view. Build 83 nested the screens carrying the sip draft in a single conditional value. Five iPhone crash reports identified a main-thread stack overflow while constructing that value. The same entry path passed in the Simulator, so a regression test also checks the size of the selection independently of available stack space. Keep the phase identity, transition and draft bindings on the existing composer.
+
+Saved still contains Imports, Recipes, Cafes and Lists. The Recipes row shows the most recently collected item and its private cover, including a newly saved syrup or foam. The library keeps a single optional Next up drink visible in Saved and in Add → Home. A newer save gets a short credited row above the plan. A separate list of recent photos omits both featured items. Removing a plan leaves the recipe in Saved and preserves the usual. Components stay available through the library, collections and ingredient search. They cannot become Next up.
+
+Add keeps the native Log a Sip title, context choice and recovery controls. **Log a drink I made** opens Capture without a recipe. The usual opens a fresh Capture with prior preparation and a new rating, note and photo set. If there is no pin, a recent drink can be logged again. Next up starts preparation from the previous cup or current recipe. A specific suggested adjustment takes effect only through its labeled action. Long-standing brewing tools, method defaults, stored sessions, drafts, import review and conflict recovery remain reachable.
+
+In development build 85, the visual drink editor shows shortcuts below the ingredients when a homemade recipe is linked. This works from **Use in a drink**, **From recipes**, and on reopening a draft or a drink. Editing the syrup or foam itself keeps the original controls.
+
+**Oat latte** adds 6 oz of oat milk and 2 oz of espresso for one serving. Individual choices also include other milks, 3 g of matcha or 4 g of hojicha. The suggested amounts scale with servings. Once a milk or base is present, its shortcut disappears. A milk swap keeps the entered amount and unit. A base swap uses the measurement shown in the menu. The editor keeps ingredient IDs and step links, leaves the component version and its dose untouched, and saves the rows through the existing recipe and draft paths. It never saves a drink or logs a sip just because someone chose an ingredient.
+
+Search accepts multiple words across names, creators, source sites, notes, tags, equipment and exact linked ingredients. All recipes switches between photos and rows. Filters cover ownership, source, favorites, untried drinks, components, hot and iced drinks, coffee and matcha, explicit short prep times, best ratings, recent attempts and a last decision of With a tweak. Results from friends open through the existing authorization check. Private collection membership and favorites live in the owner’s recipe workspace. A temporary **What can I make?** selection ranks direct matches and shows missing ingredients, possible substitutions and linked components. It omits ice and water. It has no stock ledger or automatic deductions.
+
+Capture can connect or replace the recipe, remove the link while keeping the drink name, use a previous preparation, or open optional local adjustments and brewing details. Changing a recipe uses the same unfinished sip ID, keeps entered photos and reflection, and resets recipe-specific selections and visibility. Saved offers a recent Home draft for the active owner and rechecks the ID and scope when tapped. Hidden post editions do not appear among personal recipes or in the legacy archive. Existing source recognition and extraction remain separate from library navigation.
+
+### Verification scope
+
+The development preview passed 142 focused Swift tests in nine suites and
+11 distinct Simulator journeys across targeted reruns. The journeys used
+isolated guest data. They covered quick capture, an unrated private save,
+resuming a private batch, audience changes, an adjusted cup and its original,
+unfinished review, Next up, collections, nested ingredients, the usual and
+a new drink built from a component. Closing the app on the private receipt
+no longer offers that completed cup as a draft. A pending public submission
+retains its independent recovery path. These checks do not establish live
+provider coverage, production sync, signed-in friend access or owner acceptance.
+
+RecipeDiscoveryTests covers newer saves with a plan, archived and component exclusions, exact linked versions, multiword search, tentative swaps and saved-only activity filters. RecipeLibraryUITests exercises private collections over a relaunch, Next up through Add, the usual and detachment, import review, inline recipe creation, historical versions and private save. LogASipV3CentralHomeUITests and NativeDesignAuditUITests now locate direct Home capture. Source parsing and diff checks are independent from actual build, Simulator, device and acceptance results.
+
+A new drink or homemade ingredient needs only a name. An owner can add a photo, amounts, linked ingredients, directions and ingredient tags, or use the text builder. Unfinished edits remain drafts. A recipe edit creates a new version. Existing source and creator fields stay with the recipe.
+
+### Recipe detail, making and private batches
+
+- Detail opens the chosen recipe with a private cover picker, creator link when available, yield, explicit preparation time if supplied and the latest cup or batch. Recipe, Original, My usual, Last cup and Favorite cup appear when available. Repeat and a suggested change use recorded preparation. Neither replaces the original. Direct step selection opens that step.
+- My cups shows dates, photos, scores, journal and next-time notes. Choose two cups to compare, favorite a result or repeat one from detail. Today’s changes can include amounts, a milk substitution, ingredients, serving multiplier and equipment. Prep details remembers settings by method only on request. No rating, media, feelings, batch selection or sharing permission is inherited.
+- The guide can focus on one step or show all directions. Explicit ingredient tags take precedence. Otherwise a matching ingredient word narrows the list, with the whole list available in Ingredients. A structured wait or one clear duration gives a countdown. Otherwise the clock counts up. Timers follow dates through interruptions, without background alerts. The screen stays awake only for an active, visible guide. Protected friend originals use read-only steps and amounts, with no access to local ingredient links, edits or batch history.
+- A saved component has Make this and Log batch. Optional amount made, photo and note stay in private recipe history. Pause restores the draft. Save batch produces a receipt without a Journal sip, rating or post. Pick an eligible drink from the receipt or choose an exact-version batch from a linked ingredient. A drink’s serving quantity stays independent of the batch yield. There are no stock deductions.
+
+### Logging and recipe access
+
+The **Capture → Sip → Review Mugshot** composer keeps the Cafe photo, criteria, weight, flavor, Mugsy, note and review controls. Home uses the sip score and a separate Make Again decision. A private sip can be unrated and photo-free. Returning to Private removes people tags and recipe approval. A note can have a smaller audience than a post. A private receipt can open the collage editor through its existing external sharing warning. Saving a drink as a recipe keeps the recorded measurements and excludes the journal.
+
+Sharing directions requires a separate review. A signed-in owner can approve the visible steps, servings, credited source and plain ingredient rows on an eligible recipe. A friends post cannot include an Everyone recipe. Changing the audience or the cup invalidates the grant. The post worker uses the exact approved copy after the sip succeeds. Unverified access leaves instructions private. Imported external recipes and sources without reuse rights cannot be attached through this control.
+
+A shared Home post can show an authorized recipe on its detail screen. Opening it checks access again. Saving a link preserves creator credit and still requires permission to open. Permission to adapt is separate. A protected original can be followed in a read-only guide. Its directions never enter a sip draft. The server must already support the existing workspace and recipe attachment contracts. No new server rollout is included.
+
+### Private recipe and cafe covers
+
+An eligible save from a single-subject post can keep one small, private cover on this iPhone. It remains available offline across launches while the item and its import receipt stay saved. A standalone homemade ingredient can have its own cover. Linked ingredients never inherit the drink photo. Personal choices and original library photos take priority.
+
+Replacing or hiding the cover or removing the receipt removes the automatic thumbnail. It never enters Home sync, backups, posts, cafe listings or branded collages. Chosen recipe photos still use private Home media. Personal cafe covers and draft photos remain local. See the [social cover rules](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) for eligibility and older saves.
+
+This section supersedes the earlier preview navigation and sharing sequence. The dated reports below describe their respective builds.
 
 ## Social imports in the development preview — 2026-12-25
 
@@ -334,6 +388,8 @@ movie after opt-in and a server eligibility check. It cannot fetch a post.
 
 ## Recipe library and Home preview — 2026-12-21
 
+> Earlier behavior. For the current development preview, see [Saved recipes and Home](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add).
+
 This section supersedes earlier descriptions of the default screen, recipe
 intake and the save and share sequence **when the preview is enabled**.
 The dated reviews below describe their own candidates. The existing workspace
@@ -441,7 +497,11 @@ referenced private photos. Account deletion removes the local account data.
 Library metadata is optional on the existing schema-version-1 document.
 Covers use private image files outside the document. The new writer preserves
 the existing owner, revision, replay, size and immutable-version checks. A
-legacy update keeps library metadata and surviving captions by sip ID. A
+legacy update keeps library metadata and surviving captions by sip ID.
+New library writes carry `supportsRecipeActivity` on the private collection,
+even if this is the first selected sip photo or ingredient batch. A second
+candidate migration protects new fields omitted by older app versions.
+Both compatibility migrations are required before distribution. A
 missing library writer leaves the local change pending. An interrupted image
 download can be retried without uploading a missing local file. See the
 [server rollout](SUPABASE_RELEASE_WORKFLOW.md) and

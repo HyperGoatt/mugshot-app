@@ -1479,7 +1479,7 @@ final class NativeDesignAuditUITests: XCTestCase {
         app.buttons["logASipV3.context.elsewhere"].tap()
         capture("elsewhere", in: app)
         app.buttons["logASipV3.context.home"].tap()
-        XCTAssertTrue(app.staticTexts["What are you making?"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["logASipV3.home.quick"].waitForExistence(timeout: 4))
         capture("home", in: app)
         app.buttons["logASipV3.home.quick"].tap()
         XCTAssertTrue(app.textFields["logASipV3.drinkName"].waitForExistence(timeout: 4))

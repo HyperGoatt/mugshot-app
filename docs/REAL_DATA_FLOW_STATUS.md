@@ -4,6 +4,20 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## Saved recipes and Home — 2027-01-01 development preview
+
+The owner workspace keeps optional collection membership, favorite IDs, Next up, private component history and method preferences. A cup references an exact recipe version and can select an exact ingredient batch. Saving a new matching sip clears Next up once. Retrying the same sip does not consume a later selection. A finished batch is immutable and never creates a visit, sip, rating, publication or inventory event. Batch images follow private Home media reference tracking. Existing guest adoption and reconciliation keep owner boundaries.
+
+The Home composer keeps recipe preparation and timers in its private draft. For an explicitly approved recipe it writes a separate private, immutable copy of just the displayed directions. Draft and audience identify the approval. The post worker can attach this copy after finalization via the existing recipe permissions RPC. Review changes invalidate stale grants. A failed access check leaves the copy private. Post visibility alone grants no recipe access. The app does not send equipment, linked formulas, batch identifiers, next-time reminders, personal monitors or source thumbnails in those directions.
+
+### Private recipe and cafe covers
+
+The development app can keep one small, redrawn thumbnail per eligible recipe or cafe save, matched to the active account, completed receipt and original post or exact cafe branch. Candidate images stay temporary. The thumbnail is stored in the protected account directory on this iPhone and excluded from backups, Home sync, public cafe listings, posts and collages. It remains available offline while the item and receipt stay saved. Replacing or hiding it or removing the receipt removes the automatic thumbnail.
+
+Only an eligible item without a usable cover can trigger a preview check when opened. Link Presentation can contact the original platform. A prior preview authorization from development build 82 qualifies. Older saves without one require an explicit check. No bulk lookup or new backend service is involved. The [cover rules](SOCIAL_IMPORT_PILOT.md#private-recipe-and-cafe-covers) exclude link-only and ambiguous saves. The local thumbnail is separate from short-lived import evidence and from owner-selected recipe photos, which still use private Home media.
+
+The [library writer](HOME_RECIPES_IMPLEMENTATION.md#storage-and-rollout-boundaries) and [mixed-version protection](SUPABASE_RELEASE_WORKFLOW.md#home-recipe-activity-compatibility) are candidates only. A new library write carries a private collection marker so older clients cannot clear unrecognized fields by omission. No production migration or rollout is included.
+
 ## Cafe Details — 2027-01-01
 
 ### Which places appear on Map
