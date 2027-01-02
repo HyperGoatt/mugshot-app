@@ -203,8 +203,17 @@ struct RecipeBuilderView: View {
                 }
             }
             VStack(spacing: 0) {
+                let shortcuts = DrinkIngredientShortcuts(draft.content)
                 ForEach($draft.content.ingredients) { $row in
-                    RecipeBuilderIngredient(row: $row, focus: $focus) { removeIngredient(row.id) }
+                    RecipeBuilderIngredient(row: $row, focus: $focus, shortcuts: shortcuts) { removeIngredient(row.id) }
+                    Divider()
+                }
+                if shortcuts.needsMilk || shortcuts.needsBase {
+                    DrinkIngredientButtons(shortcuts: shortcuts) { choices in
+                        guard owner == store.scope, !busy, !finished else { return }
+                        focus = nil
+                        DrinkIngredientShortcuts.add(choices, to: &draft.content)
+                    }
                     Divider()
                 }
                 Button("Add ingredient", systemImage: "plus") {
@@ -584,20 +593,204 @@ private extension View {
     }
 }
 
+/// Suggestions are derived from the current draft. A linked syrup or foam
+/// stays attached to its exact recipe version, even when the drink changes.
+struct DrinkIngredientShortcuts {
+    enum Choice: String, CaseIterable {
+        case oat = "Oat milk", whole = "Whole milk", almond = "Almond milk"
+        case soy = "Soy milk", coconut = "Coconut milk", twoPercent = "2% milk", skim = "Skim milk", milk = "Milk"
+        case espresso = "Espresso", matcha = "Matcha", hojicha = "Hojicha"
+
+        static let bases: [Self] = [.espresso, .matcha, .hojicha]
+        static let milks = allCases.filter(\.isMilk)
+        private static let byName = Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue.ingredientKey, $0) })
+        var isMilk: Bool { !Self.bases.contains(self) }
+
+        static func matching(_ name: String) -> Self? {
+            let key = name.ingredientKey
+            switch key {
+            case "double espresso", "double shot of espresso", "shot of espresso": return .espresso
+            case "matcha powder": return .matcha
+            case "hojicha powder": return .hojicha
+            default: return byName[key]
+            }
+        }
+
+        var unit: String { self == .matcha || self == .hojicha ? "g" : "oz" }
+
+        func amount(_ servings: Double) -> Double {
+            let single: Double = switch self {
+            case .espresso: 2
+            case .matcha: HomeRecipeContent.defaultTargets(for: .matchaLatte).dose ?? 3
+            case .hojicha: HomeRecipeContent.defaultTargets(for: .hojichaLatte).dose ?? 4
+            default: 6
+            }
+            return single * servings
+        }
+
+        func measure(_ servings: Double) -> String {
+            "\(HomeRecipeContent.number(amount(servings))) \(unit)"
+        }
+    }
+
+    let enabled: Bool
+    let needsMilk: Bool
+    let needsBase: Bool
+    let servings: Double
+
+    init(_ content: HomeRecipeContent) {
+        servings = content.servings
+        enabled = (content.template == .drink || content.template == .custom) &&
+            content.ingredients.contains { $0.recipe != nil }
+        needsMilk = enabled && !content.ingredients.contains { row in
+            let key = row.name.ingredientKey
+            return key == "milk" || key.hasSuffix(" milk")
+        }
+        needsBase = enabled && !content.ingredients.contains { Choice.matching($0.name)?.isMilk == false }
+    }
+
+    static func add(_ choices: [Choice], to content: inout HomeRecipeContent) {
+        for choice in choices {
+            let current = Self(content)
+            guard choice.isMilk ? current.needsMilk : current.needsBase else { continue }
+            // Reuse an untouched Add ingredient row without consuming a
+            // partially typed measurement or an ingredient linked to a step.
+            let empty = content.ingredients.firstIndex { row in
+                row.recipe == nil && row.name.recipeTrim.isEmpty && row.amount == nil && row.unit.recipeTrim.isEmpty &&
+                    !content.steps.contains { $0.ingredientIDs?.contains(row.id) == true }
+            }
+            var row = HomeRecipeIngredient(name: choice.rawValue, amount: choice.amount(current.servings), unit: choice.unit)
+            if let empty {
+                row.id = content.ingredients[empty].id
+                content.ingredients[empty] = row
+            } else {
+                content.ingredients.append(row)
+            }
+        }
+    }
+
+    func swap(_ row: inout HomeRecipeIngredient, to choice: Choice) {
+        guard enabled, row.recipe == nil, let old = Choice.matching(row.name),
+              old.isMilk == choice.isMilk, old != choice else { return }
+        row.name = choice.rawValue
+        if !choice.isMilk {
+            row.amount = choice.amount(servings)
+            row.unit = choice.unit
+        }
+    }
+}
+
+private struct DrinkIngredientButtons: View {
+    typealias Choice = DrinkIngredientShortcuts.Choice
+    let shortcuts: DrinkIngredientShortcuts
+    let add: ([Choice]) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if shortcuts.needsMilk && shortcuts.needsBase {
+                Button { add([.oat, .espresso]) } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: "cup.and.saucer").font(.title3)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Oat latte").font(.subheadline.bold())
+                            Text("\(Choice.oat.measure(shortcuts.servings)) oat milk · \(Choice.espresso.measure(shortcuts.servings)) espresso")
+                                .font(.footnote).foregroundStyle(Color.roastBrown)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Color.mugshotSageText)
+                    }
+                    .multilineTextAlignment(.leading).padding(12)
+                    .background(Color.mugshotMint.opacity(0.28), in: RoundedRectangle(cornerRadius: 14))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add oat milk and espresso")
+                .accessibilityValue("\(Choice.oat.measure(shortcuts.servings)) oat milk, \(Choice.espresso.measure(shortcuts.servings)) espresso")
+                .accessibilityIdentifier("builder.quick.latte")
+            }
+            TastingLensFlowLayout(spacing: 6) {
+                if shortcuts.needsMilk {
+                    Menu {
+                        ForEach(Choice.milks, id: \.self) { milk in
+                            Button("\(milk.rawValue) · \(milk.measure(shortcuts.servings))") { add([milk]) }
+                        }
+                    } label: {
+                        chip("Milk", icon: "chevron.down")
+                    }
+                    .accessibilityLabel("Add milk")
+                    .accessibilityIdentifier("builder.quick.milk")
+                }
+                if shortcuts.needsBase {
+                    ForEach(Choice.bases, id: \.self) { base in
+                        Button { add([base]) } label: { chip(base.rawValue, icon: "plus") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add \(base.rawValue)")
+                            .accessibilityValue(base.measure(shortcuts.servings))
+                            .accessibilityIdentifier("builder.quick.\(base.rawValue.lowercased())")
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 12).padding(.bottom, 5)
+    }
+
+    private func chip(_ title: String, icon: String) -> some View {
+        HStack(spacing: 4) {
+            if icon == "plus" { Image(systemName: icon).font(.caption2.bold()) }
+            Text(title).font(.footnote.weight(.semibold))
+            if icon != "plus" { Image(systemName: icon).font(.caption2.bold()) }
+        }
+        .foregroundStyle(Color.mugshotSageText)
+        .padding(.horizontal, 9).padding(.vertical, 9)
+        .background(Color.creamWhite, in: Capsule())
+        .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
 private struct RecipeBuilderIngredient: View {
+    typealias Choice = DrinkIngredientShortcuts.Choice
     @Binding var row: HomeRecipeIngredient
     let focus: FocusState<RecipeBuilderFocus?>.Binding
+    let shortcuts: DrinkIngredientShortcuts
     let remove: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
+
+    private func changeMenu(_ current: Choice) -> some View {
+        Menu {
+            ForEach(current.isMilk ? Choice.milks : Choice.bases, id: \.self) { choice in
+                if choice == current {
+                    Label(row.name, systemImage: "checkmark")
+                } else {
+                    let label = choice.isMilk ? choice.rawValue : "\(choice.rawValue) · \(choice.measure(shortcuts.servings))"
+                    Button(label) {
+                        focus.wrappedValue = nil
+                        shortcuts.swap(&row, to: choice)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.down.circle").font(.body)
+                .foregroundStyle(Color.mugshotSageText).frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Change \(row.name)")
+        .accessibilityIdentifier(current.isMilk ? "builder.swap.milk" : "builder.swap.base")
+    }
 
     var body: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             Group {
                 if row.recipe == nil {
-                    TextField("Ingredient", text: $row.name, axis: .vertical)
-                        .focused(focus, equals: .ingredient(row.id))
-                        .lineLimit(1...5).accessibilityLabel("Ingredient")
+                    HStack(spacing: 0) {
+                        TextField("Ingredient", text: $row.name, axis: .vertical)
+                            .focused(focus, equals: .ingredient(row.id))
+                            .lineLimit(1...5).accessibilityLabel("Ingredient")
+                        if shortcuts.enabled, let current = DrinkIngredientShortcuts.Choice.matching(row.name) {
+                            changeMenu(current)
+                        }
+                    }
                 } else {
                     Label(row.name, systemImage: "link").font(.subheadline.weight(.medium))
                         .foregroundStyle(Color.mugshotSageText)

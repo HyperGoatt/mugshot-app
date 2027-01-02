@@ -123,17 +123,15 @@ final class RecipeLibraryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved privately"].waitForNonExistence(timeout: 6))
     }
 
-    @MainActor func testVisualBuilderPreselectsFoamAndSavesOneDrink() throws {
-        let app = open(UUID().uuidString)
-        saveSample(app)
+    @MainActor private func startDrink(using component: String, named title: String, in app: XCUIApplication) {
         tap("recipes.find", app)
         let search = item("recipes.search", app)
         XCTAssertTrue(search.waitForExistence(timeout: 6))
         search.tap()
-        search.typeText("Cold foam\n")
-        let foam = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Cold foam")).firstMatch
-        XCTAssertTrue(foam.waitForExistence(timeout: 6))
-        foam.tap()
+        search.typeText(component + "\n")
+        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", component)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        result.tap()
         tap("recipe.usePart", app)
         let name = item("builder.name", app)
         XCTAssertTrue(name.waitForExistence(timeout: 6))
@@ -141,7 +139,83 @@ final class RecipeLibraryUITests: XCTestCase {
         if let initial = name.value as? String, initial != name.placeholderValue {
             name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initial.count))
         }
-        name.typeText("Cold brew with Cold foam")
+        name.typeText(title)
+    }
+
+    @MainActor func testMakeLatteFromComponent() throws {
+        let app = open(UUID().uuidString)
+        saveSample(app)
+        let title = "Pumpkin oat latte"
+        startDrink(using: "Pumpkin syrup", named: title, in: app)
+        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+
+        let syrup = app.textFields.matching(NSPredicate(format: "label ==[c] %@", "Amount for Pumpkin syrup"))
+        XCTAssertEqual(syrup.count, 1)
+        let latte = item("builder.quick.latte", app)
+        XCTAssertTrue(latte.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !latte.isHittable { app.swipeUp() }
+        XCTAssertTrue(latte.isHittable)
+        evidence("19-latte-shortcuts", app)
+        latte.tap()
+        XCTAssertTrue(latte.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(syrup.count, 1)
+        for (ingredient, amount) in [("Oat milk", "6"), ("Espresso", "2")] {
+            let fields = app.textFields.matching(NSPredicate(format: "label ==[c] %@", "Amount for " + ingredient))
+            XCTAssertEqual(fields.count, 1, "One editable row for \(ingredient)")
+            XCTAssertEqual(fields.firstMatch.value as? String, amount)
+            let unit = app.textFields.matching(NSPredicate(format: "label ==[c] %@", "Unit for " + ingredient)).firstMatch
+            XCTAssertEqual(unit.value as? String, "oz")
+        }
+        evidence("20-oat-latte-from-syrup", app)
+        tap("builder.save", app)
+        let saved = card(title, app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 6))
+        saved.tap()
+        let linkedSyrup = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'recipe.link.' AND label CONTAINS[c] %@", "Pumpkin syrup"
+        )).firstMatch
+        XCTAssertTrue(linkedSyrup.waitForExistence(timeout: 6))
+        XCTAssertTrue(card("6 oz", app).exists)
+        XCTAssertTrue(card("2 oz", app).exists)
+    }
+
+    @MainActor func testChooseMilkAndTeaFromComponent() {
+        let app = open(UUID().uuidString)
+        saveSample(app)
+        startDrink(using: "Cold foam", named: "Hojicha with cold foam", in: app)
+        if app.keyboards.firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+
+        tap("builder.quick.milk", app)
+        let whole = card("Whole milk", app)
+        XCTAssertTrue(whole.waitForExistence(timeout: 4))
+        evidence("21-choose-milk", app)
+        whole.tap()
+        XCTAssertTrue(item("builder.quick.milk", app).waitForNonExistence(timeout: 4))
+        tap("builder.quick.matcha", app)
+        XCTAssertEqual(app.textFields["Amount for Matcha"].value as? String, "3")
+        tap("builder.swap.base", app)
+        let hojicha = card("Hojicha", app)
+        XCTAssertTrue(hojicha.waitForExistence(timeout: 4))
+        evidence("22-change-base", app)
+        hojicha.tap()
+        XCTAssertTrue(app.textFields["Amount for Hojicha"].waitForExistence(timeout: 4))
+        tap("builder.swap.milk", app)
+        let almond = card("Almond milk", app)
+        XCTAssertTrue(almond.waitForExistence(timeout: 4))
+        almond.tap()
+        XCTAssertTrue(app.textFields["Amount for Almond milk"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.textFields["Amount for Almond milk"].value as? String, "6")
+        XCTAssertEqual(app.textFields["Amount for Hojicha"].value as? String, "4")
+        XCTAssertEqual(app.textFields["Unit for Hojicha"].value as? String, "g")
+        XCTAssertFalse(app.textFields["Amount for Whole milk"].exists)
+        XCTAssertFalse(app.textFields["Amount for Matcha"].exists)
+        evidence("23-almond-hojicha", app)
+    }
+
+    @MainActor func testVisualBuilderPreselectsFoamAndSavesOneDrink() throws {
+        let app = open(UUID().uuidString)
+        saveSample(app)
+        startDrink(using: "Cold foam", named: "Cold brew with Cold foam", in: app)
         evidence("12-build-drink", app)
         tap("builder.save", app)
         XCTAssertTrue(card("Cold brew with Cold foam", app).waitForExistence(timeout: 6))

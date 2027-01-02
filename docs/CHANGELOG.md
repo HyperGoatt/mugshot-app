@@ -4,6 +4,11 @@ status: current
 last_verified: 2027-01-01
 ---
 
+## 2027-01-01 — Quick ingredients for drinks in development build 85
+
+- From a saved syrup, foam or other homemade ingredient, choose **Use in a drink**. Tap **Oat latte** to add 6 oz of oat milk and 2 oz of espresso together, or pick a milk and a base separately.
+- Change the milk, switch between espresso, matcha and hojicha, or edit the amounts in place. The original recipe and the amount of syrup in the drink stay intact. [See the recipe builder](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add).
+
 ## 2027-01-01 — Home entry crash in development build 84
 
 - Fixed a stack overflow on iPhone when choosing **Add → Log a Sip → Home**. The composer now builds the selected [Home step](HOME_RECIPES_IMPLEMENTATION.md#saved-recipes-and-home-in-add) in its own view. The screens, navigation and draft format are unchanged.

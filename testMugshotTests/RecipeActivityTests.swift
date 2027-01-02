@@ -4,6 +4,83 @@ import Testing
 
 @MainActor
 struct RecipeActivityTests {
+    @Test func latteShortcutsKeepTheOriginalSyrupAndMakeEditableRows() throws {
+        let link = HomeRecipeReference(recipeID: UUID(), versionID: UUID())
+        let syrup = HomeRecipeIngredient(name: "Old-fashioned coffee syrup", amount: 12, unit: "g", recipe: link)
+        let empty = HomeRecipeIngredient(unit: "")
+        var drink = HomeRecipeContent(name: "Bourbon Old Fashion Latte", template: .drink, ingredients: [syrup, empty])
+        drink.steps = [.init(instruction: "Stir in the syrup.", ingredientIDs: [syrup.id])]
+        let original = drink
+        DrinkIngredientShortcuts.add([.oat, .espresso], to: &drink)
+        let once = drink
+        DrinkIngredientShortcuts.add([.oat, .espresso], to: &drink)
+        #expect(drink == once)
+        #expect(drink.ingredients.map(\.name) == [syrup.name, "Oat milk", "Espresso"])
+        #expect(drink.ingredients.map(\.amount) == [12, 6, 2])
+        #expect(drink.ingredients.map(\.unit) == ["g", "oz", "oz"])
+        #expect(drink.ingredients[1].id == empty.id)
+        #expect(drink.ingredients[0] == syrup)
+        #expect(drink.steps == original.steps)
+        #expect(!DrinkIngredientShortcuts(drink).needsMilk)
+        #expect(!DrinkIngredientShortcuts(drink).needsBase)
+        drink.ingredients[1].amount = 5.5
+        let saved = try RecipeBuilderModel.prepared(.init(content: drink))
+        let restored = try JSONDecoder().decode(HomeRecipeEditorDraft.self, from: JSONEncoder().encode(saved))
+        #expect(restored.content == drink)
+        #expect(original.ingredients == [syrup, empty])
+    }
+
+    @Test func ingredientChoicesRespectManualEntriesAndStepReferences() {
+        let link = HomeRecipeReference(recipeID: UUID(), versionID: UUID())
+        let foam = HomeRecipeIngredient(name: "Cold foam", unit: "tbsp", recipe: link)
+        let milk = HomeRecipeIngredient(name: " Almond   Milk ", amount: 140, unit: "ml")
+        let partial = HomeRecipeIngredient(amount: 10, unit: "g")
+        let empty = HomeRecipeIngredient(unit: "")
+        var cup = HomeRecipeContent(template: .drink, ingredients: [foam, milk, partial, empty])
+        cup.steps = [.init(instruction: "Mix.", ingredientIDs: [empty.id, milk.id])]
+        DrinkIngredientShortcuts.add([.oat, .matcha], to: &cup)
+        #expect(cup.ingredients.map(\.name) == [foam.name, milk.name, "", "", "Matcha"])
+        #expect(cup.ingredients.last?.amount == 3)
+        #expect(cup.ingredients.last?.unit == "g")
+        let shortcuts = DrinkIngredientShortcuts(cup)
+        shortcuts.swap(&cup.ingredients[1], to: .whole)
+        #expect(cup.ingredients[1].name == "Whole milk")
+        #expect(cup.ingredients[1].amount == 140)
+        #expect(cup.ingredients[1].unit == "ml")
+        #expect(cup.ingredients[1].id == milk.id)
+        let baseID = cup.ingredients[4].id
+        shortcuts.swap(&cup.ingredients[4], to: .hojicha)
+        #expect(cup.ingredients[4].amount == 4)
+        shortcuts.swap(&cup.ingredients[4], to: .espresso)
+        #expect(cup.ingredients[4] == HomeRecipeIngredient(id: baseID, name: "Espresso", amount: 2, unit: "oz"))
+        #expect(cup.ingredients[0] == foam)
+        #expect(cup.ingredients[2] == partial)
+        #expect(cup.ingredients[3] == empty)
+        #expect(cup.steps.first?.ingredientIDs == [empty.id, milk.id])
+    }
+
+    @Test func shortcutsRequireALinkedDrinkAndNeverReplaceLinkedRecipes() {
+        let link = HomeRecipeReference(recipeID: UUID(), versionID: UUID())
+        let homemade = HomeRecipeIngredient(name: "Oat milk", amount: 120, unit: "ml", recipe: link)
+        var cup = HomeRecipeContent.starting(.drink)
+        #expect(!DrinkIngredientShortcuts(cup).enabled)
+        cup.ingredients = [homemade]
+        cup.template = .component
+        DrinkIngredientShortcuts.add([.espresso], to: &cup)
+        #expect(cup.ingredients == [homemade])
+        cup.template = .drink
+        cup.servings = 2
+        let shortcuts = DrinkIngredientShortcuts(cup)
+        shortcuts.swap(&cup.ingredients[0], to: .soy)
+        DrinkIngredientShortcuts.add([.almond, .espresso], to: &cup)
+        #expect(cup.ingredients.count == 2)
+        #expect(cup.ingredients.first == homemade)
+        #expect(cup.ingredients.last?.amount == 4)
+        cup.ingredients[1].name = "Espresso shots"
+        DrinkIngredientShortcuts.add([.espresso], to: &cup)
+        #expect(cup.ingredients.count == 2)
+    }
+
     private func withLibrary(_ test: (HomeRecipeWorkspaceStore, LocalAccountScope) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
